@@ -1,0 +1,157 @@
+{
+  "slug": "production-promotion",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Model a single-use approval for the exact candidate",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "dod": "a canonical approval tuple binds the actor, staging evidence, source SHA, image digest and target revisions, and any change invalidates or supersedes it",
+      "files_hint": [
+        "release-approval.js",
+        "release-approval.test.js"
+      ],
+      "file": "docs/features/production-promotion/tasks/t1.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Persist decisions and reserve a dispatch exactly once",
+      "layer": "migration",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "dod": "audit decisions are append-only and at most one dispatch operation is recorded for the promotion",
+      "files_hint": [
+        "migrations/",
+        "release-approval-store.js",
+        "portal-api.js",
+        "tests/"
+      ],
+      "file": "docs/features/production-promotion/tasks/t2.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Expose the manual approval and denial in Olympus",
+      "layer": "ui",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "dod": "the UI shows the exact digest, both target contexts and the associated evidence, writes an attributable decision, and blocks read-only sessions or outdated candidates",
+      "files_hint": [
+        "src.jsx",
+        "panels.jsx",
+        "portal-api.js",
+        "tests/production-only.spec.js"
+      ],
+      "file": "docs/features/production-promotion/tasks/t3.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Gate the Helios production write job",
+      "layer": "infra",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "CI atomically claims authorization from the trusted Olympus authority for the exact artifact and desired revision, and denies missing or mismatched approval, untrusted identity, or a claim by another operation before any protected write",
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/",
+        "projects/constant-learning/",
+        "tests/delivery/"
+      ],
+      "file": "docs/features/production-promotion/tasks/t4.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Close the Constant Learning legacy deployment path",
+      "layer": "infra",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "dod": "changing application source alone cannot authorize production and only the protected Helios path can write after cutover",
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/"
+      ],
+      "file": "docs/features/production-promotion/tasks/t5.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Observe production and attach an actionable finding",
+      "layer": "wiring",
+      "deps": [
+        "T2",
+        "T4"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "dod": "Olympus reports deployed, failed, or inconclusive with verifiable evidence and links an attributable finding to the task when intervention is needed",
+      "files_hint": [
+        "release-observation.js",
+        "release-observation.test.js",
+        "portal-api.js"
+      ],
+      "file": "docs/features/production-promotion/tasks/t6.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Rehearse the controlled production promotion",
+      "layer": "tests",
+      "deps": [
+        "T3",
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "dod": "denial reaches no protected write, the success path preserves the exact digest, and the rehearsal yields auditable outcome evidence",
+      "files_hint": [
+        "tests/",
+        "docs/evidence/production-promotion/"
+      ],
+      "file": "docs/features/production-promotion/tasks/t7.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Verify the live production handover after approval",
+      "layer": "tests",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "the exact approved digest is observed, all legacy routes fail closed, and the production observation result is recorded",
+      "files_hint": [
+        "docs/evidence/production-promotion/"
+      ],
+      "file": "docs/features/production-promotion/tasks/t8.md",
+      "status": "todo"
+    }
+  ]
+}

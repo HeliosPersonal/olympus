@@ -1,0 +1,85 @@
+---
+status: Draft
+owner: "Olympus release lead"
+reviewers: ["Implementation reviewer", "Release reviewer"]
+updated_at: "2026-12-12"
+feature_size: "L"
+target_surfaces: [backend-service, web-frontend, worker]
+---
+
+# Software Architecture Document — production-promotion
+
+## 1. Introduction and goals
+
+Require human approval for the exact staged candidate and current destination. Enforce the gate on every supported production entry point. Correlate CI and post-release observation with the same task, digest and target, and emit a linked finding when necessary. [Canonical spec](spec.md).
+
+## 2. Constraints
+
+The live pilot is Constant Learning. Helios owns desired deployment state, GitHub Actions applies it and production requires manual approval. Preserve existing production until the owner authorizes a reviewed transition. Dispatch fields are requests, never authorization proof.
+
+## 3. Context and scope
+
+The owner, Olympus portal, application repository, Helios repository, GitHub Actions, Kubernetes, Infisical and Azure backend are separate actors or boundaries. Automatic approval, autonomous rollback, migration of other applications and read access to secret values are outside this slice. Constant Learning requires staging evidence. A future production-only route must specify and test equivalent pre-release verification before it can enable production writes.
+
+```mermaid
+flowchart LR
+  Owner[Owner] --> Olympus[Olympus]
+  Olympus --> Git[Helios Git]
+  App[Constant Learning Git] --> CI[GitHub Actions]
+  Git --> CI
+  CI --> Cluster[Helios K3s]
+  CI --> Evidence[CI evidence]
+  Evidence --> Olympus
+```
+
+## 4. Solution strategy
+
+Olympus records an authenticated manual decision, GitHub Actions verifies the exact approved desired change before applying, and production observation correlates to the same candidate. Legacy write authority is gated or removed during the explicitly authorized transition.
+
+## 5. Building block view
+
+| Block | Responsibility |
+|---|---|
+| Olympus portal / service | Own task, operator decision and evidence correlation. |
+| Constant Learning repository | Own application code, image build, workload base and app-specific smoke behavior. |
+| Helios desired state | Own target namespace and immutable desired release. |
+| GitHub Actions runner | Validate requested inputs and apply only authorized desired state. |
+| Kubernetes and Infisical | Bound the runtime workload and configuration. Azure is accessed from the relevant infrastructure operation. |
+
+## 6. Runtime view
+
+Show the staged evidence and manifest candidate. Approval pins projectId, runId, sourceSha, imageDigest, stagingEvidenceId, staging targetRevision, production targetRevision and the approved promotion identifier; before deployment the protected workflow authenticates to the Olympus authority and uses a claim port to validate the exact desiredCommit and authorize a single execution; retry succeeds only for the already-bound operation identity. Serialize and deduplicate by candidate and target. Record observed digest and the bounded observation result. On missing signals, surface a finding with an inconclusive state.
+
+[Sequence and recovery](sequences.md).
+
+## 7. Deployment view
+
+Start with local replay and CI fixtures, then stage in Helios using separate namespace, bot and data. External writes require the intended identity and an explicitly authorized target. Existing production remains on its current delivery path until the controlled transition.
+
+## 8. Crosscutting concepts
+
+Persist append-only approval events with runId, projectId, actor, decision, sourceSha, imageDigest, stagingEvidenceId, stagingTargetRevision, productionTargetRevision, promotionId and timestamp. Use uniqueness constraints for one dispatch per promotionId. Observation inputs retain runId, workflowRunId, desiredCommit, observedDigest, startedAt, endedAt, status and evidence refs. Deduplicate findings by runId + fingerprint.
+
+Use the authenticated Olympus workspace service and CI dispatch adapter. Approval operation requires runId, candidate revision and decision; server resolves canonical candidate and actor. Deny missing authorization, stale candidate or existing conflicting promotion. CI consumes immutable desiredCommit and promotion ID; observation produces redacted release evidence. The protected CI authority calls an authenticated atomic claim operation with promotionId, operationKey, and exact desired context. A successful claim returns only the approved tuple or idempotently replays for the same operation. Resolve workflow authority from authentication, never dispatch inputs. Fixture credentials are used for dry integration; live identity provisioning and transport verification are separate gates.
+
+[Data model](data-model.md) · [Approval and CI claim contract](contracts/openapi.yaml).
+
+## 9. Architecture decisions
+
+[ADR-0001 — Bind approval to the staged digest and enforce it before production writes](adr/0001-delivery-boundary.md).
+
+## 10. Quality requirements
+
+Preserve the exact revision on retry. Emit attributable outcomes for every run. Do not fall back to another target or substitute a new artifact at deploy time.
+
+## 11. Risks and technical debt
+
+**Hard rule:** The current app workflow can deploy on a push to main. An Olympus UI approval alone would leave that path open. Enforce approval before the production write at the trusted deployment boundary and retire or gate every legacy write path before any live cutover.
+
+**Owner:** Olympus delivery lead. **Due:** before the affected live workflow is enabled. Production gate is proposed as repository protection plus a verified workflow-side approval check. Exact GitHub settings and identity mechanism depend on the verified organization and runner configuration. Select and test a dedicated protected-workflow identity and trusted transport before live promotion.
+
+## 12. Glossary
+
+- **Desired commit** — Git commit containing the desired deployment record.
+- **Observed digest** — runtime image identity confirmed independently of the requested version.
+- **Evidence** — redacted outcome or pointer scoped to the specific attempt.

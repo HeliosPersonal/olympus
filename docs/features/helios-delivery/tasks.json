@@ -1,0 +1,148 @@
+{
+  "slug": "helios-delivery",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Collect a redacted staging readiness report",
+      "layer": "docs",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "dod": "the report separates verified repository, runner and cluster, Infisical and personal Azure access, marks unavailable evidence, and requests no secret values or live changes",
+      "files_hint": [
+        "docs/evidence/helios-delivery/"
+      ],
+      "file": "docs/features/helios-delivery/tasks/t1.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Validate the Helios target record",
+      "layer": "infra",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "dod": "the target identifies an immutable candidate and separate staging bindings, and production bindings or mutable tags are rejected",
+      "files_hint": [
+        "projects/constant-learning/",
+        "tests/delivery/"
+      ],
+      "file": "docs/features/helios-delivery/tasks/t2.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Plan the dedicated staging namespace",
+      "layer": "infra",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "dod": "the namespace is separate and any unexpected shared resource replacement is blocked before apply",
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "file": "docs/features/helios-delivery/tasks/t3.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Publish immutable CI candidate outputs",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "the CI output records the verified source SHA, image digest and producing workflow run ID",
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/"
+      ],
+      "file": "docs/features/helios-delivery/tasks/t4.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Apply the digest-pinned staging candidate",
+      "layer": "wiring",
+      "deps": [
+        "T3",
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "dod": "it verifies the source SHA and digest against the producing workflow, renders matching manifests and serializes rollout for that project and target",
+      "files_hint": [
+        ".github/workflows/",
+        "projects/constant-learning/",
+        "tests/delivery/"
+      ],
+      "file": "docs/features/helios-delivery/tasks/t5.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Record requested and observed rollout evidence",
+      "layer": "tests",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "dod": "CI records the requested and observed digest, rollout result and run reference, and never reports a failed or mismatched attempt as verified",
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/",
+        "tests/delivery/"
+      ],
+      "file": "docs/features/helios-delivery/tasks/t6.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Check staged Constant Learning HTTP readiness",
+      "layer": "tests",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "dod": "the readiness result and evidence refer to the same staging digest, and only a healthy endpoint satisfies the deployment readiness gate",
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/",
+        "tests/delivery/"
+      ],
+      "file": "docs/features/helios-delivery/tasks/t7.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Prove the isolated live staging cutover",
+      "layer": "infra",
+      "deps": [
+        "T1",
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "the exact digest becomes available on the isolated endpoint and HTTP readiness passes without using production resources",
+      "files_hint": [
+        "docs/evidence/helios-delivery/"
+      ],
+      "file": "docs/features/helios-delivery/tasks/t8.md",
+      "status": "todo"
+    }
+  ]
+}

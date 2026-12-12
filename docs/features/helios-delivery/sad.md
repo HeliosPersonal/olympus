@@ -1,0 +1,83 @@
+---
+status: Draft
+owner: "Olympus delivery lead"
+reviewers: ["Implementation reviewer", "Release reviewer"]
+updated_at: "2026-12-12"
+feature_size: "L"
+target_surfaces: [backend-service, worker]
+---
+
+# Software Architecture Document — helios-delivery
+
+## 1. Introduction and goals
+
+Prove access independently and deploy one immutable Constant Learning candidate to an isolated staging namespace from Helios desired state, with rollout and HTTP readiness evidence. [Canonical spec](spec.md).
+
+## 2. Constraints
+
+GitHub Actions applies Helios desired state. Constant Learning builds and tests the source and publishes the digest. The current production deployment remains intact during the staging pilot.
+
+## 3. Context and scope
+
+The owner, Olympus portal, application repository, Helios repository, GitHub Actions, Kubernetes, Infisical and Azure backend are separate actors or boundaries. Production migration, centralized secret-value access and GitOps-controller adoption are outside this slice. The staging-evidence feature owns the synthetic learner business journey. Olympus backlog execution consumes the resulting evidence in a later slice.
+
+```mermaid
+flowchart LR
+  Owner[Owner] --> Olympus[Olympus]
+  Olympus --> Git[Helios Git]
+  App[Constant Learning Git] --> CI[GitHub Actions]
+  Git --> CI
+  CI --> Cluster[Helios K3s]
+  CI --> Evidence[CI evidence]
+  Evidence --> Olympus
+```
+
+## 4. Solution strategy
+
+Use one desired record per project and environment in Helios. Build and test in the application repo. The Helios workflow reads the desired commit and applies only the pinned digest to the authorized namespace. Azure-backed Terraform stays in the infrastructure boundary.
+
+## 5. Building block view
+
+| Block | Responsibility |
+|---|---|
+| Olympus portal / service | Own task, operator decision and evidence correlation. |
+| Constant Learning repository | Own application code, image build, workload base and app-specific smoke behavior. |
+| Helios desired state | Own target namespace and immutable desired release. |
+| GitHub Actions runner | Validate requested inputs and apply only authorized desired state. |
+| Kubernetes and Infisical | Bound the runtime workload and configuration. Azure is accessed from the relevant infrastructure operation. |
+
+## 6. Runtime view
+
+Constant Learning CI builds a digest. The staging owner reviews the desired change. Helios Actions validates the candidate provenance, checks stage bindings, serializes target updates, renders the pinned revision, applies, verifies observed digest and checks the isolated HTTP readiness endpoint. Failures produce evidence without claiming staged verification.
+
+[Sequence and recovery](sequences.md) · [CI evidence contract](contracts/delivery-evidence.md).
+
+## 7. Deployment view
+
+Start with local replay and CI fixtures, then stage in Helios using separate namespace, bot and data. External writes require the intended identity and an explicitly authorized target. Existing production remains on its current delivery path until the controlled transition.
+
+## 8. Crosscutting concepts
+
+No DB changes. Helios stores a versioned target record with projectId, environment, namespace, sourceSha, imageDigest, targetRevision and references to external configuration. CI emits redacted deployment evidence keyed by projectId + environment + desiredCommit + workflowRunId. Evidence carries runId and workflowRevision when initiated by Olympus, plus observedDigest, rollout, smoke (HTTP readiness evidence), and an artifact reference.
+
+Internal — no API surface. Read a versioned Git record and publish the CI artifact. Inbound contract is pinned sourceSha/imageDigest + environment and targetRevision. Output names are projectId, environment, desiredCommit, workflowRunId, requested imageDigest, observedDigest, rollout and smoke (HTTP readiness), plus optional Olympus runId and workflowRevision.
+
+## 9. Architecture decisions
+
+[ADR-0001 — Use Helios desired state and GitHub Actions for the first live deployment](adr/0001-delivery-boundary.md).
+
+## 10. Quality requirements
+
+Preserve the exact revision on retry. Emit attributable outcomes for every run. Do not fall back to another target or substitute a new artifact at deploy time.
+
+## 11. Risks and technical debt
+
+**Hard rule:** An overlay does not prove a live workload or secret environment. The known Infisical project returned no matching staging environment. Personal Azure backend access is unverified. Keep live writes disabled until configured identities, namespace, secret binding, data, bot and smoke endpoint are verified.
+
+**Owner:** Olympus delivery lead. **Due:** before the affected live workflow is enabled. Use a dedicated staging namespace and explicit target binding. Its final DNS, bot, database and credential references may be decided after preflight. Existing shared infrastructure remains owned by Helios.
+
+## 12. Glossary
+
+- **Desired commit** — Git commit containing the desired deployment record.
+- **Observed digest** — runtime image identity confirmed independently of the requested version.
+- **Evidence** — redacted outcome or pointer scoped to the specific attempt.
