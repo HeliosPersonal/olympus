@@ -1,0 +1,50 @@
+# Olympus implementation sequence
+
+Use this file to choose the next feature and to check prerequisites spanning repositories. Each feature's `tasks.json` handles dependencies inside that feature. [Roadmap](roadmap.md) owns the product increments. [Idea brief](idea-brief.md) owns owner decisions.
+
+## Start here
+
+1. Reuse prior access evidence and refresh only checks that affect the first staging deployment. Run the independent discovery cards in [agent-tasks.md](agent-tasks.md) and review their reports together.
+2. Start the repository and fixture tasks in [Helios delivery](features/helios-delivery/spec.md) and [Project onboarding](features/project-onboarding/spec.md). Keep Helios and Constant Learning changes in their own repositories. Olympus holds the contracts and verification evidence.
+3. Build [Durable execution](features/durable-execution/spec.md) against the onboarded project contract. Run both clients with the shared synthetic fixture before granting either client write access to an application repository.
+4. Compose [Staging evidence](features/staging-evidence/spec.md) with the durable runner and the verified Helios staging route. The pilot milestone is one task whose CI, exact observed image digest, E2E and observation evidence can be inspected with the browser closed during execution.
+5. Exercise [Production promotion](features/production-promotion/spec.md) and prove the denial path before any live promotion. [Project provisioning](features/project-provisioning/spec.md) reuses the staged delivery path. Serialize work across these two features if they edit the same release contract or route.
+6. Start [Incident triage](features/incident-triage/spec.md) with an authenticated recorded signal, a bounded evidence review and one linked backlog task. Observe its quality before expanding automatic handling beyond the pilot.
+
+## Repository lanes and baseline checks
+
+| Repository | Existing seams to inspect first | Baseline verification |
+|---|---|---|
+| Olympus | `engine.js` owns the current simulated DAG; `portal-api.js` owns the local SQLite/API boundary; `runners.js` defines runtime presets; `src.jsx`, `canvas.jsx`, `operations.jsx` and `panels.jsx` own current UI entry points. | `npm run build`, `npm test`, and the relevant Playwright suite (`npm run e2e` for the whole portal). |
+| Helios | `terraform/`, the Azure backend declaration and existing `.github/workflows/deploy.yml`. | Formatting, validation, rendered manifests, and an authorized plan tied to the intended backend before applying. |
+| Constant Learning | `k8s/overlays/`, `.github/workflows/ci-cd.yml`, deployment docs, application and Mini App test conventions. | Run its relevant build/tests, render the selected Kustomize overlay and separately record gated integration checks. |
+
+Before implementation in any of these repositories, inspect its current status and instructions and take the task's base revision from that repo. Report actual build/test output and anything skipped. Changes spanning repos produce separate reviewable diffs with execution order recorded here.
+
+## Shared contracts
+
+| Concept | Stable inputs and identity | Authority |
+|---|---|---|
+| Project registration | Stable `projectId` and repository provider ID. V1 registers the whole repository. Preview records `discoverySha`. Environment inventory has its namespace and independent secret reference. | Olympus stores the registration. Helios owns deployable target state. |
+| Workflow | Versioned DAG, ordered selected environments, role and runtime bindings, budget and stop policy. A run snapshots the workflow revision, selected configuration and `baseSourceSha`, freshly resolved from the configured ref when starting. | Olympus runner records durable state. The browser requests and observes. |
+| Release target | `{projectId, environment, namespace, sourceSha, imageDigest}`. `sourceSha` identifies the commit that built the candidate image; it can differ from both discovery and run base. An immutable desired Git commit names the deployment intent. | Helios Git owns intent. GitHub Actions performs changes. |
+| Delivery evidence | `{projectId, environment, desiredCommit, workflowRunId, observedDigest?, rollout, smoke}`. Verified rollout requires an observed digest. CI smoke reports workload readiness; Olympus records its learner journey independently. Olympus associates a task/run, verification evidence and observation window. | Evidence originating from CI and monitoring corroborates observed state. |
+| Production approval | Project, production environment, exact source SHA and digest, staging evidence reference and desired revision. Changed evidence or version needs a new decision. | Owner approves. The delivery path enforces the decision. |
+| Incident | Project, environment, service and fingerprint. Attach the observed digest when known, then correlate to a release. | Telemetry records the signal. Olympus deduplicates and links findings or backlog items. |
+
+Use an idempotency key before crossing a write boundary and reconcile against the external resource before retrying an ambiguous outcome. Record reference IDs and redacted results. Store neither secret values nor local credentials in task packets, CI evidence or model logs. A missing permission, unknown ownership, uncertain rollout or absent evidence must be visible to the owner.
+
+## Defaults carried into specification
+
+These are reversible planning assumptions. Change them in the relevant feature design if test evidence warrants it.
+
+- Keep staging and production available by default for new projects. Select any configured environment subset and order per workflow. Existing production-only projects require no artificial staging; promote them through a spec-defined substitute verification gate and explicit manual approval.
+- In-scope findings may be retried once from a verified checkpoint if budget and permissions allow. Repeated, out-of-scope or production-impacting findings remain attached to the task and require owner decision before a change in scope. An observed regression after release can create one linked backlog item. Automatic release, rollback or deletion is excluded from triage.
+- Prototype and fixtures can be implemented with local fakes. Live gates remain explicit. They include a working personal Azure identity before Terraform plan/apply, a dedicated Infisical staging environment and isolated bot/data before a Constant Learning smoke run, and negative evidence that all production entry points reject an unapproved version.
+- Set one owner for every mutable file/path at a time. Shared portal routes and store composition form a serialized lane, even when separate feature DAGs allow parallel work.
+
+## Assignment and escalation
+
+Start with the exact Markdown file referenced by a feature's `tasks.json`. Business intent, acceptance tests and action boundaries are identical in both clients. Choose a runtime from what the local installation actually exposes, using [the routing policy](agent-tasks.md#model-routing). Put the role/tier outside the acceptance criteria using [task routing](task-routing.md). Each worker returns the same [evidence packet](task-execution-contract.md).
+
+A straightforward docs or inspection task starts with Haiku or the appropriate small Codex model. A scoped code/test task starts with Sonnet or Sol. Terra is useful for visual checks. Use stronger independent judgment for authorization, migrations, incident ambiguity and approval enforcement. Escalate from a cheaper model when one focused retry leaves the evidence incomplete or an invariant is still in doubt. Preserve the same task and checkpoint. Record actual model, attempt count, latency, and provider cost or an explicitly marked estimate. Never drop a safety check to avoid an escalation.
