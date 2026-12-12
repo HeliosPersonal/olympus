@@ -61,3 +61,7 @@ Incident. One finding per scoped correlation key.
 Create mounted temporary stores with an existing workspace. Verify new tables migrate additively, without changing fixture project IDs or overwriting workspace revisions. Run overlapping confirmation or retry transactions and preserve the original commitment exactly once. Down migration should follow the repository's migration convention after proving backup, or disable the feature and preserve the additive records.
 
 The initialized store lives behind the server. Legacy workspace JSON reads can expose summary metadata via the existing mapper. Unrelated legacy writes must not replace server-authoritative records. Authorize and reconcile inside the same transaction when a transition updates both stores.
+
+## Staged migration
+
+[Apply](migrations/01_create_operational_incidents.up.sql) · [Revert](migrations/01_create_operational_incidents.down.sql). These additive tables preserve the pre-existing workspace and signal tables.

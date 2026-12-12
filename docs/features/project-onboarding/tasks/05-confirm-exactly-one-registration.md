@@ -65,6 +65,8 @@ spec.md §5, AC-05, verbatim — [criterion](../spec.md#5-acceptance-criteria).
 
 ## Checklist
 
+- Confirm the baseRef from the same authorized preview. A branch rename requires explicit re-confirmation.
+
 - [ ] Read the live repository and confirm the indicated insertion points.
 - [ ] Add the named failure or acceptance test first.
 - [ ] Implement the smallest bounded change. Reuse existing roles, data and UI primitives.

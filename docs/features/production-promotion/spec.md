@@ -24,7 +24,7 @@ Require human approval for the exact staged candidate and current destination. E
 
 ## 3. Non-goals
 
-Automatic approval, autonomous rollback, migration of other applications and read access to secret values are outside this slice. Constant Learning requires staging evidence. A future production-only route must specify and test equivalent pre-release verification before it can enable production writes.
+Automatic approval, autonomous rollback, migration of other applications and read access to secret values are outside this slice. Constant Learning pilot production requires a staging dependency before its manual gate. The environment selector still supports staging-only and production-only. A production gate that relies on staging is valid only when eligible staging verification is a transitive prerequisite in the workflow graph; visual position is insufficient. A production-only workflow can validate configuration and rehearse; actual production writes remain disabled until a separately implemented equivalent pre-release verification policy succeeds, with manual approval still required.
 
 ## 4. User stories
 
@@ -38,9 +38,9 @@ Automatic approval, autonomous rollback, migration of other applications and rea
 
 ### AC-01 (US-01) — Model a single-use approval for the exact candidate
 
-**Given** a verified staging outcome with a CI candidate and a known production target revision
+**Given** a workflow whose production step depends on prior canonical staging readiness for the exact CI candidate and known production target revision
 **When** the owner approves that candidate
-**Then** a canonical approval tuple binds the actor, staging evidence, source SHA, image digest and target revisions, and any change invalidates or supersedes it
+**Then** a canonical manual approval binds actor, staging evidence, source SHA, image digest and target revisions; changed proof invalidates it and invalid ordering or production-only without equivalent proof cannot approve
 
 ### AC-02 (US-01) — Persist decisions and reserve a dispatch exactly once
 
@@ -89,6 +89,12 @@ Automatic approval, autonomous rollback, migration of other applications and rea
 - Retries and replays must preserve the identity of the originally approved or requested revision.
 - Every run must yield an attributable state and timestamped evidence references or an explicit blocked/inconclusive result.
 - A failed integration prerequisite cannot cause fallback to a different target.
+
+### Observable quality gates
+
+- 0 protected production writes without a valid trusted claim in negative fixtures.
+- 1 durable promotion claim per authorized immutable operation.
+- Observation duration and healthy thresholds: release owner confirms before enabling live promotion.
 
 ## 6.1 Security / privacy
 

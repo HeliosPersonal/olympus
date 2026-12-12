@@ -1,11 +1,11 @@
 ---
 id: "T3"
 title: "Persist monotonic signal deduplication"
-layer: "infra"
+layer: "migration"
 deps: ["T1"]
 blocks: ["T4"]
 acs: ["AC-03"]
-files_hint: ["incident-triage/store.js", "test/incident-signal-dedup.test.js"]
+files_hint: ["docs/features/incident-triage/migrations/01_create_operational_incidents.up.sql", "docs/features/incident-triage/migrations/01_create_operational_incidents.down.sql", "incident-triage/store.js", "test/incident-signal-dedup.test.js"]
 owner: "Balanced implementer"
 estimate: "S"
 context_budget: "S"
@@ -38,6 +38,8 @@ Verify signal provenance and deduplicate by stable project-scoped identity. Work
 sad.md §§5–6, T3, abridged — [SAD §§5–6](../sad.md#5-building-block-view) · [ADR 0001](../adr/0001-verify-signal-provenance-and-deduplicate-by-stable-project-scoped-identity.md).
 
 ## Data delta
+
+Staged SQL: [up](../migrations/01_create_operational_incidents.up.sql) and [down](../migrations/01_create_operational_incidents.down.sql). Promote together using the repository migration convention. Revert on a disposable fixture only.
 
 See `operational_signal_receipts`, `operational_incidents` in the [data model](../data-model.md#entities) for field and key definitions applicable to this operation.
 
@@ -80,6 +82,8 @@ spec.md §5, AC-03, verbatim — [criterion](../spec.md#5-acceptance-criteria).
 sad.md §6, T3, abridged — [runtime](../sad.md#6-runtime-view).
 
 ## Definition of Done
+
+- Apply and revert the staged migration on an isolated SQLite fixture without changing legacy workspace rows, then pass test/incident-signal-dedup.test.js.
 
 The named integration check “collapse concurrent duplicate signal deliveries” passes and the task records build and relevant suite output.
 

@@ -19,7 +19,7 @@ The live pilot is Constant Learning. Helios owns desired deployment state, GitHu
 
 ## 3. Context and scope
 
-The owner, Olympus portal, application repository, Helios repository, GitHub Actions, Kubernetes, Infisical and Azure backend are separate actors or boundaries. Automatic approval, autonomous rollback, migration of other applications and read access to secret values are outside this slice. Constant Learning requires staging evidence. A future production-only route must specify and test equivalent pre-release verification before it can enable production writes.
+The owner, Olympus portal, application repository, Helios repository, GitHub Actions, Kubernetes, Infisical and Azure backend are separate actors or boundaries. Automatic approval, autonomous rollback, migration of other applications and read access to secret values are outside this slice. Constant Learning pilot production requires a staging dependency before its manual gate. The environment selector still supports staging-only and production-only. A production-only workflow can validate configuration and rehearse; actual production writes remain disabled until a separately implemented equivalent pre-release verification policy succeeds, with manual approval still required.
 
 ```mermaid
 flowchart LR
@@ -30,6 +30,34 @@ flowchart LR
   CI --> Cluster[Helios K3s]
   CI --> Evidence[CI evidence]
   Evidence --> Olympus
+```
+
+
+```mermaid
+C4Context
+  Person(operator, "Production approver and observer")
+  System(feature, "Production Promotion", "Owns the feature-specific policy and durable evidence")
+  System_Ext(provider, "Protected GitHub workflow and production observation provider")
+  Rel(operator, feature, "Requests work or inspects evidence")
+  Rel(feature, provider, "Uses a verified trust boundary")
+```
+
+```mermaid
+C4Container
+  Person(owner, "Production approver")
+  System_Boundary(olympus, "Olympus release authority") {
+    Container(api, "Decision and CI claim API", "Node")
+    ContainerDb(store, "Approval and dispatch records", "SQLite")
+    Container(worker, "Post-release observer", "Worker")
+  }
+  System_Ext(ci, "Protected GitHub workflow")
+  System_Ext(target, "Production and telemetry")
+  Rel(owner, api, "Approves or rejects exact candidate")
+  Rel(api, store, "Records decision and atomic claim")
+  Rel(ci, api, "Authenticates and claims one authorized operation")
+  Rel(ci, target, "Deploys after claim")
+  Rel(worker, target, "Observes the deployed version")
+  Rel(worker, store, "Records outcome or finding")
 ```
 
 ## 4. Solution strategy
@@ -48,7 +76,7 @@ Olympus records an authenticated manual decision, GitHub Actions verifies the ex
 
 ## 6. Runtime view
 
-Show the staged evidence and manifest candidate. Approval pins projectId, runId, sourceSha, imageDigest, stagingEvidenceId, staging targetRevision, production targetRevision and the approved promotion identifier; before deployment the protected workflow authenticates to the Olympus authority and uses a claim port to validate the exact desiredCommit and authorize a single execution; retry succeeds only for the already-bound operation identity. Serialize and deduplicate by candidate and target. Record observed digest and the bounded observation result. On missing signals, surface a finding with an inconclusive state.
+Before enabling production, validate that the dependency graph has a prior applicable staging verification gate for this pilot. Reject missing proof or production-before-staging with an actionable diagnostic. A workflow with no production target still runs its selected staging targets; a production-only workflow has no deploy authority until equivalent pre-release verification is implemented and explicitly enabled. Show the staged evidence and manifest candidate. Approval pins projectId, runId, sourceSha, imageDigest, stagingEvidenceId, staging targetRevision, production targetRevision and the approved promotion identifier; before deployment the protected workflow authenticates to the Olympus authority and uses a claim port to validate the exact desiredCommit and authorize a single execution; retry succeeds only for the already-bound operation identity. Serialize and deduplicate by candidate and target. Record observed digest and the bounded observation result. On missing signals, surface a finding with an inconclusive state.
 
 [Sequence and recovery](sequences.md).
 

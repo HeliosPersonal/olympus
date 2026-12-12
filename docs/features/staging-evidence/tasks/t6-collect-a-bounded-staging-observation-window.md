@@ -34,7 +34,7 @@ This task delivers timestamped deduped telemetry adapter and restart-safe window
 
 ## Inlined context
 
-> Pin candidate and target revision. Record dispatch key and requested desiredCommit. Compare DeliveryEvidence to projectId, environment, desiredCommit, workflowRunId and imageDigest. A wrong digest blocks. Run synthetic smoke for that same deployment, then pin observation start/end and samples. On missing/negative evidence keep the task blocked and append a structured finding.
+> Pin candidate, requested desiredCommit, dispatch key and target revision. Authenticate the expected workflow; compare envelope project, environment, namespace, sourceSha, imageDigest, desiredCommit, workflowRunId, producerWorkflowRunId and targetRevision to the verified operation. Keep its redacted projection separate. Run the pinned project smoke profile against the verified digest and target generation. Compare authoritative generation at window start, during sampling and before committing the verdict; missing proof or takeover denies ready and appends a finding.
 
 — `sad.md §6, runtime view, verbatim` · [source](../sad.md)
 
@@ -52,7 +52,7 @@ If the code disagrees with a referenced assumption, capture the discrepancy and 
 
 ## Data delta
 
-> Proposed records: delivery_intents(run_id, operation_key, project_id, environment, target_revision, source_sha, image_digest, desired_commit, workflow_run_id, status), verified_delivery_evidence(intent_id, observed_digest, rollout_json, smoke_json, captured_at), staging_evidence(staging_evidence_id, run_id, intent_id, policy_revision, smoke_ref, observation_ref, verdict, created_at), staging_samples(evidence_id, signal_id, event_id, observed_at, outcome). Unique operation_key and (evidence_id, signal_id, event_id). Keep immutable audit refs for superseded evidence.
+> Proposed records: delivery_intents(intent_id, run_id, operation_key, project_id, environment, namespace, target_revision, source_sha, image_digest, desired_commit, workflow_run_id, status), verified_delivery_evidence(evidence_ref, intent_id, producer_workflow_run_id, observed_digest, target_generation, rollout_json, smoke_json, captured_at), staging_evidence(staging_evidence_id, run_id, intent_id, policy_revision, delivery_evidence_ref, target_generation, smoke_profile_id, smoke_profile_revision, smoke_ref, observation_ref, verdict, created_at), staging_samples(evidence_id, signal_id, event_id, observed_at, outcome, observed_digest, target_generation). Unique operation_key and (evidence_id, signal_id, event_id). Accept samples only with the verified candidate digest and target generation; mismatches and unavailable observation become findings. A ready verdict requires a delivery reference from the same intent and a matching target generation. Smoke evidence pins the profile ID and revision. Keep immutable audit refs for superseded evidence.
 
 — `data-model.md §Entities, pilot records, verbatim` · [source](../data-model.md)
 
@@ -64,14 +64,15 @@ No new public endpoint. Reuse the versioned task and evidence types.
 
 ### AC-06 — error
 
-> **Given** a policy defines a time window and required signals
-> **When** collection resumes after restart or receives duplicate samples
-> **Then** coverage uses unique timestamped evidence and missing signals remain unknown until the deadline.
+> **Given** a policy defines a time window and required signals for a pinned digest and target generation
+> **When** collection resumes after restart, receives duplicates or observes a replacement during the window
+> **Then** coverage counts only unique timestamped samples for the pinned digest and generation; missing coverage remains unknown, and takeover invalidates the window.
 
 — `spec.md §5, AC-06, verbatim` · [source](../spec.md)
 
 ## Checklist
 
+- Test an overlapping rollout for a different digest and a replacement at the same digest with a new generation; verify no replacement sample credits the original window.
 - Keep writes within the listed modules, in a task worktree when using both clients.
 - Add a failing acceptance check based on the quoted scenario, implement the smallest change and rerun it.
 - Run the applicable build and tests. Mark any real GitHub, Kubernetes, identity or CLI check skipped when not configured.

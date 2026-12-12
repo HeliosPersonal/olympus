@@ -136,9 +136,9 @@ Owner means the managing user; Observer means a read-only user; Operator means t
 
 ### AC-09 (US-09) — cross-context
 
-**Given** a starter project has a selected staging target, an applied Helios target and a verified candidate version
-**When** the existing staging delivery records the rollout and smoke checks
-**Then** Olympus shows the starter as verified on staging only for the matching observed version and leaves production untouched
+**Given** a starter project has an applied Helios staging target, verified candidate digest and an approved, versioned project smoke profile
+**When** the existing staging delivery evaluates the idempotently linked starter task and run
+**Then** Olympus shows verified staging only for a matching canonical ready verdict with rollout, project smoke and complete observations; production is untouched
 
 ## 6. Non-functional requirements
 
@@ -148,6 +148,12 @@ Owner means the managing user; Observer means a read-only user; Operator means t
 | Recoverability | Preserve last completed work and explicit missing evidence when a provider fails. | Inject failures before recording the provider result. |
 | Observability | Distinguish success, conflict, unavailable dependency and blocked authorization. | Review structured audit evidence and sanitized failure tests. |
 | Response time and load | No numeric production SLO adopted. | Measure a synthetic baseline before setting thresholds for live rollout. |
+
+### Observable quality gates
+
+- 1 external resource identity per approved per-plan operation across retries.
+- 0 writes before confirmation or against an unapproved target.
+- Preview lifetime and recovery deadline: platform owner confirms before enabling live provisioning.
 
 ## 6.1 Security / privacy
 

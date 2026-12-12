@@ -11,7 +11,7 @@ target_surfaces: [backend-service, worker]
 
 ## 1. Introduction and goals
 
-Prove access independently and deploy one immutable Constant Learning candidate to an isolated staging namespace from Helios desired state, with rollout and HTTP readiness evidence. [Canonical spec](spec.md).
+Prove access independently and deploy one candidate built by the isolated Constant Learning staging producer to an isolated staging namespace from Helios desired state, with rollout and HTTP readiness evidence. [Canonical spec](spec.md).
 
 ## 2. Constraints
 
@@ -32,6 +32,33 @@ flowchart LR
   Evidence --> Olympus
 ```
 
+
+```mermaid
+C4Context
+  Person(operator, "Release owner")
+  System(feature, "Helios Delivery", "Owns the feature-specific policy and durable evidence")
+  System_Ext(provider, "GitHub Actions, K3s, Infisical and personal Azure backend")
+  Rel(operator, feature, "Requests work or inspects evidence")
+  Rel(feature, provider, "Uses a verified trust boundary")
+```
+
+```mermaid
+C4Container
+  Person(owner, "Release owner")
+  System_Boundary(delivery, "Helios delivery") {
+    Container(state, "Desired deployment revision", "Git")
+    Container(ci, "Protected staging workflow", "GitHub Actions")
+    Container(evidence, "Delivery evidence", "CI artifact")
+  }
+  System_Ext(cluster, "Helios K3s")
+  System_Ext(olympus, "Olympus staging evidence")
+  Rel(owner, state, "Reviews the target and candidate")
+  Rel(ci, state, "Reads pinned deployment intent")
+  Rel(ci, cluster, "Applies and observes a scoped target")
+  Rel(ci, evidence, "Publishes rollout and HTTP readiness")
+  Rel(olympus, evidence, "Verifies delivery provenance")
+```
+
 ## 4. Solution strategy
 
 Use one desired record per project and environment in Helios. Build and test in the application repo. The Helios workflow reads the desired commit and applies only the pinned digest to the authorized namespace. Azure-backed Terraform stays in the infrastructure boundary.
@@ -48,7 +75,7 @@ Use one desired record per project and environment in Helios. Build and test in 
 
 ## 6. Runtime view
 
-Constant Learning CI builds a digest. The staging owner reviews the desired change. Helios Actions validates the candidate provenance, checks stage bindings, serializes target updates, renders the pinned revision, applies, verifies observed digest and checks the isolated HTTP readiness endpoint. Failures produce evidence without claiming staged verification.
+A dedicated Constant Learning staging candidate producer builds a digest from an approved non-main ref. It has no production dispatch, deploy credential or repository write authority. The staging owner reviews the desired change. Helios Actions validates the candidate provenance including the staging-only producer workflow identity and pinned source, checks stage bindings, serializes target updates, renders the pinned revision, applies, verifies observed digest and checks the isolated HTTP readiness endpoint. Failures produce evidence without claiming staged verification.
 
 [Sequence and recovery](sequences.md) · [CI evidence contract](contracts/delivery-evidence.md).
 
@@ -58,9 +85,9 @@ Start with local replay and CI fixtures, then stage in Helios using separate nam
 
 ## 8. Crosscutting concepts
 
-No DB changes. Helios stores a versioned target record with projectId, environment, namespace, sourceSha, imageDigest, targetRevision and references to external configuration. CI emits redacted deployment evidence keyed by projectId + environment + desiredCommit + workflowRunId. Evidence carries runId and workflowRevision when initiated by Olympus, plus observedDigest, rollout, smoke (HTTP readiness evidence), and an artifact reference.
+No DB changes. Helios stores a versioned target record with projectId, environment, namespace, sourceSha, imageDigest, targetRevision and references to external configuration. CI emits redacted deployment evidence keyed by projectId + environment + desiredCommit + workflowRunId. Evidence carries the source SHA, target revision and producing workflow run ID, along with runId and workflowRevision when initiated by Olympus. A verified outcome additionally carries its observed digest, authoritative target generation and artifact reference. Workload HTTP readiness evidence never substitutes for Olympus smoke.
 
-Internal — no API surface. Read a versioned Git record and publish the CI artifact. Inbound contract is pinned sourceSha/imageDigest + environment and targetRevision. Output names are projectId, environment, desiredCommit, workflowRunId, requested imageDigest, observedDigest, rollout and smoke (HTTP readiness), plus optional Olympus runId and workflowRevision.
+Internal — no API surface. Read a versioned Git record and publish the CI artifact. Inbound contract is pinned sourceSha/imageDigest + environment and targetRevision. The output schema includes schema version, projectId, environment, namespace, desiredCommit, workflowRunId, producerWorkflowRunId, requested sourceSha and imageDigest, targetRevision, rollout, workload readiness, capturedAt, and the optional observed digest/generation and Olympus correlation pair. See the [CI artifact contract](contracts/delivery-evidence.md).
 
 ## 9. Architecture decisions
 

@@ -9,8 +9,10 @@
       "acs": [
         "AC-01"
       ],
-      "dod": "Pass the planned test for AC-01 in `tests/staging-store.test.js` and record verification output.",
+      "dod": "Pass migration apply/revert and the planned test for AC-01 in tests/staging-store.test.js and record verification output.",
       "files_hint": [
+        "docs/features/staging-evidence/migrations/01_create_staging_evidence.up.sql",
+        "docs/features/staging-evidence/migrations/01_create_staging_evidence.down.sql",
         "lib/staging/store.js",
         "tests/staging-store.test.js"
       ],
@@ -25,7 +27,7 @@
       "acs": [
         "AC-02"
       ],
-      "dod": "Pass the planned test for AC-02 in `tests/staging-contract.test.js` and record verification output.",
+      "dod": "Test the authenticated CI intake against required provenance and show the redacted projection is rejected as input.",
       "files_hint": [
         "lib/staging/contract.js",
         "tests/staging-contract.test.js"
@@ -81,7 +83,7 @@
       "acs": [
         "AC-05"
       ],
-      "dod": "Pass the planned test for AC-05 in `tests/staging-smoke.test.js` and record verification output.",
+      "dod": "Run two project-specific profile fixtures and reject mismatched profile, candidate digest or generation.",
       "files_hint": [
         "lib/staging/smoke.js",
         "tests/staging-smoke.test.js"
@@ -100,7 +102,7 @@
       "acs": [
         "AC-06"
       ],
-      "dod": "Pass the planned test for AC-06 in `tests/staging-observe.test.js` and record verification output.",
+      "dod": "Pass restart, deduplication and mid-window takeover tests; prove no replacement sample credits the original run.",
       "files_hint": [
         "lib/staging/observe.js",
         "tests/staging-observe.test.js"
@@ -120,7 +122,7 @@
       "acs": [
         "AC-07"
       ],
-      "dod": "Pass the planned test for AC-07 in `tests/staging-verdict.test.js` and record verification output.",
+      "dod": "Permit readiness only with complete pinned proof and a final authoritative generation check; retain superseded outcomes without authorizing promotion.",
       "files_hint": [
         "lib/staging/verdict.js",
         "tests/staging-verdict.test.js"

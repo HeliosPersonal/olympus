@@ -9,7 +9,7 @@
       "acs": [
         "AC-01"
       ],
-      "dod": "The named contract check “read fixtures from provider” passes and the task records build and relevant suite output.",
+      "dod": "The named contract check \u201cread fixtures from provider\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "project-onboarding/provider.js",
         "test/project-onboarding-provider.test.js"
@@ -27,7 +27,7 @@
       "acs": [
         "AC-02"
       ],
-      "dod": "The named unit check “normalize trigger evidence with unknowns” passes and the task records build and relevant suite output.",
+      "dod": "The named unit check \u201cnormalize trigger evidence with unknowns\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "project-onboarding/inventory.js",
         "test/project-inventory.test.js"
@@ -43,7 +43,7 @@
       "acs": [
         "AC-03"
       ],
-      "dod": "The named unit check “reject invalid binding selection” passes and the task records build and relevant suite output.",
+      "dod": "The named unit check \u201creject invalid binding selection\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "project-onboarding/bindings.js",
         "test/project-bindings.test.js"
@@ -54,15 +54,17 @@
     {
       "id": "T4",
       "title": "Persist previews with revision checks",
-      "layer": "infra",
+      "layer": "migration",
       "deps": [
         "T2"
       ],
       "acs": [
         "AC-04"
       ],
-      "dod": "The named integration check “restore and expire a pinned inventory preview” passes and the task records build and relevant suite output.",
+      "dod": "Apply and revert the staged migration on an isolated SQLite fixture without changing legacy workspace rows, then pass test/project-preview-store.test.js.",
       "files_hint": [
+        "docs/features/project-onboarding/migrations/01_create_onboarding_records.up.sql",
+        "docs/features/project-onboarding/migrations/01_create_onboarding_records.down.sql",
         "project-onboarding/previews.js",
         "test/project-preview-store.test.js"
       ],
@@ -80,7 +82,7 @@
       "acs": [
         "AC-05"
       ],
-      "dod": "The named integration check “confirm registration idempotently” passes and the task records build and relevant suite output.",
+      "dod": "The named integration check \u201cconfirm registration idempotently\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "project-onboarding/register.js",
         "test/project-register.test.js"
@@ -98,7 +100,7 @@
       "acs": [
         "AC-06"
       ],
-      "dod": "The named integration check “deny observer onboarding attempts” passes and the task records build and relevant suite output.",
+      "dod": "The named integration check \u201cdeny observer onboarding attempts\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "portal-api.js",
         "test/project-onboarding-http.test.js"
@@ -116,7 +118,7 @@
       "acs": [
         "AC-07"
       ],
-      "dod": "The named e2e-through-UI check “show rescan differences before confirmation” passes and the task records build and relevant suite output.",
+      "dod": "The named e2e-through-UI check \u201cshow rescan differences before confirmation\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "operations.jsx",
         "src.jsx",
@@ -135,7 +137,7 @@
       "acs": [
         "AC-08"
       ],
-      "dod": "The named e2e-through-UI check “recover discovery without losing approved records” passes and the task records build and relevant suite output.",
+      "dod": "The named e2e-through-UI check \u201crecover discovery without losing approved records\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "tests/project-onboarding.spec.js",
         "test/fixtures/project-onboarding/"

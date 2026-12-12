@@ -1,0 +1,213 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const repoDirs = {
+  olympus: "olympus",
+  helios: "infrastructure-helios",
+  "constant-learning": "constant-learning",
+};
+const mixedRepoRoutes = {
+  "helios-delivery": {
+    T1: ["olympus", "metadata-only"],
+    T2: ["helios", "fixture-only"],
+    T3: ["helios", "fixture-only"],
+    T4: ["constant-learning", "fixture-only"],
+    T5: ["helios", "fixture-only"],
+    T6: ["helios", "fixture-only"],
+    T7: ["helios", "fixture-only"],
+    T8: ["olympus", "owner-gated-staging"],
+  },
+  "production-promotion": {
+    T1: ["olympus", "fixture-only"],
+    T2: ["olympus", "fixture-only"],
+    T3: ["olympus", "fixture-only"],
+    T4: ["helios", "fixture-only"],
+    T5: ["constant-learning", "fixture-only"],
+    T6: ["olympus", "fixture-only"],
+    T7: ["olympus", "fixture-only"],
+    T8: ["olympus", "owner-gated-production"],
+  },
+};
+const olympusFeatures = new Set([
+  "durable-execution", "incident-triage", "project-onboarding",
+  "project-provisioning", "staging-evidence",
+]);
+const slugFormat = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const idFormat = /^T[1-9][0-9]*$/;
+
+function git(checkout, ...args) {
+  return execFileSync("git", ["-C", checkout, ...args], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+}
+
+function rootOf(checkout) {
+  const full = realpathSync(checkout);
+  if (realpathSync(git(full, "rev-parse", "--show-toplevel")) !== full) {
+    throw new Error("Provide the root of the repository checkout.");
+  }
+  return full;
+}
+
+function readTask(catalog, feature, id) {
+  if (!slugFormat.test(feature) || !idFormat.test(id)) {
+    throw new Error("Expected a feature slug and task ID, for example helios-delivery T4.");
+  }
+  const route = mixedRepoRoutes[feature]?.[id]
+    ?? (olympusFeatures.has(feature) ? ["olympus", "fixture-only"] : undefined);
+  if (!route) throw new Error("No repository route registered for this task.");
+  const folder = `docs/features/${feature}`;
+  const manifest = JSON.parse(readFileSync(path.join(catalog, folder, "tasks.json"), "utf8"));
+  const task = manifest.tasks.find((candidate) => candidate.id === id);
+  if (!task) throw new Error("Task does not exist in the manifest.");
+  if (!task.file.startsWith(folder + "/tasks/") || !repoPath(task.file)) {
+    throw new Error("Task card must be inside the registered feature.");
+  }
+  if (!task.files_hint.length || !task.files_hint.every(repoPath)) {
+    throw new Error("Task has an invalid repository-relative path hint.");
+  }
+  const taskFile = realpathSync(path.join(catalog, task.file));
+  if (!isInside(catalog, taskFile)) throw new Error("Task card points outside the catalogue.");
+  return { task, route, taskFile };
+}
+
+function repoPath(value) {
+  if (typeof value !== "string" || !value || path.isAbsolute(value) || value.includes("\\") || value.includes("\0")) {
+    return false;
+  }
+  return value.replace(/\/$/, "").split("/").every((part) => part && part !== ".." && part !== "." && part !== ".git" && !part.startsWith(".env"));
+}
+
+function isInside(root, target) {
+  const rel = path.relative(root, target);
+  return rel && !path.isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + path.sep);
+}
+
+function checkWritablePaths(worktree, writePaths) {
+  for (const hint of writePaths) {
+    // Check the deepest existing ancestor. New lines of work often start with absent paths.
+    let current = path.join(worktree, hint);
+    while (current !== worktree) {
+      let resolved;
+      try {
+        resolved = realpathSync(current);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        current = path.dirname(current);
+        continue;
+      }
+      if (!isInside(worktree, resolved)) throw new Error(`Path hint leaves the task worktree: ${hint}`);
+      break;
+    }
+  }
+}
+
+function verifyOrigin(checkout, repo) {
+  const origin = git(checkout, "remote", "get-url", "origin");
+  const match = /^(?:https:\/\/github\.com\/|git@(?:github\.com|github-personal):|ssh:\/\/git@github\.com\/)([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(origin);
+  if (!match || match[1].toLowerCase() !== "heliospersonal" || match[2].toLowerCase() !== repoDirs[repo]) {
+    throw new Error("Checkout origin does not match the routed HeliosPersonal repository.");
+  }
+}
+
+function verificationFor(repo, task) {
+  if (repo === "olympus") {
+    const commands = [["npm", "run", "build"], ["npm", "test"]];
+    const specs = task.files_hint.filter((file) => file.endsWith(".spec.js"));
+    if (specs.length) commands.push(["npm", "run", "e2e", "--", ...specs]);
+    if (task.files_hint.includes("tests/")) commands.push(["npm", "run", "e2e"]);
+    return commands;
+  }
+  if (repo === "helios") {
+    const commands = [["python3", "-m", "unittest", "discover", "-s", "tests/delivery", "-p", "test_*.py"]];
+    if (task.files_hint.includes(".github/workflows/")) commands.unshift(["actionlint"]);
+    if (task.files_hint.includes("terraform/")) {
+      commands.unshift(
+        ["terraform", "-chdir=terraform", "fmt", "-check"],
+        ["terraform", "-chdir=terraform", "init", "-backend=false"],
+        ["terraform", "-chdir=terraform", "validate"],
+      );
+    }
+    return commands;
+  }
+  return [
+    ["dotnet", "build", "ConstantLearning.slnx"],
+    ["dotnet", "test", "ConstantLearning.Tests/ConstantLearning.Tests.csproj"],
+    ["actionlint"],
+    ["python3", "-m", "unittest", "discover", "-s", "tools/deployment", "-p", "test_*.py"],
+  ];
+}
+
+const defaultCatalog = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+export function planTask({ feature, id, catalog = defaultCatalog, workspace = path.dirname(catalog), base, checkout }) {
+  const catalogRoot = rootOf(catalog);
+  const { task, route: [repo, execution], taskFile } = readTask(catalogRoot, feature, id);
+  const sourceCheckout = rootOf(path.join(workspace, repoDirs[repo]));
+  verifyOrigin(sourceCheckout, repo);
+  const baseRevision = base ?? git(sourceCheckout, "rev-parse", "HEAD");
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(baseRevision)) {
+    throw new Error("Base revision must be a full Git commit hash.");
+  }
+  git(sourceCheckout, "cat-file", "-e", `${baseRevision}^{commit}`);
+
+  // Staged SQL stays in the catalogue. The migration card promotes it under migrations/ later.
+  const migrationPrefix = `docs/features/${feature}/migrations/`;
+  const stagedInputs = task.files_hint.filter((hint) => hint.startsWith(migrationPrefix));
+  const writePaths = task.files_hint.filter((hint) => !hint.startsWith(migrationPrefix));
+  if (task.layer === "migration") {
+    const up = stagedInputs.find((hint) => hint.endsWith(".up.sql"));
+    if (stagedInputs.length !== 2 || !up || !stagedInputs.includes(up.replace(/\.up\.sql$/, ".down.sql"))) {
+      throw new Error("Migration task requires both staged files.");
+    }
+    for (const hint of stagedInputs) {
+      if (!isInside(catalogRoot, realpathSync(path.join(catalogRoot, hint)))) {
+        throw new Error("A staged migration points outside the catalogue.");
+      }
+    }
+    writePaths.push("migrations/");
+  }
+
+  let verifiedWorktree = null;
+  if (checkout) {
+    const candidate = rootOf(checkout);
+    const commonDir = (root) => realpathSync(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"));
+    if (candidate === sourceCheckout || commonDir(candidate) !== commonDir(sourceCheckout)) {
+      throw new Error("Use a separate linked worktree of the routed repository.");
+    }
+    if (git(candidate, "rev-parse", "HEAD") !== baseRevision) {
+      throw new Error("Worktree HEAD does not match the pinned base revision.");
+    }
+    if (git(candidate, "status", "--short")) throw new Error("Task worktree has existing changes.");
+    checkWritablePaths(candidate, writePaths);
+    verifiedWorktree = candidate;
+  }
+
+  return {
+    feature, taskId: id, taskFile, repository: repo, sourceCheckout, baseRevision,
+    verifiedWorktree, writePaths, stagedInputs: stagedInputs.map((hint) => path.join(catalogRoot, hint)),
+    verification: execution === "fixture-only" ? verificationFor(repo, task) : [],
+    execution,
+  };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const { positionals, values } = parseArgs({
+      allowPositionals: true,
+      options: {
+        catalog: { type: "string" }, workspace: { type: "string" },
+        base: { type: "string" }, checkout: { type: "string" },
+      },
+    });
+    if (positionals.length !== 2) throw new Error("Usage: node tools/sdd/task-route.js FEATURE TASK_ID [--workspace DIR] [--base SHA] [--checkout WORKTREE]");
+    console.log(JSON.stringify(planTask({ feature: positionals[0], id: positionals[1], ...values }), null, 2));
+  } catch (error) {
+    console.error(`SDD task route: ${error.message}`);
+    process.exitCode = 1;
+  }
+}

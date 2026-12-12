@@ -79,13 +79,13 @@ The owner approved a Constant Learning pilot. The prototype snapshots a graph in
 
 **Given** a Codex adapter configured with a supported model
 **When** a portable fixture executes
-**Then** its normalized result passes the common contract, and an unavailable executable or unsupported model blocks before dispatch.
+**Then** its normalized result passes the common contract, the worker cannot read sentinel ambient credentials, MCP config or files outside its task checkout, and unavailable capability or containment blocks before dispatch.
 
 ### AC-05 (US-03) — error
 
 **Given** a Claude Code adapter configured with a supported model
 **When** the same portable fixture executes
-**Then** the normalized result meets the same acceptance criteria, with unavailable capabilities reported before dispatch.
+**Then** the normalized result meets the same acceptance criteria, the worker cannot read sentinel ambient credentials, MCP config or files outside its task checkout, and unavailable capability or containment blocks before dispatch.
 
 ### AC-06 (US-02) — cross-context
 
@@ -122,6 +122,12 @@ The owner approved a Constant Learning pilot. The prototype snapshots a graph in
 - Run and checkpoint writes are atomic across a process crash. Queue selection and lease updates require an indexed lookup.
 - Use injected clocks in tests. A recovered worker reconciles a known persisted attempt before issuing another external operation.
 - Publish provider usage and actual costs where available. Mark forecasts and unknown cost distinctly. Pilot budget and limits are owner configuration; synthetic tests own specific fixture limits.
+
+### Observable quality gates
+
+- 0 duplicate work claims under a fenced retry fixture.
+- 0 observable sentinel values or mounts from outside the authorized checkout.
+- Concurrency, aggregate budget and maximum runtime: owner confirms before enabling live CLI adapters.
 
 ## 6.1 Security / privacy
 

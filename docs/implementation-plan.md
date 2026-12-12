@@ -43,6 +43,20 @@ These are reversible planning assumptions. Change them in the relevant feature d
 - Prototype and fixtures can be implemented with local fakes. Live gates remain explicit. They include a working personal Azure identity before Terraform plan/apply, a dedicated Infisical staging environment and isolated bot/data before a Constant Learning smoke run, and negative evidence that all production entry points reject an unapproved version.
 - Set one owner for every mutable file/path at a time. Shared portal routes and store composition form a serialized lane, even when separate feature DAGs allow parallel work.
 
+## Planning closure and live hold points
+
+Use [SDD operating guide](sdd-operating-guide.md) for role separation and protected acceptance tests. The replayable task manifest is a planning input. The verified worktree, repository identity and per-task route are a separate execution prerequisite. See [task dispatch](sdd-task-dispatch.md).
+
+| Audit boundary | Decision for implementation |
+|---|---|
+| Constant Learning staging candidate | Prove a non-main build-only workflow or entry point. Production permissions are excluded from the staging producer. |
+| CI-to-Olympus evidence | Require authenticated producer provenance and exact target revision/digest. Issue a separately redacted read projection. Verify target generation at every observation boundary, including the final verdict. |
+| Production ordering | In the Constant Learning pilot the matching staging evidence precedes production approval. A production-only workflow needs a separately specified and tested equivalent-verification policy before live production is allowed. |
+| Import and first rollout | Persist the canonical execution branch during import. Provisioning assigns one idempotent starter task/run and consumes canonical evidence using the pinned smoke profile. |
+| Portable runner isolation | Both adapters need negative sentinel tests and fail closed before dispatch when the isolated home, checkout or explicit capability boundary cannot be verified. |
+
+The tests proving real worker containment and arbitrary live provider permissions are implementation and rollout gates. This planning pass supplies their acceptance criteria and fixtures. Model defaults stay advisory until the shared calibration passes.
+
 ## Assignment and escalation
 
 Start with the exact Markdown file referenced by a feature's `tasks.json`. Business intent, acceptance tests and action boundaries are identical in both clients. Choose a runtime from what the local installation actually exposes, using [the routing policy](agent-tasks.md#model-routing). Put the role/tier outside the acceptance criteria using [task routing](task-routing.md). Each worker returns the same [evidence packet](task-execution-contract.md).

@@ -4,7 +4,7 @@ title: "Expose authenticated start and event projections"
 layer: "ports"
 deps: ["T1", "T6", "T7"]
 blocks: ["T9"]
-acs: ["AC-08"]
+acs: ["AC-01", "AC-08"]
 files_hint: ["portal-api.js", "lib/execution/routes.js", "tests/execution-api.test.js"]
 owner: "Olympus implementer"
 estimate: "S"
@@ -30,7 +30,7 @@ step: ""
 
 — `spec.md §4, US-05, verbatim` · [source](../spec.md)
 
-This task delivers aPI role, project ownership, stale revision, read-only observer.
+This task covers fresh branch resolution, pinned idempotent Start, project ownership, stale revisions and observer permissions.
 
 ## Inlined context
 
@@ -62,6 +62,14 @@ No DB changes. Use reads and writes from the execution service as scoped to this
 
 ## Acceptance criteria
 
+### AC-01 — happy path
+
+> **Given** an authorized backlog task at workflow revision R and a configured base ref that has moved since project discovery
+> **When** start is received twice with the same idempotency key and a new workflow is saved after the first start
+> **Then** both responses identify one run pinned to workflow revision R and the base SHA resolved at the first start, regardless of the older discovery SHA.
+
+— `spec.md §5, AC-01, verbatim` · [source](../spec.md)
+
 ### AC-08 — authorization
 
 > **Given** two project scopes and an observer
@@ -86,4 +94,4 @@ No DB changes. Use reads and writes from the execution service as scoped to this
 
 ## Definition of Done
 
-Pass the planned test for AC-08 in `tests/execution-api.test.js` and record verification output. Live credentials, production promotion or broad repository/cluster writes require an explicit grant.
+Pass the planned API tests for AC-01 and AC-08 in `tests/execution-api.test.js` and record verification output. Live credentials, production promotion or broad repository/cluster writes require an explicit grant.

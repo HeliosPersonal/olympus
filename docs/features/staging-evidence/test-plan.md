@@ -17,12 +17,12 @@ Use unit tests for reducers and contracts, SQLite or API integration for persist
 | Acceptance | Task | Proposed test | Proof |
 | --- | --- | --- | --- |
 | AC-01 | 01 | tests/staging-store.test.js | Intent, evidence and event uniqueness |
-| AC-02 | 02 | tests/staging-contract.test.js | ReleaseTarget and DeliveryEvidence validation with mock source, including verified rollout without digest (invalid) and timeout without digest (valid incomplete envelope) |
+| AC-02 | 02 | tests/staging-contract.test.js | Authenticated intake and redacted projection with mock source. Reject missing producer provenance and verified rollout without digest or generation. Retain authenticated timeouts as non-ready partial evidence. |
 | AC-03 | 03 | tests/staging-delivery.test.js | Authorized Actions dispatch seam and authenticated outcome lookup |
 | AC-04 | 04 | tests/staging-rollout.test.js | Observed artifact comparison plus explicit incomplete state |
-| AC-05 | 05 | tests/staging-smoke.test.js | Staging fixture start lesson, answer card, verify persisted progress |
-| AC-06 | 06 | tests/staging-observe.test.js | Timestamped deduped telemetry adapter and restart-safe window |
-| AC-07 | 07 | tests/staging-verdict.test.js | Exact digest, smoke, completed observations and supersession |
+| AC-05 | 05 | tests/staging-smoke.test.js | Resolve pinned per-project profile. Constant Learning starts a lesson, answers a card and checks persisted progress; an approved starter runs its own isolated fixture. Reject profile/generation mismatch. |
+| AC-06 | 06 | tests/staging-observe.test.js | Restart-safe timestamped telemetry and per-candidate deduplication. Replace the workload mid-window using the same digest but a different generation, then with a different digest; neither may verify the old window. |
+| AC-07 | 07 | tests/staging-verdict.test.js | Exact digest/generation, pinned profile, complete observations and supersession. An authoritative generation change immediately before the final verdict denies ready. |
 | AC-08 | 08 | tests/staging-api.test.js | Existing project authorization and immutable handoff payload |
 | AC-09 | 09 | tests/staging-evidence.spec.js | Reuse run card, audit entries, status tags and evidence links |
 | AC-10 | 10 | package.json | End-to-end mock outcomes and a scoped real-host checklist |

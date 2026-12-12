@@ -42,3 +42,5 @@ Use synthetic organizations, repositories, credentials, roles, targets, event id
 ## CI placement
 
 Run unit, integration and contract tests on every candidate change. Run the browser journeys for affected views before merging. Treat a live adapter check as a separate authorized readiness operation. Any skipped live check must be reported.
+
+Base-ref fixture: choose a nondefault branch and confirm its canonical ref. Move it after discovery and verify run intake pins the new commit. Delete or rename the branch and assert the intake blocks. Omitted branch input pins the provider default branch name at preview, not forever to its discovery commit.

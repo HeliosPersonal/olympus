@@ -66,11 +66,13 @@ No new public endpoint. Reuse the versioned task and evidence types.
 
 > **Given** a Codex adapter configured with a supported model
 > **When** a portable fixture executes
-> **Then** its normalized result passes the common contract, and an unavailable executable or unsupported model blocks before dispatch.
+> **Then** its normalized result passes the common contract, the worker cannot read sentinel ambient credentials, MCP config or files outside its task checkout, and unavailable capability or containment blocks before dispatch.
 
 — `spec.md §5, AC-04, verbatim` · [source](../spec.md)
 
 ## Checklist
+
+- Add a negative sentinel fixture outside the checkout for ambient configuration, credential environment variables and MCP discovery. Assert isolation fails closed before dispatch when unavailable. No real credentials are used.
 
 - Keep writes within the listed modules, in a task worktree when using both clients.
 - Add a failing acceptance check based on the quoted scenario, implement the smallest change and rerun it.

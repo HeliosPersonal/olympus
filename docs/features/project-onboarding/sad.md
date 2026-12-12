@@ -38,9 +38,9 @@ Reuse the existing SPA navigation, forms, and status tags. Server-side adapters 
 
 ## 5. Building block view
 
-Persist a preview keyed by workspace and preview ID, with canonical provider repository ID, pinned discovery SHA, normalized evidence, base project revision and expiry. Enforce one active registered project per workspace and provider repository ID. Reuse the existing project ID and pipeline selection on rescan. Existing simulated entries can be attached only through an explicit owner selection.
+Persist a preview keyed by workspace and preview ID, with canonical provider repository ID, canonical baseRef, pinned discovery SHA, normalized evidence, base project revision and expiry. Enforce one active registered project per workspace and provider repository ID. Reuse the existing project ID and pipeline selection on rescan. Existing simulated entries can be attached only through an explicit owner selection.
 
-POST /api/projects/onboarding/preview accepts a structured GitHub owner/repository identifier and optional ref. GET /api/projects/onboarding/:previewId reads the owner-visible preview. POST /api/projects/onboarding/:previewId/confirm accepts expectedRevision, environment bindings and an optional existing projectId. 403 denies observer mutation, 409 reports duplicate or stale revisions, 422 reports missing/invalid evidence or mismatched bindings. Return sanitized messages and never echo provider credentials.
+POST /api/projects/onboarding/preview accepts a structured GitHub owner/repository identifier and optional branch ref. An omitted ref selects the current provider default at preview and is normalized to refs/heads/<branch>. GET /api/projects/onboarding/:previewId reads the owner-visible preview. POST /api/projects/onboarding/:previewId/confirm accepts expectedRevision, environment bindings and an optional existing projectId. 403 denies observer mutation, 409 reports duplicate or stale revisions, 422 reports missing/invalid evidence or mismatched bindings. Return sanitized messages and never echo provider credentials.
 
 ```mermaid
 C4Container
@@ -55,7 +55,7 @@ Rel(server, db, "Persists state and audit")
 
 ## 6. Runtime view
 
-An admin requests a preview and the service pins the commit SHA. Metadata discovery records relative source paths and candidate targets. The owner resolves the environment mapping for a whole repository, previews any conflicts and confirms. Confirmed discoverySha records what was inspected; an executing task independently resolves a new baseSourceSha at intake. Confirm locks the current workspace revision, creates or attaches the project and appends the audit event in one transition. Rescan repeats discovery without replacing confirmed mappings until confirmation.
+An admin requests a preview and the service pins the commit SHA. Metadata discovery records relative source paths and candidate targets. The owner resolves the environment mapping for a whole repository, previews any conflicts and confirms. Confirmation persists baseRef from the preview and discoverySha from inventory. Starting a run resolves baseRef afresh to baseSourceSha. If a branch is deleted or renamed, block starting a new run until the owner confirms a new binding. Do not silently fall back to another branch or discoverySha. Confirm locks the current workspace revision, creates or attaches the project and appends the audit event in one transition. Rescan repeats discovery without replacing confirmed mappings until confirmation.
 
 Unavailable metadata yields a retryable preview error. Unknown deployment/secret bindings stay unknown. A duplicate confirm returns the existing result; a conflicting or stale request returns a refreshed review requirement. Do not execute repository content.
 
@@ -90,7 +90,7 @@ Start with local mock/fixture bindings, no live write capability. Enable approve
 
 ## 8. Crosscutting concepts
 
-The resulting inventory carries projectId, provider repository ID, discoverySha, relative evidence paths, ordered deployment targets, and separate nullable Infisical references. A ReleaseTarget is resolved later by adding a verified imageDigest to the selected environment; onboarding cannot fabricate one. A run independently resolves and pins a fresh baseSourceSha at intake. A moved default branch must never cause execution to use the stale discoverySha as its source.
+The resulting inventory carries projectId, provider repository ID, baseRef, discoverySha, relative evidence paths, ordered deployment targets, and separate nullable Infisical references. A ReleaseTarget is resolved later by adding a verified imageDigest to the selected environment; onboarding cannot fabricate one. A run independently resolves and pins a fresh baseSourceSha at intake. A moved default branch must never cause execution to use the stale discoverySha as its source.
 
 Planning contract. Use portable task cards and verify role-specific capability before dispatch. Cost and provider evidence remain linked to the owning operation.
 

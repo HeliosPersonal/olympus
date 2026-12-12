@@ -65,6 +65,8 @@ spec.md §5, AC-01, verbatim — [criterion](../spec.md#5-acceptance-criteria).
 
 ## Checklist
 
+- Resolve the supplied branch or current provider default to a canonical baseRef and an observed discoverySha. Reject a tag or raw commit as the configured execution branch.
+
 - [ ] Read the live repository and confirm the indicated insertion points.
 - [ ] Add the named failure or acceptance test first.
 - [ ] Implement the smallest bounded change. Reuse existing roles, data and UI primitives.

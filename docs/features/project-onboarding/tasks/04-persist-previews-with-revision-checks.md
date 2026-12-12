@@ -1,11 +1,11 @@
 ---
 id: "T4"
 title: "Persist previews with revision checks"
-layer: "infra"
+layer: "migration"
 deps: ["T2"]
 blocks: ["T5"]
 acs: ["AC-04"]
-files_hint: ["project-onboarding/previews.js", "test/project-preview-store.test.js"]
+files_hint: ["docs/features/project-onboarding/migrations/01_create_onboarding_records.up.sql", "docs/features/project-onboarding/migrations/01_create_onboarding_records.down.sql", "project-onboarding/previews.js", "test/project-preview-store.test.js"]
 owner: "Balanced implementer"
 estimate: "S"
 context_budget: "S"
@@ -39,6 +39,8 @@ sad.md §§5–6, T4, abridged — [SAD §§5–6](../sad.md#5-building-block-vi
 
 ## Data delta
 
+Staged SQL: [up](../migrations/01_create_onboarding_records.up.sql) and [down](../migrations/01_create_onboarding_records.down.sql). Promote together using the repository migration convention. Revert on a disposable fixture only.
+
 See `onboarding_previews`, `repository_registrations` in the [data model](../data-model.md#entities) for field and key definitions applicable to this operation.
 
 data-model.md §Entities, active operation, abridged.
@@ -65,6 +67,8 @@ spec.md §5, AC-04, verbatim — [criterion](../spec.md#5-acceptance-criteria).
 
 ## Checklist
 
+- Persist baseRef with its discoverySha and evidence; never infer a branch from a commit SHA.
+
 - [ ] Read the live repository and confirm the indicated insertion points.
 - [ ] Add the named failure or acceptance test first.
 - [ ] Implement the smallest bounded change. Reuse existing roles, data and UI primitives.
@@ -80,6 +84,8 @@ spec.md §5, AC-04, verbatim — [criterion](../spec.md#5-acceptance-criteria).
 sad.md §6, T4, abridged — [runtime](../sad.md#6-runtime-view).
 
 ## Definition of Done
+
+- Apply and revert the staged migration on an isolated SQLite fixture without changing legacy workspace rows, then pass test/project-preview-store.test.js.
 
 The named integration check “restore and expire a pinned inventory preview” passes and the task records build and relevant suite output.
 

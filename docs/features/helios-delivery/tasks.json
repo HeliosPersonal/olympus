@@ -60,7 +60,7 @@
       "acs": [
         "AC-04"
       ],
-      "dod": "the CI output records the verified source SHA, image digest and producing workflow run ID",
+      "dod": "Pin the approved non-main SHA, verify producer run and digest, and prove no production job or write authority exists.",
       "files_hint": [
         ".github/workflows/",
         "tools/deployment/"

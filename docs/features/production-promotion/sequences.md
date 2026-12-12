@@ -7,7 +7,7 @@ sequenceDiagram
     participant CI as Protected Helios workflow
     participant K3s as Production target
     Owner->>Olympus: Approve or reject exact staged candidate
-    alt Authorized exact candidate and confirmed target
+    alt Authorized exact candidate and confirmed target with applicable upstream staging proof
         Olympus->>Olympus: Append decision and reserve promotion operation
         Olympus->>CI: Candidate, desired revision and promotion ID
         CI->>Olympus: Authenticated claim for exact operation
@@ -19,8 +19,8 @@ sequenceDiagram
         else Untrusted caller or conflicting/stale claim
             Olympus-->>CI: Deny before protected write
         end
-    else Stale, unapproved, or unverifiable candidate
-        Olympus-->>Owner: Blocked with evidence
+    else Incompatible workflow order, stale candidate, or missing verification
+        Olympus-->>Owner: Blocked with evidence or actionable policy diagnostic
     end
 ```
 

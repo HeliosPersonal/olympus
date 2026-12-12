@@ -9,7 +9,7 @@ Require human approval for the exact staged candidate and current destination. E
 ## Scope
 
 - **In:** The live pilot is Constant Learning. Helios owns desired deployment state, GitHub Actions applies it and production requires manual approval. Preserve existing production until the owner authorizes a reviewed transition. Dispatch fields are requests, never authorization proof.
-- **Out:** Automatic approval, autonomous rollback, migration of other applications and read access to secret values are outside this slice. Constant Learning requires staging evidence. A future production-only route must specify and test equivalent pre-release verification before it can enable production writes.
+- **Out:** Automatic approval, autonomous rollback, migration of other applications and read access to secret values are outside this slice. Constant Learning pilot production requires a staging dependency before its manual gate. The environment selector still supports staging-only and production-only. A production-only workflow can validate configuration and rehearse; actual production writes remain disabled until a separately implemented equivalent pre-release verification policy succeeds, with manual approval still required.
 
 ## Task map
 
@@ -42,7 +42,7 @@ See [tracker](tracker.md) and [machine contract](../tasks.json). Cross-repositor
 
 | # | Task | Layer | Blocked by | DoD |
 |---|---|---|---|---|
-| T1 | Model a single-use approval for the exact candidate | domain | — | a canonical approval tuple binds the actor, staging evidence, source SHA, image digest and target revisions, and any change invalidates or supersedes it |
+| T1 | Model a single-use approval for the exact candidate | domain | — | Verify exact-candidate manual approval, transitive staging prerequisite, staging-only operation and denial of unsupported production-only release. |
 | T2 | Persist decisions and reserve a dispatch exactly once | migration | T1 | audit decisions are append-only and at most one dispatch operation is recorded for the promotion |
 | T3 | Expose the manual approval and denial in Olympus | ui | T2 | the UI shows the exact digest, both target contexts and the associated evidence, writes an attributable decision, and blocks read-only sessions or outdated candidates |
 | T4 | Gate the Helios production write job | infra | T2 | CI atomically claims authorization from the trusted Olympus authority for the exact artifact and desired revision, and denies missing or mismatched approval, untrusted identity, or a claim by another operation before any protected write |

@@ -107,81 +107,6 @@
           }
         }
       },
-      "DeliveryEvidence": {
-        "type": "object",
-        "required": [
-          "projectId",
-          "environment",
-          "desiredCommit",
-          "workflowRunId",
-          "rollout",
-          "smoke"
-        ],
-        "properties": {
-          "projectId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "environment": {
-            "type": "string",
-            "minLength": 1
-          },
-          "desiredCommit": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{40,64}$"
-          },
-          "workflowRunId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "observedDigest": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "pattern": "^sha256:[a-f0-9]{64}$"
-          },
-          "rollout": {
-            "type": "object",
-            "required": [
-              "status"
-            ],
-            "properties": {
-              "status": {
-                "enum": [
-                  "verified",
-                  "failed",
-                  "unknown"
-                ]
-              }
-            }
-          },
-          "smoke": {
-            "type": "object"
-          }
-        },
-        "if": {
-          "properties": {
-            "rollout": {
-              "properties": {
-                "status": {
-                  "const": "verified"
-                }
-              }
-            }
-          }
-        },
-        "then": {
-          "required": [
-            "observedDigest"
-          ],
-          "properties": {
-            "observedDigest": {
-              "type": "string"
-            }
-          }
-        }
-      },
       "StagingEvidence": {
         "type": "object",
         "required": [
@@ -213,8 +138,8 @@
             "$ref": "#/components/schemas/ReleaseTarget"
           },
           "targetRevision": {
-            "type": "integer",
-            "minimum": 0
+            "type": "string",
+            "minLength": 1
           },
           "desiredCommit": {
             "type": "string",
@@ -244,8 +169,252 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "targetGeneration": {
+            "type": "string",
+            "minLength": 1
+          },
+          "smokeProfileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "smokeProfileRevision": {
+            "type": "string",
+            "minLength": 1
           }
-        }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "verdict": {
+                  "const": "ready"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "deliveryEvidenceRef",
+                "smokeRef",
+                "observationRef",
+                "targetGeneration",
+                "smokeProfileId",
+                "smokeProfileRevision"
+              ],
+              "properties": {
+                "deliveryEvidenceRef": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "smokeRef": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "observationRef": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "targetGeneration": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "smokeProfileId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "smokeProfileRevision": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DeliveryEvidenceIntake": {
+        "description": "Authenticated internal CI artifact validation. Not a public web request and not a substitute for provider and intent correlation.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "projectId",
+          "environment",
+          "namespace",
+          "desiredCommit",
+          "workflowRunId",
+          "producerWorkflowRunId",
+          "sourceSha",
+          "imageDigest",
+          "targetRevision",
+          "rollout",
+          "smoke",
+          "capturedAt"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "environment": {
+            "type": "string",
+            "const": "staging"
+          },
+          "namespace": {
+            "type": "string",
+            "minLength": 1
+          },
+          "desiredCommit": {
+            "type": "string",
+            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+          },
+          "workflowRunId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "producerWorkflowRunId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceSha": {
+            "type": "string",
+            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+          },
+          "imageDigest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "targetRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workflowRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "observedDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "targetGeneration": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "rollout": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "failed",
+                  "unknown"
+                ]
+              },
+              "reasonCode": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "smoke": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "passed",
+                  "failed",
+                  "skipped",
+                  "unknown"
+                ]
+              },
+              "reasonCode": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "rollout": {
+                  "properties": {
+                    "status": {
+                      "const": "verified"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "observedDigest",
+                "targetGeneration"
+              ],
+              "properties": {
+                "observedDigest": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                },
+                "targetGeneration": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "anyOf": [
+                {
+                  "required": [
+                    "runId"
+                  ]
+                },
+                {
+                  "required": [
+                    "workflowRevision"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "required": [
+                "runId",
+                "workflowRevision"
+              ]
+            }
+          }
+        ]
       }
     }
   }

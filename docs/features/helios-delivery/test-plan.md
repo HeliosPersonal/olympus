@@ -19,7 +19,7 @@ Run local unit checks for pure rules, contract/integration fixtures for CI and t
 | AC-01 | Unit or contract integration / CI fixture | Review fixture with missing Azure identity and absent Infisical staging environment. |
 | AC-02 | Unit or contract integration / CI fixture | Valid staging record, immutable digest, target revision, invalid references, production-binding rejection. |
 | AC-03 | Unit or contract integration / CI fixture | Fixture detects replacement and verifies a plan with a dedicated staging namespace. Explicitly record skipped Azure plan if authentication is unavailable. |
-| AC-04 | Unit or contract integration / CI fixture | Verify the CI fixture ties each image digest to its producing source SHA, rejects failed checks and does not rebuild. |
+| AC-04 | Unit or contract integration / CI fixture | Use a staging-only dispatch fixture with a pinned non-main SHA. Reject failed checks, changed/unknown refs, main and a production context. Assert the job graph and adapter emit no production job or dispatch. A replay reconciles the producing workflow run without rebuilding. |
 | AC-05 | Unit or contract integration / CI fixture | Test mismatch, duplicate request and proof that build, desired record and manifest use an identical digest. |
 | AC-06 | Unit or contract integration / CI fixture | Rollout success, timeout, digest mismatch, partial artifacts and redaction fixtures. |
 | AC-07 | Unit or contract integration / CI fixture | Healthy endpoint, failed readiness, timeout and unavailable staging fixture report distinct outcomes. |

@@ -5,7 +5,7 @@ layer: "migration"
 deps: []
 blocks: ["T2", "T8"]
 acs: ["AC-01"]
-files_hint: ["lib/execution/store.js", "tests/execution-store.test.js"]
+files_hint: ["docs/features/durable-execution/migrations/01_create_execution_records.up.sql", "docs/features/durable-execution/migrations/01_create_execution_records.down.sql", "lib/execution/store.js", "tests/execution-store.test.js"]
 owner: "Olympus implementer"
 estimate: "S"
 context_budget: "M"
@@ -52,6 +52,8 @@ If the code disagrees with a referenced assumption, capture the discrepancy and 
 
 ## Data delta
 
+Staged migration pair: [up SQL](../migrations/01_create_execution_records.up.sql), [down SQL](../migrations/01_create_execution_records.down.sql). Promote the pair verbatim into the next available Olympus migration slot. Validate apply and revert on empty and representative fixtures. Never run the down file against retained evidence.
+
 > Proposed schema: runs(workspace_id, run_id, task_id, project_id, workflow_revision, config_json, source_sha, status, idempotency_key, actor_id, created_at), steps(run_id, step_id, status, ordinal), attempts(run_id, step_id, attempt_no, lease_id, lease_until, operation_key, checkpoint_ref, usage_json, outcome), run_events(run_id, seq, kind, recorded_at, payload_json), run_artifacts(run_id, ref, digest, media_type, recorded_at). Unique (workspace_id, idempotency_key), (run_id, step_id, attempt_no), (run_id, seq), and operation_key; lease selection indexed on status and deadline. Artifact refs are server-generated and project scoped.
 
 — `data-model.md §Entities, pilot records, verbatim` · [source](../data-model.md)
@@ -73,7 +75,7 @@ No new public endpoint. Reuse the versioned task and evidence types.
 ## Checklist
 
 - Keep writes within the listed modules, in a task worktree when using both clients.
-- Add a failing acceptance check based on the quoted scenario, implement the smallest change and rerun it.
+- Add a failing storage test for duplicate scoped keys, snapshot retention and rollback. Receive a resolved source SHA from the caller fixture. The fresh ref lookup and HTTP start responses belong to [T8](t8-expose-authenticated-start-and-event-projections.md).
 - Run the applicable build and tests. Mark any real GitHub, Kubernetes, identity or CLI check skipped when not configured.
 
 ## Edge cases
@@ -86,4 +88,4 @@ No new public endpoint. Reuse the versioned task and evidence types.
 
 ## Definition of Done
 
-Pass the planned test for AC-01 in `tests/execution-store.test.js` and record verification output. Live credentials, production promotion or broad repository/cluster writes require an explicit grant.
+Verify migration apply/revert and the storage slice of AC-01 in `tests/execution-store.test.js`: the scoped idempotency key retains a single immutable run snapshot. [T8](t8-expose-authenticated-start-and-event-projections.md) verifies fresh branch resolution and the duplicate Start responses. Record verification output. Live credentials, production promotion or broad repository/cluster writes require an explicit grant.

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Olympus — Provision a starter project",
+    "title": "Olympus \u2014 Provision a starter project",
     "version": "0.1.0"
   },
   "paths": {
@@ -648,6 +648,18 @@
                 "type": "null"
               }
             ]
+          },
+          "stagingTaskId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "stagingRunId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "stagingTargetRevision": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -661,6 +673,31 @@
           "environments",
           "steps",
           "stagingStatus"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "stagingStatus": {
+                  "const": "verified"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "stagingTaskId",
+                "stagingRunId",
+                "stagingEvidenceRef",
+                "stagingTargetRevision"
+              ],
+              "properties": {
+                "stagingEvidenceRef": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
         ]
       },
       "ProvisionStep": {

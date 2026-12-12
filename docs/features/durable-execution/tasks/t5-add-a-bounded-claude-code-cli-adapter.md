@@ -66,11 +66,13 @@ No new public endpoint. Reuse the versioned task and evidence types.
 
 > **Given** a Claude Code adapter configured with a supported model
 > **When** the same portable fixture executes
-> **Then** the normalized result meets the same acceptance criteria, with unavailable capabilities reported before dispatch.
+> **Then** the normalized result meets the same acceptance criteria, the worker cannot read sentinel ambient credentials, MCP config or files outside its task checkout, and unavailable capability or containment blocks before dispatch.
 
 — `spec.md §5, AC-05, verbatim` · [source](../spec.md)
 
 ## Checklist
+
+- Add a negative sentinel fixture outside the checkout for ambient configuration, credential environment variables and MCP discovery. Assert isolation fails closed before dispatch when unavailable. No real credentials are used.
 
 - Keep writes within the listed modules, in a task worktree when using both clients.
 - Add a failing acceptance check based on the quoted scenario, implement the smallest change and rerun it.

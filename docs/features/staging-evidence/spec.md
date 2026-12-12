@@ -65,9 +65,9 @@ Olympus should expose a dependable staging verdict for a real Constant Learning 
 
 ### AC-02 (US-01) — authorization
 
-**Given** evidence for another project, environment, desired commit or workflow run
+**Given** an authenticated CI envelope with missing provenance, or evidence for another project, environment, desired commit or workflow run
 **When** Olympus processes it
-**Then** validation rejects it without advancing the task.
+**Then** intake rejects it without advancing the task; a scoped UI projection cannot be used as intake.
 
 ### AC-03 (US-02) — cross-context
 
@@ -83,21 +83,21 @@ Olympus should expose a dependable staging verdict for a real Constant Learning 
 
 ### AC-05 (US-03) — happy path
 
-**Given** the isolated staging test identity and matching deployment
-**When** the synthetic learner executes the configured journey
-**Then** per-step assertions and a redacted evidence reference are retained; missing bindings block the smoke run.
+**Given** a versioned project smoke profile, isolated test identity and matching deployment
+**When** the synthetic fixture executes the configured scenario
+**Then** profile, digest, generation and per-step assertions are retained through a redacted reference; missing or changed bindings block the smoke result.
 
 ### AC-06 (US-04) — error
 
-**Given** a policy defines a time window and required signals
-**When** collection resumes after restart or receives duplicate samples
-**Then** coverage uses unique timestamped evidence and missing signals remain unknown until the deadline.
+**Given** a policy defines a time window and required signals for a pinned digest and target generation
+**When** collection resumes after restart, receives duplicates or observes a replacement during the window
+**Then** coverage counts only unique timestamped samples for the pinned digest and generation; missing coverage remains unknown, and takeover invalidates the window.
 
 ### AC-07 (US-04) — domain invariant
 
 **Given** rollout and smoke pass for the pinned digest
 **When** the observation window closes
-**Then** the verdict is ready only with complete healthy evidence; failures, missing coverage or superseded candidates append a linked finding and deny production handoff.
+**Then** ready requires complete healthy evidence for the unchanged candidate, smoke profile and generation; failure, missing coverage or takeover appends a linked finding and denies promotion.
 
 ### AC-08 (US-05) — authorization
 
@@ -122,6 +122,12 @@ Olympus should expose a dependable staging verdict for a real Constant Learning 
 - A missing or stale report cannot become a pass. Evidence must retain source timestamps, immutable identifiers and correlation keys.
 - A monitoring gap fails closed according to the verified policy. Use injected clocks and a bounded poll interval. Record absent external systems as unknown.
 - Derive staging-ready only from verified rollout, smoke and a full observation window; persist each decision and permit independent audit.
+
+### Observable quality gates
+
+- 0 ready verdicts for incomplete observations, missing provenance or generation takeover.
+- 1 pinned candidate identity per verified evidence record.
+- Smoke timeout, observation duration and healthy thresholds: delivery owner confirms before the first live staging verification.
 
 ## 6.1 Security / privacy
 

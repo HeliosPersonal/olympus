@@ -10,6 +10,8 @@
 | production_observations | Observation ID; unique (promotion_id, event_id); stores redacted evidence refs, target, recorded run, digest, timestamps and status. | Keep historical evidence append-only. A revised verdict creates a new event linked to earlier evidence. |
 | findings | Unique (run_id, fingerprint) for production observation findings. | Link to task and originating observation. Duplicate signals reuse the finding. |
 
+The staging and production target revisions are opaque non-empty text values. Preserve each exact value across the owner decision, CI claim and reconciliation.
+
 ## Migration and lifecycle
 
 Use an additive approval and dispatch migration with an empty default for existing runs. Before live use, test rollback on a private fixture database; once records exist, preserve exportable audit history rather than silently dropping it in a rollback. A rollout read failure remains inconclusive. The prior staged run and approval remain independently attributable.

@@ -4,7 +4,7 @@
 
 ## Goal
 
-Prove access independently and deploy one immutable Constant Learning candidate to an isolated staging namespace from Helios desired state, with rollout and HTTP readiness evidence.
+Prove access independently and deploy one candidate built by the isolated Constant Learning staging producer to an isolated staging namespace from Helios desired state, with rollout and HTTP readiness evidence.
 
 ## Scope
 
@@ -42,7 +42,7 @@ See [tracker](tracker.md) and [machine contract](../tasks.json). Cross-repositor
 | T1 | Collect a redacted staging readiness report | docs | — | the report separates verified repository, runner and cluster, Infisical and personal Azure access, marks unavailable evidence, and requests no secret values or live changes |
 | T2 | Validate the Helios target record | infra | T1 | the target identifies an immutable candidate and separate staging bindings, and production bindings or mutable tags are rejected |
 | T3 | Plan the dedicated staging namespace | infra | T2 | the namespace is separate and any unexpected shared resource replacement is blocked before apply |
-| T4 | Publish immutable CI candidate outputs | wiring | — | the CI output records the verified source SHA, image digest and producing workflow run ID |
+| T4 | Publish immutable CI candidate outputs | wiring | — | Pin the approved non-main SHA, verify producer run and digest, and prove no production job or write authority exists. |
 | T5 | Apply the digest-pinned staging candidate | wiring | T3, T4 | it verifies the source SHA and digest against the producing workflow, renders matching manifests and serializes rollout for that project and target |
 | T6 | Record requested and observed rollout evidence | tests | T5 | CI records the requested and observed digest, rollout result and run reference, and never reports a failed or mismatched attempt as verified |
 | T7 | Check staged Constant Learning HTTP readiness | tests | T6 | the readiness result and evidence refer to the same staging digest, and only a healthy endpoint satisfies the deployment readiness gate |

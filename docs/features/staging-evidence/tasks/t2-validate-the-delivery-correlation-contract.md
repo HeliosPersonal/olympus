@@ -34,7 +34,7 @@ This task delivers releaseTarget and DeliveryEvidence validation with mock sourc
 
 ## Inlined context
 
-> Pin candidate and target revision. Record dispatch key and requested desiredCommit. Compare DeliveryEvidence to projectId, environment, desiredCommit, workflowRunId and imageDigest. A wrong digest blocks. Run synthetic smoke for that same deployment, then pin observation start/end and samples. On missing/negative evidence keep the task blocked and append a structured finding.
+> Pin candidate, requested desiredCommit, dispatch key and target revision. Authenticate the expected workflow; compare envelope project, environment, namespace, sourceSha, imageDigest, desiredCommit, workflowRunId, producerWorkflowRunId and targetRevision to the verified operation. Keep its redacted projection separate. Run the pinned project smoke profile against the verified digest and target generation. Compare authoritative generation at window start, during sampling and before committing the verdict; missing proof or takeover denies ready and appends a finding.
 
 — `sad.md §6, runtime view, verbatim` · [source](../sad.md)
 
@@ -56,7 +56,7 @@ No DB changes. Use reads and writes from the execution service as scoped to this
 
 ## API contract
 
-> ReleaseTarget {projectId, environment, namespace, sourceSha, imageDigest}; DeliveryEvidence {projectId, environment, desiredCommit, workflowRunId, observedDigest?, rollout, smoke}; rollout.status is verified, failed or unknown. Verified rollout requires a matching SHA-256 digest; failed or unknown rollout may omit it or report null. CI smoke is workload readiness; the Olympus learner journey has its own smokeRef. Olympus wraps these with taskId, runId, targetRevision and policyRevision. StagingEvidence {stagingEvidenceId, runId, taskId, projectId, releaseTarget, targetRevision, desiredCommit, workflowRunId, deliveryEvidenceRef, smokeRef, observationRef, verdict, createdAt}. Verdict enum pending|ready|blocked|inconclusive. Deploy runner inputs are server-authored. GET /api/runs/{runId}/staging-evidence returns permitted evidence and findings only. Production promotion may consume ready proof only.
+> Authenticated DeliveryEvidenceIntake joins producer, desired revision, source digest, target revision and rollout workflow. Verified rollout also requires observed digest and authoritative target generation. GET /api/runs/{runId}/staging-evidence projects scoped redacted evidence and findings, including the references to matching smoke-profile and observation evidence. Only current ready proof may be used for promotion.
 
 — `contracts/interface.md §Version 1 interface, boundary slice, verbatim` · [source](../contracts/interface.md)
 
@@ -64,14 +64,15 @@ No DB changes. Use reads and writes from the execution service as scoped to this
 
 ### AC-02 — authorization
 
-> **Given** evidence for another project, environment, desired commit or workflow run
+> **Given** an authenticated CI envelope with missing provenance, or evidence for another project, environment, desired commit or workflow run
 > **When** Olympus processes it
-> **Then** validation rejects it without advancing the task.
+> **Then** intake rejects it without advancing the task; a scoped UI projection cannot be used as intake.
 
 — `spec.md §5, AC-02, verbatim` · [source](../spec.md)
 
 ## Checklist
 
+- Enforce authenticated workflow identity and strict intake provenance before persistence. Test the public projection as invalid intake and compare CI producer output against the recorded source SHA and digest.
 - Keep writes within the listed modules, in a task worktree when using both clients.
 - Add a failing acceptance check based on the quoted scenario, implement the smallest change and rerun it.
 - Run the applicable build and tests. Mark any real GitHub, Kubernetes, identity or CLI check skipped when not configured.

@@ -9,7 +9,7 @@
       "acs": [
         "AC-01"
       ],
-      "dod": "The named unit check “pin the selected starter version” passes and the task records build and relevant suite output.",
+      "dod": "The named unit check \u201cpin the selected starter version\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "project-provisioning/template.js",
         "test/provisioning-template.test.js"
@@ -25,7 +25,7 @@
       "acs": [
         "AC-02"
       ],
-      "dod": "The named unit check “show a collision before making writes” passes and the task records build and relevant suite output.",
+      "dod": "The named unit check \u201cshow a collision before making writes\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "project-provisioning/plan.js",
         "test/provisioning-plan.test.js"
@@ -36,7 +36,7 @@
     {
       "id": "T3",
       "title": "Persist a read-only immutable preview",
-      "layer": "infra",
+      "layer": "migration",
       "deps": [
         "T1",
         "T2"
@@ -44,8 +44,10 @@
       "acs": [
         "AC-03"
       ],
-      "dod": "The named integration check “preview without contacting write adapters” passes and the task records build and relevant suite output.",
+      "dod": "Apply and revert the staged migration on an isolated SQLite fixture without changing legacy workspace rows, then pass test/provisioning-preview.test.js.",
       "files_hint": [
+        "docs/features/project-provisioning/migrations/01_create_provisioning_records.up.sql",
+        "docs/features/project-provisioning/migrations/01_create_provisioning_records.down.sql",
         "project-provisioning/plans.js",
         "test/provisioning-preview.test.js"
       ],
@@ -62,7 +64,7 @@
       "acs": [
         "AC-04"
       ],
-      "dod": "The named integration check “refuse observer and stale plan confirmation” passes and the task records build and relevant suite output.",
+      "dod": "The named integration check \u201crefuse observer and stale plan confirmation\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "portal-api.js",
         "project-provisioning/confirm.js",
@@ -81,7 +83,7 @@
       "acs": [
         "AC-05"
       ],
-      "dod": "The named contract check “reconcile a lost repository response” passes and the task records build and relevant suite output.",
+      "dod": "The named contract check \u201creconcile a lost repository response\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "project-provisioning/github.js",
         "test/provisioning-repo-reconcile.test.js"
@@ -99,7 +101,7 @@
       "acs": [
         "AC-06"
       ],
-      "dod": "The named integration check “record a single proposal and registration” passes and the task records build and relevant suite output.",
+      "dod": "The named integration check \u201crecord a single proposal and registration\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "project-provisioning/finalize.js",
         "test/provisioning-finalize.test.js"
@@ -118,7 +120,7 @@
       "acs": [
         "AC-07"
       ],
-      "dod": "The named e2e-through-UI check “resume only incomplete provision steps” passes and the task records build and relevant suite output.",
+      "dod": "The named e2e-through-UI check \u201cresume only incomplete provision steps\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "operations.jsx",
         "src.jsx",
@@ -137,7 +139,7 @@
       "acs": [
         "AC-08"
       ],
-      "dod": "The named e2e-through-UI check “separate dry run from live creation” passes and the task records build and relevant suite output.",
+      "dod": "The named e2e-through-UI check \u201cseparate dry run from live creation\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "tests/project-provisioning.spec.js",
         "test/fixtures/project-provisioning/"
@@ -156,7 +158,7 @@
       "acs": [
         "AC-09"
       ],
-      "dod": "The named integration check “hand off staging and require matching digest evidence” passes and the task records build and relevant suite output.",
+      "dod": "Reserve one starter task/run under concurrent replay and require matching canonical ready evidence with the pinned smoke profile and complete observation before marking staging verified.",
       "files_hint": [
         "project-provisioning/staging-handoff.js",
         "test/provisioning-staging-handoff.test.js"

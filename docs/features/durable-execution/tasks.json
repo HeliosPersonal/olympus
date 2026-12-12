@@ -9,8 +9,10 @@
       "acs": [
         "AC-01"
       ],
-      "dod": "Pass the planned test for AC-01 in `tests/execution-store.test.js` and record verification output.",
+      "dod": "Verify migration apply/revert and the scoped idempotency key and immutable run snapshot in tests/execution-store.test.js. The T8 API fixture proves fresh branch resolution and duplicate HTTP start responses.",
       "files_hint": [
+        "docs/features/durable-execution/migrations/01_create_execution_records.up.sql",
+        "docs/features/durable-execution/migrations/01_create_execution_records.down.sql",
         "lib/execution/store.js",
         "tests/execution-store.test.js"
       ],
@@ -136,9 +138,10 @@
         "T7"
       ],
       "acs": [
+        "AC-01",
         "AC-08"
       ],
-      "dod": "Pass the planned test for AC-08 in `tests/execution-api.test.js` and record verification output.",
+      "dod": "Pass the planned API tests for AC-01 and AC-08 in tests/execution-api.test.js and record verification output.",
       "files_hint": [
         "portal-api.js",
         "lib/execution/routes.js",

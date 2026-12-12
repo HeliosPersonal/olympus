@@ -29,6 +29,8 @@ Follow-up: <question or finding with source, or none>
 Usage: <runtime, resolved model, attempts, elapsed, token/cost source or unavailable>
 ```
 
+Use a separate test author and retain the failing result with a protected test snapshot before assigning implementation. The implementation client does not own those acceptance tests. A clean-context reviewer verifies the diff independently, preferably in the other client for authorization, delivery and migration changes. [Operating guide](sdd-operating-guide.md)
+
 The orchestrator validates these fields and the task's acceptance evidence. Invalid or missing evidence is reviewable and does not become an approval. A tool call returning success is not by itself evidence that an external outcome occurred. Use redacted results and exact immutable references so another client can resume independently.
 
 ## Pilot calibration

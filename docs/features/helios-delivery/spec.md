@@ -22,7 +22,7 @@ Roadmap step 1–2. [Idea brief](../../idea-brief.md) · [Roadmap](../../roadmap
 
 ## 2. Goals
 
-Prove access independently and deploy one immutable Constant Learning candidate to an isolated staging namespace from Helios desired state, with rollout and HTTP readiness evidence.
+Prove access independently and deploy one candidate built by the isolated Constant Learning staging producer to an isolated staging namespace from Helios desired state, with rollout and HTTP readiness evidence.
 
 ## 3. Non-goals
 
@@ -58,9 +58,9 @@ Production migration, centralized secret-value access and GitOps-controller adop
 
 ### AC-04 (US-01) — Publish immutable CI candidate outputs
 
-**Given** a Constant Learning source revision whose CI build and tests pass
-**When** the workflow publishes the candidate
-**Then** the CI output records the verified source SHA, image digest and producing workflow run ID
+**Given** an approved non-main Constant Learning source SHA and a staging-only producer identity
+**When** the explicitly dispatched staging producer builds, tests and publishes the candidate
+**Then** CI records the verified source SHA, image digest and producing workflow run ID; a main or unknown ref is rejected and no production job is queued
 
 ### AC-05 (US-01) — Apply the digest-pinned staging candidate
 
@@ -91,6 +91,12 @@ Production migration, centralized secret-value access and GitOps-controller adop
 - Retries and replays must preserve the identity of the originally approved or requested revision.
 - Every run must yield an attributable state and timestamped evidence references or an explicit blocked/inconclusive result.
 - A failed integration prerequisite cannot cause fallback to a different target.
+
+### Observable quality gates
+
+- 0 production jobs queued by staging candidate workflow fixtures.
+- 0 unrelated namespace or shared resource changes in a validated staging plan.
+- Live rollout timeout: delivery owner confirms before the first authorized apply.
 
 ## 6.1 Security / privacy
 

@@ -9,7 +9,7 @@
       "acs": [
         "AC-01"
       ],
-      "dod": "a canonical approval tuple binds the actor, staging evidence, source SHA, image digest and target revisions, and any change invalidates or supersedes it",
+      "dod": "Verify exact-candidate manual approval, transitive staging prerequisite, staging-only operation and denial of unsupported production-only release.",
       "files_hint": [
         "release-approval.js",
         "release-approval.test.js"
@@ -27,9 +27,10 @@
       "acs": [
         "AC-02"
       ],
-      "dod": "audit decisions are append-only and at most one dispatch operation is recorded for the promotion",
+      "dod": "Verify migration apply/revert, append-only audit decisions and at most one dispatch operation for the promotion.",
       "files_hint": [
-        "migrations/",
+        "docs/features/production-promotion/migrations/01_create_production_promotion_records.up.sql",
+        "docs/features/production-promotion/migrations/01_create_production_promotion_records.down.sql",
         "release-approval-store.js",
         "portal-api.js",
         "tests/"

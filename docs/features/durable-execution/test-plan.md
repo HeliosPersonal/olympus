@@ -16,11 +16,11 @@ Use unit tests for reducers and contracts, SQLite or API integration for persist
 
 | Acceptance | Task | Proposed test | Proof |
 | --- | --- | --- | --- |
-| AC-01 | 01 | tests/execution-store.test.js | Run schema, pinned start settings, branch movement after discovery and uniqueness |
+| AC-01 | 01, 08 | tests/execution-store.test.js; tests/execution-api.test.js | T1 proves immutable storage and uniqueness. T8 proves fresh branch resolution, original run replay, and authenticated Start behavior. |
 | AC-02 | 02 | tests/execution-leases.test.js | Lease token, interval, fake clock and transaction recovery |
 | AC-03 | 03 | tests/execution-contract.test.js | TaskInput and TaskResult validation with bounded output |
-| AC-04 | 04 | tests/codex-adapter.test.js | Local executable discovery, argv, cancellation and synthetic fixture |
-| AC-05 | 05 | tests/claude-adapter.test.js | Local executable discovery, argv, cancellation and synthetic fixture |
+| AC-04 | 04 | tests/codex-adapter.test.js | Local executable discovery, argv, cancellation, portable fixture and ambient-access sentinel |
+| AC-05 | 05 | tests/claude-adapter.test.js | Local executable discovery, argv, cancellation, portable fixture and ambient-access sentinel |
 | AC-06 | 06 | tests/execution-recovery.test.js | Runner lifecycle, action operation keys and delivery separation |
 | AC-07 | 07 | tests/execution-policy.test.js | Bounded step attempts, terminal states and owner decision records |
 | AC-08 | 08 | tests/execution-api.test.js | API role, project ownership, stale revision, read-only observer |

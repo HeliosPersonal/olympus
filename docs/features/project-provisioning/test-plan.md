@@ -24,7 +24,7 @@ Use unit checks for pure validation, integration checks with an isolated persist
 | AC-06 | record a single proposal and registration | integration | Olympus links one Helios proposal, shows the registered project as pending deployment and does not change any live target. |
 | AC-07 | resume only incomplete provision steps | e2e-through-UI | Olympus shows unchanged completed steps, the current blocker and a retry of only the remaining work. |
 | AC-08 | separate dry run from live creation | e2e-through-UI | Olympus identifies simulation and records useful evidence without claiming live project creation. |
-| AC-09 | hand off staging and require matching digest evidence | integration | Olympus shows the starter as verified on staging only for the matching observed version and leaves production untouched. |
+| AC-09 | hand off staging idempotently, require canonical ready verdict and deny production effects | integration | Concurrent retries reserve exactly one starter task/run. Wrong run, digest, generation or profile, missing observation and smoke-only success leave the plan unverified. A matching canonical ready verdict verifies staging; no production action is offered. |
 
 ## Edge cases / error paths
 

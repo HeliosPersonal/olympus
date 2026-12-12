@@ -61,6 +61,8 @@ spec.md §5, AC-08, verbatim — [criterion](../spec.md#5-acceptance-criteria).
 
 ## Checklist
 
+- Exercise an explicitly selected nondefault branch, default-branch omission, branch movement between preview and run start, and deletion or rename. Verify the start is blocked when the confirmed ref no longer resolves.
+
 - [ ] Read the live repository and confirm the indicated insertion points.
 - [ ] Add the named failure or acceptance test first.
 - [ ] Implement the smallest bounded change. Reuse existing roles, data and UI primitives.

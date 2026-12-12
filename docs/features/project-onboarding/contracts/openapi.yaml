@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Olympus — Existing repository onboarding",
+    "title": "Olympus \u2014 Existing repository onboarding",
     "version": "0.1.0"
   },
   "paths": {
@@ -353,7 +353,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Optional branch name or refs/heads/ ref. If absent, preview resolves the current provider default branch and records canonical baseRef."
           }
         },
         "required": [
@@ -404,6 +405,11 @@
               "confirmed",
               "expired"
             ]
+          },
+          "baseRef": {
+            "type": "string",
+            "pattern": "^refs/heads/.+$",
+            "description": "Confirmed execution branch. Resolve to a fresh baseSourceSha at run intake."
           }
         },
         "required": [
@@ -414,7 +420,8 @@
           "expiresAt",
           "inventory",
           "candidateBindings",
-          "state"
+          "state",
+          "baseRef"
         ]
       },
       "RegistrationRequest": {
@@ -473,6 +480,11 @@
           "workspaceRevision": {
             "type": "integer",
             "minimum": 0
+          },
+          "baseRef": {
+            "type": "string",
+            "pattern": "^refs/heads/.+$",
+            "description": "Confirmed execution branch. Resolve to a fresh baseSourceSha at run intake."
           }
         },
         "required": [
@@ -480,7 +492,8 @@
           "repositoryId",
           "discoverySha",
           "bindings",
-          "workspaceRevision"
+          "workspaceRevision",
+          "baseRef"
         ]
       },
       "Evidence": {

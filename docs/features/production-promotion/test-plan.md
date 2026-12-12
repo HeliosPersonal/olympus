@@ -16,7 +16,7 @@ Run local unit checks for pure rules, contract/integration fixtures for CI and t
 
 | Acceptance criterion | Level | Test behavior |
 |---|---|---|
-| AC-01 | Unit or contract integration / CI fixture | Prove stale version, different digest and a conflicting decision are rejected in the pure rule. |
+| AC-01 | Unit or contract integration / CI fixture | Prove staging-only is valid, pilot production-before-staging is denied, production-only without equivalent implemented proof is denied, and stale version/different digest/conflicting decision cannot authorize production. Matched proof still requires the manual decision. |
 | AC-02 | Unit or contract integration / CI fixture | Verify back-to-back and concurrent approvals, conflict on changed desired revision, additive migration and restart replay. Include claim denial for another workflow identity or operation and successful replay by the same identity and operation. |
 | AC-03 | Unit or contract integration / CI fixture | Verify authorization denial, clear evidence display, stale conflict, idempotent repeat and attributable audit. |
 | AC-04 | Unit or contract integration / CI fixture | Simulate direct dispatch, forged/stale authorization, an untrusted workflow identity, duplicate operation replay, concurrent different operation claim and mismatched digest. |

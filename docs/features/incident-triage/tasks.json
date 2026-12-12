@@ -9,7 +9,7 @@
       "acs": [
         "AC-01"
       ],
-      "dod": "The named unit check “record a typed signal for a known environment” passes and the task records build and relevant suite output.",
+      "dod": "The named unit check \u201crecord a typed signal for a known environment\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "incident-triage/signals.js",
         "test/incident-signal.test.js"
@@ -27,7 +27,7 @@
       "acs": [
         "AC-02"
       ],
-      "dod": "The named integration check “untrusted source cannot enqueue evidence” passes and the task records build and relevant suite output.",
+      "dod": "The named integration check \u201cuntrusted source cannot enqueue evidence\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "portal-api.js",
         "incident-triage/ingestion.js",
@@ -39,15 +39,17 @@
     {
       "id": "T3",
       "title": "Persist monotonic signal deduplication",
-      "layer": "infra",
+      "layer": "migration",
       "deps": [
         "T1"
       ],
       "acs": [
         "AC-03"
       ],
-      "dod": "The named integration check “collapse concurrent duplicate signal deliveries” passes and the task records build and relevant suite output.",
+      "dod": "Apply and revert the staged migration on an isolated SQLite fixture without changing legacy workspace rows, then pass test/incident-signal-dedup.test.js.",
       "files_hint": [
+        "docs/features/incident-triage/migrations/01_create_operational_incidents.up.sql",
+        "docs/features/incident-triage/migrations/01_create_operational_incidents.down.sql",
         "incident-triage/store.js",
         "test/incident-signal-dedup.test.js"
       ],
@@ -65,7 +67,7 @@
       "acs": [
         "AC-04"
       ],
-      "dod": "The named contract check “keep missing or mismatched rollout evidence unverified” passes and the task records build and relevant suite output.",
+      "dod": "The named contract check \u201ckeep missing or mismatched rollout evidence unverified\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "incident-triage/correlate.js",
         "test/incident-correlation.test.js"
@@ -83,7 +85,7 @@
       "acs": [
         "AC-05"
       ],
-      "dod": "The named integration check “create one task across repeated owner actions” passes and the task records build and relevant suite output.",
+      "dod": "The named integration check \u201ccreate one task across repeated owner actions\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "incident-triage/link-task.js",
         "test/incident-link-task.test.js"
@@ -101,7 +103,7 @@
       "acs": [
         "AC-06"
       ],
-      "dod": "The named integration check “refuse observer issue linking” passes and the task records build and relevant suite output.",
+      "dod": "The named integration check \u201crefuse observer issue linking\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "portal-api.js",
         "test/incident-link-http.test.js"
@@ -119,7 +121,7 @@
       "acs": [
         "AC-07"
       ],
-      "dod": "The named e2e-through-UI check “keep sensitive evidence out of review” passes and the task records build and relevant suite output.",
+      "dod": "The named e2e-through-UI check \u201ckeep sensitive evidence out of review\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "operations.jsx",
         "tests/incident-triage.spec.js"
@@ -137,7 +139,7 @@
       "acs": [
         "AC-08"
       ],
-      "dod": "The named e2e-through-UI check “keep different targets separate across replay” passes and the task records build and relevant suite output.",
+      "dod": "The named e2e-through-UI check \u201ckeep different targets separate across replay\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
         "tests/incident-triage.spec.js",
         "test/fixtures/incident-triage/"

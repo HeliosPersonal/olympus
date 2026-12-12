@@ -137,6 +137,12 @@ Owner means the managing user; Observer means a read-only user; Operator means t
 | Observability | Distinguish success, conflict, unavailable dependency and blocked authorization. | Review structured audit evidence and sanitized failure tests. |
 | Response time and load | No numeric production SLO adopted. | Measure a synthetic baseline before setting thresholds for live rollout. |
 
+### Observable quality gates
+
+- 1 active registration per workspace and stable provider repository ID.
+- 0 provider writes during discovery and rescan.
+- Discovery timeout: portal owner confirms before non-fixture onboarding is enabled.
+
 ## 6.1 Security / privacy
 
 Owner actions are bound to authenticated role and workspace. Adapter access is scoped to the current approved resource. Persist references and verification facts rather than token payloads or raw response bodies. Provider data is untrusted input. Never execute commands in provider metadata or treat its text as instructions. A failed gate preserves previous confirmed state.

@@ -1,11 +1,11 @@
 ---
 id: "T3"
 title: "Persist a read-only immutable preview"
-layer: "infra"
+layer: "migration"
 deps: ["T1", "T2"]
 blocks: ["T4"]
 acs: ["AC-03"]
-files_hint: ["project-provisioning/plans.js", "test/provisioning-preview.test.js"]
+files_hint: ["docs/features/project-provisioning/migrations/01_create_provisioning_records.up.sql", "docs/features/project-provisioning/migrations/01_create_provisioning_records.down.sql", "project-provisioning/plans.js", "test/provisioning-preview.test.js"]
 owner: "Balanced implementer"
 estimate: "S"
 context_budget: "S"
@@ -38,6 +38,8 @@ Use confirmed plans with durable idempotent steps. Work against synthetic inputs
 sad.md §§5–6, T3, abridged — [SAD §§5–6](../sad.md#5-building-block-view) · [ADR 0001](../adr/0001-use-confirmed-plans-with-durable-idempotent-steps.md).
 
 ## Data delta
+
+Staged SQL: [up](../migrations/01_create_provisioning_records.up.sql) and [down](../migrations/01_create_provisioning_records.down.sql). Promote together using the repository migration convention. Revert on a disposable fixture only.
 
 See `provision_plans`, `provision_steps`, `provisioning_stage_handoffs` in the [data model](../data-model.md#entities) for field and key definitions applicable to this operation.
 
@@ -80,6 +82,8 @@ spec.md §5, AC-03, verbatim — [criterion](../spec.md#5-acceptance-criteria).
 sad.md §6, T3, abridged — [runtime](../sad.md#6-runtime-view).
 
 ## Definition of Done
+
+- Apply and revert the staged migration on an isolated SQLite fixture without changing legacy workspace rows, then pass test/provisioning-preview.test.js.
 
 The named integration check “preview without contacting write adapters” passes and the task records build and relevant suite output.
 

@@ -21,6 +21,33 @@ Deploy through the existing GitHub Actions integration using desired state in He
 
 The deployment worker records intent and a workflow-run reference. An evidence verification service compares CI and observed target digest. Staging smoke and observation append to the run. The task card presents the verified result and audit trail.
 
+
+```mermaid
+C4Context
+  Person(operator, "Task owner and observer")
+  System(feature, "Staging Evidence", "Owns the feature-specific policy and durable evidence")
+  System_Ext(provider, "Protected delivery CI, staging target and telemetry source")
+  Rel(operator, feature, "Requests work or inspects evidence")
+  Rel(feature, provider, "Uses a verified trust boundary")
+```
+
+```mermaid
+C4Container
+  Person(owner, "Owner and observer")
+  System_Boundary(olympus, "Olympus staging evidence") {
+    Container(intake, "Delivery intake and projection API", "Node")
+    Container(worker, "Smoke and observation worker", "Worker")
+    ContainerDb(store, "Pinned evidence and verdict", "SQLite")
+  }
+  System_Ext(ci, "Protected CI")
+  System_Ext(target, "Staging and telemetry")
+  Rel(ci, intake, "Reports verified provenance")
+  Rel(owner, intake, "Views authorized evidence")
+  Rel(intake, store, "Stores correlated delivery")
+  Rel(worker, target, "Checks smoke and target generation")
+  Rel(worker, store, "Writes a version-bound verdict")
+```
+
 ## 4. Solution strategy
 
 Consume a four-stage evidence flow: correlated CI completion, digest-qualified rollout, staging-specific functional smoke, then bounded observation. A policy evaluator has pending, ready, blocked and inconclusive terminal outputs. A ready decision becomes an immutable StagingEvidence record referenced by production approval.
@@ -31,7 +58,7 @@ A delivery adapter initiates or observes authorized GitHub Actions. A reconciler
 
 ## 6. Runtime view
 
-Pin candidate and target revision. Record dispatch key and requested desiredCommit. Compare DeliveryEvidence to projectId, environment, desiredCommit, workflowRunId and imageDigest. A wrong digest blocks. Run synthetic smoke for that same deployment, then pin observation start/end and samples. On missing/negative evidence keep the task blocked and append a structured finding.
+Pin candidate, requested desiredCommit, dispatch key and target revision. Authenticate the expected workflow; compare envelope project, environment, namespace, sourceSha, imageDigest, desiredCommit, workflowRunId, producerWorkflowRunId and targetRevision to the verified operation. Keep its redacted projection separate. Run the pinned project smoke profile against the verified digest and target generation. Compare authoritative generation at window start, during sampling and before committing the verdict; missing proof or takeover denies ready and appends a finding.
 
 ## 7. Deployment view
 
