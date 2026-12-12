@@ -4,3 +4,5 @@ test-results/
 playwright-report/
 .env*
 .flux/
+.claude/*.local.md
+.worktrees/
