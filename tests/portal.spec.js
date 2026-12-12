@@ -1,0 +1,100 @@
+import { test, expect } from "@playwright/test";
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("gf.locale", "uk"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Увійти" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Центр керування" }),
+  ).toBeVisible();
+});
+test("Project navigation, custom workflow, new task and recovery after refresh", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Конструктор" }).click();
+  await page.getByRole("button", { name: "Додати блок" }).click();
+  await page.getByLabel("Назва", { exact: true }).fill("Accessibility QA");
+  await page.getByRole("button", { name: "Опублікувати" }).click();
+  await expect(page.getByText("Опубліковано для нових запусків")).toBeVisible();
+  await page.locator("aside").getByRole("link", { name: "Огляд" }).click();
+  await page.getByRole("button", { name: "Нова задача" }).click();
+  await page.getByLabel("Назва", { exact: true }).fill("Перевірка релізу");
+  await page.getByLabel("Очікуваний результат").fill("Доступна картка");
+  await page.getByLabel("Критерії приймання").fill("Картка відображається");
+  await page.getByRole("button", { name: "Створити задачу" }).click();
+  await page.getByRole("button", { name: "Запустити", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /Accessibility QA/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Симулювати збій" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Відновити спробу" }).click();
+  await page.getByRole("button", { name: "Автопрогін до staging" }).click();
+  await page
+    .getByRole("button", { name: "Погодити production" })
+    .click({ timeout: 20000 });
+  await expect(
+    page.getByText("Власник погодив production · реліз перевірено"),
+  ).toBeVisible();
+});
+test("All pages, project boundaries, sign out and denied login", async ({
+  page,
+}) => {
+  for (const title of [
+    "Проєкти",
+    "Дошка задач",
+    "Конструктор",
+    "Агенти",
+    "Метрики",
+    "Середовища",
+    "Доступ",
+  ]) {
+    await page
+      .locator("aside")
+      .getByRole("link", { name: new RegExp(title) })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+  }
+  await page.getByLabel("Проєкт", { exact: true }).selectOption("learning");
+  await expect(page.getByText("Повторення складних слів")).toBeVisible();
+  await expect(
+    page.getByText("Розбіжності оцінок у Planning Poker"),
+  ).toHaveCount(0);
+  await page.getByTitle("Вийти").click();
+  await page.getByLabel("Пароль").fill("wrong");
+  await page.getByRole("button", { name: "Увійти" }).click();
+  await expect(
+    page.getByText("Перевір логін і пароль.", { exact: false }).last(),
+  ).toBeVisible();
+});
+test("Oracle returns work while retaining completed test evidence", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Деталі", exact: true }).click();
+  for (const node of ["Розробка", "UI-тести"]) {
+    await page
+      .getByRole("button", { name: new RegExp(node + " Виконується") })
+      .click();
+    await page.getByRole("button", { name: "Завершити крок" }).click();
+  }
+  await page.getByRole("button", { name: "Oracle Виконується" }).click();
+  await page.getByRole("button", { name: "Повернути розробнику" }).click();
+  await expect(
+    page.getByRole("button", { name: "UI-тести Завершено" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Розробка Виконується" }).click();
+  await expect(page.getByText("build-r1", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Oracle повернув зміни розробнику"),
+  ).toBeVisible();
+});
+test("Mobile menu and workspace remain within viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("header .mobile").click();
+  await page.getByRole("link", { name: "Метрики" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Метрики", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});

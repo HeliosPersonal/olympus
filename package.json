@@ -1,0 +1,31 @@
+{
+  "name": "olympus",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test *.test.js",
+    "dev": "vite",
+    "build": "vite build",
+    "e2e": "playwright test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@heroui/react": "^3.2.9",
+    "@heroui/styles": "^3.2.9",
+    "@tailwindcss/vite": "^4.3.5",
+    "@xyflow/react": "^13.1.0",
+    "google-auth-library": "^11.4.0",
+    "lucide-react": "^1.90.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}
