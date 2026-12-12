@@ -1,0 +1,149 @@
+{
+  "slug": "incident-triage",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Normalize and validate a typed signal",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "dod": "The named unit check “record a typed signal for a known environment” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "incident-triage/signals.js",
+        "test/incident-signal.test.js"
+      ],
+      "file": "docs/features/incident-triage/tasks/01-normalize-and-validate-a-typed-signal.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Guard ingestion and evidence scope",
+      "layer": "ports",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "dod": "The named integration check “untrusted source cannot enqueue evidence” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "portal-api.js",
+        "incident-triage/ingestion.js",
+        "test/incident-source-auth.test.js"
+      ],
+      "file": "docs/features/incident-triage/tasks/02-guard-ingestion-and-evidence-scope.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Persist monotonic signal deduplication",
+      "layer": "infra",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "dod": "The named integration check “collapse concurrent duplicate signal deliveries” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "incident-triage/store.js",
+        "test/incident-signal-dedup.test.js"
+      ],
+      "file": "docs/features/incident-triage/tasks/03-persist-monotonic-signal-deduplication.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Corroborate version and evidence freshness",
+      "layer": "app",
+      "deps": [
+        "T2",
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "The named contract check “keep missing or mismatched rollout evidence unverified” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "incident-triage/correlate.js",
+        "test/incident-correlation.test.js"
+      ],
+      "file": "docs/features/incident-triage/tasks/04-corroborate-version-and-evidence-freshness.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Create one linked backlog item",
+      "layer": "app",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "dod": "The named integration check “create one task across repeated owner actions” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "incident-triage/link-task.js",
+        "test/incident-link-task.test.js"
+      ],
+      "file": "docs/features/incident-triage/tasks/05-create-one-linked-backlog-item.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Expose guarded incident actions",
+      "layer": "wiring",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "dod": "The named integration check “refuse observer issue linking” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "portal-api.js",
+        "test/incident-link-http.test.js"
+      ],
+      "file": "docs/features/incident-triage/tasks/06-expose-guarded-incident-actions.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Build the real incident review states",
+      "layer": "ui",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "dod": "The named e2e-through-UI check “keep sensitive evidence out of review” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "operations.jsx",
+        "tests/incident-triage.spec.js"
+      ],
+      "file": "docs/features/incident-triage/tasks/07-build-the-real-incident-review-states.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Prove cross-scope and replay behavior",
+      "layer": "tests",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "The named e2e-through-UI check “keep different targets separate across replay” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "tests/incident-triage.spec.js",
+        "test/fixtures/incident-triage/"
+      ],
+      "file": "docs/features/incident-triage/tasks/08-prove-cross-scope-and-replay-behavior.md",
+      "status": "todo"
+    }
+  ]
+}

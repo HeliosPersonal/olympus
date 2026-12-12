@@ -1,0 +1,44 @@
+---
+status: "Draft"
+owner: "Olympus delivery lead"
+reviewers: ["Independent reviewer"]
+updated_at: "2026-12-12"
+feature_size: "L"
+---
+
+# Test plan — staging-evidence
+
+## Levels
+
+Use unit tests for reducers and contracts, SQLite or API integration for persistence and scope, and Playwright for the owner and observer flow. Use deterministic synthetic CLI and CI fixtures.
+
+## AC coverage
+
+| Acceptance | Task | Proposed test | Proof |
+| --- | --- | --- | --- |
+| AC-01 | 01 | tests/staging-store.test.js | Intent, evidence and event uniqueness |
+| AC-02 | 02 | tests/staging-contract.test.js | ReleaseTarget and DeliveryEvidence validation with mock source, including verified rollout without digest (invalid) and timeout without digest (valid incomplete envelope) |
+| AC-03 | 03 | tests/staging-delivery.test.js | Authorized Actions dispatch seam and authenticated outcome lookup |
+| AC-04 | 04 | tests/staging-rollout.test.js | Observed artifact comparison plus explicit incomplete state |
+| AC-05 | 05 | tests/staging-smoke.test.js | Staging fixture start lesson, answer card, verify persisted progress |
+| AC-06 | 06 | tests/staging-observe.test.js | Timestamped deduped telemetry adapter and restart-safe window |
+| AC-07 | 07 | tests/staging-verdict.test.js | Exact digest, smoke, completed observations and supersession |
+| AC-08 | 08 | tests/staging-api.test.js | Existing project authorization and immutable handoff payload |
+| AC-09 | 09 | tests/staging-evidence.spec.js | Reuse run card, audit entries, status tags and evidence links |
+| AC-10 | 10 | package.json | End-to-end mock outcomes and a scoped real-host checklist |
+
+## Edge cases / error paths
+
+Exercise every AC with its named fixture. Include duplicate keys, denied roles, stale binding revisions, malformed output, lost responses and process restarts. A live external test is opt-in and must report missing bindings.
+
+## Test data
+
+Use test database directories, a fake clock and synthetic project identifiers and digests. Grant the live smoke runner only scoped staging access and test identities.
+
+## NFR validation (load)
+
+A missing or stale report cannot become a pass. Evidence must retain source timestamps, immutable identifiers and correlation keys. Start pilot load with bounded concurrent runs under crash injection. Capture timing, compare repeated outcomes and report any unvalidated production capacity.
+
+## CI placement
+
+Run npm build and the relevant unit, API and browser tests after code changes. Run real client and staging tests in explicit jobs only after preflight. Report skips and reason.

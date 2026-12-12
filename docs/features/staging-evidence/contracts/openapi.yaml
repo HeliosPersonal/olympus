@@ -1,0 +1,252 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Olympus staging evidence",
+    "version": "1.0.0"
+  },
+  "security": [
+    {
+      "workspaceSession": []
+    }
+  ],
+  "paths": {
+    "/api/runs/{runId}/staging-evidence": {
+      "get": {
+        "operationId": "getStagingEvidence",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped redacted evidence and findings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "evidence",
+                    "findings"
+                  ],
+                  "properties": {
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StagingEvidence"
+                      }
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "promotionRef": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "404": {
+            "description": "Run or project is unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "workspaceSession": {
+        "type": "apiKey",
+        "name": "gf_session",
+        "in": "cookie"
+      }
+    },
+    "schemas": {
+      "ReleaseTarget": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "environment",
+          "namespace",
+          "sourceSha",
+          "imageDigest"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "environment": {
+            "type": "string",
+            "minLength": 1
+          },
+          "namespace": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceSha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40,64}$"
+          },
+          "imageDigest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          }
+        }
+      },
+      "DeliveryEvidence": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "environment",
+          "desiredCommit",
+          "workflowRunId",
+          "rollout",
+          "smoke"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "environment": {
+            "type": "string",
+            "minLength": 1
+          },
+          "desiredCommit": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40,64}$"
+          },
+          "workflowRunId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observedDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "rollout": {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "verified",
+                  "failed",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "smoke": {
+            "type": "object"
+          }
+        },
+        "if": {
+          "properties": {
+            "rollout": {
+              "properties": {
+                "status": {
+                  "const": "verified"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "observedDigest"
+          ],
+          "properties": {
+            "observedDigest": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "StagingEvidence": {
+        "type": "object",
+        "required": [
+          "stagingEvidenceId",
+          "runId",
+          "taskId",
+          "projectId",
+          "releaseTarget",
+          "targetRevision",
+          "desiredCommit",
+          "workflowRunId",
+          "verdict",
+          "createdAt"
+        ],
+        "properties": {
+          "stagingEvidenceId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "releaseTarget": {
+            "$ref": "#/components/schemas/ReleaseTarget"
+          },
+          "targetRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "desiredCommit": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40,64}$"
+          },
+          "workflowRunId": {
+            "type": "string"
+          },
+          "deliveryEvidenceRef": {
+            "type": "string"
+          },
+          "smokeRef": {
+            "type": "string"
+          },
+          "observationRef": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "blocked",
+              "inconclusive"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}

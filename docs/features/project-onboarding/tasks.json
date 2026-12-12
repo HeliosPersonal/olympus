@@ -1,0 +1,147 @@
+{
+  "slug": "project-onboarding",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Read canonical repository metadata",
+      "layer": "ports",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "dod": "The named contract check “read fixtures from provider” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "project-onboarding/provider.js",
+        "test/project-onboarding-provider.test.js"
+      ],
+      "file": "docs/features/project-onboarding/tasks/01-read-canonical-repository-metadata.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Normalize candidate delivery evidence",
+      "layer": "domain",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "dod": "The named unit check “normalize trigger evidence with unknowns” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "project-onboarding/inventory.js",
+        "test/project-inventory.test.js"
+      ],
+      "file": "docs/features/project-onboarding/tasks/02-normalize-candidate-delivery-evidence.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Validate owner binding selections",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-03"
+      ],
+      "dod": "The named unit check “reject invalid binding selection” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "project-onboarding/bindings.js",
+        "test/project-bindings.test.js"
+      ],
+      "file": "docs/features/project-onboarding/tasks/03-validate-owner-binding-selections.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Persist previews with revision checks",
+      "layer": "infra",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "The named integration check “restore and expire a pinned inventory preview” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "project-onboarding/previews.js",
+        "test/project-preview-store.test.js"
+      ],
+      "file": "docs/features/project-onboarding/tasks/04-persist-previews-with-revision-checks.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Confirm exactly one registration",
+      "layer": "app",
+      "deps": [
+        "T3",
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "dod": "The named integration check “confirm registration idempotently” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "project-onboarding/register.js",
+        "test/project-register.test.js"
+      ],
+      "file": "docs/features/project-onboarding/tasks/05-confirm-exactly-one-registration.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Guard onboarding entry points",
+      "layer": "wiring",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "dod": "The named integration check “deny observer onboarding attempts” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "portal-api.js",
+        "test/project-onboarding-http.test.js"
+      ],
+      "file": "docs/features/project-onboarding/tasks/06-guard-onboarding-entry-points.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Add the review and confirmation view",
+      "layer": "ui",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "dod": "The named e2e-through-UI check “show rescan differences before confirmation” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "operations.jsx",
+        "src.jsx",
+        "tests/project-onboarding.spec.js"
+      ],
+      "file": "docs/features/project-onboarding/tasks/07-add-the-review-and-confirmation-view.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Test the connected onboarding path",
+      "layer": "tests",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "The named e2e-through-UI check “recover discovery without losing approved records” passes and the task records build and relevant suite output.",
+      "files_hint": [
+        "tests/project-onboarding.spec.js",
+        "test/fixtures/project-onboarding/"
+      ],
+      "file": "docs/features/project-onboarding/tasks/08-test-the-connected-onboarding-path.md",
+      "status": "todo"
+    }
+  ]
+}

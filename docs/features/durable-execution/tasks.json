@@ -1,0 +1,194 @@
+{
+  "slug": "durable-execution",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Persist immutable run identity",
+      "layer": "migration",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "dod": "Pass the planned test for AC-01 in `tests/execution-store.test.js` and record verification output.",
+      "files_hint": [
+        "lib/execution/store.js",
+        "tests/execution-store.test.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t1-persist-immutable-run-identity.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Fence claims and recover expired attempts",
+      "layer": "infra",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "dod": "Pass the planned test for AC-02 in `tests/execution-leases.test.js` and record verification output.",
+      "files_hint": [
+        "lib/execution/leases.js",
+        "tests/execution-leases.test.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t2-fence-claims-and-recover-expired-attempts.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Normalize the first runner contract with a fake adapter",
+      "layer": "ports",
+      "deps": [],
+      "acs": [
+        "AC-03"
+      ],
+      "dod": "Pass the planned test for AC-03 in `tests/execution-contract.test.js` and record verification output.",
+      "files_hint": [
+        "lib/execution/contract.js",
+        "tests/execution-contract.test.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t3-normalize-the-first-runner-contract-with-a-fake-adapter.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Add a bounded Codex CLI adapter",
+      "layer": "infra",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "Pass the planned test for AC-04 in `tests/codex-adapter.test.js` and record verification output.",
+      "files_hint": [
+        "lib/execution/adapters/codex.js",
+        "tests/codex-adapter.test.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t4-add-a-bounded-codex-cli-adapter.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Add a bounded Claude Code CLI adapter",
+      "layer": "infra",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "dod": "Pass the planned test for AC-05 in `tests/claude-adapter.test.js` and record verification output.",
+      "files_hint": [
+        "lib/execution/adapters/claude.js",
+        "tests/claude-adapter.test.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t5-add-a-bounded-claude-code-cli-adapter.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Run the server scheduler and reconcile side effects",
+      "layer": "app",
+      "deps": [
+        "T2",
+        "T3"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "dod": "Pass the planned test for AC-06 in `tests/execution-recovery.test.js` and record verification output.",
+      "files_hint": [
+        "lib/execution/worker.js",
+        "lib/execution/github-actions-port.js",
+        "tests/execution-recovery.test.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t6-run-the-server-scheduler-and-reconcile-side-effects.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Persist findings, budgets and safe rework decisions",
+      "layer": "domain",
+      "deps": [
+        "T2",
+        "T3"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "dod": "Pass the planned test for AC-07 in `tests/execution-policy.test.js` and record verification output.",
+      "files_hint": [
+        "lib/execution/policy.js",
+        "tests/execution-policy.test.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t7-persist-findings-budgets-and-safe-rework-decisions.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Expose authenticated start and event projections",
+      "layer": "ports",
+      "deps": [
+        "T1",
+        "T6",
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "Pass the planned test for AC-08 in `tests/execution-api.test.js` and record verification output.",
+      "files_hint": [
+        "portal-api.js",
+        "lib/execution/routes.js",
+        "tests/execution-api.test.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t8-expose-authenticated-start-and-event-projections.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Render the durable run and decision state",
+      "layer": "ui",
+      "deps": [
+        "T8"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "dod": "Pass the planned test for AC-09 in `tests/durable-run.spec.js` and record verification output.",
+      "files_hint": [
+        "src.jsx",
+        "panels.jsx",
+        "style.css",
+        "tests/durable-run.spec.js"
+      ],
+      "file": "docs/features/durable-execution/tasks/t9-render-the-durable-run-and-decision-state.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Gate the pilot with shared fixture and restart tests",
+      "layer": "tests",
+      "deps": [
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T9"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "dod": "Pass the planned test for AC-10 in `tests/execution-pilot.spec.js` and record verification output.",
+      "files_hint": [
+        "tests/fixtures/execution/",
+        "tests/execution-pilot.spec.js",
+        "package.json"
+      ],
+      "file": "docs/features/durable-execution/tasks/t10-gate-the-pilot-with-shared-fixture-and-restart-tests.md",
+      "status": "todo"
+    }
+  ]
+}
