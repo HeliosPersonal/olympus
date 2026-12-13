@@ -25,6 +25,9 @@ export const integrationDefaults = {
 const projectId = (project) =>
   typeof project === "string" ? project : project.id;
 export function environmentsFor(project) {
+  if (typeof project === "object" && Object.keys(project.targets || {}).length) {
+    return Object.keys(project.targets);
+  }
   return projectId(project) === "helios"
     ? ["production"]
     : ["staging", "production"];
@@ -34,8 +37,9 @@ function resource(name, namespace, kind, status, log, ref) {
 }
 export function resourcesFor(project, env) {
   const id = projectId(project);
-  if (!environmentsFor(project).includes(env)) return [];
+  if (!environmentsFor(project).includes(env) || !["staging", "production"].includes(env)) return [];
   if (id === "helios") {
+    if (env !== "production") return [];
     return [
       resource(
         "postgres",
@@ -79,8 +83,8 @@ export function resourcesFor(project, env) {
       ),
     ];
   }
-  const ns =
-    id === "learning" || id === "overflow" ? "apps-" + env : id + "-" + env;
+  const ns = project.targets?.[env] ||
+    (id === "learning" || id === "overflow" ? "apps-" + env : id + "-" + env);
   const repository = id === "learning" ? "constant-learning" : id;
   const ref = "ref://infisical/" + repository + "/" + env;
   if (id === "learning")

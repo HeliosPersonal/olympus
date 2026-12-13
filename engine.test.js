@@ -141,3 +141,45 @@ test("Executor bindings survive checkpoints and record per-block overrides", () 
     "test-adapter",
   );
 });
+
+test("Production-only application workflows wait for explicit approval after review", async () => {
+  const { applicationGraph } = await import("./engine.js");
+  const { environmentsFor } = await import("./operations-data.js");
+  const project = seed().projects[0];
+  project.targets = { production: "simple-production" };
+  project.graph = applicationGraph(project.targets);
+  assert.deepEqual(environmentsFor(project), ["production"]);
+  const task = seed().tasks[4];
+  start(task, project);
+  for (const step of ["brief", "build", "test", "review"]) act(task, step, "finish");
+  assert.equal(task.steps.stage, undefined);
+  assert.equal(task.steps.prod.state, "approval");
+  act(task, "prod", "finish");
+  assert.equal(task.status, "approval");
+  act(task, "prod", "approve");
+  assert.equal(task.status, "done");
+});
+
+test("Per-project deployment order supports staging-only and additional targets without altering active runs", async () => {
+  const { configureDeployment, deploymentStep } = await import("./deployment/targets.js");
+  const {projects, tasks} = seed(), project = projects[0], inProgress = structuredClone(tasks[0]);
+  const targets = {staging: "apps-staging", production: "apps-production", preview: "overflow-preview"};
+  project.graph = configureDeployment(project, targets, ["staging"]);
+  const task = tasks[4];
+  start(task, project);
+  for (const step of ["brief", "build", "test", "review", "stage"]) act(task, step, "finish");
+  assert.equal(task.status, "done");
+  assert.equal(task.steps.prod, undefined);
+  assert.equal(deploymentStep(task.graph, "production"), null);
+  project.graph = configureDeployment(project, targets, ["preview", "production", "staging"]);
+  validate(project.graph);
+  const releases = project.graph.filter(n => n.environment);
+  assert.deepEqual(releases.map(n => n.environment), ["preview", "production", "staging"]);
+  assert.deepEqual(releases[1].deps, [releases[0].id]);
+  assert.equal(releases[1].agent, "human");
+  assert.deepEqual(tasks[0], inProgress);
+  const helios = configureDeployment(projects[2], targets, ["staging", "production"]);
+  validate(helios);
+  assert.equal(deploymentStep(helios, "staging"), "deploy:staging");
+  assert.equal(helios.find(n => n.id === "stage").name, "Saved plan");
+});

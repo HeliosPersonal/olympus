@@ -239,3 +239,19 @@ test("Projects scope releases and inspections independently of shared Kubernetes
   ).not.toContainText("Infrastructure Helios");
   await expect(page.getByLabel("Target resource")).toHaveCount(0);
 });
+
+test("Infisical reports missing server credentials and limits checks to administrators", async ({ page }) => {
+  await login(page);
+  await nav(page, "Cluster settings");
+  await page.getByRole("button", { name: "Infisical", exact: true }).click();
+  await page.getByRole("button", { name: "Check Infisical identity" }).click();
+  await expect(page.getByRole("status")).toContainText("Set the Olympus Infisical credentials on the server.");
+  await page.getByTitle("Sign out").click();
+  await login(page, "reader");
+  const status = await page.evaluate(async () => (await fetch("/api/integrations/infisical/check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  })).status);
+  expect(status).toBe(403);
+});

@@ -8,6 +8,13 @@ export const stages = [
   ["stage", "Staging", "release", ["review"]],
   ["prod", "Production", "human", ["stage"]],
 ].map(([id, name, agent, deps]) => ({ id, name, agent, deps }));
+export function applicationGraph({ staging }) {
+  const graph = structuredClone(stages);
+  if (staging) return graph;
+  const production = graph.find((node) => node.id === "prod");
+  production.deps = graph.find((node) => node.id === "stage").deps;
+  return graph.filter((node) => node.id !== "stage");
+}
 export const profiles = {
   analyst: { name: "Бізнес-аналітик", model: "Sonnet" },
   dev: { name: "Розробник", model: "Sonnet" },
@@ -18,8 +25,12 @@ export const profiles = {
 };
 const copy = structuredClone;
 export function validate(graph) {
-  if (!graph.length || !graph.some((n) => n.id === "prod"))
-    throw Error("Потрібен фінальний production-гейт.");
+  const final = [...graph].reverse().find((node) => node.environment) ||
+    graph.find((node) => node.id === "prod");
+  if (!final) throw Error("The workflow needs a final deployment environment.");
+  if (graph.some((node) => node.environment === "production" && (node.id !== "prod" || node.agent !== "human"))) {
+    throw Error("Production requires manual approval.");
+  }
   if (graph.some((n) => !n.name.trim()))
     throw Error("Кожному блоку потрібна назва.");
   const known = new Set(),
@@ -37,9 +48,9 @@ export function validate(graph) {
     upstream.add(id);
     graph.find((n) => n.id === id).deps.forEach(visit);
   }
-  visit("prod");
+  visit(final.id);
   if (upstream.size !== graph.length)
-    throw Error("Кожен блок має вести до Production.");
+    throw Error("Every block must lead to the final deployment environment.");
 }
 export function event(t, label, node, usage = {}) {
   t.log.push({
@@ -160,7 +171,7 @@ export function act(t, id, action) {
           test: "Звіт сценаріїв інтерфейсу",
           review: "Висновок перевірки критеріїв",
           stage: "Результат rollout і smoke-тесту",
-        }[id] || "Результат блоку",
+        }[id] || (n.environment ? "Deployment and smoke test evidence · " + n.environment : "Результат блоку"),
     };
     artifact.text += " · " + t.title;
     artifact.parent = s.files.at(-1)?.name;

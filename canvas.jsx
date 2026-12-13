@@ -296,7 +296,7 @@ function Canvas({ p, save, admin }) {
               <label>
                 {t("Профіль агента")}
                 <select
-                  disabled={id === "prod"}
+                  disabled={id === "prod" || Boolean(n.environment)}
                   value={n.agent}
                   onChange={(e) =>
                     patch({
@@ -400,7 +400,7 @@ function Canvas({ p, save, admin }) {
               </div>
             )}
 
-            {!["brief", "build", "test", "review", "stage", "prod"].includes(
+            {!n.environment && !["brief", "build", "test", "review", "stage", "prod"].includes(
               id,
             ) && (
               <label>
@@ -461,7 +461,7 @@ function Canvas({ p, save, admin }) {
                   {t(x.name)}
                 </label>
               ))}
-            {!["brief", "build", "test", "review", "stage", "prod"].includes(
+            {!n.environment && !["brief", "build", "test", "review", "stage", "prod"].includes(
               id,
             ) && (
               <button

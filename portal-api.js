@@ -1,3 +1,4 @@
+import { checkInfisical } from "./integrations/infisical.js";
 import { migrateOperationalData, triage, telemetryAt } from "./incidents.js";
 import { OAuth2Client } from "google-auth-library";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -209,6 +210,11 @@ export function portalApi(env, onClose = () => {}) {
         return send(200, { ok: true });
       }
       if (!valid) return send(401, { error: "Sign in again" });
+      if (path === "/api/integrations/infisical/check" && post) {
+        if (user.account.role !== "admin")
+          return send(403, { error: "Administrator access required" });
+        return send(200, await checkInfisical(env));
+      }
       if (path === "/api/telemetry" && !post) {
         const saved = sql
           .prepare("SELECT data FROM workspaces WHERE id=?")

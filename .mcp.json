@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "Infisical": {
+      "type": "http",
+      "url": "https://eu.infisical.com/api/mcp"
+    }
+  }
+}

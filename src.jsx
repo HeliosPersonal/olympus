@@ -63,7 +63,7 @@ import {
   act,
   answer,
   createTask,
-  stages,
+  applicationGraph,
   profiles,
   totals,
   validate,
@@ -459,7 +459,7 @@ function App() {
     F("all");
     Q("");
     go(
-      destination === "env" && environmentsFor(id).includes(scopeId)
+      destination === "env" && environmentsFor(db.projects.find((item) => item.id === id) || id).includes(scopeId)
         ? "env/" + scopeId
         : destination,
     );
@@ -1024,7 +1024,11 @@ function App() {
                             {tx(
                               auto
                                 ? "Призупинити симуляцію"
-                                : "Автопрогін до staging",
+                                : task.graph.some((n) => n.environment === "staging" || n.id === "stage" && !task.graph.some((step) => step.environment))
+                                  ? "Автопрогін до staging"
+                                  : task.graph.some((n) => n.id === "prod")
+                                    ? tr("Run to production approval", "Прогін до погодження production")
+                                    : tr("Run deployment pipeline", "Запустити ланцюжок розгортань"),
                             )}
                           </B>
                         )}
@@ -1285,7 +1289,7 @@ function App() {
                 (d) =>
                   d.projects.push({
                     ...values,
-                    graph: structuredClone(stages),
+                    graph: applicationGraph(values.targets),
                     profiles: structuredClone(profiles),
                     version: 1,
                   }),

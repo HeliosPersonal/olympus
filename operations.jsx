@@ -1,3 +1,5 @@
+import { DeploymentSettings } from "./deployment/settings.jsx";
+import { deploymentStep, environmentName } from "./deployment/targets.js";
 import { execution, displayRunner, operationalProfiles } from "./runners.js";
 import React, { useEffect, useState } from "react";
 import {
@@ -114,7 +116,7 @@ export function Monitoring({ p, admin, change, enabled = true, route }) {
             {tr("All environments", "Усі середовища")}
           </option>
           {environmentsFor(p).map((v) => (
-            <option key={v}>{v}</option>
+            <option key={v} value={v}>{environmentName(v)}</option>
           ))}
         </select>
       </div>
@@ -250,6 +252,15 @@ export const integrations = [
 ];
 export function Cluster({ db, admin, change }) {
   const [service, S] = useState("Kubernetes");
+  const [probe, setProbe] = useState("");
+  const probeLabels = {
+    pending: tr("Checking identity…", "Перевіряємо ідентичність…"),
+    unconfigured: tr("Set the Olympus Infisical credentials on the server.", "Задай облікові дані Infisical для Olympus на сервері."),
+    authenticated: tr("Identity authenticated. Project and environment permissions are pending verification.", "Ідентичність підтверджено. Права на проєкт і середовище ще треба перевірити."),
+    denied: tr("Infisical rejected the identity credentials.", "Infisical відхилив облікові дані."),
+    unavailable: tr("Infisical authentication is unavailable.", "Автентифікація Infisical недоступна."),
+    "invalid-origin": tr("Use a supported Infisical Cloud endpoint on the server.", "Вкажи підтримуваний endpoint Infisical Cloud на сервері."),
+  };
   const conf = {
     ...integrationDefaults[service],
     ...db.connections?.[service],
@@ -323,6 +334,17 @@ export function Cluster({ db, admin, change }) {
             <button className="btn">{t("Зберегти")}</button>
           </fieldset>
         </form>
+        {service === "Infisical" && admin && (
+          <div className="tools">
+            <button type="button" className="btn" disabled={probe === "pending"} onClick={async () => {
+              setProbe("pending");
+              try { setProbe((await api("integrations/infisical/check", {})).status); }
+              catch { setProbe("unavailable"); }
+            }}>{tr("Check Infisical identity", "Перевірити ідентичність Infisical")}</button>
+            {probe && <span role="status">{probeLabels[probe]}</span>}
+          </div>
+        )}
+
       </section>
       <section>
         <div className="panelhead">
@@ -352,12 +374,12 @@ export function Cluster({ db, admin, change }) {
   );
 }
 export function Environments({ p, tasks, db, route, change, admin }) {
+  const [configuring, configure] = useState(false);
   const environments = environmentsFor(p);
   const env = environments.includes(route.split("/")[1])
     ? route.split("/")[1]
     : environments[0];
   const resources = resourcesFor(p, env);
-  const step = env === "staging" ? "stage" : "prod";
   const namespaces = [
     ...new Set(resources.map((r) => r.namespace).filter(Boolean)),
   ];
@@ -365,8 +387,11 @@ export function Environments({ p, tasks, db, route, change, admin }) {
   if (!namespaces.length && p.resources?.includes(p.id + "-" + env))
     namespaces.push(p.id + "-" + env);
   const runs = tasks
-    .filter((t) => t.steps?.[step] && t.steps[step].state !== "waiting")
-    .map((task) => ({ task, ev: task.log.findLast((e) => e.node === step) }))
+    .map((task) => {
+      const step = deploymentStep(task.graph, env);
+      return { task, step, ev: task.log.findLast((e) => e.node === step) };
+    })
+    .filter(({task, step}) => task.steps?.[step] && task.steps[step].state !== "waiting")
     .sort((a, b) => (b.ev?.time || 0) - (a.ev?.time || 0));
   return (
     <>
@@ -380,12 +405,17 @@ export function Environments({ p, tasks, db, route, change, admin }) {
               href={"#env/" + e}
               aria-current={e === env ? "page" : undefined}
             >
-              {e === "staging" ? "Staging" : "Production"}
+              {environmentName(e)}
             </a>
           ))}
         </nav>
         <small>{p.name} · Helios K3s</small>
+        <button className="btn" aria-expanded={configuring} onClick={() => configure(!configuring)}>
+          {tr("Environment settings", "Налаштування середовищ")}
+        </button>
+
       </div>
+      {configuring && <DeploymentSettings key={p.id + ":" + p.version} {...{ p, admin, change }} />}
       <div className="env-grid">
         <section>
           <div className="panelhead">
@@ -393,7 +423,7 @@ export function Environments({ p, tasks, db, route, change, admin }) {
             <small>{runs.length}</small>
           </div>
           {runs.length ? (
-            runs.map(({ task, ev }) => (
+            runs.map(({ task, ev, step }) => (
               <a
                 className="row"
                 key={task.id}
@@ -610,13 +640,18 @@ export function Provision({ create, close, db }) {
   const [name, N] = useState(""),
     [slug, S] = useState(""),
     [desc, D] = useState(""),
-    [error, E] = useState("");
+    [error, E] = useState(""),
+    [includeStaging, setIncludeStaging] = useState(true);
   const repo =
     slug ||
     name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
+  const targets = {
+    ...(includeStaging ? { staging: repo + "-staging" } : {}),
+    production: repo + "-production",
+  };
   return (
     <div className="overlay">
       <form
@@ -637,10 +672,6 @@ export function Provision({ create, close, db }) {
                 "Обери унікальну назву проєкту й репозиторію.",
               ),
             );
-          const targets = {
-            staging: repo + "-staging",
-            production: repo + "-production",
-          };
           const occupied = new Set(
             db.projects.flatMap((pr) =>
               environmentsFor(pr).flatMap((env) => [
@@ -666,8 +697,7 @@ export function Provision({ create, close, db }) {
             resources: [
               "github/" + repo,
               "infisical/" + repo,
-              repo + "-staging",
-              repo + "-production",
+              ...Object.values(targets),
             ],
           });
         }}
@@ -701,6 +731,13 @@ export function Provision({ create, close, db }) {
           {tr("Project goal", "Ціль проєкту")}
           <textarea required value={desc} onChange={(e) => D(e.target.value)} />
         </label>
+        <label>
+          {tr("Deployment environments", "Середовища розгортання")}
+          <select value={includeStaging ? "both" : "production"} onChange={(e) => setIncludeStaging(e.target.value === "both")}>
+            <option value="both">{tr("Staging and production", "Staging і production")}</option>
+            <option value="production">{tr("Production only", "Лише production")}</option>
+          </select>
+        </label>
         <p>{tr("Provisioning preview", "План створення")} · demo</p>
         <pre>
           {[
@@ -708,10 +745,7 @@ export function Provision({ create, close, db }) {
             "Infisical → /" + repo,
             tr("Dedicated namespaces", "Виділені простори імен") +
               " → " +
-              repo +
-              "-staging, " +
-              repo +
-              "-production",
+              Object.values(targets).join(", "),
             tr(
               "Workflow → standard application",
               "Workflow → стандартний застосунок",
