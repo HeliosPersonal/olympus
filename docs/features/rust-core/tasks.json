@@ -186,13 +186,13 @@
         "AC-10"
       ],
       "files_hint": [
-        "src/api/",
-        "src/ui/",
-        "src/main.jsx",
-        "package.json",
-        "package-lock.json",
-        "tsconfig.json",
-        "tests/poc-run.spec.js"
+        "portal/src/api/",
+        "portal/src/ui/",
+        "portal/src/main.jsx",
+        "portal/package.json",
+        "portal/package-lock.json",
+        "portal/tsconfig.json",
+        "portal/tests/poc-run.spec.js"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t10.md",

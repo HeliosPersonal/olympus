@@ -20,8 +20,25 @@ These are decisions for the first Olympus PoC and its path to the product. They 
 | ARCH-14 | Author and publish workflow configuration in Olympus and store immutable published revisions in PostgreSQL. | The portal edits drafts, validates and publishes an auditable revision. Each run pins its revision. Returning to an earlier revision affects future runs only. Export versioned, secret-free configuration for backup, transfer and templates. Helios Git remains authoritative for infrastructure and declared deployment intent. |
 | ARCH-15 | Give users remote browser access to the Olympus portal through Helios Cloudflare Tunnel and Cloudflare Access. | Protect the portal hostname with a default-deny Access policy and verify there is no alternate external path to the origin. Olympus still uses Keycloak with Google sign-in and enforces project permissions in its API. Keep PostgreSQL, artifact storage and workers on private routes. Authenticate CI, webhook and agent traffic separately from human access where needed. |
 
-## Proposed, pending owner decision
+## Confirmations from 2026-12-13
 
-The [architecture and planning review](architecture-review.md#7-proposed-decisions) records the owner's 2026-12-13 answers. Rust (ARCH-01), the own PostgreSQL orchestrator (ARCH-03, with a kernel spec) and the ARCH-12 order are kept. Model access starts on Claude and Codex subscriptions through the official CLIs, with API keys and a gateway as later extensions (ARCH-17 revised). Still open: agent harness interface, typed workflow nodes with bounded loops, versioned agent profiles, Olympus MCP and project assistant, agent tracing and evals, the PR entity with a GitHub App, object-store artifacts and the decision inbox (ARCH-16, 19–25).
+- **ARCH-17** · Start model access on Claude and Codex subscriptions via their official CLIs. Leave API-key and gateway modes for later. Specify account concurrency, quota handling, and the difference between provider usage, API-equivalent estimates and allocated subscription costs before dispatching live model jobs.
+- **ARCH-18** · Keep the PostgreSQL orchestrator in ARCH-03. Specify the supported workflow primitives and verify them with fault injection, covering callbacks that arrive before a wait, Kubernetes Job reconciliation and upgrades while runs are active.
+- **ARCH-26 and ARCH-27** · The owner kept Rust and the milestone order in ARCH-01 and ARCH-12.
+
+## Open decisions
+
+| ID | Proposal to evaluate before dependent work |
+|---|---|
+| ARCH-16 | Define a common harness for coding agents and language models. Store runtime and provider in a capability catalogue. |
+| ARCH-19 | Define typed workflow nodes for conditions, human decisions, waits, fan-out and joins. Specify bounded rework and per-step timers and retries. |
+| ARCH-20 | Pin versioned agent profiles and prompt revisions in each run. Define the role of repository-level `AGENTS.md`. |
+| ARCH-21 | Add the Olympus MCP server and project assistant. Define when suggestions become backlog tasks and which approvals apply. |
+| ARCH-22 | Correlate agent traces in OpenObserve and evaluate model, prompt and routing changes against shared evidence. |
+| ARCH-23 | Evaluate a first-class pull request record and short-lived GitHub App credentials mediated by scoped tools. |
+| ARCH-24 | Evaluate direct Azure Blob or in-cluster object storage after the PVC PoC in ARCH-05. |
+| ARCH-25 | Evaluate a decision inbox and notification channel. Keep production approval in an authenticated portal session. |
+
+Measure Helios capacity before choosing placement for live agent Jobs. Define ingress authentication and callback correlation before CI integration, and decide tenant boundaries before enabling multiple workspaces.
 
 [Target architecture](ad.md) · [Pre-implementation gate](pre-implementation.md)

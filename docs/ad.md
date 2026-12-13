@@ -184,7 +184,7 @@ Phase 0 also moves fresh Helios telemetry to OpenObserve. Preserve Alloy during 
 
 | Decision status | Decision and authority |
 |---|---|
-| Owner-confirmed | Helios Git owns desired state. GitHub Actions applies it. A human production approval authorizes the exact version. Codex and Claude Code share the execution contract. Projects select environments independently. [Owner decision record](idea-brief.md) |
+| Owner-confirmed | Helios Git owns desired state. GitHub Actions applies it. A human production approval authorizes the exact version. Codex and Claude Code share the execution contract. Projects select environments independently. [Owner decision record](architecture-decisions.md) |
 | Owner-confirmed PoC architecture | Rust, separate API and orchestrator, PostgreSQL state and queue, Helios artifact PVC, Azurite tests, Azure Blob migration target and incremental frontend TypeScript. [Decision record](architecture-decisions.md) |
 | Design invariants | Transactional state and leases, exact evidence provenance, protected promotion claim, confirmed provisioning plans and incident deduplication. Earlier SQLite and Node implementation assumptions remain historical until affected dossiers are reconciled. |
 | Product architecture proposal | Versioned typed workflow editing and observability projection, logical isolation between portal, agent workers and integrations, and cluster job execution topology. Product-specific implementation packages must validate these choices. |

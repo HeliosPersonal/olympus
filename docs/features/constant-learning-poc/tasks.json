@@ -86,7 +86,8 @@
       "files_hint": [
         "crates/",
         "migrations/",
-        "src/",
+        "portal/src/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",
@@ -163,7 +164,8 @@
       "files_hint": [
         "crates/",
         "migrations/",
-        "src/",
+        "portal/src/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",
@@ -182,7 +184,8 @@
       ],
       "files_hint": [
         "tests/",
-        "crates/olympus-orchestrator/tests/"
+        "crates/olympus-orchestrator/tests/",
+        "portal/tests/"
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t10.md",

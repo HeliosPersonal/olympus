@@ -12,7 +12,8 @@
       "files_hint": [
         "crates/",
         "contracts/",
-        "src/",
+        "portal/src/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",
@@ -30,8 +31,9 @@
         "AC-02"
       ],
       "files_hint": [
-        "src/",
+        "portal/src/",
         "contracts/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",
@@ -49,9 +51,10 @@
         "AC-03"
       ],
       "files_hint": [
-        "src/",
+        "portal/src/",
         "crates/",
         "contracts/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",
@@ -71,7 +74,8 @@
       "files_hint": [
         "crates/",
         "contracts/",
-        "src/",
+        "portal/src/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",
@@ -110,7 +114,8 @@
       "files_hint": [
         "crates/",
         "contracts/",
-        "src/",
+        "portal/src/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",
@@ -130,7 +135,8 @@
       "files_hint": [
         "crates/",
         "contracts/",
-        "src/",
+        "portal/src/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",
@@ -150,7 +156,8 @@
       "files_hint": [
         "crates/",
         "contracts/",
-        "src/",
+        "portal/src/",
+        "portal/tests/",
         "tests/"
       ],
       "status": "todo",

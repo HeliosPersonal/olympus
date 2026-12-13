@@ -98,13 +98,17 @@ function verifyOrigin(checkout, repo) {
 function verificationFor(repo, task) {
   if (repo === "olympus") {
     const isRust = task.files_hint.some((hint) => hint === "Cargo.toml" || hint.startsWith("crates/") || hint === "migrations/");
-    const isPortal = task.files_hint.some((hint) => hint.startsWith("src/") || hint.endsWith(".spec.js") || hint === "package.json");
+    const isPortal = task.files_hint.some((hint) => hint.startsWith("portal/"));
     const commands = [];
     if (isRust) commands.push(["cargo", "build", "--workspace"], ["cargo", "test", "--workspace"]);
-    if (!isRust || isPortal) commands.push(["npm", "run", "build"], ["npm", "test"]);
-    const specs = task.files_hint.filter((file) => file.endsWith(".spec.js"));
-    if (specs.length) commands.push(["npm", "run", "e2e", "--", ...specs]);
-    if (task.files_hint.includes("tests/")) commands.push(["npm", "run", "e2e"]);
+    if (!isRust || isPortal) commands.push(["npm", "--prefix", "portal", "run", "build"], ["npm", "--prefix", "portal", "test"]);
+    const specs = task.files_hint
+      .filter((file) => file.startsWith("portal/") && file.endsWith(".spec.js"))
+      .map((file) => file.slice("portal/".length));
+    if (specs.length) commands.push(["npm", "--prefix", "portal", "run", "e2e", "--", ...specs]);
+    if (task.files_hint.includes("portal/tests/")) {
+      commands.push(["npm", "--prefix", "portal", "run", "e2e"]);
+    }
     return commands;
   }
   if (repo === "helios") {

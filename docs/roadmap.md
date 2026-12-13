@@ -25,7 +25,7 @@ Use the [serial execution order](implementation-plan.md) and [active registry](i
 
 ## Open decisions
 
-Proposals in the [architecture review](architecture-review.md) stay open where the owner has not accepted them. Resolve each only before the dependent work. Live access, target isolation, recovery evidence, telemetry baselines and resource limits remain verification gates.
+Proposals in the [open decision list](architecture-decisions.md#open-decisions) stay open where the owner has not accepted them. Resolve each only before the dependent work. Live access, target isolation, recovery evidence, telemetry baselines and resource limits remain verification gates.
 
 ## Decisions so far
 

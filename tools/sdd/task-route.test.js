@@ -7,10 +7,10 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { planTask } from "../tools/sdd/task-route.js";
+import { planTask } from "./task-route.js";
 
-const features = fileURLToPath(new URL("../docs/features", import.meta.url));
-const queueFile = fileURLToPath(new URL("../docs/implementation-queue.json", import.meta.url));
+const features = fileURLToPath(new URL("../../docs/features", import.meta.url));
+const queueFile = fileURLToPath(new URL("../../docs/implementation-queue.json", import.meta.url));
 const queue = JSON.parse(readFileSync(queueFile, "utf8"));
 
 function git(repo, ...args) {
@@ -78,6 +78,14 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
   const rust = planTask({ ...settings, feature: "rust-core", id: "T1" });
   assert.equal(rust.repository, "olympus");
   assert.ok(rust.verification.some(([command, subcommand]) => command === "cargo" && subcommand === "test"));
+  const portal = planTask({ ...settings, feature: "rust-core", id: "T10" });
+  assert.ok(portal.writePaths.includes("portal/src/main.jsx"));
+  assert.ok(portal.writePaths.includes("portal/tests/poc-run.spec.js"));
+  assert.deepEqual(portal.verification, [
+    ["npm", "--prefix", "portal", "run", "build"],
+    ["npm", "--prefix", "portal", "test"],
+    ["npm", "--prefix", "portal", "run", "e2e", "--", "tests/poc-run.spec.js"],
+  ]);
   const staging = planTask({ ...settings, feature: "platform-foundation", id: "T7" });
   assert.equal(staging.execution, "owner-gated-staging");
 });

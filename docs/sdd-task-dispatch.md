@@ -13,7 +13,7 @@ The resolver checks the canonical HeliosPersonal origin, returns a pinned local 
 ## Keep the worker in the routed checkout
 
 1. Select the next card in the [serial queue](implementation-plan.md#one-task-at-a-time). Verify all prerequisites and follow the relevant execution class. For fixture work, record assignment before giving the exact [task packet](task-execution-contract.md) and verified worktree to an agent.
-2. Run the expected build and named relevant tests. Rust tasks list Cargo checks. Portal tasks list npm checks. Helios Terraform plans run backend-free in fixtures. Constant Learning checks use its .NET and deployment tooling. Record actual outputs and skipped or blocked checks.
+2. Run the expected build and named relevant tests. Rust tasks list Cargo checks. Portal tasks list npm checks under `portal/`. Run `node --test tools/sdd/task-route.test.js` from the repository root when changing the resolver or active registry. Helios Terraform plans run backend-free in fixtures. Constant Learning checks use its .NET and deployment tooling. Record actual outputs and skipped or blocked checks.
 3. Run independent review and record the result in the task card, manifest and tracker. Verify that every changed file stays within the assigned path scope.
 
 | Class | Execution boundary |

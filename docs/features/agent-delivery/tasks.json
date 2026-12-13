@@ -178,7 +178,7 @@
         "AC-10"
       ],
       "files_hint": [
-        "tests/poc-agent-run.spec.js",
+        "portal/tests/poc-agent-run.spec.js",
         "crates/olympus-orchestrator/tests/agent_slice.rs",
         "tests/fixtures/poc-agent-run/"
       ],
