@@ -29,10 +29,10 @@ Actual external access checks and Infisical MCP belong to the separately authori
 
 | Module | Responsibility | Evidence |
 |---|---|---|
-| Portal | Workspace navigation, task tracker, execution views and forms | [src.jsx](../src.jsx), [panels.jsx](../panels.jsx) |
-| Workflow | Graph nodes, environment selection and simulated execution | [engine.js](../engine.js), [targets.js](../deployment/targets.js), [canvas.jsx](../canvas.jsx) |
-| API | Demo and Google sessions, roles, workspace revisions and SQLite | [portal-api.js](../portal-api.js) |
-| Operations | Environment UI, telemetry incidents and demo integrations | [operations.jsx](../operations.jsx), [incidents.js](../incidents.js) |
+| Portal | Workspace navigation, task tracker, execution views and forms | [src/main.jsx](../src/main.jsx), [src/ui/panels.jsx](../src/ui/panels.jsx) |
+| Workflow | Graph nodes, environment selection and simulated execution | [src/workflow/engine.js](../src/workflow/engine.js), [targets.js](../src/deployment/targets.js), [src/ui/canvas.jsx](../src/ui/canvas.jsx) |
+| API | Demo and Google sessions, roles, workspace revisions and SQLite | [src/server/portal-api.js](../src/server/portal-api.js) |
+| Operations | Environment UI, telemetry incidents and demo integrations | [src/ui/operations.jsx](../src/ui/operations.jsx), [src/operations/incidents.js](../src/operations/incidents.js) |
 | Delivery repos | Helios manifests and foundation; Constant Learning workload and CI | [Helios](../../infrastructure-helios/terraform/namespaces.tf), [Constant Learning CI](../../constant-learning/.github/workflows/ci-cd.yml) |
 
 ## Conventions
@@ -49,7 +49,7 @@ Use existing form, dialog, panel, status tag, route and translation conventions.
 
 ## Where things live / closest precedents
 
-For environment configuration, start with [deployment settings](../deployment/settings.jsx). For task execution projections, start with the run detail and UI graph in [src.jsx](../src.jsx). For delivery/incident evidence, start with [operations.jsx](../operations.jsx).
+For environment configuration, start with [deployment settings](../src/deployment/settings.jsx). For task execution projections, start with the run detail and UI graph in [src/main.jsx](../src/main.jsx). For delivery/incident evidence, start with [src/ui/operations.jsx](../src/ui/operations.jsx).
 
 ## Constraints & known tech-debt
 

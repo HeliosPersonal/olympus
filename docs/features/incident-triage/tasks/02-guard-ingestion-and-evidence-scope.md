@@ -5,7 +5,7 @@ layer: "ports"
 deps: ["T1"]
 blocks: ["T4"]
 acs: ["AC-02"]
-files_hint: ["portal-api.js", "incident-triage/ingestion.js", "test/incident-source-auth.test.js"]
+files_hint: ["src/server/portal-api.js", "incident-triage/ingestion.js", "test/incident-source-auth.test.js"]
 owner: "Balanced implementer with independent judgment review"
 estimate: "S"
 context_budget: "S"

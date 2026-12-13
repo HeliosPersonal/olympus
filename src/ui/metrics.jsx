@@ -1,8 +1,8 @@
-import "./metrics.css";
+import "../styles/metrics.css";
 import React, { useState } from "react";
 import { Coins, Timer, Braces, RotateCcw, ArrowUpRight } from "lucide-react";
 import { tr, t, language } from "./i18n.js";
-import { execution, displayRunner } from "./runners.js";
+import { execution, displayRunner } from "../workflow/runners.js";
 
 function duration(seconds) {
   return seconds >= 60

@@ -5,7 +5,7 @@ layer: "ui"
 deps: ["T8"]
 blocks: ["T10"]
 acs: ["AC-09"]
-files_hint: ["src.jsx", "panels.jsx", "style.css", "tests/staging-evidence.spec.js"]
+files_hint: ["src/main.jsx", "src/ui/panels.jsx", "src/styles/style.css", "tests/staging-evidence.spec.js"]
 owner: "Olympus implementer"
 estimate: "S"
 context_budget: "M"

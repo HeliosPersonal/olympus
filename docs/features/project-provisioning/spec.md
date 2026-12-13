@@ -12,7 +12,7 @@ feature_size: "L"
 
 The owner wants to create a new application with a short brief and environment choices. The existing project dialog previews simulated effects only. The first operational version previews a versioned starter and prepares the repository and desired-state change after explicit authorization.
 
-[Roadmap step 7](../../roadmap.md#steps). [Existing demo plan and namespace selection](../../../operations.jsx), [environment settings](../../../deployment/settings.jsx).
+[Roadmap step 7](../../roadmap.md#steps). [Existing demo plan and namespace selection](../../../src/ui/operations.jsx), [environment settings](../../../src/deployment/settings.jsx).
 
 Owner means the managing user; Observer means a read-only user; Operator means the owner or an explicitly authorized operational role. Any write action in this first slice uses the existing Olympus administrator authorization.
 

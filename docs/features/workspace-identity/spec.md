@@ -7,7 +7,7 @@ workstream: W01
 
 ## 1. Context and objective
 
-A real Olympus workspace needs a verified human identity, current workspace membership and consistent authorization. The current [portal](../../../portal-api.js) includes demo roles and an in-process session map. The target follows [PR-11 and PR-13](../../prd.md), [W01](../../product-workstreams.md#w01--identity-and-workspace-access) and [PA-01](../../product-acceptance.md#end-to-end-acceptance). Existing onboarding and execution permissions remain domain checks alongside this shared authentication decision.
+A real Olympus workspace needs a verified human identity, current workspace membership and consistent authorization. The current [portal](../../../src/server/portal-api.js) includes demo roles and an in-process session map. The target follows [PR-11 and PR-13](../../prd.md), [W01](../../product-workstreams.md#w01--identity-and-workspace-access) and [PA-01](../../product-acceptance.md#end-to-end-acceptance). Existing onboarding and execution permissions remain domain checks alongside this shared authentication decision.
 
 ## 2. Scope and roles
 

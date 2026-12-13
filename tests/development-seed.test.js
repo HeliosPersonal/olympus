@@ -8,7 +8,7 @@ import {
   stages,
   start,
   upgradeDevelopmentSeed,
-} from "./engine.js";
+} from "../src/workflow/engine.js";
 
 test("Demo release evidence belongs to a run, and its observations have plausible times and totals", () => {
   const now = Date.now(),

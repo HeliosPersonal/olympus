@@ -1,5 +1,5 @@
-import { execution, operationalProfiles } from "./runners.js";
-import { createTask, event } from "./engine.js";
+import { execution, operationalProfiles } from "../workflow/runners.js";
+import { createTask, event } from "../workflow/engine.js";
 import { integrationDefaults, resourcesFor } from "./operations-data.js";
 import { scenarios } from "./operation-scenarios.js";
 

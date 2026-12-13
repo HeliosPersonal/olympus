@@ -5,7 +5,7 @@ layer: "ports"
 deps: ["T1", "T6", "T7"]
 blocks: ["T9"]
 acs: ["AC-01", "AC-08"]
-files_hint: ["portal-api.js", "lib/execution/routes.js", "tests/execution-api.test.js"]
+files_hint: ["src/server/portal-api.js", "lib/execution/routes.js", "tests/execution-api.test.js"]
 owner: "Olympus implementer"
 estimate: "S"
 context_budget: "M"

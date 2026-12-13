@@ -142,7 +142,7 @@
       ],
       "dod": "Pass the planned test for AC-08 in `tests/staging-api.test.js` and record verification output.",
       "files_hint": [
-        "portal-api.js",
+        "src/server/portal-api.js",
         "lib/staging/routes.js",
         "tests/staging-api.test.js"
       ],
@@ -161,9 +161,9 @@
       ],
       "dod": "Pass the planned test for AC-09 in `tests/staging-evidence.spec.js` and record verification output.",
       "files_hint": [
-        "src.jsx",
-        "panels.jsx",
-        "style.css",
+        "src/main.jsx",
+        "src/ui/panels.jsx",
+        "src/styles/style.css",
         "tests/staging-evidence.spec.js"
       ],
       "file": "docs/features/staging-evidence/tasks/t9-render-delivery-evidence-and-findings-in-the-task-inspector.md",

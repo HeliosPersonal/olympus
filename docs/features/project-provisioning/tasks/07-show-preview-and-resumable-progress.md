@@ -5,7 +5,7 @@ layer: "ui"
 deps: ["T4", "T6"]
 blocks: ["T8"]
 acs: ["AC-07"]
-files_hint: ["operations.jsx", "src.jsx", "tests/project-provisioning.spec.js"]
+files_hint: ["src/ui/operations.jsx", "src/main.jsx", "tests/project-provisioning.spec.js"]
 owner: "Balanced implementer"
 estimate: "S"
 context_budget: "S"

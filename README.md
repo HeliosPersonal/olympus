@@ -13,8 +13,11 @@ Open http://127.0.0.1:4173. English is the default. Change language at sign-in o
 
 | Area | Start here |
 |---|---|
-| Current portal | [Entry point](src.jsx), [workflow engine](engine.js), [local API](portal-api.js) |
-| Environment configuration and provider checks | [Deployment](deployment/) and [integration adapters](integrations/) |
+| Current portal | [Entry point](src/main.jsx), [workflow engine](src/workflow/engine.js), [local API](src/server/portal-api.js) |
+| Interface and styling | [UI](src/ui/) and [styles](src/styles/) |
+| Workflow and incident handling | [Workflow](src/workflow/) and [operations](src/operations/) |
+| Environment configuration and provider checks | [Deployment](src/deployment/) and [integration adapters](src/integrations/) |
+| Verification | [Unit and browser tests](tests/) and [SDD tooling](tools/sdd/) |
 | Product and system design | [PRD](docs/prd.md), [target architecture](docs/ad.md), and [roadmap](docs/roadmap.md) |
 | Phase 0 | [Foundation](docs/foundation/README.md), including the [OpenObserve migration](docs/foundation/openobserve.md) |
 | Feature specifications, architecture and tasks | [Feature dossiers](docs/features/) and [pre-implementation gate](docs/pre-implementation.md) |

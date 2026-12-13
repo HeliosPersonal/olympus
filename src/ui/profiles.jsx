@@ -15,7 +15,7 @@ import {
   displayRunner,
   runners,
   operationalProfiles,
-} from "./runners.js";
+} from "../workflow/runners.js";
 import { tr, t } from "./i18n.js";
 const roleIcons = {
   analyst: ListChecks,

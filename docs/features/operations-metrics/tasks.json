@@ -35,7 +35,7 @@
       "dod": "Accept a recorded authorized source once. Reject forged scope, stale identity and conflicting payloads, and scan stored evidence and logs for the fixture credential marker.",
       "files_hint": [
         "operations-metrics/intake.js",
-        "portal-api.js",
+        "src/server/portal-api.js",
         "test/operations-intake.test.js"
       ],
       "file": "docs/features/operations-metrics/tasks/t2.md",
@@ -92,7 +92,7 @@
       "dod": "Reconcile retries and duplicates to distinct scoped task totals. Keep currencies, pricing revisions, billed, estimated and unknown usage separate.",
       "files_hint": [
         "operations-metrics/usage.js",
-        "portal-api.js",
+        "src/server/portal-api.js",
         "test/operations-usage.test.js"
       ],
       "file": "docs/features/operations-metrics/tasks/t5.md",
@@ -117,7 +117,7 @@
       "dod": "Verify environment and source filters, evidence deep links, mobile and keyboard operation, mixed currencies, empty states and observer visibility in the relevant browser suite.",
       "files_hint": [
         "operations-metrics/views.jsx",
-        "src.jsx",
+        "src/main.jsx",
         "tests/operations-metrics.spec.js"
       ],
       "file": "docs/features/operations-metrics/tasks/t6.md",

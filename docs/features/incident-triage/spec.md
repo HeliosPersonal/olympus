@@ -12,7 +12,7 @@ feature_size: "M"
 
 After the staging and release pilots, the owner needs repeated deployment and service failures to arrive as evidence-backed findings. The current Olympus demo advances known scenarios from synthetic readings. The bounded operational slice accepts an allowlisted verified source, correlates evidence and offers a deduplicated backlog issue under an explicit review step.
 
-[Roadmap step 8](../../roadmap.md#steps). [Current scenario-only triage](../../../incidents.js), [operations intake and views](../../../operations.jsx).
+[Roadmap step 8](../../roadmap.md#steps). [Current scenario-only triage](../../../src/operations/incidents.js), [operations intake and views](../../../src/ui/operations.jsx).
 
 Owner means the managing user; Observer means a read-only user; Operator means the owner or an explicitly authorized operational role. Any write action in this first slice uses the existing Olympus administrator authorization.
 

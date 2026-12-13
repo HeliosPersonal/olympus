@@ -4,7 +4,7 @@ title: "Enforce current membership and revoke access"
 layer: "app"
 deps: ["T1", "T2"]
 acs: ["AC-03", "AC-04", "AC-05"]
-files_hint: ["identity/policy.js", "identity/memberships.js", "portal-api.js", "test/workspace-access-policy.test.js"]
+files_hint: ["identity/policy.js", "identity/memberships.js", "src/server/portal-api.js", "test/workspace-access-policy.test.js"]
 status: "todo"
 blocks: ["T4", "T5"]
 owner: "Balanced implementer"

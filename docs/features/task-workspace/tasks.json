@@ -100,7 +100,7 @@
       "dod": "Wire stable project/task navigation, three intake modes, keyboard behavior and meaningful empty, denied and rehearsal states. Verify the browser journeys and reflected next actors at narrow and desktop sizes.",
       "files_hint": [
         "task-workspace.jsx",
-        "src.jsx",
+        "src/main.jsx",
         "tests/task-workspace.spec.js"
       ],
       "file": "docs/features/task-workspace/tasks/05-build-portfolio-task-forms-and-evidence-navigation.md",

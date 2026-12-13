@@ -29,7 +29,7 @@
       ],
       "dod": "The named integration check \u201cuntrusted source cannot enqueue evidence\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
-        "portal-api.js",
+        "src/server/portal-api.js",
         "incident-triage/ingestion.js",
         "test/incident-source-auth.test.js"
       ],
@@ -105,7 +105,7 @@
       ],
       "dod": "The named integration check \u201crefuse observer issue linking\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
-        "portal-api.js",
+        "src/server/portal-api.js",
         "test/incident-link-http.test.js"
       ],
       "file": "docs/features/incident-triage/tasks/06-expose-guarded-incident-actions.md",
@@ -123,7 +123,7 @@
       ],
       "dod": "The named e2e-through-UI check \u201ckeep sensitive evidence out of review\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
-        "operations.jsx",
+        "src/ui/operations.jsx",
         "tests/incident-triage.spec.js"
       ],
       "file": "docs/features/incident-triage/tasks/07-build-the-real-incident-review-states.md",

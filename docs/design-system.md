@@ -15,7 +15,7 @@ Code is the current design source. Use the actual browser and the feature screen
 
 ## Token source
 
-[style.css](../style.css) owns the dark surfaces, typography, spacing, focus and status colors. Use the existing `--panel`, `--line`, `--muted` and `--purple` tokens. Respect `prefers-reduced-motion`.
+[src/styles/style.css](../src/styles/style.css) owns the dark surfaces, typography, spacing, focus and status colors. Use the existing `--panel`, `--line`, `--muted` and `--purple` tokens. Respect `prefers-reduced-motion`.
 
 ## Component inventory
 

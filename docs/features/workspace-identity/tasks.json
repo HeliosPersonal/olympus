@@ -58,7 +58,7 @@
       "files_hint": [
         "identity/policy.js",
         "identity/memberships.js",
-        "portal-api.js",
+        "src/server/portal-api.js",
         "test/workspace-access-policy.test.js"
       ],
       "file": "docs/features/workspace-identity/tasks/03-enforce-current-membership-and-revoke-access.md",
@@ -80,7 +80,7 @@
       "dod": "Wire identity UI to authorized redacted projections, observer read-only affordances, English default and local locale. Validate keyboard path, safe return, expired and unconfigured provider states in browser fixtures at both named widths.",
       "files_hint": [
         "workspace-identity.jsx",
-        "src.jsx",
+        "src/main.jsx",
         "tests/workspace-identity.spec.js"
       ],
       "file": "docs/features/workspace-identity/tasks/04-build-sign-in-account-and-access-screens.md",

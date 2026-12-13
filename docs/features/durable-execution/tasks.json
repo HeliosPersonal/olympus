@@ -143,7 +143,7 @@
       ],
       "dod": "Pass the planned API tests for AC-01 and AC-08 in tests/execution-api.test.js and record verification output.",
       "files_hint": [
-        "portal-api.js",
+        "src/server/portal-api.js",
         "lib/execution/routes.js",
         "tests/execution-api.test.js"
       ],
@@ -162,9 +162,9 @@
       ],
       "dod": "Pass the planned test for AC-09 in `tests/durable-run.spec.js` and record verification output.",
       "files_hint": [
-        "src.jsx",
-        "panels.jsx",
-        "style.css",
+        "src/main.jsx",
+        "src/ui/panels.jsx",
+        "src/styles/style.css",
         "tests/durable-run.spec.js"
       ],
       "file": "docs/features/durable-execution/tasks/t9-render-the-durable-run-and-decision-state.md",

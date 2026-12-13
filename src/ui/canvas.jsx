@@ -1,4 +1,4 @@
-import { runners, execution, displayRunner } from "./runners.js";
+import { runners, execution, displayRunner } from "../workflow/runners.js";
 import React, { useMemo, useState } from "react";
 import {
   ReactFlow,
@@ -21,7 +21,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { t, tr } from "./i18n.js";
-import { validate } from "./engine.js";
+import { validate } from "../workflow/engine.js";
 const palette = [
   ["dev", "Development", "Розробка", Code2],
   ["qa", "UI testing", "UI-тестування", FlaskConical],

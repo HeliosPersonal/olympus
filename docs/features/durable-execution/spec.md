@@ -10,7 +10,7 @@ feature_size: "L"
 
 ## 1. Context
 
-The owner approved a Constant Learning pilot. The prototype snapshots a graph in engine.js, but src.jsx advances it through the browser and portal-api.js stores a mutable workspace document. Real work needs a server-owned run that can be inspected later and paused safely on uncertainty. [Idea brief](../../idea-brief.md) · [Roadmap](../../roadmap.md)
+The owner approved a Constant Learning pilot. The prototype snapshots a graph in src/workflow/engine.js, but src/main.jsx advances it through the browser and src/server/portal-api.js stores a mutable workspace document. Real work needs a server-owned run that can be inspected later and paused safely on uncertainty. [Idea brief](../../idea-brief.md) · [Roadmap](../../roadmap.md)
 
 ## 2. Goals
 

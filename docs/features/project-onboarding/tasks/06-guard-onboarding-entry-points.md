@@ -5,7 +5,7 @@ layer: "wiring"
 deps: ["T5"]
 blocks: ["T7"]
 acs: ["AC-06"]
-files_hint: ["portal-api.js", "test/project-onboarding-http.test.js"]
+files_hint: ["src/server/portal-api.js", "test/project-onboarding-http.test.js"]
 owner: "Balanced implementer"
 estimate: "S"
 context_budget: "S"

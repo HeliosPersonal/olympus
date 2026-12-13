@@ -1,6 +1,6 @@
-import { DeploymentSettings } from "./deployment/settings.jsx";
-import { deploymentStep, environmentName } from "./deployment/targets.js";
-import { execution, displayRunner, operationalProfiles } from "./runners.js";
+import { DeploymentSettings } from "../deployment/settings.jsx";
+import { deploymentStep, environmentName } from "../deployment/targets.js";
+import { execution, displayRunner, operationalProfiles } from "../workflow/runners.js";
 import React, { useEffect, useState } from "react";
 import {
   Activity,
@@ -14,12 +14,12 @@ import {
 } from "lucide-react";
 import { t, tr, language } from "./i18n.js";
 import { api } from "./panels.jsx";
-import { initial, incidentData, triage } from "./incidents.js";
+import { initial, incidentData, triage } from "../operations/incidents.js";
 import {
   environmentsFor,
   resourcesFor,
   integrationDefaults,
-} from "./operations-data.js";
+} from "../operations/operations-data.js";
 export function Monitoring({ p, admin, change, enabled = true, route }) {
   const [lastSync, sync] = useState(null),
     [unavailable, setUnavailable] = useState(false),

@@ -12,7 +12,7 @@ feature_size: "M"
 
 The owner needs to register Constant Learning without changing its existing delivery workflow. The first release imports one whole repository per project. The current Olympus project entries are demo records. Registration discovers read-only evidence, lets the owner correct environment bindings and then records the accepted inventory.
 
-[Roadmap step 3](../../roadmap.md#steps). [Current project and environment views](../../../src.jsx), [project/environment operations](../../../operations.jsx).
+[Roadmap step 3](../../roadmap.md#steps). [Current project and environment views](../../../src/main.jsx), [project/environment operations](../../../src/ui/operations.jsx).
 
 Owner means the managing user; Observer means a read-only user; Operator means the owner or an explicitly authorized operational role. Any write action in this first slice uses the existing Olympus administrator authorization.
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed, act, start, totals, validate, answer } from "./engine.js";
+import { seed, act, start, totals, validate, answer } from "../src/workflow/engine.js";
 test("Parallel join and production approval", () => {
   const t = seed().tasks[0];
   act(t, "build", "finish");
@@ -52,7 +52,7 @@ test("Immutable execution configuration and invalid graph rejection", () => {
   assert.deepEqual(t.graph[0].deps, []);
 });
 test("Recurring critical signals produce one trace-linked fix without an open client", async (t) => {
-  const { portalApi } = await import("./portal-api.js"),
+  const { portalApi } = await import("../src/server/portal-api.js"),
     { DatabaseSync } = await import("node:sqlite"),
     { mkdtempSync, rmSync } = await import("node:fs"),
     { tmpdir } = await import("node:os");
@@ -85,7 +85,7 @@ test("Recurring critical signals produce one trace-linked fix without an open cl
   }
 });
 test("A production approval can coexist with incoming monitoring changes", async () => {
-  const { reconcile } = await import("./reconcile.js");
+  const { reconcile } = await import("../src/workflow/reconcile.js");
   const base = seed(),
     user = structuredClone(base),
     remote = structuredClone(base);
@@ -101,7 +101,7 @@ test("A production approval can coexist with incoming monitoring changes", async
   assert.deepEqual(merged.projects[0].incidents, remote.projects[0].incidents);
 });
 test("An uncorroborated hypothesis cannot produce a fix", async () => {
-  const { initial, triage } = await import("./incidents.js");
+  const { initial, triage } = await import("../src/operations/incidents.js");
   const d = seed(),
     p = d.projects[0],
     inc = initial(p.id)[0];
@@ -143,8 +143,8 @@ test("Executor bindings survive checkpoints and record per-block overrides", () 
 });
 
 test("Production-only application workflows wait for explicit approval after review", async () => {
-  const { applicationGraph } = await import("./engine.js");
-  const { environmentsFor } = await import("./operations-data.js");
+  const { applicationGraph } = await import("../src/workflow/engine.js");
+  const { environmentsFor } = await import("../src/operations/operations-data.js");
   const project = seed().projects[0];
   project.targets = { production: "simple-production" };
   project.graph = applicationGraph(project.targets);
@@ -161,7 +161,7 @@ test("Production-only application workflows wait for explicit approval after rev
 });
 
 test("Per-project deployment order supports staging-only and additional targets without altering active runs", async () => {
-  const { configureDeployment, deploymentStep } = await import("./deployment/targets.js");
+  const { configureDeployment, deploymentStep } = await import("../src/deployment/targets.js");
   const {projects, tasks} = seed(), project = projects[0], inProgress = structuredClone(tasks[0]);
   const targets = {staging: "apps-staging", production: "apps-production", preview: "overflow-preview"};
   project.graph = configureDeployment(project, targets, ["staging"]);

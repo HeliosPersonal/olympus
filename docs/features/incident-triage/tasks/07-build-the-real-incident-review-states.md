@@ -5,7 +5,7 @@ layer: "ui"
 deps: ["T6"]
 blocks: ["T8"]
 acs: ["AC-07"]
-files_hint: ["operations.jsx", "tests/incident-triage.spec.js"]
+files_hint: ["src/ui/operations.jsx", "tests/incident-triage.spec.js"]
 owner: "Balanced implementer"
 estimate: "S"
 context_budget: "S"

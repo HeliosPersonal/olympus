@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { portalApi } from "./portal-api.js";
-import { stages, profiles, createTask } from "./engine.js";
+import { portalApi } from "../src/server/portal-api.js";
+import { stages, profiles, createTask } from "../src/workflow/engine.js";
 
 test("An existing browser workspace gets the demo update without losing its own work", async () => {
   const dir = mkdtempSync(tmpdir() + "/flux-upgrade-");

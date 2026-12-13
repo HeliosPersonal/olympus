@@ -1,10 +1,10 @@
-import { checkInfisical } from "./integrations/infisical.js";
-import { migrateOperationalData, triage, telemetryAt } from "./incidents.js";
+import { checkInfisical } from "../integrations/infisical.js";
+import { migrateOperationalData, triage, telemetryAt } from "../operations/incidents.js";
 import { OAuth2Client } from "google-auth-library";
 import { randomUUID, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { upgradeDevelopmentSeed, seed } from "./engine.js";
+import { upgradeDevelopmentSeed, seed } from "../workflow/engine.js";
 function upgradeWorkspace(data) {
   const developmentChanged = upgradeDevelopmentSeed(data);
   const operationsChanged = migrateOperationalData(data);

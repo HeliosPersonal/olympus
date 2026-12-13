@@ -5,7 +5,7 @@ layer: "ports"
 deps: ["T3"]
 blocks: ["T5", "T7"]
 acs: ["AC-04"]
-files_hint: ["portal-api.js", "project-provisioning/confirm.js", "test/provisioning-confirm.test.js"]
+files_hint: ["src/server/portal-api.js", "project-provisioning/confirm.js", "test/provisioning-confirm.test.js"]
 owner: "Balanced implementer with independent judgment review"
 estimate: "S"
 context_budget: "S"

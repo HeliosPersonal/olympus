@@ -1,9 +1,9 @@
-import { Metrics } from "./Metrics.jsx";
-import { Profiles } from "./profiles.jsx";
-import { execution, displayRunner, operationalProfiles } from "./runners.js";
-import { reconcile } from "./reconcile.js";
-import { Builder } from "./canvas.jsx";
-import { tr, t as tx, language, setLanguage } from "./i18n.js";
+import { Metrics } from "./ui/metrics.jsx";
+import { Profiles } from "./ui/profiles.jsx";
+import { execution, displayRunner, operationalProfiles } from "./workflow/runners.js";
+import { reconcile } from "./workflow/reconcile.js";
+import { Builder } from "./ui/canvas.jsx";
+import { tr, t as tx, language, setLanguage } from "./ui/i18n.js";
 import {
   api,
   Account,
@@ -13,9 +13,9 @@ import {
   Language,
   Switcher,
   TaskForm,
-} from "./panels.jsx";
-import { Cluster, Environments, Monitoring, Provision } from "./operations.jsx";
-import { environmentsFor } from "./operations-data.js";
+} from "./ui/panels.jsx";
+import { Cluster, Environments, Monitoring, Provision } from "./ui/operations.jsx";
+import { environmentsFor } from "./operations/operations-data.js";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@heroui/react";
@@ -67,8 +67,8 @@ import {
   profiles,
   totals,
   validate,
-} from "./engine.js";
-import "./style.css";
+} from "./workflow/engine.js";
+import "./styles/style.css";
 const labels = {
   running: "В роботі",
   blocked: "Зупинено",

@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { configureDeployment, deploymentStep, environmentName } from "./targets.js";
-import { environmentsFor, resourcesFor } from "../operations-data.js";
-import { validate } from "../engine.js";
-import { tr } from "../i18n.js";
+import { environmentsFor, resourcesFor } from "../operations/operations-data.js";
+import { validate } from "../workflow/engine.js";
+import { tr } from "../ui/i18n.js";
 
 export function DeploymentSettings({ p, admin, change }) {
   const [targets, setTargets] = useState(() => Object.fromEntries(

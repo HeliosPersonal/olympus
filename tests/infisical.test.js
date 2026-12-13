@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkInfisical } from "../integrations/infisical.js";
+import { checkInfisical } from "../src/integrations/infisical.js";
 
 const env = { OLYMPUS_INFISICAL_CLIENT_ID: "test-id", OLYMPUS_INFISICAL_CLIENT_SECRET: "test-secret" };
 

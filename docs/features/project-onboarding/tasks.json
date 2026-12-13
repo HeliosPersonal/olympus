@@ -102,7 +102,7 @@
       ],
       "dod": "The named integration check \u201cdeny observer onboarding attempts\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
-        "portal-api.js",
+        "src/server/portal-api.js",
         "test/project-onboarding-http.test.js"
       ],
       "file": "docs/features/project-onboarding/tasks/06-guard-onboarding-entry-points.md",
@@ -120,8 +120,8 @@
       ],
       "dod": "The named e2e-through-UI check \u201cshow rescan differences before confirmation\u201d passes and the task records build and relevant suite output.",
       "files_hint": [
-        "operations.jsx",
-        "src.jsx",
+        "src/ui/operations.jsx",
+        "src/main.jsx",
         "tests/project-onboarding.spec.js"
       ],
       "file": "docs/features/project-onboarding/tasks/07-add-the-review-and-confirmation-view.md",

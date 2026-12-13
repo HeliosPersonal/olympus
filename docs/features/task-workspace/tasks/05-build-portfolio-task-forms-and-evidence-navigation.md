@@ -4,7 +4,7 @@ title: "Build portfolio, task forms and evidence navigation"
 layer: "ui"
 deps: ["T2", "T3", "T4"]
 acs: ["AC-01", "AC-02", "AC-05", "AC-07"]
-files_hint: ["task-workspace.jsx", "src.jsx", "tests/task-workspace.spec.js"]
+files_hint: ["task-workspace.jsx", "src/main.jsx", "tests/task-workspace.spec.js"]
 status: "todo"
 blocks: ["T6"]
 owner: "Balanced implementer"

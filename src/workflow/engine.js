@@ -1,4 +1,4 @@
-import { projectScenarios, taskScenarios } from "./development-seed.js";
+import { projectScenarios, taskScenarios } from "../fixtures/development-seed.js";
 import { simulateInvocation } from "./runners.js";
 export const stages = [
   ["brief", "Аналіз", "analyst", []],

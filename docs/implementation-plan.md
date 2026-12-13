@@ -28,7 +28,7 @@ Phase 0 and discovery record progress in their own tables. For a feature card, u
 
 | Repository | Existing seams to inspect first | Baseline verification |
 |---|---|---|
-| Olympus | `engine.js` owns the current simulated DAG; `portal-api.js` owns the local SQLite/API boundary; `runners.js` defines runtime presets; `src.jsx`, `canvas.jsx`, `operations.jsx` and `panels.jsx` own current UI entry points. | `npm run build`, `npm test`, and the relevant Playwright suite (`npm run e2e` for the whole portal). |
+| Olympus | `src/workflow/engine.js` owns the current simulated DAG; `src/server/portal-api.js` owns the local SQLite/API boundary; `src/workflow/runners.js` defines runtime presets; `src/main.jsx`, `src/ui/canvas.jsx`, `src/ui/operations.jsx` and `src/ui/panels.jsx` own current UI entry points. | `npm run build`, `npm test`, and the relevant Playwright suite (`npm run e2e` for the whole portal). |
 | Helios | `terraform/`, the Azure backend declaration and existing `.github/workflows/deploy.yml`. | Formatting, validation, rendered manifests, and an authorized plan tied to the intended backend before applying. |
 | Constant Learning | `k8s/overlays/`, `.github/workflows/ci-cd.yml`, deployment docs, application and Mini App test conventions. | Run its relevant build/tests, render the selected Kustomize overlay and separately record gated integration checks. |
 

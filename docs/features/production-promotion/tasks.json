@@ -32,7 +32,7 @@
         "docs/features/production-promotion/migrations/01_create_production_promotion_records.up.sql",
         "docs/features/production-promotion/migrations/01_create_production_promotion_records.down.sql",
         "release-approval-store.js",
-        "portal-api.js",
+        "src/server/portal-api.js",
         "tests/"
       ],
       "file": "docs/features/production-promotion/tasks/t2.md",
@@ -50,9 +50,9 @@
       ],
       "dod": "the UI shows the exact digest, both target contexts and the associated evidence, writes an attributable decision, and blocks read-only sessions or outdated candidates",
       "files_hint": [
-        "src.jsx",
-        "panels.jsx",
-        "portal-api.js",
+        "src/main.jsx",
+        "src/ui/panels.jsx",
+        "src/server/portal-api.js",
         "tests/production-only.spec.js"
       ],
       "file": "docs/features/production-promotion/tasks/t3.md",
@@ -111,7 +111,7 @@
       "files_hint": [
         "release-observation.js",
         "release-observation.test.js",
-        "portal-api.js"
+        "src/server/portal-api.js"
       ],
       "file": "docs/features/production-promotion/tasks/t6.md",
       "status": "todo"
