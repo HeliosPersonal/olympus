@@ -1,0 +1,13 @@
+# Tracker — Platform foundation and OpenObserve
+
+| ID | Assignment | Repository | Execution | Status | Evidence / blocker |
+|---|---|---|---|---|---|
+| T1 | [Reconcile production-only topology against repository evidence](t1.md) | `olympus` | `metadata-only` | todo | |
+| T2 | [Render the protected Constant Learning target and denied scopes](t2.md) | `helios` | `fixture-only` | todo | |
+| T3 | [Rehearse routing and rollback without a live infrastructure move](t3.md) | `helios` | `fixture-only` | todo | |
+| T4 | [Baseline telemetry coverage and single-node capacity](t4.md) | `olympus` | `metadata-only` | todo | |
+| T5 | [Render OpenObserve and prove restore of new telemetry](t5.md) | `helios` | `fixture-only` | todo | |
+| T6 | [Prove isolated Alloy fan-out and alert continuity](t6.md) | `helios` | `fixture-only` | todo | |
+| T7 | [Qualify OpenObserve with authorized non-production telemetry](t7.md) | `helios` | `owner-gated-staging` | todo | |
+| T8 | [Shift production telemetry and paging after explicit approval](t8.md) | `helios` | `owner-gated-production` | todo | |
+| T9 | [Retire old exporters after the verified overlap](t9.md) | `helios` | `owner-gated-production` | todo | |

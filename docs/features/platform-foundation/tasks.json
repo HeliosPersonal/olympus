@@ -1,0 +1,163 @@
+{
+  "slug": "platform-foundation",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Reconcile production-only topology against repository evidence",
+      "layer": "docs",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        "docs/foundation/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t1.md",
+      "dod": "A pinned dependency matrix and source audit reproduce the production-only route without a standing staging target; no live writes. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T2",
+      "title": "Render the protected Constant Learning target and denied scopes",
+      "layer": "infra",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t2.md",
+      "dod": "Terraform formatting and backend-free validation, target render, and synthetic cross-project and approval denial assertions. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T3",
+      "title": "Rehearse routing and rollback without a live infrastructure move",
+      "layer": "tests",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t3.md",
+      "dod": "Diff rendered revisions, verify restoration of the previous route, and record independently reviewed scope and risks. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T4",
+      "title": "Baseline telemetry coverage and single-node capacity",
+      "layer": "docs",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        "docs/foundation/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t4.md",
+      "dod": "Reviewed read-only baseline with owner, scope, timestamp, held unknowns and explicit CPU, RAM, PVC and ingest criteria. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T5",
+      "title": "Render OpenObserve and prove restore of new telemetry",
+      "layer": "infra",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t5.md",
+      "dod": "Backend-free Terraform validation, pinned Helm render and isolated backup/restore test. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T6",
+      "title": "Prove isolated Alloy fan-out and alert continuity",
+      "layer": "infra",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        "terraform/values/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t6.md",
+      "dod": "Pinned Alloy validation and synthetic trace correlation, retention, fault and foreign-scope checks. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T7",
+      "title": "Qualify OpenObserve with authorized non-production telemetry",
+      "layer": "infra",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t7.md",
+      "dod": "Owner-authorized parity report, authenticated queries, restore evidence and synthetic loss of the Helios node. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T8",
+      "title": "Shift production telemetry and paging after explicit approval",
+      "layer": "infra",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t8.md",
+      "dod": "Authoritative firing/recovery evidence and approved fallback revision. This card does not deploy any application. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T9",
+      "title": "Retire old exporters after the verified overlap",
+      "layer": "infra",
+      "deps": [
+        "T8"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "terraform/",
+        "docs/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t9.md",
+      "dod": "Cutoff, completed coverage, verified policy reconciliation and retirement authorization recorded. Record actual evidence and close after independent review."
+    }
+  ]
+}

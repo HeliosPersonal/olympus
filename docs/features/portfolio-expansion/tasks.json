@@ -1,0 +1,199 @@
+{
+  "slug": "portfolio-expansion",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Import existing repositories and review immutable target bindings",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        "crates/",
+        "contracts/",
+        "src/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t1.md",
+      "dod": "Plan fixture and browser cases for repeat import, inaccessible repo, stale preview and an unresolved target that blocks release. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T2",
+      "title": "Add scoped portfolio task and evidence views",
+      "layer": "ui",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "files_hint": [
+        "src/",
+        "contracts/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t2.md",
+      "dod": "Plan cross-project browser route checks for empty, blocked, stale and permission-denied data plus accessibility and one fast path from task to evidence. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T3",
+      "title": "Publish immutable workflow revisions from the visual builder",
+      "layer": "ui",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "src/",
+        "crates/",
+        "contracts/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t3.md",
+      "dod": "Plan browser and PostgreSQL cases for cycles, concurrent edits, older revisions, export, and a running task that is unaffected by publication. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T4",
+      "title": "Edit independent branch, target and verification policies",
+      "layer": "domain",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        "crates/",
+        "contracts/",
+        "src/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t4.md",
+      "dod": "Plan positive and negative policy matrices including staging absent, arbitrary valid trigger names, version pinning, and an invalid or unknown equivalent-proof policy. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T5",
+      "title": "Exercise isolated staging on a second project or synthetic target",
+      "layer": "infra",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        ".github/workflows/",
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t5.md",
+      "dod": "Plan rendered manifests, fixtures for label/target substitution, staging-to-production denial, staging smoke and observation, and actual staging gates for the chosen additional project. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T6",
+      "title": "Plan and reconcile provisioning of a new project",
+      "layer": "app",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        "crates/",
+        "contracts/",
+        "src/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t6.md",
+      "dod": "Plan provider-contract and browser fixtures for stale confirmation, partial response, rerun, name collision, observer denial and no implicit production permissions. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T7",
+      "title": "Configure authenticated integrations and project capabilities",
+      "layer": "ports",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "files_hint": [
+        "crates/",
+        "contracts/",
+        "src/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t7.md",
+      "dod": "Plan fixtures and browser checks for session, redemption scope, rotation, stale grants and redacted audit. Any live grant change requires separate authorization. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T8",
+      "title": "Aggregate redacted telemetry, incident evidence and model usage",
+      "layer": "app",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "files_hint": [
+        "crates/",
+        "contracts/",
+        "src/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t8.md",
+      "dod": "Plan ingestion and display tests for duplicate and out-of-order receipts, wrong scope, absent coverage, grouped metrics and cost corrections. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T9",
+      "title": "Exercise portability checks and the Azure Blob migration path",
+      "layer": "tests",
+      "deps": [
+        "T8"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "crates/",
+        "contracts/",
+        "tests/",
+        "docs/features/portfolio-expansion/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t9.md",
+      "dod": "Plan an Azurite migration and round-trip fixture, integrity mismatch rejection, fallback, multi-worker recovery and private artifact authorization. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T10",
+      "title": "Validate the full-product exit criteria across two independent routes",
+      "layer": "tests",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "tests/",
+        "docs/features/portfolio-expansion/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t10.md",
+      "dod": "Plan cross-browser, API, workflow, OpenObserve and negative authorization proofs with live approvals reported separately. Record actual evidence and close after independent review."
+    }
+  ]
+}

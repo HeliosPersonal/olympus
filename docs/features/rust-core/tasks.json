@@ -1,0 +1,220 @@
+{
+  "slug": "rust-core",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Bootstrap the Rust workspace and its two process entry points",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "crates/olympus-core/",
+        "crates/olympus-api/",
+        "crates/olympus-orchestrator/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t1.md",
+      "dod": "Run cargo fmt --all -- --check, cargo build --workspace and cargo test --workspace. Run a process fixture that starts and stops the two binaries independently. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T2",
+      "title": "Create the PostgreSQL execution schema and verify isolated restore",
+      "layer": "infra",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/storage/",
+        "crates/olympus-core/tests/postgres_schema.rs",
+        "migrations/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t2.md",
+      "dod": "Run the PostgreSQL-backed postgres_schema integration suite covering fresh and upgraded databases, grants, foreign-scope denial, bounded pool configuration, and backup/restore. Record migration order and every check result. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T3",
+      "title": "Create and enqueue a pinned run in one transaction",
+      "layer": "app",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/workflow/",
+        "crates/olympus-core/src/storage/",
+        "crates/olympus-core/tests/start_run.rs",
+        "crates/olympus-api/src/routes/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t3.md",
+      "dod": "Run start_run PostgreSQL integration cases for concurrent replay, conflicting revisions and rollback between run insert and queue insert. Assert new graph publication affects only future runs. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T4",
+      "title": "Claim ready steps with recoverable fenced leases",
+      "layer": "app",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/storage/",
+        "crates/olympus-orchestrator/src/queue/",
+        "crates/olympus-orchestrator/tests/claims.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t4.md",
+      "dod": "Run claims with two independent database connections, injected clock and killed orchestrator. Validate single active lease, reclaim, command timeout and stale-completion denial. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T5",
+      "title": "Commit results and unblock dependent steps atomically",
+      "layer": "app",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/workflow/",
+        "crates/olympus-core/src/storage/",
+        "crates/olympus-orchestrator/src/dispatch/",
+        "crates/olympus-orchestrator/tests/workflow_transitions.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t5.md",
+      "dod": "Run workflow_transitions with both join orders, stale and duplicate receipts, terminal failure and an injected transaction rollback. Check history and queue entries are consistent after restart. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T6",
+      "title": "Persist timers, manual waits and bounded cancellation",
+      "layer": "app",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/",
+        "crates/olympus-core/",
+        "migrations/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t6.md",
+      "dod": "Run PostgreSQL restart and race cases for timer replay, duplicate signals, cancel-vs-claim, expired retries and wait-slot release. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T7",
+      "title": "Authorize Keycloak sessions and enforce the portal boundary",
+      "layer": "ports",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "files_hint": [
+        "crates/olympus-api/src/auth/",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/tests/identity_boundary.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t7.md",
+      "dod": "Run identity_boundary with fake Keycloak or OIDC fixtures for wrong issuer, audience and subject, observer mutation, cross-project read, stale session, spoofed headers and human-to-machine route calls. Live Cloudflare and Keycloak checks remain rollout work. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T8",
+      "title": "Seal scoped artifact uploads to the Helios PVC",
+      "layer": "ports",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/artifacts/",
+        "crates/olympus-api/src/artifacts/",
+        "crates/olympus-api/tests/artifacts.rs",
+        "migrations/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t8.md",
+      "dod": "Run artifacts against a temp volume and real fixture PostgreSQL for upload, interrupted upload, stable-ID download, path traversal denial, cross-project denial, checksum mismatch and restore consistency. Record the volume recovery procedure used. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T9",
+      "title": "Prove Azure Blob compatibility without storing PoC artifacts in Azurite",
+      "layer": "tests",
+      "deps": [
+        "T8"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/artifacts/",
+        "crates/olympus-core/tests/blob_compatibility.rs",
+        "tests/fixtures/azurite/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t9.md",
+      "dod": "Run blob_compatibility using pinned test containers. Exercise round-trip download and a migration rehearsal with missing and corrupted destination objects. Confirm the deployment fixture does not select Azurite. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T10",
+      "title": "Connect the existing portal task flow to a typed Rust API client",
+      "layer": "ui",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "src/api/",
+        "src/ui/",
+        "src/main.jsx",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "tests/poc-run.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t10.md",
+      "dod": "Run npm run build, the TypeScript checks introduced with the client, npm test and the focused Playwright poc-run specification against the Rust fixture. Test a reconnect and an observer denied write. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T11",
+      "title": "Measure 20 active tasks with an independent concurrent-Job cap",
+      "layer": "tests",
+      "deps": [
+        "T10"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/tests/concurrency.rs",
+        "tests/fixtures/queue-load/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t11.md",
+      "dod": "Run the concurrency fixture on PostgreSQL with 20 active tasks, at least two workers, and a smaller shared Job cap. Capture observed high-water mark, queue latency, restarts, duplicate counts and pool usage. Record actual evidence and close after independent review."
+    }
+  ]
+}

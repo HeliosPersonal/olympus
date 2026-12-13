@@ -9,43 +9,9 @@ const repoDirs = {
   helios: "infrastructure-helios",
   "constant-learning": "constant-learning",
 };
-const mixedRepoRoutes = {
-  "openobserve-migration": {
-    T1: ["olympus", "metadata-only"],
-    T2: ["helios", "fixture-only"],
-    T3: ["helios", "fixture-only"],
-    T4: ["helios", "owner-gated-staging"],
-    T5: ["helios", "owner-gated-production"],
-    T6: ["helios", "owner-gated-production"],
-  },
-  "helios-delivery": {
-    T1: ["olympus", "metadata-only"],
-    T2: ["helios", "fixture-only"],
-    T3: ["helios", "fixture-only"],
-    T4: ["constant-learning", "fixture-only"],
-    T5: ["helios", "fixture-only"],
-    T6: ["helios", "fixture-only"],
-    T7: ["helios", "fixture-only"],
-    T8: ["olympus", "owner-gated-staging"],
-  },
-  "production-promotion": {
-    T1: ["olympus", "fixture-only"],
-    T2: ["olympus", "fixture-only"],
-    T3: ["olympus", "fixture-only"],
-    T4: ["helios", "fixture-only"],
-    T5: ["constant-learning", "fixture-only"],
-    T6: ["olympus", "fixture-only"],
-    T7: ["olympus", "fixture-only"],
-    T8: ["olympus", "owner-gated-production"],
-  },
-};
-const olympusFeatures = new Set([
-  "durable-execution", "incident-triage", "project-onboarding",
-  "project-provisioning", "staging-evidence",
-]);
-const planningFeatures = new Set([
-  "workspace-identity", "task-workspace", "workflow-authoring",
-  "environment-integrations", "operations-metrics",
+const executionModes = new Set([
+  "fixture-only", "metadata-only", "planning-only",
+  "owner-gated-staging", "owner-gated-production",
 ]);
 const slugFormat = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const idFormat = /^T[1-9][0-9]*$/;
@@ -67,12 +33,14 @@ function rootOf(checkout) {
 
 function readTask(catalog, feature, id) {
   if (!slugFormat.test(feature) || !idFormat.test(id)) {
-    throw new Error("Expected a feature slug and task ID, for example helios-delivery T4.");
+    throw new Error("Expected a feature slug and task ID, for example platform-foundation T2.");
   }
-  const route = mixedRepoRoutes[feature]?.[id]
-    ?? (olympusFeatures.has(feature) ? ["olympus", "fixture-only"] : undefined)
-    ?? (planningFeatures.has(feature) ? ["olympus", "planning-only"] : undefined);
-  if (!route) throw new Error("No repository route registered for this task.");
+  const queue = JSON.parse(readFileSync(path.join(catalog, "docs/implementation-queue.json"), "utf8"));
+  const packageEntry = queue.packages.find((entry) => entry.slug === feature);
+  const route = packageEntry?.routes[id];
+  if (!route || !Object.hasOwn(repoDirs, route.repository) || !executionModes.has(route.execution)) {
+    throw new Error("No active repository route registered for this task.");
+  }
   const folder = `docs/features/${feature}`;
   const manifest = JSON.parse(readFileSync(path.join(catalog, folder, "tasks.json"), "utf8"));
   const task = manifest.tasks.find((candidate) => candidate.id === id);
@@ -129,7 +97,11 @@ function verifyOrigin(checkout, repo) {
 
 function verificationFor(repo, task) {
   if (repo === "olympus") {
-    const commands = [["npm", "run", "build"], ["npm", "test"]];
+    const isRust = task.files_hint.some((hint) => hint === "Cargo.toml" || hint.startsWith("crates/") || hint === "migrations/");
+    const isPortal = task.files_hint.some((hint) => hint.startsWith("src/") || hint.endsWith(".spec.js") || hint === "package.json");
+    const commands = [];
+    if (isRust) commands.push(["cargo", "build", "--workspace"], ["cargo", "test", "--workspace"]);
+    if (!isRust || isPortal) commands.push(["npm", "run", "build"], ["npm", "test"]);
     const specs = task.files_hint.filter((file) => file.endsWith(".spec.js"));
     if (specs.length) commands.push(["npm", "run", "e2e", "--", ...specs]);
     if (task.files_hint.includes("tests/")) commands.push(["npm", "run", "e2e"]);
@@ -138,7 +110,7 @@ function verificationFor(repo, task) {
   if (repo === "helios") {
     const commands = [["python3", "-m", "unittest", "discover", "-s", "tests/delivery", "-p", "test_*.py"]];
     if (task.files_hint.includes(".github/workflows/")) commands.unshift(["actionlint"]);
-    if (task.files_hint.includes("terraform/")) {
+    if (task.files_hint.some((hint) => hint.startsWith("terraform/"))) {
       commands.unshift(
         ["terraform", "-chdir=terraform", "fmt", "-check"],
         ["terraform", "-chdir=terraform", "init", "-backend=false"],
@@ -159,9 +131,9 @@ const defaultCatalog = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 
 export function planTask({ feature, id, catalog = defaultCatalog, workspace = path.dirname(catalog), base, checkout }) {
   const catalogRoot = rootOf(catalog);
-  const { task, route: [repo, execution], taskFile } = readTask(catalogRoot, feature, id);
-  if (execution === "planning-only" && checkout) {
-    throw new Error("Planning-only tasks cannot verify an execution worktree.");
+  const { task, route: { repository: repo, execution }, taskFile } = readTask(catalogRoot, feature, id);
+  if (execution !== "fixture-only" && checkout) {
+    throw new Error(`${execution} tasks cannot verify an execution worktree.`);
   }
   const sourceCheckout = rootOf(path.join(workspace, repoDirs[repo]));
   verifyOrigin(sourceCheckout, repo);

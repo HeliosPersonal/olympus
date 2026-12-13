@@ -1,0 +1,300 @@
+{
+  "slug": "constant-learning-poc",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Inventory Constant Learning production bindings and alternate release paths",
+      "layer": "docs",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        "docs/features/constant-learning-poc/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t1.md",
+      "dod": "Run a read-only route inventory. Turn the discovered legacy and alternate paths into a denial matrix that covers push, dispatch, retry, stale approvals and neighboring workloads. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T2",
+      "title": "Separate candidate build from production on Constant Learning CI",
+      "layer": "infra",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t2.md",
+      "dod": "Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T3",
+      "title": "Smoke-test the exact built image in a disposable fixture",
+      "layer": "tests",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t3.md",
+      "dod": "Build the application, run its tests and exercise the disposable fixture for success, launch failure, unhealthy response, wrong digest and cleanup. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T4",
+      "title": "Attach authenticated CI and QA evidence to the release candidate",
+      "layer": "ports",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        "crates/",
+        "contracts/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t4.md",
+      "dod": "Run Rust contract tests for current, duplicate, wrong-producer, cross-project and superseded evidence. Verify that an unrelated successful QA run cannot qualify the candidate. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T5",
+      "title": "Require an explicit approval bound to the exact production candidate",
+      "layer": "app",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        "crates/",
+        "migrations/",
+        "src/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t5.md",
+      "dod": "Run PostgreSQL and API tests for concurrent, replayed, revoked and mismatched approvals. Run a browser check that no deploy request occurs before approval. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T6",
+      "title": "Render a protected Helios deploy route for the approved digest",
+      "layer": "infra",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        ".github/workflows/",
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t6.md",
+      "dod": "Run actionlint, infrastructure rendering and negative fixtures for missing approval, stale target, wrong digest, replay or neighboring resources. If existing scope cannot be proven, document the dedicated-namespace prerequisite. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T7",
+      "title": "Rehearse the legacy Constant Learning bypass shutdown",
+      "layer": "infra",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t7.md",
+      "dod": "Run the case matrix from the inventory against mocked permissions and workflow triggers. Record the exact cutover diff, read-only assumptions and recovery procedure. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T8",
+      "title": "Correlate post-release telemetry with the deployed generation",
+      "layer": "app",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "files_hint": [
+        "crates/",
+        "contracts/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t8.md",
+      "dod": "Run OpenObserve-fixture contract tests for current, delayed, absent, noisy and duplicate signals, including a generation change during observation. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T9",
+      "title": "Prepare owner-approved rollback and prove repeat-safe dispatch",
+      "layer": "app",
+      "deps": [
+        "T8"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "crates/",
+        "migrations/",
+        "src/",
+        "tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t9.md",
+      "dod": "Run a synthetic failure, verify zero automatic production actions, approve one rollback, reissue the request and verify one dispatch with rollback observation. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T10",
+      "title": "Prove the browser-closed production-only lifecycle in a fixture",
+      "layer": "tests",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "tests/",
+        "crates/olympus-orchestrator/tests/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t10.md",
+      "dod": "Run the complete Rust/PostgreSQL and browser fixture with process restart, duplicate dispatch, wrong candidate and missing approval negative cases. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T11",
+      "title": "Render the PoC deployment and private service boundaries",
+      "layer": "infra",
+      "deps": [
+        "T10"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t11.md",
+      "dod": "Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T12",
+      "title": "Enable the authorized production PoC control plane",
+      "layer": "infra",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/",
+        ".github/workflows/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t12.md",
+      "dod": "Record verified live identities and scopes, access denial, backup/restore evidence and rollback plan for the control plane. Record the installed protected workflow and target revision plus non-deploy denial evidence for the later live preflight. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T13",
+      "title": "Authorize and apply closure of the legacy production paths",
+      "layer": "infra",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "files_hint": [
+        ".github/workflows/",
+        "tools/deployment/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t13.md",
+      "dod": "Run the approved real denial probes without deploying an unapproved workload and record effective GitHub policy and workflow revisions. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T14",
+      "title": "Verify live production isolation and protected delivery readiness",
+      "layer": "infra",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-14"
+      ],
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t14.md",
+      "dod": "Record current protected workflow revision, safe permission probes, verified scope and independently reviewed go/no-go. No application deployment. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T15",
+      "title": "Deploy the separately approved Constant Learning digest",
+      "layer": "infra",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-15"
+      ],
+      "files_hint": [
+        ".github/workflows/",
+        "terraform/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t15.md",
+      "dod": "Record approved candidate and scope, protected run, observed image digest and automatic post-deployment monitoring. Reconcile any uncertain provider outcome before retry. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T16",
+      "title": "Close the production-only proof with audit and monitoring evidence",
+      "layer": "tests",
+      "deps": [
+        "T15"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "docs/features/constant-learning-poc/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t16.md",
+      "dod": "Verify the acceptance report with the owner and an independent reviewer. Reconcile each event and record any remaining blocker in the tracker. Record actual evidence and close after independent review."
+    }
+  ]
+}

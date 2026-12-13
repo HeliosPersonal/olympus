@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { planTask } from "../tools/sdd/task-route.js";
 
 const features = fileURLToPath(new URL("../docs/features", import.meta.url));
+const queueFile = fileURLToPath(new URL("../docs/implementation-queue.json", import.meta.url));
+const queue = JSON.parse(readFileSync(queueFile, "utf8"));
 
 function git(repo, ...args) {
   return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -30,7 +32,10 @@ function createWorkspace(t) {
     git(folder, "init");
     git(folder, "remote", "add", "origin", `https://github.com/HeliosPersonal/${repo}.git`);
     writeFileSync(path.join(folder, "fixture.txt"), repo);
-    if (repo === "olympus") cpSync(features, path.join(folder, "docs/features"), { recursive: true });
+    if (repo === "olympus") {
+      cpSync(features, path.join(folder, "docs/features"), { recursive: true });
+      cpSync(queueFile, path.join(folder, "docs/implementation-queue.json"));
+    }
     commit(folder);
   }
   return { workspace, catalog: path.join(workspace, "olympus") };
@@ -39,44 +44,52 @@ function createWorkspace(t) {
 test("every planning card has a scope, pinned base and repository route", (t) => {
   const settings = createWorkspace(t);
   let count = 0;
-  for (const feature of readdirSync(features)) {
+  const active = new Set(queue.packages.map(({ slug }) => slug));
+  assert.equal(active.size, queue.packages.length);
+  let prerequisite = null;
+  for (const { slug: feature, routes, requires } of queue.packages) {
+    assert.equal(requires, prerequisite);
     const manifest = JSON.parse(readFileSync(path.join(features, feature, "tasks.json"), "utf8"));
+    assert.deepEqual(Object.keys(routes), manifest.tasks.map(({ id }) => id));
     for (const task of manifest.tasks) {
       const result = planTask({ ...settings, feature, id: task.id });
       assert.match(result.baseRevision, /^[a-f0-9]{40}$/);
       assert.ok(result.writePaths.length);
       assert.equal(result.verifiedWorktree, null);
-      if (task.layer === "migration") {
-        assert.equal(result.stagedInputs.length, 2);
-        assert.ok(result.writePaths.includes("migrations/"));
-      }
       if (result.execution === "fixture-only") assert.ok(result.verification.length > 0);
-      else assert.deepEqual(result.verification, []);
+      else {
+        assert.deepEqual(result.verification, []);
+        assert.throws(() => planTask({ ...settings, feature, id: task.id, checkout: settings.catalog }), /cannot verify an execution worktree/);
+      }
       count++;
     }
+    prerequisite = `${feature}/${manifest.tasks.at(-1).id}`;
   }
-  assert.ok(count >= 61);
-  const production = planTask({ ...settings, feature: "production-promotion", id: "T8" });
-  assert.equal(production.execution, "owner-gated-production");
-  const stage = planTask({ ...settings, feature: "helios-delivery", id: "T8" });
-  assert.equal(stage.execution, "owner-gated-staging");
-  const migration = { ...settings, feature: "openobserve-migration" };
-  assert.equal(planTask({ ...migration, id: "T2" }).repository, "helios");
-  assert.equal(planTask({ ...migration, id: "T4" }).execution, "owner-gated-staging");
-  assert.equal(planTask({ ...migration, id: "T5" }).execution, "owner-gated-production");
-  const draft = { ...settings, feature: "operations-metrics", id: "T1" };
-  assert.equal(planTask(draft).execution, "planning-only");
-  assert.throws(() => planTask({ ...draft, checkout: settings.catalog }), /Planning-only/);
+  assert.ok(count >= 50);
+  assert.deepEqual(readdirSync(features).sort(), [...active].sort());
+  const retired = [
+    "durable-execution", "environment-integrations", "helios-delivery", "incident-triage",
+    "openobserve-migration", "operations-metrics", "production-promotion", "project-onboarding",
+    "project-provisioning", "staging-evidence", "task-workspace", "workflow-authoring", "workspace-identity",
+  ];
+  for (const feature of retired) {
+    assert.throws(() => planTask({ ...settings, feature, id: "T1" }), /No active repository route/);
+  }
+  const rust = planTask({ ...settings, feature: "rust-core", id: "T1" });
+  assert.equal(rust.repository, "olympus");
+  assert.ok(rust.verification.some(([command, subcommand]) => command === "cargo" && subcommand === "test"));
+  const staging = planTask({ ...settings, feature: "platform-foundation", id: "T7" });
+  assert.equal(staging.execution, "owner-gated-staging");
 });
 
 test("workspace route verifies canonical origins and the isolated worktree before editing", (t) => {
   const settings = createWorkspace(t);
-  const inputs = { ...settings, feature: "helios-delivery", id: "T4" };
+  const inputs = { ...settings, feature: "constant-learning-poc", id: "T2" };
   const expected = planTask(inputs);
   assert.equal(expected.repository, "constant-learning");
   assert.ok(expected.verification.some(([command, subcommand]) => command === "dotnet" && subcommand === "test"));
-  assert.equal(planTask({ ...settings, feature: "production-promotion", id: "T5" }).repository, "constant-learning");
-  assert.equal(planTask({ ...settings, feature: "helios-delivery", id: "T3" }).repository, "helios");
+  assert.equal(planTask({ ...settings, feature: "constant-learning-poc", id: "T3" }).repository, "constant-learning");
+  assert.equal(planTask({ ...settings, feature: "platform-foundation", id: "T2" }).repository, "helios");
   assert.throws(() => planTask({ ...inputs, checkout: settings.catalog }), /separate linked worktree/);
   assert.throws(() => planTask({ ...inputs, checkout: expected.sourceCheckout }), /separate linked worktree/);
 
@@ -106,5 +119,5 @@ test("task checkout verification rejects a committed scope path pointing outside
   commit(repo);
   const worktree = path.join(settings.workspace, "outside-worktree");
   git(repo, "worktree", "add", "--detach", worktree);
-  assert.throws(() => planTask({ ...settings, feature: "helios-delivery", id: "T3", checkout: worktree }), /Path hint leaves the task worktree/);
+  assert.throws(() => planTask({ ...settings, feature: "platform-foundation", id: "T2", checkout: worktree }), /Path hint leaves the task worktree/);
 });

@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "packages": [
+    {
+      "slug": "platform-foundation",
+      "requires": null,
+      "routes": {
+        "T1": {
+          "repository": "olympus",
+          "execution": "metadata-only"
+        },
+        "T2": {
+          "repository": "helios",
+          "execution": "fixture-only"
+        },
+        "T3": {
+          "repository": "helios",
+          "execution": "fixture-only"
+        },
+        "T4": {
+          "repository": "olympus",
+          "execution": "metadata-only"
+        },
+        "T5": {
+          "repository": "helios",
+          "execution": "fixture-only"
+        },
+        "T6": {
+          "repository": "helios",
+          "execution": "fixture-only"
+        },
+        "T7": {
+          "repository": "helios",
+          "execution": "owner-gated-staging"
+        },
+        "T8": {
+          "repository": "helios",
+          "execution": "owner-gated-production"
+        },
+        "T9": {
+          "repository": "helios",
+          "execution": "owner-gated-production"
+        }
+      }
+    },
+    {
+      "slug": "rust-core",
+      "requires": "platform-foundation/T9",
+      "routes": {
+        "T1": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T2": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T3": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T4": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T5": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T6": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T7": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T8": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T9": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T10": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T11": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        }
+      }
+    },
+    {
+      "slug": "agent-delivery",
+      "requires": "rust-core/T11",
+      "routes": {
+        "T1": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T2": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T3": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T4": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T5": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T6": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T7": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T8": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T9": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T10": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        }
+      }
+    },
+    {
+      "slug": "constant-learning-poc",
+      "requires": "agent-delivery/T10",
+      "routes": {
+        "T1": {
+          "repository": "olympus",
+          "execution": "metadata-only"
+        },
+        "T2": {
+          "repository": "constant-learning",
+          "execution": "fixture-only"
+        },
+        "T3": {
+          "repository": "constant-learning",
+          "execution": "fixture-only"
+        },
+        "T4": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T5": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T6": {
+          "repository": "helios",
+          "execution": "fixture-only"
+        },
+        "T7": {
+          "repository": "constant-learning",
+          "execution": "fixture-only"
+        },
+        "T8": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T9": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T10": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T11": {
+          "repository": "helios",
+          "execution": "fixture-only"
+        },
+        "T12": {
+          "repository": "helios",
+          "execution": "owner-gated-production"
+        },
+        "T13": {
+          "repository": "constant-learning",
+          "execution": "owner-gated-production"
+        },
+        "T14": {
+          "repository": "helios",
+          "execution": "owner-gated-production"
+        },
+        "T15": {
+          "repository": "helios",
+          "execution": "owner-gated-production"
+        },
+        "T16": {
+          "repository": "olympus",
+          "execution": "metadata-only"
+        }
+      }
+    },
+    {
+      "slug": "portfolio-expansion",
+      "requires": "constant-learning-poc/T16",
+      "routes": {
+        "T1": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T2": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T3": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T4": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T5": {
+          "repository": "helios",
+          "execution": "planning-only"
+        },
+        "T6": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T7": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T8": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T9": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T10": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        }
+      }
+    }
+  ]
+}

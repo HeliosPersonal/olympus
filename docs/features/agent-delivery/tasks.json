@@ -1,0 +1,190 @@
+{
+  "slug": "agent-delivery",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Accept an immutable analyst brief before role work starts",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/workflow/",
+        "crates/olympus-core/tests/analyst_brief.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t1.md",
+      "dod": "Run analyst_brief fixtures for incomplete briefs, independent role feeds, revised requirements and stale verification denial. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T2",
+      "title": "Pin separate worktrees and role-owned revisions",
+      "layer": "app",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/src/worktrees/",
+        "crates/olympus-orchestrator/tests/role_worktrees.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t2.md",
+      "dod": "Run role_worktrees in a temp repository for concurrent edits, wrong base, role-scope rejection, worktree cleanup and checkout path escapes. Make zero writes to the user checkout. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T3",
+      "title": "Validate one scoped task packet and result contract across both clients",
+      "layer": "ports",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/agent_contract/",
+        "crates/olympus-runner/",
+        "tests/fixtures/agent-clients/"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t3.md",
+      "dod": "Run replay fixtures for syntactically valid and malformed client output. Compare both adapters against the same immutable task and acceptance rubric. Record provider access as separately gated if real clients cannot be calibrated. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T4",
+      "title": "Render an isolated Kubernetes agent Job from a scoped grant",
+      "layer": "infra",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/src/kubernetes/",
+        "crates/olympus-orchestrator/tests/job_boundaries.rs",
+        "tests/fixtures/agent-jobs/"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t4.md",
+      "dod": "Render manifests and run job_boundaries against a fake cluster API. Simulate an accepted create followed by a lost response after restart and assert no duplicate Job; include cross-namespace, expired-grant and ambient-token denial fixtures. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T5",
+      "title": "Authorize named Git, PR and CI tools per role and project",
+      "layer": "ports",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/tools/",
+        "crates/olympus-api/src/tools/",
+        "crates/olympus-api/tests/scoped_tools.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t5.md",
+      "dod": "Run scoped_tools with same- and cross-project grants, unauthorized environments, expired and replayed requests, spoofed browser identity and redaction assertions. Assert denied operations make zero provider calls. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T6",
+      "title": "Reconcile scoped branch, PR and CI operations after a lost response",
+      "layer": "app",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/src/tools/",
+        "crates/olympus-orchestrator/tests/tool_reconciliation.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t6.md",
+      "dod": "Run tool_reconciliation against a fake Git and CI service. Kill the worker immediately after each accepted mutation, retry the same key and verify one effect. Exercise wrong revision and unresolved response denial. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T7",
+      "title": "Verify the exact Developer and QA commit pair",
+      "layer": "app",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/evidence/",
+        "crates/olympus-orchestrator/src/verification/",
+        "crates/olympus-orchestrator/tests/paired_verification.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t7.md",
+      "dod": "Run paired_verification with matched and mixed commit pairs, QA test tampering, changed criteria, merge conflicts and a stale previous green run. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T8",
+      "title": "Return failed verification to the responsible role with retained evidence",
+      "layer": "app",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/findings/",
+        "crates/olympus-orchestrator/src/workflow/",
+        "crates/olympus-orchestrator/tests/rework.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t8.md",
+      "dod": "Run rework cases for each failure category, checkpoint resume, immutable prior evidence, duplicate outcome, approval-required scope change and exhausted limits. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T9",
+      "title": "Expose attributable agent usage and budget outcomes",
+      "layer": "ports",
+      "deps": [
+        "T8"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "crates/olympus-runner/",
+        "crates/olympus-api/",
+        "migrations/"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t9.md",
+      "dod": "Replay attributed and missing-usage fixtures from both adapters and verify budget stop, redaction, audit and deduplicated totals. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T10",
+      "title": "Exercise a browser-closed task through independent agent verification",
+      "layer": "tests",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "tests/poc-agent-run.spec.js",
+        "crates/olympus-orchestrator/tests/agent_slice.rs",
+        "tests/fixtures/poc-agent-run/"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t10.md",
+      "dod": "Run cargo test --workspace and the focused Playwright poc-agent-run specification against disposable services. Record the task, run, attempt and evidence IDs, cross-client comparison and skipped live-provider coverage. Record actual evidence and close after independent review."
+    }
+  ]
+}

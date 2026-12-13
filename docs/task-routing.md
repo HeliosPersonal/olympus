@@ -13,13 +13,10 @@ The task ID in each row is scoped to the feature. Resolve the actual local model
 
 | Feature | Suggested execution roles | Independent review before enabling the affected path |
 |---|---|---|
-| Helios delivery | T1 explorer; T2–T5 implementer; T6–T7 test author; T8 operator | T3–T6 scoped plan, namespace ownership and digest enforcement, T8 before live apply |
-| Project onboarding | T1–T6 implementer; T7 UX implementer; T8 test author | T3–T6 identity, migration rollback, concurrency and role checks |
-| Durable execution | T1–T8 implementer; T9 UX implementer; T10 test author | T1–T3 durable mutations, lease fencing and runner contract validation; T4–T8 permissions, side effects and evidence |
-| Staging evidence | T1–T8 implementer; T9 UX implementer; T10 test author | T1 migration rollback; T2–T4 evidence correlation and digest; T6–T8 observation, fail-closed verdict and API authorization |
-| Production promotion | T1–T2 implementer; T3 UX implementer; T4–T6 implementer; T7 test author; T8 operator | T1–T6 single-use proof, legacy trigger closure and post-release evidence; T8 before any real promotion |
-| Project provisioning | T1–T6 implementer; T7 UX implementer; T8 test author; T9 implementer | T3 migration rollback; T4–T6 authorized, idempotent writes and resume; T9 staging handoff |
-| Incident triage | T1–T6 implementer; T7 UX implementer; T8 test author | T2 source scope; T3–T6 deduplication, evidence and server authorization |
-| Product dossiers W01–W05 | Planning-only. On acceptance, default to the balanced tier for contracts and focused code. Use the fast tier for evidence inventory and visual checks when it passes calibration. | Review auth and session scope, graph/approval invariants, integration grant boundaries, and migration and ledger replay using an independent judgment-tier reviewer. |
+| [Platform foundation](features/platform-foundation/tasks/tracker.md) | Fast for inventory, balanced for fixture infrastructure, scoped operator for a live cutover | Independently review namespace limits, authority, parity, restore and rollback. |
+| [Rust core](features/rust-core/tasks/tracker.md) | Balanced for isolated implementation and tests | Use judgment review for PostgreSQL, recovery, identity and access boundaries. |
+| [Agent delivery](features/agent-delivery/tasks/tracker.md) | Independent agents for Developer and QA, balanced for adapter fixtures | Verify tool scope, commit pairing, context isolation, recovery and budget. |
+| [Constant Learning PoC](features/constant-learning-poc/tasks/tracker.md) | Balanced for fixtures, scoped operators for live cards | Independently verify candidate provenance, legacy denial, neighboring-scope denial and rollback authorization. |
+| [Portfolio expansion](features/portfolio-expansion/tasks/tracker.md) | Planning-only until each task is verified and promoted | Review project gate policies and scoped access before releasing the task. |
 
 Reserve Judgment tier for review and ambiguous failures. A test failure with a clear cause generally needs a targeted Balanced retry. The person or agent that authored a security-sensitive change does not certify it alone. Record costs per role and test the cheaper choices with the [calibration fixtures](task-execution-contract.md#pilot-calibration).

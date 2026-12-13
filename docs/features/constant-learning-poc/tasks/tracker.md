@@ -1,0 +1,20 @@
+# Tracker — Constant Learning production-only proof
+
+| ID | Assignment | Repository | Execution | Status | Evidence / blocker |
+|---|---|---|---|---|---|
+| T1 | [Inventory Constant Learning production bindings and alternate release paths](t1.md) | `olympus` | `metadata-only` | todo | |
+| T2 | [Separate candidate build from production on Constant Learning CI](t2.md) | `constant-learning` | `fixture-only` | todo | |
+| T3 | [Smoke-test the exact built image in a disposable fixture](t3.md) | `constant-learning` | `fixture-only` | todo | |
+| T4 | [Attach authenticated CI and QA evidence to the release candidate](t4.md) | `olympus` | `fixture-only` | todo | |
+| T5 | [Require an explicit approval bound to the exact production candidate](t5.md) | `olympus` | `fixture-only` | todo | |
+| T6 | [Render a protected Helios deploy route for the approved digest](t6.md) | `helios` | `fixture-only` | todo | |
+| T7 | [Rehearse the legacy Constant Learning bypass shutdown](t7.md) | `constant-learning` | `fixture-only` | todo | |
+| T8 | [Correlate post-release telemetry with the deployed generation](t8.md) | `olympus` | `fixture-only` | todo | |
+| T9 | [Prepare owner-approved rollback and prove repeat-safe dispatch](t9.md) | `olympus` | `fixture-only` | todo | |
+| T10 | [Prove the browser-closed production-only lifecycle in a fixture](t10.md) | `olympus` | `fixture-only` | todo | |
+| T11 | [Render the PoC deployment and private service boundaries](t11.md) | `helios` | `fixture-only` | todo | |
+| T12 | [Enable the authorized production PoC control plane](t12.md) | `helios` | `owner-gated-production` | todo | |
+| T13 | [Authorize and apply closure of the legacy production paths](t13.md) | `constant-learning` | `owner-gated-production` | todo | |
+| T14 | [Verify live production isolation and protected delivery readiness](t14.md) | `helios` | `owner-gated-production` | todo | |
+| T15 | [Deploy the separately approved Constant Learning digest](t15.md) | `helios` | `owner-gated-production` | todo | |
+| T16 | [Close the production-only proof with audit and monitoring evidence](t16.md) | `olympus` | `metadata-only` | todo | |

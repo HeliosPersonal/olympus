@@ -7,7 +7,7 @@ updated_at: "2026-12-12"
 
 # Architecture map — Olympus
 
-Inspected baseline commits: `Olympus 4e2afff`, `Helios ef6d2b4`, `Constant Learning c4a8f6a`. The Olympus prototype also has local runtime changes. This map does not attest those changes are committed.
+Inspected baseline commits: `Olympus 4e2afff`, `Helios ef6d2b4`, `Constant Learning c4a8f6a`. This map describes the existing prototype. See the [target architecture](ad.md) for the production design.
 
 ## Stack
 
@@ -41,7 +41,7 @@ Verify the full build and affected tests before declaring changes valid. Keep pr
 
 ## Datastores
 
-The prototype stores workspace documents with revisions and dedicated signal tables in local SQLite. The staged feature SQL introduces explicit worker/release persistence. The Azure Terraform backend belongs to Helios.
+The prototype stores workspace documents with revisions and dedicated signal tables in local SQLite. The [Rust core design](features/rust-core/sad.md) defines PostgreSQL worker and release persistence. The Azure Terraform backend belongs to Helios.
 
 ## Frontend / UI foundation
 

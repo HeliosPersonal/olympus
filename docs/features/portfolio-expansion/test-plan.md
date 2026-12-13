@@ -1,0 +1,16 @@
+# Test plan — Portfolio features after the production-only proof
+
+All listed checks are planned. Record actual commands, results, denied cases and skipped integration checks in the tracker.
+
+| Acceptance | Card | Verification |
+|---|---|---|
+| AC-01 | [T1](tasks/t1.md) | Plan fixture and browser cases for repeat import, inaccessible repo, stale preview and an unresolved target that blocks release. |
+| AC-02 | [T2](tasks/t2.md) | Plan cross-project browser route checks for empty, blocked, stale and permission-denied data plus accessibility and one fast path from task to evidence. |
+| AC-03 | [T3](tasks/t3.md) | Plan browser and PostgreSQL cases for cycles, concurrent edits, older revisions, export, and a running task that is unaffected by publication. |
+| AC-04 | [T4](tasks/t4.md) | Plan positive and negative policy matrices including staging absent, arbitrary valid trigger names, version pinning, and an invalid or unknown equivalent-proof policy. |
+| AC-05 | [T5](tasks/t5.md) | Plan rendered manifests, fixtures for label/target substitution, staging-to-production denial, staging smoke and observation, and actual staging gates for the chosen additional project. |
+| AC-06 | [T6](tasks/t6.md) | Plan provider-contract and browser fixtures for stale confirmation, partial response, rerun, name collision, observer denial and no implicit production permissions. |
+| AC-07 | [T7](tasks/t7.md) | Plan fixtures and browser checks for session, redemption scope, rotation, stale grants and redacted audit. Any live grant change requires separate authorization. |
+| AC-08 | [T8](tasks/t8.md) | Plan ingestion and display tests for duplicate and out-of-order receipts, wrong scope, absent coverage, grouped metrics and cost corrections. |
+| AC-09 | [T9](tasks/t9.md) | Plan an Azurite migration and round-trip fixture, integrity mismatch rejection, fallback, multi-worker recovery and private artifact authorization. |
+| AC-10 | [T10](tasks/t10.md) | Plan cross-browser, API, workflow, OpenObserve and negative authorization proofs with live approvals reported separately. |

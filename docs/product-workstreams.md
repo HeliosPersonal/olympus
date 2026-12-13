@@ -1,16 +1,16 @@
 # Full-product scope and preparation queue
 
-The [PRD](prd.md), [target architecture](ad.md) and [product acceptance](product-acceptance.md) define the product. The seven feature bundles are the initial delivery slice. The assignments below close the scope they leave. They identify work to specify, design and decompose before dispatch. A planning assignment is eligible for one agent at a time under the [execution rules](implementation-plan.md#one-task-at-a-time).
+The [PRD](prd.md), [target architecture](ad.md) and [product acceptance](product-acceptance.md) define the product. The workstreams describe the full product. Dispatch follows the [active implementation sequence](implementation-plan.md).
 
 ## Portfolio workstreams
 
-| Workstream | Outcome | Product trace | Upstream contract | Required result before implementation |
-|---|---|---|---|---|
-| W01 · [Identity and workspace access](features/workspace-identity/spec.md) | Google sign-in, explicit owner bootstrap, read-only observer role, session revocation and account settings. | PR-11, PR-13, PA-01 | Project scope rules in [onboarding](features/project-onboarding/sad.md), execution read/write [contracts](features/durable-execution/contracts/openapi.yaml). | Identity and session threat model, authorization matrix, login/revocation/observer sequences, redacted audit events, profile and error views, policy and browser tests. |
-| W02 · [Task workspace and evidence navigation](features/task-workspace/spec.md) | Project portfolio, detailed intake with three modes, backlog, lifecycle actions, artifact history and direct links. | PR-01, PR-04, PR-06, PR-12, PR-13, PA-03, PA-08 | [Onboarding](features/project-onboarding/spec.md), [durable execution](features/durable-execution/spec.md), [incident triage](features/incident-triage/spec.md). | Canonical task state machine and edit/concurrency rules, link and breadcrumb map, role-scope test plan, migration for demo history, data and API contracts. |
-| W03 · [Workflow authoring and agent policies](features/workflow-authoring/spec.md) | Visual graph editing, accessible reorder, versioned publish, stage selection, role-to-model assignments and budgets. | PR-03, PR-05, PR-06, PR-10, PR-13, PA-03, PA-04, PA-08 | [Durable run snapshots](features/durable-execution/sad.md) and [production authorization](features/production-promotion/sad.md). | Draft/publish schema, deterministic graph validation, configurable ordered target selection, runtime catalogue and policy contracts, UI states, keyboard and versioning tests. |
-| W04 · [Environment and integration administration](features/environment-integrations/spec.md) | Manage project targets and cluster connections with capability probes. Support restricted in-cluster diagnostics and explicit Infisical secret operations. | PR-01, PR-02, PR-03, PR-09, PA-02, PA-04, PA-10 | [Helios delivery](features/helios-delivery/sad.md), [provisioning](features/project-provisioning/sad.md) and [ownership map](foundation/deployment-ownership.md). | Connection and binding contract, owner permissions, mutable resource reconciliation, environment deletion policy, write-scoped integration tests and an equivalent verification policy before production-only writes. |
-| W05 · [Operations and metrics](features/operations-metrics/spec.md) | Multi-source environment status, attributable redacted evidence, cost and timing views, pilot-to-fleet rollout. | PR-07, PR-08, PR-12, PA-05–07, PA-09 | [Staging evidence](features/staging-evidence/sad.md), [production promotion](features/production-promotion/sad.md), [incident triage](features/incident-triage/sad.md). | Coverage roster, collector and ingestion contracts, spend/pricing model, tenant and retention policy, synthetic failures and reconciliation tests. |
+| Workstream | Active design entry point | Product trace |
+|---|---|---|
+| W01 · Identity and workspace access | [Rust core](features/rust-core/sad.md) | PR-11, PR-13, PA-01 |
+| W02 · Task workspace and evidence navigation | [Rust core](features/rust-core/sad.md), [portfolio task views](features/portfolio-expansion/tasks/t2.md) | PR-01, PR-04, PR-06, PR-12, PR-13, PA-03, PA-08 |
+| W03 · Workflow authoring and agent policies | [Agent delivery](features/agent-delivery/sad.md), [workflow publication](features/portfolio-expansion/tasks/t3.md) | PR-03, PR-05, PR-06, PR-10, PR-13, PA-03, PA-04, PA-08 |
+| W04 · Environment and integration administration | [Platform foundation](features/platform-foundation/sad.md), [portfolio integrations](features/portfolio-expansion/tasks/t7.md) | PR-01, PR-02, PR-03, PR-09, PA-02, PA-04, PA-10 |
+| W05 · Operations and metrics | [Constant Learning PoC](features/constant-learning-poc/sad.md), [portfolio operations](features/portfolio-expansion/tasks/t8.md) | PR-07, PR-08, PR-12, PA-05–07, PA-09 |
 
 ## Workstream use cases and acceptance detail
 
@@ -58,4 +58,4 @@ For each assignment, an agent writes the named artifacts, registers the feature 
 | P04 | Specify and design environment and integration administration (W04). | F04–F06, W01 access, onboarding/provisioning and release constraints. | Capability and isolation decisions cited, production-only equivalent policy specified or release explicitly blocked. |
 | P05 | Specify and design operations and usage (W05). | Scoped evidence and metrics from initial staging, promotion, incident and durable execution packages. | Multi-source coverage and usage ownership, retention and test fixtures trace to product measures. |
 
-The linked packages carry draft implementation cards, dependencies and trackers. The dispatch resolver assigns them planning-only routes pending required decisions and independent design acceptance. Product release requires evidence for all applicable cases in [product acceptance](product-acceptance.md).
+The earlier W01–W05 trackers and manifests are historical. The [active portfolio expansion tracker](features/portfolio-expansion/tasks/tracker.md) holds planning-only cards. Product release requires evidence for all applicable cases in [product acceptance](product-acceptance.md).
