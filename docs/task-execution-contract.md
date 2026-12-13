@@ -7,6 +7,7 @@ Pass the same Markdown task, repository paths, revision and references. Use the 
 ```text
 Task: <feature>/<id>
 Repository and base revision:
+Task branch: task/<feature>-<id>
 Objective:
 Allowed reads and writes:
 Inputs and references:

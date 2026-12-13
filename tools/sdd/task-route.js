@@ -56,6 +56,18 @@ function readTask(catalog, feature, id) {
   return { task, route, taskFile };
 }
 
+export function taskBranch(feature, id) {
+  return `task/${feature}-${id.toLowerCase()}`;
+}
+
+function currentBranch(checkout) {
+  try {
+    return git(checkout, "symbolic-ref", "--short", "-q", "HEAD");
+  } catch {
+    return null;
+  }
+}
+
 function repoPath(value) {
   if (typeof value !== "string" || !value || path.isAbsolute(value) || value.includes("\\") || value.includes("\0")) {
     return false;
@@ -164,12 +176,17 @@ export function planTask({ feature, id, catalog = defaultCatalog, workspace = pa
     writePaths.push("migrations/");
   }
 
+  // Every task works on its own branch: in the routed checkout, or in a linked worktree when tasks run in parallel.
+  const branch = taskBranch(feature, id);
   let verifiedWorktree = null;
   if (checkout) {
     const candidate = rootOf(checkout);
     const commonDir = (root) => realpathSync(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"));
-    if (candidate === sourceCheckout || commonDir(candidate) !== commonDir(sourceCheckout)) {
-      throw new Error("Use a separate linked worktree of the routed repository.");
+    if (commonDir(candidate) !== commonDir(sourceCheckout)) {
+      throw new Error("Use the routed repository or one of its linked worktrees.");
+    }
+    if (currentBranch(candidate) !== branch) {
+      throw new Error(`Task checkout must be on its own branch ${branch}.`);
     }
     if (git(candidate, "rev-parse", "HEAD") !== baseRevision) {
       throw new Error("Worktree HEAD does not match the pinned base revision.");
@@ -181,7 +198,7 @@ export function planTask({ feature, id, catalog = defaultCatalog, workspace = pa
 
   return {
     feature, taskId: id, taskFile, repository: repo, sourceCheckout, baseRevision,
-    verifiedWorktree, writePaths, stagedInputs: stagedInputs.map((hint) => path.join(catalogRoot, hint)),
+    branch, verifiedWorktree, writePaths, stagedInputs: stagedInputs.map((hint) => path.join(catalogRoot, hint)),
     verification: execution === "fixture-only" ? verificationFor(repo, task) : [],
     execution,
   };

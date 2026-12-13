@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { planTask } from "./task-route.js";
+import { planTask, taskBranch } from "./task-route.js";
 
 const features = fileURLToPath(new URL("../../docs/features", import.meta.url));
 const queueFile = fileURLToPath(new URL("../../docs/implementation-queue.json", import.meta.url));
@@ -61,6 +61,8 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
     for (const task of manifest.tasks) {
       const result = planTask({ ...settings, feature, id: task.id });
       assert.match(result.baseRevision, /^[a-f0-9]{40}$/);
+      assert.equal(result.branch, taskBranch(feature, task.id));
+      assert.match(result.branch, /^task\/[a-z0-9-]+-t[1-9][0-9]*$/);
       assert.ok(result.writePaths.length);
       assert.equal(result.verifiedWorktree, null);
       if (result.execution === "fixture-only") assert.ok(result.verification.length > 0);
@@ -106,11 +108,26 @@ test("workspace route verifies canonical origins and the isolated worktree befor
   assert.ok(expected.verification.some(([command, subcommand]) => command === "dotnet" && subcommand === "test"));
   assert.equal(planTask({ ...settings, feature: "constant-learning-poc", id: "T3" }).repository, "constant-learning");
   assert.equal(planTask({ ...settings, feature: "platform-foundation", id: "T2" }).repository, "helios");
-  assert.throws(() => planTask({ ...inputs, checkout: settings.catalog }), /separate linked worktree/);
-  assert.throws(() => planTask({ ...inputs, checkout: expected.sourceCheckout }), /separate linked worktree/);
+  assert.equal(expected.branch, "task/constant-learning-poc-t2");
+  assert.throws(() => planTask({ ...inputs, checkout: settings.catalog }), /routed repository/);
+  assert.throws(() => planTask({ ...inputs, checkout: expected.sourceCheckout }), /own branch task\/constant-learning-poc-t2/);
 
+  const detached = path.join(settings.workspace, "detached-worktree");
+  git(expected.sourceCheckout, "worktree", "add", "--detach", detached, expected.baseRevision);
+  assert.throws(() => planTask({ ...inputs, checkout: detached }), /own branch/);
+  const misnamed = path.join(settings.workspace, "misnamed-worktree");
+  git(expected.sourceCheckout, "worktree", "add", "-b", "task/constant-learning-poc-t3", misnamed, expected.baseRevision);
+  assert.throws(() => planTask({ ...inputs, checkout: misnamed }), /own branch/);
+
+  // A sequential task may use its branch in the routed checkout itself.
+  git(expected.sourceCheckout, "switch", "-c", expected.branch);
+  assert.equal(planTask({ ...inputs, checkout: expected.sourceCheckout }).verifiedWorktree, expected.sourceCheckout);
+  git(expected.sourceCheckout, "switch", "-");
+  git(expected.sourceCheckout, "branch", "-D", expected.branch);
+
+  // Parallel tasks use a linked worktree on the task branch.
   const worktree = path.join(settings.workspace, "task-worktree");
-  git(expected.sourceCheckout, "worktree", "add", "--detach", worktree, expected.baseRevision);
+  git(expected.sourceCheckout, "worktree", "add", "-b", expected.branch, worktree, expected.baseRevision);
   const pinned = { ...inputs, base: expected.baseRevision, checkout: worktree };
   assert.equal(planTask(pinned).verifiedWorktree, realpathSync(worktree));
 
@@ -134,6 +151,6 @@ test("task checkout verification rejects a committed scope path pointing outside
   symlinkSync(outside, path.join(repo, "terraform"));
   commit(repo);
   const worktree = path.join(settings.workspace, "outside-worktree");
-  git(repo, "worktree", "add", "--detach", worktree);
+  git(repo, "worktree", "add", "-b", "task/platform-foundation-t2", worktree);
   assert.throws(() => planTask({ ...settings, feature: "platform-foundation", id: "T2", checkout: worktree }), /Path hint leaves the task worktree/);
 });

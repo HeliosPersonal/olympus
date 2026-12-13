@@ -18,9 +18,28 @@ The next card is **platform-foundation/T1**, a read-only refresh. [Phase 0 recor
 ## One task at a time
 
 1. Select the first unfinished card in the registry's package and task order. A package starts after the cards in its `requires` entry are done, normally the previous package's final card. Only one fixture or metadata card is active across checkouts. The exception is Phase 0: rust-core starts after platform-foundation/T6, while the owner-gated T7–T9 cards wait for their authorization and observation windows. Those live cards run alongside rust-core and agent delivery, and the Constant Learning PoC waits for T9.
-2. Use the [repository resolver](sdd-task-dispatch.md) to pin the owning checkout. The catalogue owner records `in_progress` in the tracker, card and manifest. Separate test author, implementer and independent reviewer where the card calls for them. The worktree follows the routed repo and write scope.
+2. Create the card's [task branch](#branches) from the current `main` and use the [repository resolver](sdd-task-dispatch.md) to pin the owning checkout. The catalogue owner records `in_progress` in the tracker, card and manifest. Separate test author, implementer and independent reviewer where the card calls for them. The worktree follows the routed repo and write scope.
 3. Record `blocked` with actual evidence if a prerequisite, approved access or mandatory verification is missing. Resume that card after clearing the blocker. Keep fixture checks separate from live evidence.
 4. Mark `done` only after named acceptance, actual build and relevant tests for code changes, and independent review. Link the evidence in the tracker and report skipped gates. Update card and manifest together before assigning the next task.
+5. Merge the task through a pull request and delete its branch and worktree immediately afterwards. Check for leftover branches before starting the next card.
+
+## Branches
+
+This rule applies to every card, including metadata and owner-gated ones, and to every repository in the route.
+
+- Each task starts on a new branch named `task/<feature>-<id>`, for example `task/rust-core-t3`, created from the current `main`. Other work uses `<type>/<short-description>`, for example `docs/telegram-control`. Nobody commits directly to `main`.
+- A sequential task can use its branch in the routed checkout. A task running in parallel with another uses a linked worktree on its own branch, for example `git worktree add -b task/rust-core-t3 ../olympus-rust-core-t3 main`.
+- Merge only through a pull request after independent review and passing checks.
+- Right after the merge, delete the remote branch, the worktree and the local branch, then prune remote references. An abandoned task's branch is deleted too, after its outcome is recorded in the tracker.
+
+```sh
+git push origin --delete task/rust-core-t3
+git worktree remove ../olympus-rust-core-t3
+git branch -d task/rust-core-t3
+git fetch --prune
+```
+
+Before assigning the next card, `git branch -a` and `git worktree list` must show only `main` and branches of active cards. Finish or delete anything else first.
 
 ## Shared contracts
 
