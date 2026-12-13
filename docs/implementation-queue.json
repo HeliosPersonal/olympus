@@ -45,7 +45,7 @@
     },
     {
       "slug": "rust-core",
-      "requires": "platform-foundation/T9",
+      "requires": "platform-foundation/T6",
       "routes": {
         "T1": {
           "repository": "olympus",
@@ -140,8 +140,45 @@
       }
     },
     {
-      "slug": "constant-learning-poc",
+      "slug": "owner-channel",
       "requires": "agent-delivery/T10",
+      "routes": {
+        "T1": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T2": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T3": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T4": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T5": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T6": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T7": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        }
+      }
+    },
+    {
+      "slug": "constant-learning-poc",
+      "requires": [
+        "owner-channel/T7",
+        "platform-foundation/T9"
+      ],
       "routes": {
         "T1": {
           "repository": "olympus",

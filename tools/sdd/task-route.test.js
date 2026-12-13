@@ -46,9 +46,16 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
   let count = 0;
   const active = new Set(queue.packages.map(({ slug }) => slug));
   assert.equal(active.size, queue.packages.length);
+  // Rust core needs only the fixture part of Phase 0. The live Phase 0 cards must finish before the PoC.
+  const declared = {
+    "rust-core": "platform-foundation/T6",
+    "constant-learning-poc": ["owner-channel/T7", "platform-foundation/T9"],
+  };
+  const known = new Set();
   let prerequisite = null;
   for (const { slug: feature, routes, requires } of queue.packages) {
-    assert.equal(requires, prerequisite);
+    assert.deepEqual(requires, declared[feature] ?? prerequisite);
+    for (const reference of [requires].flat().filter(Boolean)) assert.ok(known.has(reference), reference);
     const manifest = JSON.parse(readFileSync(path.join(features, feature, "tasks.json"), "utf8"));
     assert.deepEqual(Object.keys(routes), manifest.tasks.map(({ id }) => id));
     for (const task of manifest.tasks) {
@@ -62,6 +69,7 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
         assert.throws(() => planTask({ ...settings, feature, id: task.id, checkout: settings.catalog }), /cannot verify an execution worktree/);
       }
       count++;
+      known.add(`${feature}/${task.id}`);
     }
     prerequisite = `${feature}/${manifest.tasks.at(-1).id}`;
   }

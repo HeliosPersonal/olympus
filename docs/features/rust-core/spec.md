@@ -1,6 +1,6 @@
 ---
 status: Draft
-authority: ARCH-01–15
+authority: ARCH-01–29
 ---
 
 # Specification — Rust control plane, PostgreSQL and portal foundations
@@ -31,11 +31,11 @@ One Cargo workspace builds an Axum API and a separate Tokio orchestrator against
 
 ### AC-02 — Create the PostgreSQL execution schema and verify isolated restore
 
-Implement a single versioned PostgreSQL model for project, immutable workflow revision, task run, ready step, attempt and append-only execution history, with consistent scope and identity keys. An Olympus application role cannot read a neighboring project database. Connection settings bound pool use. Restore an Olympus database backup to a fresh PostgreSQL fixture and verify task, revision and history parity without touching a shared instance.
+Implement a single versioned PostgreSQL model for project, immutable workflow revision, task run, ready step, attempt and append-only execution history, with consistent scope and identity keys. Every execution row carries `project_id`; one installation serves one owner, so there is no workspace key (ARCH-28). An Olympus application role cannot read a neighboring project database. Connection settings bound pool use. Restore an Olympus database backup to a fresh PostgreSQL fixture and verify task, revision and history parity without touching a shared instance.
 
 ### AC-03 — Create and enqueue a pinned run in one transaction
 
-Starting a versioned task pins project, workflow revision, source revision, role policy, budget and route. Commit the run, history and initial ready steps together. Identical request-key replay returns the original run; conflicting inputs, stale expected revisions and injected transaction failure yield no partial run or stray ready work.
+Starting a versioned task pins project, workflow revision, source revision, role policy, budget, route and the orchestrator's execution-semantics version. Commit the run, history and initial ready steps together. Identical request-key replay returns the original run; conflicting inputs, stale expected revisions and injected transaction failure yield no partial run or stray ready work.
 
 ### AC-04 — Claim ready steps with recoverable fenced leases
 
@@ -43,11 +43,11 @@ Multiple Tokio orchestrators acquire eligible work using short row-claim transac
 
 ### AC-05 — Commit results and unblock dependent steps atomically
 
-Record a fenced step receipt, artifact references and history with newly ready dependent steps in one transaction. A parallel join advances only after both required role results succeed. Blocked or rejected branches remain visible and emit no release operation. A duplicate completion cannot create duplicate follow-on work.
+Record a fenced step receipt, artifact references and history with newly ready dependent steps in one transaction. Each step has one published node kind: `agent`, `llm`, `gate`, `human`, `wait`, `join` or `operation` (ARCH-19). A parallel join advances only after both required role results succeed. A `gate` returns work to an `agent` step only through a declared rework edge, and reaching its iteration limit blocks the run with a finding. Blocked or rejected branches remain visible and emit no release operation. A duplicate completion cannot create duplicate follow-on work.
 
-### AC-06 — Persist timers, manual waits and bounded cancellation
+### AC-06 — Persist timers, waits, external signals and bounded cancellation
 
-Persist due timers, classified retries, attempt ceilings, cancellation and pending decisions in PostgreSQL. Approval or timer wakeup resumes a pinned run once. Waiting work releases agent capacity; cancellation cannot erase completed evidence.
+Persist due timers, classified retries, attempt ceilings, cancellation and pending decisions in PostgreSQL. Record approvals and authenticated producer callbacks in a durable signal inbox keyed by run, step and correlation ID. A signal that arrives before its wait step is reached is consumed when the wait begins, a duplicate is a no-op, and an unknown or foreign correlation is rejected and audited. Approval, callback or timer wakeup resumes a pinned run once. Waiting work releases agent capacity; cancellation cannot erase completed evidence.
 
 ### AC-07 — Authorize Keycloak sessions and enforce the portal boundary
 
@@ -65,9 +65,9 @@ Use the same artifact contract against the PVC adapter and a test-only Azure Blo
 
 Keep React, Vite, HeroUI and the approved dark direction. Type only the first task start, task status, attempt and artifact reads required by the slice. The existing screen reads Rust-verified state and displays stale, blocked and denied outcomes without exposing artifact contents to another project or drawing progress from browser timers.
 
-### AC-11 — Measure 20 active tasks with an independent concurrent-Job cap
+### AC-11 — Measure 20 active tasks, the shared Job cap and an in-flight upgrade
 
-Keep 20 concurrent active tasks as a validation target and separately configure runnable capacity. Mix queued, running, parallel and approval-blocked steps. Approval-waiting work consumes no agent slot. Two orchestrator processes respect the shared cap and recover after a restart without duplicating claims. Publish measured queue latency, database connection use and fixture limits without claiming Helios capacity.
+Keep 20 concurrent active tasks as a validation target and separately configure runnable capacity. Mix queued, running, parallel and approval-blocked steps. Approval-waiting work consumes no agent slot. Two orchestrator processes respect the shared cap and recover after a restart without duplicating claims. Setting the cap to zero pauses new claims and Job creation without cancelling runs. Replace one orchestrator with a build that raises the execution-semantics version while runs are active: runs pinned to a supported earlier version continue unchanged, and runs pinned to an unsupported version hold with a visible reason. Publish measured queue latency, database connection use and fixture limits without claiming Helios capacity.
 
 ## 6. Verification
 

@@ -43,7 +43,7 @@ A trusted, scoped producer records the exact QA-tested source, candidate digest,
 
 ### AC-05 — Require an explicit approval bound to the exact production candidate
 
-The owner can approve one current production candidate for a pinned target, source SHA, image digest and verification revision. Persist immutable approval and consumable operation identity atomically. Observer, expired, changed, revoked or cross-project decisions cannot dispatch a release. The portal clearly distinguishes Ready for approval from deployed.
+The owner can approve one current production candidate for a pinned target, source SHA, image digest and verification revision. Persist immutable approval and consumable operation identity atomically. Observer, expired, changed, revoked or cross-project decisions cannot dispatch a release. The portal clearly distinguishes Ready for approval from deployed. The decision inbox and Telegram message link to this page, and the bot cannot record the approval (ARCH-25a).
 
 ### AC-06 — Render a protected Helios deploy route for the approved digest
 
@@ -59,7 +59,7 @@ Start a bounded observation automatically after an approved rollout. Correlate f
 
 ### AC-09 — Prepare owner-approved rollback and prove repeat-safe dispatch
 
-For a correlated regression prepare a separate rollback proposal to a proven previous digest and target, with evidence of compatible data migrations. Missing compatibility, unknown cause or unknown last good digest blocks execution. A fresh owner approval is required and is reconciled on replay.
+For a correlated regression prepare a separate rollback proposal to a proven previous digest and target, with evidence of compatible data migrations. Missing compatibility, unknown cause or unknown last good digest blocks execution. Deliver the proposal to the decision inbox and Telegram with a link to the portal approval page. A fresh owner approval in the portal is required and is reconciled on replay.
 
 ### AC-10 — Prove the browser-closed production-only lifecycle in a fixture
 
@@ -67,11 +67,11 @@ One synthetic task runs with the browser closed through independent Developer an
 
 ### AC-11 — Render the PoC deployment and private service boundaries
 
-Render separate Rust API and orchestrator workloads, database role and connection budget, artifact PVC, isolated Job policy, Keycloak client and Cloudflare Access with private internal paths. Bind machine routes to separate identities and prove alternate origin denied before rollout.
+Render separate Rust API and orchestrator workloads, database role and connection budget, artifact PVC, isolated Job policy with the dedicated agent node taint, quota and allowlisting egress proxy (ARCH-29), Keycloak client and Cloudflare Access with private internal paths. Bind machine routes to separate identities and prove alternate origin denied before rollout.
 
 ### AC-12 — Enable the authorized production PoC control plane
 
-With separately authorized platform scope, apply reviewed configuration and verify private data routes, deployed Rust processes, Olympus database backup/restore proof, persistent artifacts, allowed Google/Keycloak portal identity and denial of direct-origin and machine routes. Leave Constant Learning unchanged. Install the reviewed guarded Helios workflow and target configuration in a deny-by-default state. Verify it rejects production invocation without an exact approval while leaving the currently deployed image unchanged.
+With separately authorized platform scope, join the dedicated agent node, apply reviewed configuration and verify private data routes, deployed Rust processes, Olympus database backup/restore proof, persistent artifacts, allowed Google/Keycloak portal identity and denial of direct-origin and machine routes. Leave Constant Learning unchanged. Install the reviewed guarded Helios workflow and target configuration in a deny-by-default state. Verify it rejects production invocation without an exact approval while leaving the currently deployed image unchanged.
 
 ### AC-13 — Authorize and apply closure of the legacy production paths
 

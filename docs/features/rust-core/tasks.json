@@ -96,11 +96,11 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t5.md",
-      "dod": "Run workflow_transitions with both join orders, stale and duplicate receipts, terminal failure and an injected transaction rollback. Check history and queue entries are consistent after restart. Record actual evidence and close after independent review."
+      "dod": "Run workflow_transitions with both join orders, a rework edge at and beyond its iteration limit, stale and duplicate receipts, terminal failure and an injected transaction rollback. Check history and queue entries are consistent after restart. Record actual evidence and close after independent review."
     },
     {
       "id": "T6",
-      "title": "Persist timers, manual waits and bounded cancellation",
+      "title": "Persist timers, waits, external signals and bounded cancellation",
       "layer": "app",
       "deps": [
         "T5"
@@ -115,7 +115,7 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t6.md",
-      "dod": "Run PostgreSQL restart and race cases for timer replay, duplicate signals, cancel-vs-claim, expired retries and wait-slot release. Record actual evidence and close after independent review."
+      "dod": "Run PostgreSQL restart and race cases for timer replay, duplicate signals, a signal that arrives before its wait, unknown correlation, cancel-vs-claim, expired retries and wait-slot release. Record actual evidence and close after independent review."
     },
     {
       "id": "T7",
@@ -200,7 +200,7 @@
     },
     {
       "id": "T11",
-      "title": "Measure 20 active tasks with an independent concurrent-Job cap",
+      "title": "Measure 20 active tasks, the shared Job cap and an in-flight upgrade",
       "layer": "tests",
       "deps": [
         "T10"
@@ -214,7 +214,7 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t11.md",
-      "dod": "Run the concurrency fixture on PostgreSQL with 20 active tasks, at least two workers, and a smaller shared Job cap. Capture observed high-water mark, queue latency, restarts, duplicate counts and pool usage. Record actual evidence and close after independent review."
+      "dod": "Run the concurrency fixture on PostgreSQL with 20 active tasks, at least two workers, and a smaller shared Job cap. Repeat with the cap set to zero and with a rolling upgrade to a fixture build that raises the execution-semantics version. Capture observed high-water mark, queue latency, restarts, duplicate counts and pool usage. Record actual evidence and close after independent review."
     }
   ]
 }

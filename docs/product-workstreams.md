@@ -29,7 +29,7 @@ The [PRD](prd.md), [target architecture](ad.md) and [product acceptance](product
 ### W03 · Workflow authoring and agent policies
 
 - **Draft, validate, publish.** Keep canvas coordinates separate from dependency edges. Add developer, analysis, test, review, gate and delivery blocks with explicit compatible sockets. Reject illegal cycles, dangling edges, missing gates, unbound roles and target order incompatible with release policy. Keyboard actions provide equivalent insertion, movement and connection controls.
-- **Execution versioning.** Publish an immutable graph and effective configuration revision. Existing runs retain their graph, target order, artifact contracts and user-visible positions. Reserve loop-like rework to the durable bounded attempt model rather than introducing a literal cycle in the publishable DAG.
+- **Execution versioning.** Publish an immutable graph and effective configuration revision. Existing runs retain their graph, target order, artifact contracts and user-visible positions. Express rework only as a declared edge from a `gate` to an `agent` node with an iteration limit (ARCH-19). No other cycle can be published.
 - **Runtime selection.** Select an installed model per role on either Codex or Claude Code. Record capability detection, missing models, substitution policy and measured versus estimated spend before deciding rollout. A model change does not add Kubernetes or secret permission.
 
 ### W04 · Environment and integration administration

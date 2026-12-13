@@ -2,7 +2,7 @@
 
 Prove the first Olympus release end to end using the existing React UI, new Rust core and a disposable exact-image check. Constant Learning has one live target, production, with separate owner approval for promotion and rollback.
 
-Cross-package prerequisite: **agent-delivery/T10**. Follow the [serial implementation order](../../../implementation-plan.md#one-task-at-a-time).
+Cross-package prerequisites: **owner-channel/T7** and **platform-foundation/T9**. Follow the [serial implementation order](../../../implementation-plan.md#one-task-at-a-time).
 
 [Spec](../spec.md) · [Architecture](../sad.md) · [Verification](../test-plan.md) · [Progress](tracker.md)
 

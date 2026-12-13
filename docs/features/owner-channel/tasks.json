@@ -1,0 +1,138 @@
+{
+  "slug": "owner-channel",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Derive the decision inbox from waiting steps",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/inbox/",
+        "crates/olympus-api/src/inbox/",
+        "crates/olympus-api/tests/decision_inbox.rs",
+        "migrations/"
+      ],
+      "status": "todo",
+      "file": "docs/features/owner-channel/tasks/t1.md",
+      "dod": "Run decision_inbox PostgreSQL cases for each item kind, removal in the resolving transaction, observer redaction and cross-project denial. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T2",
+      "title": "Bind and revoke the owner's Telegram identity",
+      "layer": "app",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/owner_channel/",
+        "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-api/tests/telegram_binding.rs",
+        "migrations/"
+      ],
+      "status": "todo",
+      "file": "docs/features/owner-channel/tasks/t2.md",
+      "dod": "Run telegram_binding cases for expired, reused and foreign codes, an unconfirmed binding, an observer, revocation, a group chat and an unknown sender. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T3",
+      "title": "Run the polling gateway with a leader lock and outbox delivery",
+      "layer": "app",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "crates/olympus-telegram/",
+        "tests/fixtures/telegram-api/"
+      ],
+      "status": "todo",
+      "file": "docs/features/owner-channel/tasks/t3.md",
+      "dod": "Run the gateway tests against a fake Bot API with two gateway copies, a crash between commit and offset storage, duplicate updates, HTTP 429 and 403, message edits and a sentinel secret that must not appear in any sent message. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T4",
+      "title": "Answer read and risk-reducing commands",
+      "layer": "app",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        "crates/olympus-telegram/src/commands/",
+        "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-api/tests/telegram_commands.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/owner-channel/tasks/t4.md",
+      "dod": "Run telegram_commands for each command, pause and resume during active claims, cancellation with and without confirmation, audit records and the digest. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T5",
+      "title": "Apply process-control actions with single-use tokens",
+      "layer": "app",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        "crates/olympus-telegram/src/actions/",
+        "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-api/tests/telegram_actions.rs",
+        "migrations/"
+      ],
+      "status": "todo",
+      "file": "docs/features/owner-channel/tasks/t5.md",
+      "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens, a budget above the policy maximum and a portal-only request. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T6",
+      "title": "Link production and rollback decisions to the portal",
+      "layer": "ui",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        "crates/olympus-telegram/src/production/",
+        "crates/olympus-api/tests/telegram_production.rs",
+        "portal/src/",
+        "portal/tests/telegram-approval.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/owner-channel/tasks/t6.md",
+      "dod": "Run telegram_production with crafted approve, deploy and rollback callbacks, and the telegram-approval Playwright specification from the linked page to a portal approval, including an expired portal session. Record actual evidence and close after independent review."
+    },
+    {
+      "id": "T7",
+      "title": "Steer a browser-closed run only from Telegram",
+      "layer": "app",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "files_hint": [
+        "crates/olympus-telegram/tests/owner_channel_e2e.rs",
+        "tests/fixtures/telegram-api/"
+      ],
+      "status": "todo",
+      "file": "docs/features/owner-channel/tasks/t7.md",
+      "dod": "Run cargo test --workspace with the owner_channel_e2e fixture against disposable services. Record the task, run, decision and message IDs and the skipped live Telegram coverage. Record actual evidence and close after independent review."
+    }
+  ]
+}

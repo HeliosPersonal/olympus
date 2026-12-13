@@ -52,7 +52,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t3.md",
-      "dod": "Run replay fixtures for syntactically valid and malformed client output. Compare both adapters against the same immutable task and acceptance rubric. Record provider access as separately gated if real clients cannot be calibrated. Record actual evidence and close after independent review."
+      "dod": "Run replay fixtures for syntactically valid and malformed client output. Compare both adapters against the same immutable task and acceptance rubric. Include recorded event streams for expired authentication and exhausted quota. Assert the pinned profile revision and `AGENTS.md` SHA, a schema-invalid `llm` reply and one span per parsed turn. Record provider access as separately gated if real clients cannot be calibrated. Record actual evidence and close after independent review."
     },
     {
       "id": "T4",
@@ -71,7 +71,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t4.md",
-      "dod": "Render manifests and run job_boundaries against a fake cluster API. Simulate an accepted create followed by a lost response after restart and assert no duplicate Job; include cross-namespace, expired-grant and ambient-token denial fixtures. Record actual evidence and close after independent review."
+      "dod": "Render manifests and run job_boundaries against a fake cluster API. Simulate an accepted create followed by a lost response after restart and assert no duplicate Job; include cross-namespace, expired-grant and ambient-token denial fixtures. Add evicted, out-of-memory, deadline-exceeded and vanished pod fixtures, and assert the account credential reaches only the assigned Job. Assert the rendered toleration, quota and network policy, and deny a direct connection to PostgreSQL and the Kubernetes API. Record actual evidence and close after independent review."
     },
     {
       "id": "T5",
@@ -90,7 +90,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t5.md",
-      "dod": "Run scoped_tools with same- and cross-project grants, unauthorized environments, expired and replayed requests, spoofed browser identity and redaction assertions. Assert denied operations make zero provider calls. Record actual evidence and close after independent review."
+      "dod": "Run scoped_tools with same- and cross-project grants, unauthorized environments, expired and replayed requests, spoofed browser identity and redaction assertions. Assert denied operations make zero provider calls. Include a forged webhook signature, a missed webhook repaired by reconciliation, an installation token requested for another repository and a push outside `olympus/*`. Record actual evidence and close after independent review."
     },
     {
       "id": "T6",
@@ -150,7 +150,7 @@
     },
     {
       "id": "T9",
-      "title": "Expose attributable agent usage and budget outcomes",
+      "title": "Account for provider accounts, quotas, usage and budget outcomes",
       "layer": "ports",
       "deps": [
         "T8"
@@ -165,7 +165,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t9.md",
-      "dod": "Replay attributed and missing-usage fixtures from both adapters and verify budget stop, redaction, audit and deduplicated totals. Record actual evidence and close after independent review."
+      "dod": "Replay attributed and missing-usage fixtures from both adapters and verify budget stop, redaction, audit and deduplicated totals. Include a quota-exhausted attempt with a reset time, two concurrent attempts against a one-slot account and a subscription run without a billed amount. Record actual evidence and close after independent review."
     },
     {
       "id": "T10",

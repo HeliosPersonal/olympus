@@ -5,7 +5,7 @@ Olympus is the platform for developing, releasing and maintaining projects on He
 | Area | Start here |
 |---|---|
 | Product and rollout | [PRD](docs/prd.md), [roadmap](docs/roadmap.md) and [product acceptance](docs/product-acceptance.md) |
-| Architecture | [AD](docs/ad.md), [owner decisions](docs/architecture-decisions.md) and [current system map](docs/architecture-map.md) |
+| Architecture | [AD](docs/ad.md), [owner decisions](docs/architecture-decisions.md), [Telegram control design](docs/telegram-control.md) and [current system map](docs/architecture-map.md) |
 | Task queue | [Implementation sequence](docs/implementation-plan.md) and [active registry](docs/implementation-queue.json) |
 | SDD packages | [Feature specs, SADs, test plans, cards and trackers](docs/features/) |
 | SDD execution | [Before implementation](docs/pre-implementation.md), [SDD guide](docs/sdd-operating-guide.md) and [task resolver](tools/sdd/) |

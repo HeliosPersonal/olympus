@@ -16,6 +16,7 @@ The task ID in each row is scoped to the feature. Resolve the actual local model
 | [Platform foundation](features/platform-foundation/tasks/tracker.md) | Fast for inventory, balanced for fixture infrastructure, scoped operator for a live cutover | Independently review namespace limits, authority, parity, restore and rollback. |
 | [Rust core](features/rust-core/tasks/tracker.md) | Balanced for isolated implementation and tests | Use judgment review for PostgreSQL, recovery, identity and access boundaries. |
 | [Agent delivery](features/agent-delivery/tasks/tracker.md) | Independent agents for Developer and QA, balanced for adapter fixtures | Verify tool scope, commit pairing, context isolation, recovery and budget. |
+| [Owner channel](features/owner-channel/tasks/tracker.md) | Balanced for gateway and commands | Use judgment review for binding, single-use tokens and the absence of production authority in the bot. |
 | [Constant Learning PoC](features/constant-learning-poc/tasks/tracker.md) | Balanced for fixtures, scoped operators for live cards | Independently verify candidate provenance, legacy denial, neighboring-scope denial and rollback authorization. |
 | [Portfolio expansion](features/portfolio-expansion/tasks/tracker.md) | Planning-only until each task is verified and promoted | Review project gate policies and scoped access before releasing the task. |
 

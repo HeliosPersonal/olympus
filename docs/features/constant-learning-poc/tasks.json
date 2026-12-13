@@ -207,7 +207,7 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t11.md",
-      "dod": "Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. Record actual evidence and close after independent review."
+      "dod": "Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. Assert that only agent Jobs tolerate the agent node taint and that agent egress goes through the proxy. Record actual evidence and close after independent review."
     },
     {
       "id": "T12",

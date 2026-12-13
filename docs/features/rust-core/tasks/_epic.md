@@ -2,7 +2,7 @@
 
 Establish the Rust workspace, independent API and orchestrator processes, PostgreSQL state and queue, authorized portal and recoverable artifact storage with a measured synthetic concurrency target.
 
-Cross-package prerequisite: **platform-foundation/T9**. Follow the [serial implementation order](../../../implementation-plan.md#one-task-at-a-time).
+Cross-package prerequisite: **platform-foundation/T6**, the last Phase 0 fixture card. Platform-foundation T7–T9 continue under their own live authorization. Follow the [serial implementation order](../../../implementation-plan.md#one-task-at-a-time).
 
 [Spec](../spec.md) · [Architecture](../sad.md) · [Verification](../test-plan.md) · [Progress](tracker.md)
 

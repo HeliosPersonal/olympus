@@ -26,19 +26,26 @@ These are decisions for the first Olympus PoC and its path to the product. They 
 - **ARCH-18** · Keep the PostgreSQL orchestrator in ARCH-03. Specify the supported workflow primitives and verify them with fault injection, covering callbacks that arrive before a wait, Kubernetes Job reconciliation and upgrades while runs are active.
 - **ARCH-26 and ARCH-27** · The owner kept Rust and the milestone order in ARCH-01 and ARCH-12.
 
+## Accepted on 2026-12-13
+
+| ID | Owner decision | Consequences |
+|---|---|---|
+| ARCH-16 | Use one agent runtime interface with Codex and Claude Code adapters. Tool-less `llm` steps use the same CLIs and return schema-validated JSON. | No agent framework or direct model API in subscription mode. Fill the capability catalogue from CLI probes for version and available models, not by hand. [Agent delivery AC-03](features/agent-delivery/spec.md) |
+| ARCH-19 | Publish workflows from a closed set of typed nodes: `agent`, `llm`, `gate`, `human`, `wait`, `join` and `operation`. | A `gate` routes back to an `agent` only through a declared rework edge with a maximum number of iterations. Reaching the limit blocks the run with a finding. Other cycles fail validation. Fan-out over a list is a later extension. [Rust core AC-05](features/rust-core/spec.md) |
+| ARCH-20 | Store role profiles as immutable published revisions in PostgreSQL. Keep project knowledge in the repository's `AGENTS.md`. | A profile holds role instructions, model, effort, tools and budget, and exports like a workflow. `AGENTS.md` is canonical and `CLAUDE.md` imports it with `@AGENTS.md`. Each attempt pins the profile revision and the `AGENTS.md` blob SHA of its commit. |
+| ARCH-21 | Build an Olympus MCP server first and an in-portal assistant later. | The MCP server is a thin client of the API with its own machine identity. Suggestions become draft tasks only. Start and every approval remain explicit owner actions. Planned after the PoC. |
+| ARCH-22 | Send agent traces to OpenObserve with OpenTelemetry GenAI attributes. | Each attempt and each parsed agent turn is a span. Full transcripts are artifacts, not trace payloads. Rerun the [calibration fixtures](task-execution-contract.md#pilot-calibration) when a profile, model or prompt changes. No hosted tracing service. |
+| ARCH-23 | Use a GitHub App and keep pull requests as first-class records. | Agents hold no GitHub credential. Olympus pushes, opens pull requests and starts CI with installation tokens narrowed to one repository and the permissions of the operation. A ruleset limits the app to `olympus/*` branches. Webhooks arrive on a dedicated tunnel hostname with HMAC verification, and scheduled reconciliation repairs missed deliveries. |
+| ARCH-24 | Keep the PVC for the PoC and then move artifacts directly to Azure Blob. | No in-cluster object store. Azure Blob provides the off-node copy. |
+| ARCH-25 | Use a decision inbox in the portal and a Telegram bot as the owner's notification and control channel. | The inbox lists pending decisions derived from waiting steps. The bot delivers them through the outbox and accepts owner commands. The [Telegram control design](telegram-control.md) defines identity, command scope and its open question. |
+| ARCH-25a | Confirm production approval and rollback in the portal. The Telegram message links to the exact approval page. | The message shows the target, short image digest, source SHA and evidence verdict, and its button opens the approval page in the phone's browser. The Keycloak session and the API record the decision. The bot cannot approve or roll back production, so a Telegram account is never production authority. |
+| ARCH-28 | Run one Olympus installation per owner. | Every execution row carries `project_id`, and there is no workspace key. Another owner gets a separate installation and database. |
+| ARCH-29 | Run live agent Jobs on a dedicated K3s worker node. | Taint the node `olympus/agents=true:NoSchedule` and admit only agent Jobs. Apply a namespace quota and limit range, default-deny network policy and egress only through an allowlisting proxy. Agents have no route to PostgreSQL or the Kubernetes API. Size the node from measured subscription concurrency. |
+
 ## Open decisions
 
-| ID | Proposal to evaluate before dependent work |
-|---|---|
-| ARCH-16 | Define a common harness for coding agents and language models. Store runtime and provider in a capability catalogue. |
-| ARCH-19 | Define typed workflow nodes for conditions, human decisions, waits, fan-out and joins. Specify bounded rework and per-step timers and retries. |
-| ARCH-20 | Pin versioned agent profiles and prompt revisions in each run. Define the role of repository-level `AGENTS.md`. |
-| ARCH-21 | Add the Olympus MCP server and project assistant. Define when suggestions become backlog tasks and which approvals apply. |
-| ARCH-22 | Correlate agent traces in OpenObserve and evaluate model, prompt and routing changes against shared evidence. |
-| ARCH-23 | Evaluate a first-class pull request record and short-lived GitHub App credentials mediated by scoped tools. |
-| ARCH-24 | Evaluate direct Azure Blob or in-cluster object storage after the PVC PoC in ARCH-05. |
-| ARCH-25 | Evaluate a decision inbox and notification channel. Keep production approval in an authenticated portal session. |
+None. New proposals are added here with the card they must precede.
 
-Measure Helios capacity before choosing placement for live agent Jobs. Define ingress authentication and callback correlation before CI integration, and decide tenant boundaries before enabling multiple workspaces.
+[Rust core AC-06](features/rust-core/spec.md) correlates callbacks to waiting steps. Define the producers' ingress authentication before constant-learning-poc/T4 accepts CI evidence.
 
 [Target architecture](ad.md) · [Pre-implementation gate](pre-implementation.md)

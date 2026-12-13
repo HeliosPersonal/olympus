@@ -44,4 +44,4 @@ Run both clients against the same immutable synthetic fixture with the same perm
 | Review contradictory deployment evidence | Judgment tier | Detect mismatched revision or digest and hold promotion |
 | Navigate or inspect a fixed browser flow | Visual fast tier when available | Find the intended control and describe the observed state |
 
-Capture client version, actual model, effort, duration, retries and available usage data. Run a small paired trial before selecting a default; document how many outcomes the recommendation covers. Escalate from the lowest suitable tier based on failed acceptance or missing evidence, and keep the original attempt in the comparison.
+Capture client version, actual model, effort, duration, retries and available usage data. Rerun the fixtures whenever a role profile, model or prompt revision changes (ARCH-22). Run a small paired trial before selecting a default; document how many outcomes the recommendation covers. Escalate from the lowest suitable tier based on failed acceptance or missing evidence, and keep the original attempt in the comparison.

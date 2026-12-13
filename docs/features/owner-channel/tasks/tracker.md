@@ -1,0 +1,11 @@
+# Tracker — Owner decision inbox and Telegram control
+
+| ID | Assignment | Repository | Execution | Status | Evidence / blocker |
+|---|---|---|---|---|---|
+| T1 | [Derive the decision inbox from waiting steps](t1.md) | `olympus` | `fixture-only` | todo | |
+| T2 | [Bind and revoke the owner's Telegram identity](t2.md) | `olympus` | `fixture-only` | todo | |
+| T3 | [Run the polling gateway with a leader lock and outbox delivery](t3.md) | `olympus` | `fixture-only` | todo | |
+| T4 | [Answer read and risk-reducing commands](t4.md) | `olympus` | `fixture-only` | todo | |
+| T5 | [Apply process-control actions with single-use tokens](t5.md) | `olympus` | `fixture-only` | todo | |
+| T6 | [Link production and rollback decisions to the portal](t6.md) | `olympus` | `fixture-only` | todo | |
+| T7 | [Steer a browser-closed run only from Telegram](t7.md) | `olympus` | `fixture-only` | todo | |

@@ -1,6 +1,6 @@
 ---
 status: Draft
-authority: ARCH-01–15
+authority: ARCH-01–29
 ---
 
 # Specification — Independent agent execution and candidate verification
@@ -16,6 +16,8 @@ Execute this package through the [active queue](../../implementation-plan.md). T
 ## 3. Boundaries
 
 Live work needs scoped authorization. Retain secret-free evidence. Keep deployment and rollback approval candidate-specific.
+
+Subscription mode uses the owner's own Claude and Codex accounts through their official CLIs only. Never extract their OAuth tokens for direct API calls or proxies, and never share one account between people. API-key accounts and a model gateway are later extensions ([ARCH-17](../../architecture-decisions.md#confirmations-from-2026-12-13)). Agent profiles, traces, the GitHub App and agent Job placement follow ARCH-20, ARCH-22, ARCH-23 and ARCH-29 in the [decision record](../../architecture-decisions.md#accepted-on-2026-12-13).
 
 ## 4. User stories
 
@@ -35,15 +37,15 @@ Create separate local fixture worktrees for Developer and QA from pinned referen
 
 ### AC-03 — Validate one scoped task packet and result contract across both clients
 
-Codex and Claude Code adapters consume one versioned task envelope with role, immutable revision, permitted tools, budget and deadline. Validate normalized outputs, stable artifact references, findings and explicit missing usage. Invalid evidence and unsupported client features yield a visible configuration or execution failure. No third-party runtime, arbitrary shell or unapproved metering gateway is needed.
+Codex and Claude Code adapters consume one versioned task envelope with role, immutable revision, permitted tools, budget and deadline. Validate normalized outputs, stable artifact references, findings and explicit missing usage. Invalid evidence and unsupported client features yield a visible configuration or execution failure. Adapters invoke only the official Codex and Claude Code CLIs in non-interactive mode and parse their event streams. They classify expired authentication and exhausted subscription quota as distinct outcomes, and record the client version, resolved model and a digest of the instructions supplied to each attempt. Each attempt pins its role profile revision and the blob SHA of the repository's `AGENTS.md` at the pinned commit (ARCH-20). The same runtime interface runs tool-less `llm` steps that return schema-validated JSON (ARCH-16). Each parsed agent turn becomes a span with OpenTelemetry GenAI attributes, and the full transcript is stored as an artifact (ARCH-22). No third-party runtime, arbitrary shell or unapproved metering gateway is needed.
 
 ### AC-04 — Render an isolated Kubernetes agent Job from a scoped grant
 
-A role attempt yields a Job in an allowed execution namespace with an isolated workspace, scoped identity, wall-time and resource limits, approved egress and no broad platform credentials. A missing grant or cross-project request must be denied before a Job is created. Store an operation key and reconcile an existing Job before any retried submission.
+A role attempt yields a Job in an allowed execution namespace with an isolated workspace, scoped identity, wall-time and resource limits, approved egress and no broad platform credentials. A missing grant or cross-project request must be denied before a Job is created. Store an operation key and reconcile an existing Job before any retried submission. The Job receives only the credential of the provider account assigned to the attempt, mounted from a secret reference and absent from logs, prompts and artifacts. The orchestrator watches each Job and its pod: eviction, out-of-memory termination, image pull failure, deadline expiry and a missing pod become classified attempt outcomes, and a Job that outlives its lease is deleted before the step is retried. Live Jobs run only on the dedicated agent node through its taint and toleration, within the namespace quota, with egress only through the allowlisting proxy and no route to PostgreSQL or the Kubernetes API (ARCH-29).
 
 ### AC-05 — Authorize named Git, PR and CI tools per role and project
 
-Typed operations validate caller, workspace, project, run, role, repository, environment, operation and immutable version. A human browser session or unscoped agent request cannot authenticate a machine command. Reject expired, revoked or cross-project grants and log a redacted audit event. A successful tool acknowledgment never counts as deployment or independent QA proof.
+Typed operations validate caller, workspace, project, run, role, repository, environment, operation and immutable version. A human browser session or unscoped agent request cannot authenticate a machine command. Reject expired, revoked or cross-project grants and log a redacted audit event. A successful tool acknowledgment never counts as deployment or independent QA proof. Agents hold no GitHub credential. Olympus pushes, opens pull requests and starts CI through its GitHub App, with an installation token narrowed to one repository and the operation's permissions, and writes only to `olympus/*` branches. Record each pull request with its number, head SHA, base and check, review and merge state, updated from HMAC-verified webhooks and scheduled reconciliation (ARCH-23).
 
 ### AC-06 — Reconcile scoped branch, PR and CI operations after a lost response
 
@@ -57,9 +59,9 @@ Compose the two exact immutable commits in a temporary verification ref and pres
 
 Track implementation, QA, environment or requirement failures using the same scoped task and stable attempt history. Route test corrections only to QA with recorded review; route implementation defects only to Developer. Resume from the last verified checkpoint within the pinned budget. An ambiguous classification or exhausted limit remains blocked; out-of-scope work is linked and not silently folded into the run.
 
-### AC-09 — Expose attributable agent usage and budget outcomes
+### AC-09 — Account for provider accounts, quotas, usage and budget outcomes
 
-Record scoped model and attempt, provider usage when available, explicit estimates or unknowns, elapsed time and exhaustion reasons. Duplicate events do not increase cost. Use portable CLI evidence without assuming an unapproved gateway or billing path.
+Register each provider account with its billing mode and concurrency limit. Subscription accounts come first and API-key accounts are a later extension. Dispatch never exceeds an account's limit. A quota-exhausted attempt parks its step on a durable timer until the reported reset without consuming its attempt ceiling, and moves to another account or runtime only when the role policy allows it. Record scoped model and attempt, provider usage when available, explicit estimates or unknowns, elapsed time and exhaustion reasons. Label usage as provider-reported tokens, an API-equivalent estimate or an allocated subscription share; subscription runs never report billed spend. Budgets limit tokens, attempts and wall time, and money limits apply only to API-key accounts. Duplicate events do not increase cost. Use portable CLI evidence without assuming an unapproved gateway or billing path.
 
 ### AC-10 — Exercise a browser-closed task through independent agent verification
 

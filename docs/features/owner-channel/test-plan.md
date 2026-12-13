@@ -1,0 +1,13 @@
+# Test plan — Owner decision inbox and Telegram control
+
+All listed checks are planned. Record actual commands, results, denied cases and skipped integration checks in the tracker.
+
+| Acceptance | Card | Verification |
+|---|---|---|
+| AC-01 | [T1](tasks/t1.md) | Run decision_inbox PostgreSQL cases for each item kind, removal in the resolving transaction, observer redaction and cross-project denial. |
+| AC-02 | [T2](tasks/t2.md) | Run telegram_binding cases for expired, reused and foreign codes, an unconfirmed binding, an observer, revocation, a group chat and an unknown sender. |
+| AC-03 | [T3](tasks/t3.md) | Run the gateway tests against a fake Bot API with two gateway copies, a crash between commit and offset storage, duplicate updates, HTTP 429 and 403, message edits and a sentinel secret that must not appear in any sent message. |
+| AC-04 | [T4](tasks/t4.md) | Run telegram_commands for each command, pause and resume during active claims, cancellation with and without confirmation, audit records and the digest. |
+| AC-05 | [T5](tasks/t5.md) | Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens, a budget above the policy maximum and a portal-only request. |
+| AC-06 | [T6](tasks/t6.md) | Run telegram_production with crafted approve, deploy and rollback callbacks, and the telegram-approval Playwright specification from the linked page to a portal approval, including an expired portal session. |
+| AC-07 | [T7](tasks/t7.md) | Run cargo test --workspace with the owner_channel_e2e fixture against disposable services. Record the task, run, decision and message IDs and the skipped live Telegram coverage. |

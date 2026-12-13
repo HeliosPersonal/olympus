@@ -14,7 +14,7 @@ All listed checks are planned. Record actual commands, results, denied cases and
 | AC-08 | [T8](tasks/t8.md) | Run OpenObserve-fixture contract tests for current, delayed, absent, noisy and duplicate signals, including a generation change during observation. |
 | AC-09 | [T9](tasks/t9.md) | Run a synthetic failure, verify zero automatic production actions, approve one rollback, reissue the request and verify one dispatch with rollback observation. |
 | AC-10 | [T10](tasks/t10.md) | Run the complete Rust/PostgreSQL and browser fixture with process restart, duplicate dispatch, wrong candidate and missing approval negative cases. |
-| AC-11 | [T11](tasks/t11.md) | Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. |
+| AC-11 | [T11](tasks/t11.md) | Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. Assert that only agent Jobs tolerate the agent node taint and that agent egress goes through the proxy. |
 | AC-12 | [T12](tasks/t12.md) | Record verified live identities and scopes, access denial, backup/restore evidence and rollback plan for the control plane. Record the installed protected workflow and target revision plus non-deploy denial evidence for the later live preflight. |
 | AC-13 | [T13](tasks/t13.md) | Run the approved real denial probes without deploying an unapproved workload and record effective GitHub policy and workflow revisions. |
 | AC-14 | [T14](tasks/t14.md) | Record current protected workflow revision, safe permission probes, verified scope and independently reviewed go/no-go. No application deployment. |
