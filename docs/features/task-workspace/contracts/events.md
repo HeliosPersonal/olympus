@@ -1,0 +1,3 @@
+# Task workspace event contract
+
+Version `1`. Append `task.draft-saved`, `task.revision-added`, `task.queued`, `task.run-linked` and `task.evidence-linked` with `eventId`, `projectId`, `taskId`, positive `taskRevision`, `occurredAt`, actor type and scoped ref, optional request key hash and authorized `runId` or evidence ref. Task events describe workspace state only. The canonical run or release authorities supply execution state and verdict. Events use stable IDs and append within the transaction. Replays deduplicate by ID or original scoped request receipt. Versions and membership are rechecked on projection. Never include secret values or unfiltered artifact payloads in task events.

@@ -31,6 +31,16 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Required with an authenticated workspace cookie and same-origin validation."
           }
         ],
         "responses": {
@@ -64,7 +74,7 @@
             "description": "Only a permitted owner may start this task"
           },
           "409": {
-            "description": "Workflow revision changed, run already active, or key reused with different inputs"
+            "description": "Task or workflow revision changed, run already active, or key reused with different inputs"
           }
         },
         "requestBody": {
@@ -85,12 +95,18 @@
                   "expectedWorkflowRevision": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "expectedTaskRevision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "When supplied, compare before first Start and pin the resolved task revision with the run. Identical replay returns the original run; reusing the key with a different expected revision conflicts."
                   }
                 }
               }
             }
           }
-        }
+        },
+        "description": "Canonical Start. Task workspace sends expectedTaskRevision. Missing task revision is rejected for a versioned task and allowed only for a legacy pilot task."
       }
     },
     "/api/runs/{runId}": {
@@ -171,6 +187,16 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Required with an authenticated workspace cookie and same-origin validation."
           }
         ],
         "responses": {
@@ -257,6 +283,11 @@
           "status": {
             "type": "string",
             "minLength": 1
+          },
+          "taskRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Pinned task revision when the task workspace supplies versioned task data."
           }
         }
       },

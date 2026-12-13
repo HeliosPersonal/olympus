@@ -1,0 +1,133 @@
+{
+  "slug": "task-workspace",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Stage task revision and evidence link persistence",
+      "layer": "migration",
+      "deps": [],
+      "acs": [
+        "AC-03",
+        "AC-06"
+      ],
+      "dod": "Promote only the approved additive up/down pair. Verify stable task revisions, scoped foreign keys, legacy-record preservation, archive fixture segregation and rollback on a disposable database.",
+      "files_hint": [
+        "docs/features/task-workspace/migrations/01_task_workspace.down.sql",
+        "docs/features/task-workspace/migrations/01_task_workspace.up.sql",
+        "task-workspace/store.js",
+        "test/task-workspace-store.test.js"
+      ],
+      "file": "docs/features/task-workspace/tasks/01-stage-task-revision-and-evidence-link-persistence.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Implement three intake modes and revision commands",
+      "layer": "app",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-03"
+      ],
+      "dod": "Validate partial drafts and distinct quick, structured and defect queue rules, then append scoped revisions under expected revision. A stale or invalid mode command cannot mutate a saved task.",
+      "files_hint": [
+        "task-workspace/intake.js",
+        "task-workspace/commands.js",
+        "test/task-workspace-intake.test.js"
+      ],
+      "file": "docs/features/task-workspace/tasks/02-implement-three-intake-modes-and-revision-commands.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Project scoped task, history and evidence links",
+      "layer": "ports",
+      "deps": [
+        "T1",
+        "T2"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-05",
+        "AC-06"
+      ],
+      "dod": "Create server projections and handlers for scoped list, read and evidence traversal. Re-resolve parents and authoritative readiness. Explicitly label rehearsal history and exclude missing or revoked artifacts from a Ready result.",
+      "files_hint": [
+        "task-workspace/projections.js",
+        "task-workspace/routes.js",
+        "test/task-workspace-projections.test.js"
+      ],
+      "file": "docs/features/task-workspace/tasks/03-project-scoped-task-history-and-evidence-links.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Pin task revision through canonical Start",
+      "layer": "wiring",
+      "deps": [
+        "T2",
+        "T3"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04"
+      ],
+      "dod": "After execution owner accepts the additive expected-task-revision contract, wire Start to canonical durable execution, with scope, immutable revision and replay tests. Prove an active run retains original inputs after owner edits.",
+      "files_hint": [
+        "task-workspace/start.js",
+        "test/task-workspace-run-link.test.js"
+      ],
+      "file": "docs/features/task-workspace/tasks/04-pin-task-revision-through-canonical-start.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Build portfolio, task forms and evidence navigation",
+      "layer": "ui",
+      "deps": [
+        "T2",
+        "T3",
+        "T4"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-05",
+        "AC-07"
+      ],
+      "dod": "Wire stable project/task navigation, three intake modes, keyboard behavior and meaningful empty, denied and rehearsal states. Verify the browser journeys and reflected next actors at narrow and desktop sizes.",
+      "files_hint": [
+        "task-workspace.jsx",
+        "src.jsx",
+        "tests/task-workspace.spec.js"
+      ],
+      "file": "docs/features/task-workspace/tasks/05-build-portfolio-task-forms-and-evidence-navigation.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Verify task workspace continuity and authority boundaries",
+      "layer": "tests",
+      "deps": [
+        "T3",
+        "T4",
+        "T5"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07"
+      ],
+      "dod": "Exercise identical replay, long-lived run after closing browser, evidence round trips, projection on replacement, rehearsal exclusion and observer denials. Verify durable runner with its own tests if available and report distinct live hold.",
+      "files_hint": [
+        "test/task-workspace-contract.test.js",
+        "tests/task-workspace.spec.js"
+      ],
+      "file": "docs/features/task-workspace/tasks/06-verify-task-workspace-continuity-and-authority-boundaries.md",
+      "status": "todo"
+    }
+  ]
+}

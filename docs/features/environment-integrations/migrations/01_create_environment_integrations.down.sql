@@ -1,0 +1,18 @@
+-- Remove only W04-owned structures. Preserve legacy, deployment and provisioning tables.
+DROP TABLE environment_admin_events;
+DROP TRIGGER environment_admin_equivalent_evidence_reject_update;
+DROP TABLE environment_admin_equivalent_evidence;
+DROP TABLE environment_admin_starter_steps;
+DROP TABLE environment_admin_operations;
+DROP TABLE environment_admin_probes;
+DROP TABLE environment_admin_grants;
+DROP TABLE environment_admin_binding_requests;
+DROP TABLE environment_admin_proposals;
+DROP TABLE environment_admin_target_connections;
+DROP TABLE environment_admin_active_bindings;
+DROP TRIGGER environment_admin_target_revisions_reject_delete;
+DROP TRIGGER environment_admin_target_revisions_reject_update;
+DROP TABLE environment_admin_target_revisions;
+DROP TRIGGER environment_admin_connections_reject_update;
+DROP TABLE environment_admin_connections;
+DROP TABLE environment_admin_environments;

@@ -42,3 +42,7 @@ A missing or stale report cannot become a pass. Evidence must retain source time
 ## CI placement
 
 Run npm build and the relevant unit, API and browser tests after code changes. Run real client and staging tests in explicit jobs only after preflight. Report skips and reason.
+
+## Cross-feature autonomy acceptance
+
+Use the durable executor, isolated delivery route and synthetic learner fixture. Start one authorized backlog task, close the browser, and require the server to finish execution, reviewer evidence, CI, staging rollout, E2E and the complete observation window without any intermediate human event. Verify one run/candidate lineage and all artifact references at Ready for production. Force an in-budget retryable finding and prove a new attempt resumes from the checkpoint. Force missing evidence and prove the same run blocks without readiness. Reopen the UI only to verify the result. The staging task may present its output to a simulated approval consumer to exercise the handoff contract. Real approval, dispatch, observation and regression behavior belong to [promotion rehearsal T7](../production-promotion/tasks/t7.md) and [authorized handover T8](../production-promotion/tasks/t8.md).

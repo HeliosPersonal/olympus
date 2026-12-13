@@ -1,0 +1,113 @@
+{
+  "slug": "workflow-authoring",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Validate graph topology and sockets",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-02"
+      ],
+      "dod": "Build passes and typed-graph-validator acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "workflow-authoring/typed-graph-validator.js",
+        "test/workflow-authoring-typed-graph-validator.test.js"
+      ],
+      "file": "docs/features/workflow-authoring/tasks/01-typed-graph-validator.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Validate real target order and release paths",
+      "layer": "domain",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "dod": "Build passes and target-release-policy acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "workflow-authoring/target-release-policy.js",
+        "test/workflow-authoring-target-release-policy.test.js"
+      ],
+      "file": "docs/features/workflow-authoring/tasks/02-target-release-policy.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Bind runtimes, models and budget to role policy",
+      "layer": "domain",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "Build passes and runtime-policy acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "workflow-authoring/runtime-policy.js",
+        "test/workflow-authoring-runtime-policy.test.js"
+      ],
+      "file": "docs/features/workflow-authoring/tasks/03-runtime-policy.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Persist and publish immutable workflow revisions",
+      "layer": "migration",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "dod": "Apply, roll back and reapply the staged pair on isolated SQLite fixtures and preserve legacy rows. Reject foreign-scope references and duplicate reservation keys. Build passes and workflow-revision-store acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "workflow-authoring/workflow-revision-store.js",
+        "test/workflow-authoring-workflow-revision-store.test.js",
+        "docs/features/workflow-authoring/migrations/01_create_workflow_authoring.up.sql",
+        "docs/features/workflow-authoring/migrations/01_create_workflow_authoring.down.sql"
+      ],
+      "file": "docs/features/workflow-authoring/tasks/04-workflow-revision-store.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Authorize draft and version endpoints",
+      "layer": "ports",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "dod": "Build passes and workflow-authoring-api acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "workflow-authoring/workflow-authoring-api.js",
+        "test/workflow-authoring-workflow-authoring-api.test.js"
+      ],
+      "file": "docs/features/workflow-authoring/tasks/05-workflow-authoring-api.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Deliver keyboard and pointer workflow editing",
+      "layer": "ui",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-01"
+      ],
+      "dod": "Build passes and workflow-editor acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "workflow-authoring/workflow-editor.jsx",
+        "tests/workflow-authoring.spec.js"
+      ],
+      "file": "docs/features/workflow-authoring/tasks/06-workflow-editor.md",
+      "status": "todo"
+    }
+  ]
+}

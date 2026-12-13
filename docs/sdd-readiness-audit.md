@@ -1,5 +1,7 @@
 # Olympus SDD readiness audit
 
+This is the historical audit and remediation record. Use the [current pre-implementation gate](pre-implementation.md) for the documentation, queue and live status.
+
 **Verdict: hold the full implementation queue.** The 61 cards form a useful planning baseline. Read-only discovery can start. Do not feed the entire plan to the SDD implement engine until the cross-repo dispatch, migration inputs, and release safety contracts below are corrected.
 
 The audit used the local Olympus working tree, its seven planning bundles, the installed SDD 2.4.1 skills, and the tracked delivery configuration of Helios and Constant Learning. Three independent read-only agents reviewed formal SDD coverage, task readiness, and architecture coherence. No live access or deployment was attempted.

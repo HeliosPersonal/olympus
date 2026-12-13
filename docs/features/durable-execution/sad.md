@@ -31,6 +31,12 @@ C4Context
   Rel(feature, provider, "Uses a verified trust boundary")
 ```
 
+## 4. Solution strategy
+
+Use a separate SQLite execution schema with a transactionally updated run, step, attempt and append-only event table. Add a worker composition entry point outside Vite and retain fixture mode for legacy prototype workspaces. Use a typed JSON contract validated at the boundary, a persisted lease, and reconciliation before retry after unknown outcomes.
+
+## 5. Building block view
+
 ```mermaid
 C4Container
   Person(owner, "Owner and observer")
@@ -48,17 +54,36 @@ C4Container
   Rel(worker, actions, "Requests approved side effects")
 ```
 
-## 4. Solution strategy
-
-Use a separate SQLite execution schema with a transactionally updated run, step, attempt and append-only event table. Add a worker composition entry point outside Vite and retain fixture mode for legacy prototype workspaces. Use a typed JSON contract validated at the boundary, a persisted lease, and reconciliation before retry after unknown outcomes.
-
-## 5. Building block view
-
 The API authorizes and exposes projections. The repository owns transactions and leases. The scheduler derives ready steps and dispatches a named adapter. A result validator and artifact repository enforce contract boundaries. The frontend consumes persisted events through cursor polling.
 
 ## 6. Runtime view
 
 Start validates actor, idempotency key and configuration revision. For a new key, resolve the configured base ref to a fresh baseSourceSha, independent of discoverySha. Snapshot it with task fields, workflowRevision, runtime bindings and targets. Replays return the original snapshot. A worker commits a claim and operation key before execution. Reconcile results after a restart. Missing evidence, exhausted budgets and unknown side effects block. Duplicate completions reuse the attempt correlation.
+
+```mermaid
+sequenceDiagram
+  actor Owner
+  participant API as Execution API
+  participant Store as Execution records
+  participant Worker as Scheduler
+  participant Adapter as Isolated CLI adapter
+  Owner->>API: Start task with request key and workflow revision
+  API->>Store: Persist immutable run snapshot or return existing run
+  API-->>Owner: Return run identity
+  Worker->>Store: Claim ready step with lease and operation key
+  Worker->>Adapter: Execute versioned task under verified capabilities
+  alt Lease expires or response is lost
+    Worker->>Store: Recover attempt and verified checkpoint
+    Worker->>Adapter: Reconcile the original operation
+    Adapter-->>Worker: Return known outcome or uncertainty
+  else Result available
+    Adapter-->>Worker: Return artifacts, findings and reported usage
+  end
+  Worker->>Store: Commit correlated result or blocked finding
+  Owner->>API: Reopen run and read events by cursor
+```
+
+[Detailed sequences and rework cases](sequences.md).
 
 ## 7. Deployment view
 
@@ -70,7 +95,11 @@ RunId is workspace-scoped. The task contract declares role, tier and expected ou
 
 ## 9. Architecture decisions
 
-See ADR 0001. The accepted implementation baseline retains SQLite. Switch storage only if measured workload or deployment topology requires it.
+| ADR | Status |
+|---|---|
+| [0001 — Use SQLite-backed server execution](adr/0001.md) | Accepted |
+
+The accepted pilot implementation baseline retains SQLite. Switch storage only if measured workload or deployment topology requires it.
 
 ## 10. Quality requirements
 

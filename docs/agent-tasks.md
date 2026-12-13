@@ -1,6 +1,6 @@
 # Olympus agent tasks
 
-The first wave is read-only reconnaissance. These tasks are ready to assign in Codex or Claude Code. Later implementation tasks follow SDD specification, design and test planning per roadmap slice.
+The read-only reconnaissance wave follows Phase 0. These tasks use the same assignments in Codex and Claude Code.
 
 ## Shared task contract
 
@@ -19,7 +19,16 @@ For the tasks below, the write scope is the task report only. Do not fetch secre
 | R05 | Compare the local Codex and Claude Code execution interfaces on shared synthetic fixtures in Olympus. | Produce a compatibility matrix for accepting one Markdown task and returning the same evidence report. Record installed model IDs, permissions and exit behavior without using live workloads. Leave unverified adapters marked unknown. | Explorer / fast for discovery, implementer / balanced for the fixture design |
 | R06 | Review the pilot readiness reports together. | Cite at most three blocking findings, expected impact and a concrete verification step for each. Check staging isolation, digest-based approval and access separation. An independent reviewer should not author the underlying reports. | Reviewer / judgment |
 
-Run R01–R05 independently. Run R06 after their outputs are available. These are product tasks, separate from the task tracker Olympus will eventually expose.
+Run R01–R06 in ID order after Phase 0. R06 reviews the earlier reports. Use the [shared completion rules](implementation-plan.md#one-task-at-a-time).
+
+| Card | Status | Evidence or blocker |
+|---|---|---|
+| R01 | todo | |
+| R02 | todo | |
+| R03 | todo | |
+| R04 | todo | |
+| R05 | todo | |
+| R06 | todo | |
 
 ## Model routing
 

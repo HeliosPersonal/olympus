@@ -42,11 +42,18 @@ C4Context
   Rel(feature, provider, "Uses a verified trust boundary")
 ```
 
+## 4. Solution strategy
+
+Use one desired record per project and environment in Helios. Build and test in the application repo. The Helios workflow reads the desired commit and applies only the pinned digest to the authorized namespace. Azure-backed Terraform stays in the infrastructure boundary.
+
+## 5. Building block view
+
 ```mermaid
 C4Container
   Person(owner, "Release owner")
   System_Boundary(delivery, "Helios delivery") {
     Container(state, "Desired deployment revision", "Git")
+    Container(validator, "Delivery record validation and evidence generation", "Backend workflow logic", "Validates candidates and bindings and formats CI receipts")
     Container(ci, "Protected staging workflow", "GitHub Actions")
     Container(evidence, "Delivery evidence", "CI artifact")
   }
@@ -54,28 +61,49 @@ C4Container
   System_Ext(olympus, "Olympus staging evidence")
   Rel(owner, state, "Reviews the target and candidate")
   Rel(ci, state, "Reads pinned deployment intent")
+  Rel(ci, validator, "Validates intent and generates receipts")
   Rel(ci, cluster, "Applies and observes a scoped target")
-  Rel(ci, evidence, "Publishes rollout and HTTP readiness")
+  Rel(validator, evidence, "Packages observed rollout and HTTP readiness")
   Rel(olympus, evidence, "Verifies delivery provenance")
 ```
-
-## 4. Solution strategy
-
-Use one desired record per project and environment in Helios. Build and test in the application repo. The Helios workflow reads the desired commit and applies only the pinned digest to the authorized namespace. Azure-backed Terraform stays in the infrastructure boundary.
-
-## 5. Building block view
 
 | Block | Responsibility |
 |---|---|
 | Olympus portal / service | Own task, operator decision and evidence correlation. |
 | Constant Learning repository | Own application code, image build, workload base and app-specific smoke behavior. |
 | Helios desired state | Own target namespace and immutable desired release. |
+| Backend workflow logic | Validates target and candidate inputs and emits correlated delivery evidence inside CI. |
 | GitHub Actions runner | Validate requested inputs and apply only authorized desired state. |
 | Kubernetes and Infisical | Bound the runtime workload and configuration. Azure is accessed from the relevant infrastructure operation. |
 
 ## 6. Runtime view
 
 A dedicated Constant Learning staging candidate producer builds a digest from an approved non-main ref. It has no production dispatch, deploy credential or repository write authority. The staging owner reviews the desired change. Helios Actions validates the candidate provenance including the staging-only producer workflow identity and pinned source, checks stage bindings, serializes target updates, renders the pinned revision, applies, verifies observed digest and checks the isolated HTTP readiness endpoint. Failures produce evidence without claiming staged verification.
+
+```mermaid
+sequenceDiagram
+  actor Owner as Release owner
+  participant Build as Constant Learning staging producer
+  participant Git as Helios desired state
+  participant CI as Protected staging workflow
+  participant Target as Isolated staging target
+  Owner->>Build: Request candidate at authorized non-main revision
+  alt Unauthorized revision or failed build
+    Build-->>Owner: Return rejection or build failure
+  else Candidate built and tested
+    Build-->>Owner: Return producer run, source SHA and immutable digest
+    Owner->>Git: Review and declare immutable desired revision
+    Git->>CI: Deliver desired commit and target binding
+    CI->>Build: Verify authoritative producer and digest
+    alt Target and provenance verified
+      CI->>Target: Reconcile then apply the exact digest
+      Target-->>CI: Return observed generation, digest and HTTP readiness
+      CI-->>Owner: Publish correlated success or rollout failure
+    else Binding, authorization or provenance is missing
+      CI-->>Owner: Return blocked evidence before mutation
+    end
+  end
+```
 
 [Sequence and recovery](sequences.md) · [CI evidence contract](contracts/delivery-evidence.md).
 
@@ -91,7 +119,9 @@ Internal — no API surface. Read a versioned Git record and publish the CI arti
 
 ## 9. Architecture decisions
 
-[ADR-0001 — Use Helios desired state and GitHub Actions for the first live deployment](adr/0001-delivery-boundary.md).
+| ADR | Status |
+|---|---|
+| [0001 — Use Helios desired state and GitHub Actions for the first live deployment](adr/0001-delivery-boundary.md) | Accepted |
 
 ## 10. Quality requirements
 

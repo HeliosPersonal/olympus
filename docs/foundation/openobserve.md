@@ -1,0 +1,7 @@
+# Phase 0 — Helios OpenObserve migration
+
+OpenObserve is the selected backend for new Helios telemetry. Run the [six migration cards](../features/openobserve-migration/tasks/tracker.md) after foundation F06 and before R01. The [specification](../features/openobserve-migration/spec.md), [design](../features/openobserve-migration/sad.md), [decision](../features/openobserve-migration/adr/0001-adopt-openobserve-in-phase-zero.md) and [verification plan](../features/openobserve-migration/test-plan.md) define how Phase 0 closes.
+
+The tracked Helios setup uses Alloy to send application traces, selected logs and Prometheus metrics to Grafana Cloud. T1 verifies live sources, critical alerts, dashboards and actual capacity. T2–T3 render and rehearse the candidate in fixtures. T4 compares fresh staging signals and verifies alerts. T5 switches production routing and notification authority under its own authorization. T6 retires the old route once rollback and stability criteria pass. [Helios telemetry guide](../../../infrastructure-helios/docs/OBSERVABILITY.md) · [Alloy configuration](../../../infrastructure-helios/terraform/values/alloy-values.yaml)
+
+OpenObserve starts at a recorded new-ingestion cutoff. Old Grafana logs require no export, backfill, archive or history retention. The overlap exists only to compare fresh signals and roll back the configuration if needed. Critical dashboards and alerts are rebuilt and checked before the cutover. [OpenObserve migration reference](https://openobserve.ai/docs/migration/migrate-from-grafana-to-openobserve/)

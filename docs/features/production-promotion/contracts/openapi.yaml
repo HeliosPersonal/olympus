@@ -170,7 +170,6 @@
       "PromotionRequest": {
         "type": "object",
         "required": [
-          "stagingEvidenceId",
           "productionTargetRevision",
           "decision"
         ],
@@ -194,8 +193,50 @@
           "reason": {
             "type": "string",
             "maxLength": 1000
+          },
+          "verificationKind": {
+            "enum": [
+              "staging",
+              "equivalent"
+            ]
+          },
+          "equivalentEvidence": {
+            "$ref": "../../environment-integrations/contracts/openapi.yaml#/components/schemas/EquivalentEvidenceHandoff"
           }
-        }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "stagingEvidenceId"
+            ],
+            "properties": {
+              "verificationKind": {
+                "const": "staging"
+              }
+            },
+            "not": {
+              "required": [
+                "equivalentEvidence"
+              ]
+            }
+          },
+          {
+            "required": [
+              "verificationKind",
+              "equivalentEvidence"
+            ],
+            "properties": {
+              "verificationKind": {
+                "const": "equivalent"
+              }
+            },
+            "not": {
+              "required": [
+                "stagingEvidenceId"
+              ]
+            }
+          }
+        ]
       },
       "PromotionDecision": {
         "type": "object",
@@ -230,6 +271,10 @@
           "productionTargetRevision": {
             "type": "string",
             "minLength": 1
+          },
+          "equivalentEvidence": {
+            "$ref": "../../environment-integrations/contracts/openapi.yaml#/components/schemas/EquivalentEvidenceHandoff",
+            "description": "Proposed W04 extension. Required only for a production-only operation whose persisted approval pins the same independently validated equivalent evidence identity and revision."
           }
         }
       },
@@ -258,6 +303,10 @@
           "productionTargetRevision": {
             "type": "string",
             "minLength": 1
+          },
+          "equivalentEvidence": {
+            "$ref": "../../environment-integrations/contracts/openapi.yaml#/components/schemas/EquivalentEvidenceHandoff",
+            "description": "Proposed W04 extension. Required only for a production-only operation whose persisted approval pins the same independently validated equivalent evidence identity and revision."
           }
         }
       }

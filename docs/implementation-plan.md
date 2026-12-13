@@ -1,15 +1,28 @@
 # Olympus implementation sequence
 
-Use this file to choose the next feature and to check prerequisites spanning repositories. Each feature's `tasks.json` handles dependencies inside that feature. [Roadmap](roadmap.md) owns the product increments. [Idea brief](idea-brief.md) owns owner decisions.
+Use this file to choose the next feature and to check prerequisites spanning repositories. Each feature's `tasks.json` handles dependencies inside that feature. Check the [current pre-implementation gate](pre-implementation.md) before dispatch. The [PRD](prd.md) owns product requirements and the [target architecture](ad.md) owns cross-feature design. The [full-product workstreams](product-workstreams.md) track requirements beyond the initial seven feature bundles.
 
 ## Start here
 
-1. Reuse prior access evidence and refresh only checks that affect the first staging deployment. Run the independent discovery cards in [agent-tasks.md](agent-tasks.md) and review their reports together.
-2. Start the repository and fixture tasks in [Helios delivery](features/helios-delivery/spec.md) and [Project onboarding](features/project-onboarding/spec.md). Keep Helios and Constant Learning changes in their own repositories. Olympus holds the contracts and verification evidence.
+**Phase 0 comes first.** Adopt the organization naming and layout through [foundation cards](foundation/README.md), verify current dependencies and rehearse changes. Keep the first vertical delivery milestone within the full product roadmap.
+
+1. Reuse prior access evidence and refresh only checks that affect the first staging deployment. Run the discovery cards in [agent-tasks.md](agent-tasks.md) in ID order and review their reports in R06.
+2. Complete [Helios delivery](features/helios-delivery/tasks/tracker.md), then complete [Project onboarding](features/project-onboarding/tasks/tracker.md). Keep Helios and Constant Learning changes in their own repositories. Olympus holds the contracts and verification evidence.
 3. Build [Durable execution](features/durable-execution/spec.md) against the onboarded project contract. Run both clients with the shared synthetic fixture before granting either client write access to an application repository.
 4. Compose [Staging evidence](features/staging-evidence/spec.md) with the durable runner and the verified Helios staging route. The pilot milestone is one task whose CI, exact observed image digest, E2E and observation evidence can be inspected with the browser closed during execution.
-5. Exercise [Production promotion](features/production-promotion/spec.md) and prove the denial path before any live promotion. [Project provisioning](features/project-provisioning/spec.md) reuses the staged delivery path. Serialize work across these two features if they edit the same release contract or route.
+5. Complete [Production promotion](features/production-promotion/spec.md), proving the denial path before any live promotion, then complete [Project provisioning](features/project-provisioning/spec.md), which reuses the staged delivery path.
 6. Start [Incident triage](features/incident-triage/spec.md) with an authenticated recorded signal, a bounded evidence review and one linked backlog task. Observe its quality before expanding automatic handling beyond the pilot.
+
+The [product preparation queue](product-workstreams.md#preparation-assignments-and-dependency-order) supplies the work beyond the pilot. Review P01–P05 in dependency order. A draft product manifest stays planning-only until its decisions, prerequisites and verification plan are accepted. Once eligible, register its execution class and continue through the same serial tracker.
+
+## One task at a time
+
+1. Use the same portfolio queue in Codex and Claude Code. In Phase 0 execute F01–F06, then [OpenObserve migration T1–T6](features/openobserve-migration/tasks/tracker.md). Continue with R01–R06 and the feature packages above after Phase 0 closes. Inside a package, use dependency order and pick the lowest numeric task ID among eligible cards. Identify a card by its package and ID because feature IDs repeat.
+2. Before dispatch, read the current trackers, confirm there is no other active card, and record the selected card as `in_progress`. Keep test authoring, implementation and independent review on that one card until it closes. Use single-card dispatch even when SDD can run multiple cards.
+3. If a mandatory prerequisite, check or approval is missing, record `blocked` with the specific blocker and the next step. Resume that same card when the blocker clears.
+4. Record `done` immediately after the acceptance criteria and applicable mandatory gates pass and the required review is complete. Attach the outcome, evidence references, actual build and relevant test results for code changes, and any skipped checks with reasons. A skipped mandatory gate leaves the card `blocked`. Then select the next card. In the handoff, report the completed card and the next one.
+
+Phase 0 and discovery record progress in their own tables. For a feature card, update both its `tasks.json` status and the matching `tasks/tracker.md` row together. Keep the tracker row linked to its evidence or blocker. Update the roadmap when a whole step meets its exit criteria. Existing work can be credited after its evidence is checked against the card.
 
 ## Repository lanes and baseline checks
 
@@ -41,7 +54,7 @@ These are reversible planning assumptions. Change them in the relevant feature d
 - Keep staging and production available by default for new projects. Select any configured environment subset and order per workflow. Existing production-only projects require no artificial staging; promote them through a spec-defined substitute verification gate and explicit manual approval.
 - In-scope findings may be retried once from a verified checkpoint if budget and permissions allow. Repeated, out-of-scope or production-impacting findings remain attached to the task and require owner decision before a change in scope. An observed regression after release can create one linked backlog item. Automatic release, rollback or deletion is excluded from triage.
 - Prototype and fixtures can be implemented with local fakes. Live gates remain explicit. They include a working personal Azure identity before Terraform plan/apply, a dedicated Infisical staging environment and isolated bot/data before a Constant Learning smoke run, and negative evidence that all production entry points reject an unapproved version.
-- Set one owner for every mutable file/path at a time. Shared portal routes and store composition form a serialized lane, even when separate feature DAGs allow parallel work.
+- Set one owner for every mutable file/path at a time. The portfolio queue serializes cards across repositories.
 
 ## Planning closure and live hold points
 

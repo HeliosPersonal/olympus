@@ -42,29 +42,31 @@ C4Context
   Rel(feature, provider, "Uses a verified trust boundary")
 ```
 
+## 4. Solution strategy
+
+Olympus records an authenticated manual decision, GitHub Actions verifies the exact approved desired change before applying, and production observation correlates to the same candidate. Legacy write authority is gated or removed during the explicitly authorized transition.
+
+## 5. Building block view
+
 ```mermaid
 C4Container
   Person(owner, "Production approver")
   System_Boundary(olympus, "Olympus release authority") {
+    Container(ui, "Promotion evidence and approval view", "React", "Shows the exact candidate, upstream proof, decision and outcome")
     Container(api, "Decision and CI claim API", "Node")
     ContainerDb(store, "Approval and dispatch records", "SQLite")
     Container(worker, "Post-release observer", "Worker")
   }
   System_Ext(ci, "Protected GitHub workflow")
   System_Ext(target, "Production and telemetry")
-  Rel(owner, api, "Approves or rejects exact candidate")
+  Rel(owner, ui, "Reviews, approves or rejects the exact candidate")
+  Rel(ui, api, "Reads scoped evidence and submits owner decision")
   Rel(api, store, "Records decision and atomic claim")
   Rel(ci, api, "Authenticates and claims one authorized operation")
   Rel(ci, target, "Deploys after claim")
   Rel(worker, target, "Observes the deployed version")
   Rel(worker, store, "Records outcome or finding")
 ```
-
-## 4. Solution strategy
-
-Olympus records an authenticated manual decision, GitHub Actions verifies the exact approved desired change before applying, and production observation correlates to the same candidate. Legacy write authority is gated or removed during the explicitly authorized transition.
-
-## 5. Building block view
 
 | Block | Responsibility |
 |---|---|
@@ -77,6 +79,33 @@ Olympus records an authenticated manual decision, GitHub Actions verifies the ex
 ## 6. Runtime view
 
 Before enabling production, validate that the dependency graph has a prior applicable staging verification gate for this pilot. Reject missing proof or production-before-staging with an actionable diagnostic. A workflow with no production target still runs its selected staging targets; a production-only workflow has no deploy authority until equivalent pre-release verification is implemented and explicitly enabled. Show the staged evidence and manifest candidate. Approval pins projectId, runId, sourceSha, imageDigest, stagingEvidenceId, staging targetRevision, production targetRevision and the approved promotion identifier; before deployment the protected workflow authenticates to the Olympus authority and uses a claim port to validate the exact desiredCommit and authorize a single execution; retry succeeds only for the already-bound operation identity. Serialize and deduplicate by candidate and target. Record observed digest and the bounded observation result. On missing signals, surface a finding with an inconclusive state.
+
+```mermaid
+sequenceDiagram
+  actor Owner
+  participant UI as Promotion view
+  participant API as Olympus decision and claim API
+  participant CI as Protected production workflow
+  participant Target as Production target
+  participant Worker as Post-release observer
+  Owner->>UI: Review and decide on the exact candidate
+  UI->>API: Submit decision against canonical evidence revision
+  alt Authorized approval and applicable proof
+    API->>API: Append decision and reserve exact promotion
+    API->>CI: Dispatch reserved operation identity and desired revision
+    CI->>API: Authenticate and claim exact operation
+    alt Matching claim
+      API-->>CI: Return immutable approved tuple
+      CI->>Target: Apply only the approved digest
+      Target-->>Worker: Provide observed version and scoped telemetry
+      Worker->>API: Record bounded outcome or inconclusive finding
+    else Unauthorized, stale or conflicting claim
+      API-->>CI: Deny before protected write
+    end
+  else Rejected candidate, stale evidence or missing policy
+    API-->>UI: Record decision or return blocked state
+  end
+```
 
 [Sequence and recovery](sequences.md).
 
@@ -94,7 +123,9 @@ Use the authenticated Olympus workspace service and CI dispatch adapter. Approva
 
 ## 9. Architecture decisions
 
-[ADR-0001 — Bind approval to the staged digest and enforce it before production writes](adr/0001-delivery-boundary.md).
+| ADR | Status |
+|---|---|
+| [0001 — Bind approval to the staged digest and enforce it before production writes](adr/0001-delivery-boundary.md) | Accepted |
 
 ## 10. Quality requirements
 

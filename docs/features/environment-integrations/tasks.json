@@ -1,0 +1,138 @@
+{
+  "slug": "environment-integrations",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Persist stable project environments and bindings",
+      "layer": "migration",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "dod": "Apply, roll back and reapply the staged pair on isolated SQLite fixtures and preserve legacy rows. Reject foreign-scope references and duplicate reservation keys. Build passes and binding-revision-store acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "environment-integrations/binding-revision-store.js",
+        "test/environment-integrations-binding-revision-store.test.js",
+        "docs/features/environment-integrations/migrations/01_create_environment_integrations.up.sql",
+        "docs/features/environment-integrations/migrations/01_create_environment_integrations.down.sql"
+      ],
+      "file": "docs/features/environment-integrations/tasks/01-binding-revision-store.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Fence active target changes and protect production class",
+      "layer": "domain",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "dod": "Build passes and target-retirement-policy acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "environment-integrations/target-retirement-policy.js",
+        "test/environment-integrations-target-retirement-policy.test.js"
+      ],
+      "file": "docs/features/environment-integrations/tasks/02-target-retirement-policy.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Resolve integration grants and record read-only probes",
+      "layer": "ports",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "dod": "Build passes and integration-probes acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "environment-integrations/integration-probes.js",
+        "test/environment-integrations-integration-probes.test.js"
+      ],
+      "file": "docs/features/environment-integrations/tasks/03-integration-probes.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Expose scoped diagnostics and redacted administration",
+      "layer": "ports",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "Build passes and scoped-diagnostics acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "environment-integrations/scoped-diagnostics.js",
+        "test/environment-integrations-scoped-diagnostics.test.js"
+      ],
+      "file": "docs/features/environment-integrations/tasks/04-scoped-diagnostics.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Reconcile Infisical provisioning and narrow secret operations",
+      "layer": "app",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-07"
+      ],
+      "dod": "Build passes and secret-operation-journal acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "environment-integrations/secret-operation-journal.js",
+        "test/environment-integrations-secret-operation-journal.test.js"
+      ],
+      "file": "docs/features/environment-integrations/tasks/05-secret-operation-journal.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Verify equivalent proof without granting production authority",
+      "layer": "domain",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "dod": "Build passes and production-only-evidence acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "environment-integrations/production-only-evidence.js",
+        "test/environment-integrations-production-only-evidence.test.js"
+      ],
+      "file": "docs/features/environment-integrations/tasks/06-production-only-evidence.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Deliver environment and integration administration views",
+      "layer": "ui",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07"
+      ],
+      "dod": "Build passes and environment-admin-ui acceptance fixture passes with the specified proof. Capture actual output and skips.",
+      "files_hint": [
+        "environment-integrations/environment-admin-ui.jsx",
+        "tests/environment-integrations.spec.js"
+      ],
+      "file": "docs/features/environment-integrations/tasks/07-environment-admin-ui.md",
+      "status": "todo"
+    }
+  ]
+}

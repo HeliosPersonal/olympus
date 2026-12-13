@@ -60,6 +60,13 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
   assert.equal(production.execution, "owner-gated-production");
   const stage = planTask({ ...settings, feature: "helios-delivery", id: "T8" });
   assert.equal(stage.execution, "owner-gated-staging");
+  const migration = { ...settings, feature: "openobserve-migration" };
+  assert.equal(planTask({ ...migration, id: "T2" }).repository, "helios");
+  assert.equal(planTask({ ...migration, id: "T4" }).execution, "owner-gated-staging");
+  assert.equal(planTask({ ...migration, id: "T5" }).execution, "owner-gated-production");
+  const draft = { ...settings, feature: "operations-metrics", id: "T1" };
+  assert.equal(planTask(draft).execution, "planning-only");
+  assert.throws(() => planTask({ ...draft, checkout: settings.catalog }), /Planning-only/);
 });
 
 test("workspace route verifies canonical origins and the isolated worktree before editing", (t) => {

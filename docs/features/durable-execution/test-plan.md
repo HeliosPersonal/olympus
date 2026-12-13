@@ -31,6 +31,8 @@ Use unit tests for reducers and contracts, SQLite or API integration for persist
 
 Exercise every AC with its named fixture. Include duplicate keys, denied roles, stale binding revisions, malformed output, lost responses and process restarts. A live external test is opt-in and must report missing bindings.
 
+For versioned task workspace callers, verify the [canonical Start contract](contracts/openapi.yaml) against concurrent edits. Reject a stale expected task revision before the first run, return the original snapshot on identical replay, and reject a changed expected revision with the same key. Verify original pilot callers without the additive field still follow their original fence. Reject a missing, invalid or cross-origin anti-CSRF value on cookie-authenticated mutations.
+
 ## Test data
 
 Use test database directories, a fake clock and synthetic project identifiers and digests. Grant the live smoke runner only scoped staging access and test identities.

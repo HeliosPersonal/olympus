@@ -10,6 +10,14 @@ const repoDirs = {
   "constant-learning": "constant-learning",
 };
 const mixedRepoRoutes = {
+  "openobserve-migration": {
+    T1: ["olympus", "metadata-only"],
+    T2: ["helios", "fixture-only"],
+    T3: ["helios", "fixture-only"],
+    T4: ["helios", "owner-gated-staging"],
+    T5: ["helios", "owner-gated-production"],
+    T6: ["helios", "owner-gated-production"],
+  },
   "helios-delivery": {
     T1: ["olympus", "metadata-only"],
     T2: ["helios", "fixture-only"],
@@ -35,6 +43,10 @@ const olympusFeatures = new Set([
   "durable-execution", "incident-triage", "project-onboarding",
   "project-provisioning", "staging-evidence",
 ]);
+const planningFeatures = new Set([
+  "workspace-identity", "task-workspace", "workflow-authoring",
+  "environment-integrations", "operations-metrics",
+]);
 const slugFormat = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const idFormat = /^T[1-9][0-9]*$/;
 
@@ -58,7 +70,8 @@ function readTask(catalog, feature, id) {
     throw new Error("Expected a feature slug and task ID, for example helios-delivery T4.");
   }
   const route = mixedRepoRoutes[feature]?.[id]
-    ?? (olympusFeatures.has(feature) ? ["olympus", "fixture-only"] : undefined);
+    ?? (olympusFeatures.has(feature) ? ["olympus", "fixture-only"] : undefined)
+    ?? (planningFeatures.has(feature) ? ["olympus", "planning-only"] : undefined);
   if (!route) throw new Error("No repository route registered for this task.");
   const folder = `docs/features/${feature}`;
   const manifest = JSON.parse(readFileSync(path.join(catalog, folder, "tasks.json"), "utf8"));
@@ -147,6 +160,9 @@ const defaultCatalog = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 export function planTask({ feature, id, catalog = defaultCatalog, workspace = path.dirname(catalog), base, checkout }) {
   const catalogRoot = rootOf(catalog);
   const { task, route: [repo, execution], taskFile } = readTask(catalogRoot, feature, id);
+  if (execution === "planning-only" && checkout) {
+    throw new Error("Planning-only tasks cannot verify an execution worktree.");
+  }
   const sourceCheckout = rootOf(path.join(workspace, repoDirs[repo]));
   verifyOrigin(sourceCheckout, repo);
   const baseRevision = base ?? git(sourceCheckout, "rev-parse", "HEAD");

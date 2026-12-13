@@ -1,0 +1,80 @@
+{
+  "fixtureOnly": true,
+  "platform": {
+    "providerRepositoryId": "repo:fixture:helios",
+    "registeredOwner": "HeliosPersonal",
+    "currentRepositorySlug": "infrastructure-helios",
+    "proposedRepositorySlug": "infrastructure",
+    "currentCheckoutSlug": "infrastructure-helios",
+    "clusterId": "helios",
+    "platformPath": "platform/clusters/helios",
+    "activeTerraformRoot": "terraform",
+    "terraformBackendKey": "infrastructure-helios.tfstate"
+  },
+  "projects": [
+    {
+      "projectId": "project:fixture:learning",
+      "providerRepositoryId": "repo:fixture:learning",
+      "owner": "HeliosPersonal",
+      "repositorySlug": "constant-learning",
+      "checkoutSlug": "constant-learning",
+      "defaultRef": "refs/heads/main",
+      "projectPath": "projects/constant-learning",
+      "workflowEnvironmentIds": ["staging", "production"],
+      "environments": [
+        {
+          "environmentId": "staging",
+          "targetClass": "staging",
+          "clusterId": "helios",
+          "manifestPath": "projects/constant-learning/environments/staging/target.json",
+          "namespace": "constant-learning-staging",
+          "githubEnvironment": "constant-learning-staging",
+          "githubWorkflowPath": ".github/workflows/fixture-staging-rollout.yml",
+          "githubWorkflowRef": "refs/heads/fixture-staging",
+          "kubernetesGrantRef": "fixture:grant:learning-staging",
+          "infisicalBinding": {"projectRef": "fixture:infisical:learning", "environmentRef": "fixture-stage", "path": "/sample/staging"},
+          "policy": {"approval": "staging-policy", "live": false}
+        },
+        {
+          "environmentId": "production",
+          "targetClass": "production",
+          "clusterId": "helios",
+          "manifestPath": "projects/constant-learning/environments/production/target.json",
+          "namespace": "apps-production",
+          "githubEnvironment": "production",
+          "githubWorkflowPath": ".github/workflows/fixture-production-rollout.yml",
+          "githubWorkflowRef": "refs/heads/main",
+          "kubernetesGrantRef": "fixture:grant:learning-production",
+          "infisicalBinding": {"projectRef": "fixture:infisical:learning", "environmentRef": "fixture-prod", "path": "/sample/production"},
+          "exceptionRef": "EX-01",
+          "policy": {"approval": "owner-manual", "preReleaseEvidence": "verified-staging-required", "live": false}
+        }
+      ]
+    },
+    {
+      "projectId": "project:fixture:single-target",
+      "providerRepositoryId": "repo:fixture:single-target",
+      "owner": "HeliosPersonal",
+      "repositorySlug": "single-target",
+      "checkoutSlug": "single-target",
+      "defaultRef": "refs/heads/main",
+      "projectPath": "projects/single-target",
+      "workflowEnvironmentIds": ["production"],
+      "environments": [
+        {
+          "environmentId": "production",
+          "targetClass": "production",
+          "clusterId": "helios",
+          "manifestPath": "projects/single-target/environments/production/target.json",
+          "namespace": "single-target-production",
+          "githubEnvironment": "single-target-production",
+          "githubWorkflowPath": ".github/workflows/fixture-production-only-rollout.yml",
+          "githubWorkflowRef": "refs/heads/main",
+          "kubernetesGrantRef": "fixture:grant:single-target-production",
+          "infisicalBinding": {"projectRef": "fixture:infisical:single", "environmentRef": "fixture-prod", "path": "/sample/live"},
+          "policy": {"approval": "owner-manual", "preReleaseEvidence": "equivalent-policy-required", "live": false}
+        }
+      ]
+    }
+  ]
+}

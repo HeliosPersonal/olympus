@@ -70,6 +70,8 @@ No new public endpoint. Reuse the versioned task and evidence types.
 
 ## Checklist
 
+- Run the cross-feature autonomy acceptance in [test-plan.md](../test-plan.md#cross-feature-autonomy-acceptance). Verify that only Start occurs before staging readiness, including on an in-budget rework fixture. Use a simulated consumer for the promotion handoff. [Production promotion T7 and T8](../../production-promotion/tasks/tracker.md) own real approval and post-release verification.
+
 - Keep writes within the listed modules, in a task worktree when using both clients.
 - Add a failing acceptance check based on the quoted scenario, implement the smallest change and rerun it.
 - Run the applicable build and tests. Mark any real GitHub, Kubernetes, identity or CLI check skipped when not configured.
