@@ -12,13 +12,40 @@
       "files_hint": [
         "Cargo.toml",
         "Cargo.lock",
+        "rust-toolchain.toml",
+        "rustfmt.toml",
+        "clippy.toml",
+        "deny.toml",
+        "compose.yaml",
+        ".github/",
         "crates/olympus-core/",
         "crates/olympus-api/",
         "crates/olympus-orchestrator/"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t1.md",
-      "dod": "Run cargo fmt --all -- --check, cargo build --workspace and cargo test --workspace. Run a process fixture that starts and stops the two binaries independently. Record actual evidence and close after independent review."
+      "dod": "Run cargo fmt --all -- --check, cargo build --workspace and cargo test --workspace. Run a process fixture that starts and stops the two binaries independently. Run actionlint on the CI workflow, run an integration test without `OLYMPUS_TEST_DATABASE_URL` and confirm the failure message, and run `cargo deny check`. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-01",
+        "ARCH-02"
+      ]
     },
     {
       "id": "T2",
@@ -37,7 +64,30 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t2.md",
-      "dod": "Run the PostgreSQL-backed postgres_schema integration suite covering fresh and upgraded databases, grants, foreign-scope denial, bounded pool configuration, and backup/restore. Record migration order and every check result. Record actual evidence and close after independent review."
+      "dod": "Run the PostgreSQL-backed postgres_schema integration suite covering fresh and upgraded databases, grants, foreign-scope denial, bounded pool configuration, and backup/restore. Record migration order and every check result. Assert update and delete are denied on history, audit and approval tables, the runtime role cannot run DDL, role timeouts apply, and a tampered audit row fails the hash-chain check. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-12",
+        "ARCH-03",
+        "ARCH-06",
+        "ARCH-28"
+      ]
     },
     {
       "id": "T3",
@@ -57,7 +107,28 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t3.md",
-      "dod": "Run start_run PostgreSQL integration cases for concurrent replay, conflicting revisions and rollback between run insert and queue insert. Assert new graph publication affects only future runs. Record actual evidence and close after independent review."
+      "dod": "Run start_run PostgreSQL integration cases for concurrent replay, conflicting revisions and rollback between run insert and queue insert. Assert new graph publication affects only future runs. Assert a run starts from the seeded default revision. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-14"
+      ]
     },
     {
       "id": "T4",
@@ -76,7 +147,28 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t4.md",
-      "dod": "Run claims with two independent database connections, injected clock and killed orchestrator. Validate single active lease, reclaim, command timeout and stale-completion denial. Record actual evidence and close after independent review."
+      "dod": "Run claims with two independent database connections, injected clock and killed orchestrator. Validate single active lease, reclaim, command timeout and stale-completion denial. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "high"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-03"
+      ]
     },
     {
       "id": "T5",
@@ -96,7 +188,29 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t5.md",
-      "dod": "Run workflow_transitions with both join orders, a rework edge at and beyond its iteration limit, stale and duplicate receipts, terminal failure and an injected transaction rollback. Check history and queue entries are consistent after restart. Record actual evidence and close after independent review."
+      "dod": "Run workflow_transitions with both join orders, a rework edge at and beyond its iteration limit, stale and duplicate receipts, terminal failure and an injected transaction rollback. Check history and queue entries are consistent after restart. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-05",
+        "PR-06",
+        "ARCH-19"
+      ]
     },
     {
       "id": "T6",
@@ -115,7 +229,28 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t6.md",
-      "dod": "Run PostgreSQL restart and race cases for timer replay, duplicate signals, a signal that arrives before its wait, unknown correlation, cancel-vs-claim, expired retries and wait-slot release. Record actual evidence and close after independent review."
+      "dod": "Run PostgreSQL restart and race cases for timer replay, duplicate signals, a signal that arrives before its wait, unknown correlation, cancel-vs-claim, expired retries and wait-slot release. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "high"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-18"
+      ]
     },
     {
       "id": "T7",
@@ -134,7 +269,30 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t7.md",
-      "dod": "Run identity_boundary with fake Keycloak or OIDC fixtures for wrong issuer, audience and subject, observer mutation, cross-project read, stale session, spoofed headers and human-to-machine route calls. Live Cloudflare and Keycloak checks remain rollout work. Record actual evidence and close after independent review."
+      "dod": "Run identity_boundary with fake Keycloak or OIDC fixtures for wrong issuer, audience and subject, observer mutation, cross-project read, stale session, spoofed headers and human-to-machine route calls. Live Cloudflare and Keycloak checks remain rollout work. Add stale `auth_time`, cross-site POST, missing Access token, OIDC claims for another repository or ref, a replayed webhook delivery, an oversized body, concurrent first-owner claims and revoked role cases. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-11",
+        "PA-01",
+        "ARCH-07",
+        "ARCH-15"
+      ]
     },
     {
       "id": "T8",
@@ -154,7 +312,28 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t8.md",
-      "dod": "Run artifacts against a temp volume and real fixture PostgreSQL for upload, interrupted upload, stable-ID download, path traversal denial, cross-project denial, checksum mismatch and restore consistency. Record the volume recovery procedure used. Record actual evidence and close after independent review."
+      "dod": "Run artifacts against a temp volume and real fixture PostgreSQL for upload, interrupted upload, stable-ID download, path traversal denial, cross-project denial, checksum mismatch and restore consistency. Record the volume recovery procedure used. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-12",
+        "ARCH-05"
+      ]
     },
     {
       "id": "T9",
@@ -173,7 +352,28 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t9.md",
-      "dod": "Run blob_compatibility using pinned test containers. Exercise round-trip download and a migration rehearsal with missing and corrupted destination objects. Confirm the deployment fixture does not select Azurite. Record actual evidence and close after independent review."
+      "dod": "Run blob_compatibility using pinned test containers. Exercise round-trip download and a migration rehearsal with missing and corrupted destination objects. Confirm the deployment fixture does not select Azurite. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-05",
+        "ARCH-24"
+      ]
     },
     {
       "id": "T10",
@@ -196,7 +396,29 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t10.md",
-      "dod": "Run npm run build, the TypeScript checks introduced with the client, npm test and the focused Playwright poc-run specification against the Rust fixture. Test a reconnect and an observer denied write. Record actual evidence and close after independent review."
+      "dod": "Run npm run build, the TypeScript checks introduced with the client, npm test and the focused Playwright poc-run specification against the Rust fixture. Test a reconnect and an observer denied write. Add Playwright viewport, keyboard and reduced-motion checks for the touched screens. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04",
+        "PR-13",
+        "ARCH-04"
+      ]
     },
     {
       "id": "T11",
@@ -214,7 +436,202 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t11.md",
-      "dod": "Run the concurrency fixture on PostgreSQL with 20 active tasks, at least two workers, and a smaller shared Job cap. Repeat with the cap set to zero and with a rolling upgrade to a fixture build that raises the execution-semantics version. Capture observed high-water mark, queue latency, restarts, duplicate counts and pool usage. Record actual evidence and close after independent review."
+      "dod": "Run the concurrency fixture on PostgreSQL with 20 active tasks, at least two workers, and a smaller shared Job cap. Repeat with the cap set to zero and with a rolling upgrade to a fixture build that raises the execution-semantics version. Capture observed high-water mark, queue latency, restarts, duplicate counts and pool usage. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-03",
+        "ARCH-18"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Create, prioritise and control tasks",
+      "layer": "app",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/tasks/",
+        "crates/olympus-api/src/tasks/",
+        "crates/olympus-api/tests/task_intake.rs",
+        "migrations/",
+        "portal/src/",
+        "portal/tests/task-intake.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t12.md",
+      "dod": "Run task_intake PostgreSQL cases for draft, revision during a run, priority order, repeated Start, cancel and rerun from a step, and the task-intake Playwright specification for quick intake and backlog filters. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-04",
+        "PR-06",
+        "PA-08",
+        "W02"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Build, version and migrate Olympus safely",
+      "layer": "infra",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "files_hint": [
+        ".github/workflows/",
+        "deploy/",
+        "crates/olympus-migrate/",
+        "crates/olympus-core/tests/schema_compat.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t13.md",
+      "dod": "Run actionlint, a dry-run image build, schema_compat with the previous release's queries against the new schema, and two concurrent migration Jobs that apply once. Check that retention keeps rollback candidates. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-01",
+        "ARCH-02",
+        "PR-07"
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "Monitor, back up and clean up Olympus",
+      "layer": "ops",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-14"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/src/metrics/",
+        "crates/olympus-orchestrator/src/retention/",
+        "crates/olympus-orchestrator/tests/retention.rs",
+        "deploy/alerts/",
+        "deploy/backup/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t14.md",
+      "dod": "Run the metrics and retention tests, restore a backup set taken by the scheduled job into fresh PostgreSQL and storage, validate the alert rules, and assert an alert fires for a stalled fixture queue while Olympus is stopped. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-08",
+        "PR-12",
+        "ARCH-05",
+        "ARCH-06"
+      ]
+    },
+    {
+      "id": "T15",
+      "title": "Show the live run on its workflow graph",
+      "layer": "ui",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-15"
+      ],
+      "files_hint": [
+        "portal/src/",
+        "portal/tests/run-graph.spec.js",
+        "crates/olympus-api/src/runs/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t15.md",
+      "dod": "Run the run-graph Playwright specification for live transitions, a rework loop, a join, reduced motion and keyboard navigation. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-05",
+        "PR-12",
+        "PA-08",
+        "ARCH-33"
+      ]
     }
   ]
 }

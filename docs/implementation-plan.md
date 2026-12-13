@@ -13,7 +13,7 @@ The [active queue](implementation-queue.json) is the task catalogue for both Cod
 | 5 · First delivery proof | [Constant Learning PoC](features/constant-learning-poc/tasks/tracker.md) | Start after the owner channel and all of Phase 0, including platform-foundation/T9. First pass the browser-closed synthetic run. Enable live platform boundaries under separate authority. Close old production paths, verify scope and require exact-owner approval for the tested digest. Monitor the release and rehearse rollback without giving remediation agents write authority. |
 | 6 · Product expansion | [Portfolio expansion](features/portfolio-expansion/tasks/tracker.md) | Plan the broader product after PoC evidence. Review and promote each planning-only card before dispatch, including multi-project routes, staging flows and workflow publishing in Olympus. |
 
-The next card is **platform-foundation/T1**, a read-only refresh. [Phase 0 record](foundation/README.md)
+Run `node tools/sdd/task-route.js next` for the next card, and follow the loop in [AGENTS.md](../AGENTS.md). [Phase 0 record](foundation/README.md)
 
 ## One task at a time
 

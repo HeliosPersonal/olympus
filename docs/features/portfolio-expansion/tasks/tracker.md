@@ -12,3 +12,7 @@
 | T8 | [Aggregate redacted telemetry, incident evidence and model usage](t8.md) | `olympus` | `planning-only` | todo | |
 | T9 | [Exercise portability checks and the Azure Blob migration path](t9.md) | `olympus` | `planning-only` | todo | |
 | T10 | [Validate the full-product exit criteria across two independent routes](t10.md) | `olympus` | `planning-only` | todo | |
+| T11 | [Serve the Olympus MCP server and project assistant](t11.md) | `olympus` | `planning-only` | todo | |
+| T12 | [Publish role profiles and model settings](t12.md) | `olympus` | `planning-only` | todo | |
+| T13 | [Manage account settings, language and sessions](t13.md) | `olympus` | `planning-only` | todo | |
+| T14 | [Archive and delete a project](t14.md) | `olympus` | `planning-only` | todo | |

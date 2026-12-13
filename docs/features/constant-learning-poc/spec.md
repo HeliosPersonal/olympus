@@ -1,6 +1,6 @@
 ---
 status: Draft
-authority: ARCH-01–15
+authority: ARCH-01–29
 ---
 
 # Specification — Constant Learning production-only proof
@@ -39,11 +39,11 @@ Run the exact built digest with isolated test data and credentials. Check startu
 
 ### AC-04 — Attach authenticated CI and QA evidence to the release candidate
 
-A trusted, scoped producer records the exact QA-tested source, candidate digest, test run, disposable smoke result and target revision. Untrusted, replayed, partial, mismatched and stale events cannot substitute or qualify proof. Expose a redacted projection through the Rust API.
+A trusted, scoped producer records the exact QA-tested source, candidate digest, test run, disposable smoke result and target revision. Untrusted, replayed, partial, mismatched and stale events cannot substitute or qualify proof. Expose a redacted projection through the Rust API. Producers authenticate with GitHub Actions OIDC tokens pinned to repository, ref, workflow and environment (ARCH-30). Simulated or estimated evidence never qualifies a candidate.
 
 ### AC-05 — Require an explicit approval bound to the exact production candidate
 
-The owner can approve one current production candidate for a pinned target, source SHA, image digest and verification revision. Persist immutable approval and consumable operation identity atomically. Observer, expired, changed, revoked or cross-project decisions cannot dispatch a release. The portal clearly distinguishes Ready for approval from deployed. The decision inbox and Telegram message link to this page, and the bot cannot record the approval (ARCH-25a).
+The owner can approve one current production candidate for a pinned target, source SHA, image digest and verification revision. Persist immutable approval and consumable operation identity atomically. Observer, expired, changed, revoked or cross-project decisions cannot dispatch a release. The portal clearly distinguishes Ready for approval from deployed. The decision inbox and Telegram message link to this page, and the bot cannot record the approval (ARCH-25a). Approval and rollback require authentication within the last ten minutes and a POST with Origin and CSRF checks.
 
 ### AC-06 — Render a protected Helios deploy route for the approved digest
 
@@ -67,11 +67,11 @@ One synthetic task runs with the browser closed through independent Developer an
 
 ### AC-11 — Render the PoC deployment and private service boundaries
 
-Render separate Rust API and orchestrator workloads, database role and connection budget, artifact PVC, isolated Job policy with the dedicated agent node taint, quota and allowlisting egress proxy (ARCH-29), Keycloak client and Cloudflare Access with private internal paths. Bind machine routes to separate identities and prove alternate origin denied before rollout.
+Render separate Rust API and orchestrator workloads, database role and connection budget, artifact PVC, isolated Job policy with the dedicated agent node taint, quota and allowlisting egress proxy (ARCH-29), Keycloak client and Cloudflare Access with private internal paths. Bind machine routes to separate identities and prove alternate origin denied before rollout. Include the `olympus-telegram` workload with its identity, Infisical path and Telegram egress, the webhook tunnel hostname, resource requests and limits with a priority class below the applications, database role limits, the backup schedule and the Olympus alert rules.
 
 ### AC-12 — Enable the authorized production PoC control plane
 
-With separately authorized platform scope, join the dedicated agent node, apply reviewed configuration and verify private data routes, deployed Rust processes, Olympus database backup/restore proof, persistent artifacts, allowed Google/Keycloak portal identity and denial of direct-origin and machine routes. Leave Constant Learning unchanged. Install the reviewed guarded Helios workflow and target configuration in a deny-by-default state. Verify it rejects production invocation without an exact approval while leaving the currently deployed image unchanged.
+With separately authorized platform scope, join the dedicated agent node, apply reviewed configuration and verify private data routes, deployed Rust processes, Olympus database backup/restore proof, persistent artifacts, allowed Google/Keycloak portal identity and denial of direct-origin and machine routes. Leave Constant Learning unchanged. Install the reviewed guarded Helios workflow and target configuration in a deny-by-default state. Verify it rejects production invocation without an exact approval while leaving the currently deployed image unchanged. Configure the GitHub App ruleset that limits it to `olympus/*` branches. Run the first scheduled backup and a restore drill from it, and confirm that Olympus alerts reach the owner without Olympus.
 
 ### AC-13 — Authorize and apply closure of the legacy production paths
 
@@ -79,7 +79,7 @@ With specific owner authorization, apply the reviewed trigger and credential tra
 
 ### AC-14 — Verify live production isolation and protected delivery readiness
 
-Under explicit non-deploy authorization, verify installed protected workflow and exercised legacy denial, exact target identity, scoped release permissions and denial on neighboring resources. If scope cannot be safely enforced, block on dedicated namespace migration. Capture a verified rollback candidate and compatibility evidence.
+Under explicit non-deploy authorization, verify installed protected workflow and exercised legacy denial, exact target identity, scoped release permissions and denial on neighboring resources. If scope cannot be safely enforced, block on dedicated namespace migration. Capture a verified rollback candidate and compatibility evidence. Rehearse the break-glass rollback that works while Olympus is down and the node rebuild runbook, and record their timings.
 
 ### AC-15 — Deploy the separately approved Constant Learning digest
 

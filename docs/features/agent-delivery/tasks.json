@@ -15,7 +15,28 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t1.md",
-      "dod": "Run analyst_brief fixtures for incomplete briefs, independent role feeds, revised requirements and stale verification denial. Record actual evidence and close after independent review."
+      "dod": "Run analyst_brief fixtures for incomplete briefs, independent role feeds, revised requirements and stale verification denial. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-08"
+      ]
     },
     {
       "id": "T2",
@@ -33,7 +54,27 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t2.md",
-      "dod": "Run role_worktrees in a temp repository for concurrent edits, wrong base, role-scope rejection, worktree cleanup and checkout path escapes. Make zero writes to the user checkout. Record actual evidence and close after independent review."
+      "dod": "Run role_worktrees in a temp repository for concurrent edits, wrong base, role-scope rejection, worktree cleanup and checkout path escapes. Make zero writes to the user checkout. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-08"
+      ]
     },
     {
       "id": "T3",
@@ -48,11 +89,37 @@
       "files_hint": [
         "crates/olympus-core/src/agent_contract/",
         "crates/olympus-runner/",
-        "tests/fixtures/agent-clients/"
+        "tests/fixtures/agent-clients/",
+        "images/agent/"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t3.md",
-      "dod": "Run replay fixtures for syntactically valid and malformed client output. Compare both adapters against the same immutable task and acceptance rubric. Include recorded event streams for expired authentication and exhausted quota. Assert the pinned profile revision and `AGENTS.md` SHA, a schema-invalid `llm` reply and one span per parsed turn. Record provider access as separately gated if real clients cannot be calibrated. Record actual evidence and close after independent review."
+      "dod": "Run replay fixtures for syntactically valid and malformed client output. Compare both adapters against the same immutable task and acceptance rubric. Include recorded event streams for expired authentication and exhausted quota. Assert the pinned profile revision and `AGENTS.md` SHA, a schema-invalid `llm` reply and one span per parsed turn. Record provider access as separately gated if real clients cannot be calibrated. Plant a sentinel secret in repository files and tool output and assert it is absent from the stored transcript, spans, pull request body and outbox. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-10",
+        "PA-03",
+        "ARCH-16",
+        "ARCH-17",
+        "ARCH-20",
+        "ARCH-22"
+      ]
     },
     {
       "id": "T4",
@@ -71,7 +138,29 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t4.md",
-      "dod": "Render manifests and run job_boundaries against a fake cluster API. Simulate an accepted create followed by a lost response after restart and assert no duplicate Job; include cross-namespace, expired-grant and ambient-token denial fixtures. Add evicted, out-of-memory, deadline-exceeded and vanished pod fixtures, and assert the account credential reaches only the assigned Job. Assert the rendered toleration, quota and network policy, and deny a direct connection to PostgreSQL and the Kubernetes API. Record actual evidence and close after independent review."
+      "dod": "Render manifests and run job_boundaries against a fake cluster API. Simulate an accepted create followed by a lost response after restart and assert no duplicate Job; include cross-namespace, expired-grant and ambient-token denial fixtures. Add evicted, out-of-memory, deadline-exceeded and vanished pod fixtures, and assert the account credential reaches only the assigned Job. Assert the rendered toleration, quota and network policy, and deny a direct connection to PostgreSQL and the Kubernetes API. Validate the rendered spec against Pod Security `restricted`, probe a cluster address, a non-allowlisted host and DNS exfiltration with a canary credential, race two Jobs on one account and expire authentication. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PA-03",
+        "ARCH-02",
+        "ARCH-29"
+      ]
     },
     {
       "id": "T5",
@@ -90,7 +179,28 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t5.md",
-      "dod": "Run scoped_tools with same- and cross-project grants, unauthorized environments, expired and replayed requests, spoofed browser identity and redaction assertions. Assert denied operations make zero provider calls. Include a forged webhook signature, a missed webhook repaired by reconciliation, an installation token requested for another repository and a push outside `olympus/*`. Record actual evidence and close after independent review."
+      "dod": "Run scoped_tools with same- and cross-project grants, unauthorized environments, expired and replayed requests, spoofed browser identity and redaction assertions. Assert denied operations make zero provider calls. Include a forged webhook signature, a missed webhook repaired by reconciliation, an installation token requested for another repository and a push outside `olympus/*`. Include a repository file that instructs the agent to edit a workflow and assert the change is flagged, and run the key rotation drill. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-09",
+        "ARCH-23"
+      ]
     },
     {
       "id": "T6",
@@ -108,7 +218,28 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t6.md",
-      "dod": "Run tool_reconciliation against a fake Git and CI service. Kill the worker immediately after each accepted mutation, retry the same key and verify one effect. Exercise wrong revision and unresolved response denial. Record actual evidence and close after independent review."
+      "dod": "Run tool_reconciliation against a fake Git and CI service. Kill the worker immediately after each accepted mutation, retry the same key and verify one effect. Exercise wrong revision and unresolved response denial. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "high"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PA-03",
+        "ARCH-23"
+      ]
     },
     {
       "id": "T7",
@@ -127,7 +258,27 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t7.md",
-      "dod": "Run paired_verification with matched and mixed commit pairs, QA test tampering, changed criteria, merge conflicts and a stale previous green run. Record actual evidence and close after independent review."
+      "dod": "Run paired_verification with matched and mixed commit pairs, QA test tampering, changed criteria, merge conflicts and a stale previous green run. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-08"
+      ]
     },
     {
       "id": "T8",
@@ -146,7 +297,28 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t8.md",
-      "dod": "Run rework cases for each failure category, checkpoint resume, immutable prior evidence, duplicate outcome, approval-required scope change and exhausted limits. Record actual evidence and close after independent review."
+      "dod": "Run rework cases for each failure category, checkpoint resume, immutable prior evidence, duplicate outcome, approval-required scope change and exhausted limits. Add a failed CI check and an Oracle finding. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-19"
+      ]
     },
     {
       "id": "T9",
@@ -161,11 +333,35 @@
       "files_hint": [
         "crates/olympus-runner/",
         "crates/olympus-api/",
-        "migrations/"
+        "migrations/",
+        "portal/src/"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t9.md",
-      "dod": "Replay attributed and missing-usage fixtures from both adapters and verify budget stop, redaction, audit and deduplicated totals. Include a quota-exhausted attempt with a reset time, two concurrent attempts against a one-slot account and a subscription run without a billed amount. Record actual evidence and close after independent review."
+      "dod": "Replay attributed and missing-usage fixtures from both adapters and verify budget stop, redaction, audit and deduplicated totals. Include a quota-exhausted attempt with a reset time, two concurrent attempts against a one-slot account and a subscription run without a billed amount. Assert cost per pull request equals the sum of its attempts and a price change keeps historical totals. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-10",
+        "PR-12",
+        "PA-09",
+        "ARCH-17"
+      ]
     },
     {
       "id": "T10",
@@ -184,7 +380,28 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t10.md",
-      "dod": "Run cargo test --workspace and the focused Playwright poc-agent-run specification against disposable services. Record the task, run, attempt and evidence IDs, cross-client comparison and skipped live-provider coverage. Record actual evidence and close after independent review."
+      "dod": "Run cargo test --workspace and the focused Playwright poc-agent-run specification against disposable services. Record the task, run, attempt and evidence IDs, cross-client comparison and skipped live-provider coverage. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "PA-03"
+      ]
     }
   ]
 }

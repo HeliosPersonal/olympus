@@ -1,6 +1,6 @@
 ---
 status: Draft
-authority: ARCH-01–15
+authority: ARCH-01–29
 ---
 
 # Specification — Portfolio features after the production-only proof
@@ -35,15 +35,15 @@ Open and triage tasks across projects. Show graph revision, evidence, finding ow
 
 ### AC-03 — Publish immutable workflow revisions from the visual builder
 
-The owner edits a draft in Olympus, validates graph edges, joins, role bindings and release dependencies, and publishes an immutable revision in PostgreSQL. Active runs retain their graph. An earlier revision can be reactivated for future runs. Export secret-free, versioned data.
+The owner edits a draft in Olympus, validates graph edges, joins, role bindings and release dependencies, and publishes an immutable revision in PostgreSQL. Active runs retain their graph. An earlier revision can be reactivated for future runs. Export secret-free, versioned data. Validate that the only cycles are declared rework edges with an iteration limit, and offer keyboard equivalents for insertion, movement and connection.
 
 ### AC-04 — Edit independent branch, target and verification policies
 
-Expose versioned selections for project triggers, ordered environment chains, QA requirements and observation profiles. Accept staging-only, production-only and staging-plus-production, including development-to-staging and main-to-production. Reject unsupported policy, route cycles and any attempted removal of production approval.
+Expose versioned selections for project triggers, ordered environment chains, QA requirements and observation profiles. Accept staging-only, production-only and staging-plus-production, including development-to-staging and main-to-production. Reject unsupported policy, route cycles and any attempted removal of production approval. Manage the environment inventory, including a custom named environment. Block deleting or rebinding a referenced environment, and a label change never downgrades a production binding.
 
 ### AC-05 — Exercise isolated staging on a second project or synthetic target
 
-Prove explicitly authorized staging on a route with its own data, identity and telemetry. A development push or staging job cannot affect production. The independent proof path binds candidate and staging observations before any later production approval.
+Prove explicitly authorized staging on a route with its own data, identity and telemetry. A development push or staging job cannot affect production. The independent proof path binds candidate and staging observations before any later production approval. Require a complete observation window, project E2E and denial when the generation changes during observation.
 
 ### AC-06 — Plan and reconcile provisioning of a new project
 
@@ -51,11 +51,11 @@ Produce a versioned plan for repository, environment bindings, namespace policy 
 
 ### AC-07 — Configure authenticated integrations and project capabilities
 
-Resolve project and environment grants for GitHub, Kubernetes, Infisical, workflow tools and telemetry. Keep owner/observer separate from machine authorization. Scope reference discovery and actions to the intended identity, record access outcomes, and deny cross-project and alternate-origin requests.
+Resolve project and environment grants for GitHub, Kubernetes, Infisical, workflow tools and telemetry. Keep owner/observer separate from machine authorization. Scope reference discovery and actions to the intended identity, record access outcomes, and deny cross-project and alternate-origin requests. Include the Azure backend, a scoped pod diagnostic and a synthetic-secret create, read, update and delete fixture. A grant for one integration never transfers to another.
 
 ### AC-08 — Aggregate redacted telemetry, incident evidence and model usage
 
-Use scoped OpenObserve projections for current health and incidents, separating facts, hypotheses and missing coverage. Track token, duration and cost by run and role, including billed, estimated and unknown evidence without double count.
+Use scoped OpenObserve projections for current health and incidents, separating facts, hypotheses and missing coverage. Track token, duration and cost by run and role, labelled as provider-reported, API-equivalent estimate, allocated subscription share or unknown without double count. Add a manually entered monthly infrastructure cost.
 
 ### AC-09 — Exercise portability checks and the Azure Blob migration path
 
@@ -64,6 +64,22 @@ Validate backup and restore, independent worker scaling and portable workflow ex
 ### AC-10 — Validate the full-product exit criteria across two independent routes
 
 Run an existing and a newly provisioned project through at least two policy routes. Demonstrate role-separated work, stable workflow revisions, accessible views, verified evidence, contextual incidents, exact manual production approvals and recovery. Preserve intentional holds and record remaining product gaps.
+
+### AC-11 — Serve the Olympus MCP server and project assistant
+
+Expose an MCP server as a client of the Olympus API with its own machine identity. Tools list the backlog, read task and run state, create draft tasks and return the next ready task. Suggestions become drafts only, and Start and every approval stay explicit owner actions (ARCH-21).
+
+### AC-12 — Publish role profiles and model settings
+
+Edit role profiles in the portal and publish them as immutable revisions with instructions, model, effort, tools and budget. Export them like workflows. A model change never adds a tool or permission, and the capability catalogue shows installed models.
+
+### AC-13 — Manage account settings, language and sessions
+
+Show identity, role, language and current sessions. English is the default and the selected language persists. Expired or revoked sessions return to sign-in with a safe return route.
+
+### AC-14 — Archive and delete a project
+
+Archive a project so it accepts no new runs, then delete it after revoking its GitHub, Infisical and cluster bindings. Deletion purges its rows, artifacts and transcripts by `project_id` and keeps the audit record of the deletion.
 
 ## 6. Verification
 

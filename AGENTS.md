@@ -1,0 +1,53 @@
+# Olympus agent instructions
+
+These instructions apply to Codex and Claude Code. Planning documents are in English. Reply to the owner in the language they write in.
+
+## Continue development
+
+When the owner asks to continue development by the tasks, follow this loop. Stop after one card if the owner asked for one.
+
+1. **Sync.** Run `git switch main && git pull --ff-only` and confirm `git status` is clean. `git branch -a` and `git worktree list` may show only `main` and branches of cards that are `in_progress`. Report any other branch and stop until the owner decides.
+2. **Pick.** Run `node tools/sdd/task-route.js next`.
+   - When `next` is set and `resume` is true, continue that card on its existing branch.
+   - When `next` is set and `resume` is false, start that card.
+   - When `next` is null, tell the owner which cards wait for them (`waitingForOwner`), which are `blocked` and why, then stop.
+   - Never pick an owner-gated or planning-only card yourself.
+   - When `decisionsDue` lists decisions, ask the owner to settle them in the [decision record](docs/architecture-decisions.md#open-decisions) before starting.
+3. **Model.** Use only the models in [task routing](docs/task-routing.md): `haiku` or `sonnet` in Claude Code, `gpt-6-luna` or `gpt-6.1-terra` in Codex. Each role uses the model the card lists under Agents.
+4. **Branch.** Create `task/<feature>-<id>` from `main` in this repository. When the card routes to another repository, create the same branch from that repository's `main` as well. Use a linked worktree when another card is running in parallel. See the [branch rule](docs/implementation-plan.md#branches).
+5. **Route.** Run `node tools/sdd/task-route.js <feature> <id> --base <sha> --checkout <path>` for a fixture card. It must accept the checkout. Read the card, its spec section and the files it links.
+6. **Start.** Set the status to `in_progress` in the card frontmatter, the package `tasks.json` and the tracker. Commit with the message `chore: start <feature>/<id>`.
+7. **Contract.** If the card does not name concrete types, tables, routes, test names and commands, the implementer's tier writes a `## Contract` section in the card within its acceptance criteria, and commits it before tests. It adds no new scope.
+8. **RED.** The test author writes the acceptance tests in its own context and commits them as `test: …`. Record the failing command and its output.
+9. **GREEN.** The implementer works in a separate context and cannot change the test author's files. `git diff <red-commit> -- <test paths>` must stay empty. A disputed test goes back to the test author.
+10. **Verify.** Run every command in the resolver's `verification` list and the card's Definition of Done. Tests that need Docker or PostgreSQL must run or be reported as skipped with the reason. Never treat a silent skip as a pass.
+11. **Review.** The reviewer starts in a fresh context, in the other client when available. Fix findings and rerun the affected checks.
+12. **Evidence.** The pull request description is the evidence packet from the [task execution contract](docs/task-execution-contract.md#output-from-either-client). In the same pull request, set the status to `done` in the card, `tasks.json` and the tracker, and put the pull request link and a one-line result in the tracker.
+13. **Merge.** Push the branch and open a pull request to `main`. Merge a fixture-only or metadata-only card yourself after the reviewer approves and all checks pass (ARCH-32). Leave to the owner owner-gated cards, pull requests that change protected paths (CI workflows, deployment files, `AGENTS.md`, `CLAUDE.md`) and any pull request the reviewer marks for the owner. After the merge, delete the remote branch, the worktree and the local branch, then run `git fetch --prune`.
+
+Statuses are `todo`, `in_progress`, `blocked` and `done`. A card moves `todo` → `in_progress` → `done`, or `in_progress` → `blocked` → `in_progress`. Record the blocker and its evidence in the tracker when blocking.
+
+## Stop and ask the owner
+
+- The card is owner-gated or planning-only, or the step needs a live write, a credential or a production action.
+- Access or a tool is missing, such as Docker, PostgreSQL, a sibling repository or GitHub authentication.
+- The card is ambiguous or contradicts the [decision record](docs/architecture-decisions.md) or its spec.
+- The balanced tier failed twice on the same acceptance, or the reviewer found a security problem it cannot resolve.
+- The change would leave the card's `files_hint` scope.
+
+## Repository rules
+
+- Never commit directly to `main`. One card per branch and pull request.
+- Commit messages follow Conventional Commits without a scope and without AI attribution trailers.
+- Never commit `.env` files, secrets or tokens.
+- The [decision record](docs/architecture-decisions.md) overrides older text. Glossary terms are in [CONTEXT.md](CONTEXT.md).
+
+## Where things are
+
+| Need | Location |
+|---|---|
+| Queue and order | [Implementation sequence](docs/implementation-plan.md) and [queue registry](docs/implementation-queue.json) |
+| Card routing and models | `node tools/sdd/task-route.js`, [task routing](docs/task-routing.md) and [dispatch guide](docs/sdd-task-dispatch.md) |
+| Packages | [Specs, SADs, test plans, cards and trackers](docs/features/) |
+| Architecture | [AD](docs/ad.md) and [decision record](docs/architecture-decisions.md) |
+| Prototype portal | [portal/](portal/README.md) |

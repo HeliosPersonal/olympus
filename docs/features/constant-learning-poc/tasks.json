@@ -14,7 +14,23 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t1.md",
-      "dod": "Run a read-only route inventory. Turn the discovered legacy and alternate paths into a denial matrix that covers push, dispatch, retry, stale approvals and neighboring workloads. Record actual evidence and close after independent review."
+      "dod": "Run a read-only route inventory. Turn the discovered legacy and alternate paths into a denial matrix that covers push, dispatch, retry, stale approvals and neighboring workloads. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "explorer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-07",
+        "ARCH-13"
+      ]
     },
     {
       "id": "T2",
@@ -33,7 +49,27 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t2.md",
-      "dod": "Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. Record actual evidence and close after independent review."
+      "dod": "Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-09"
+      ]
     },
     {
       "id": "T3",
@@ -52,7 +88,27 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t3.md",
-      "dod": "Build the application, run its tests and exercise the disposable fixture for success, launch failure, unhealthy response, wrong digest and cleanup. Record actual evidence and close after independent review."
+      "dod": "Build the application, run its tests and exercise the disposable fixture for success, launch failure, unhealthy response, wrong digest and cleanup. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-10"
+      ]
     },
     {
       "id": "T4",
@@ -71,7 +127,27 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t4.md",
-      "dod": "Run Rust contract tests for current, duplicate, wrong-producer, cross-project and superseded evidence. Verify that an unrelated successful QA run cannot qualify the candidate. Record actual evidence and close after independent review."
+      "dod": "Run Rust contract tests for current, duplicate, wrong-producer, cross-project and superseded evidence. Verify that an unrelated successful QA run cannot qualify the candidate. Add an OIDC token from another workflow and a simulated evidence record. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-07"
+      ]
     },
     {
       "id": "T5",
@@ -92,7 +168,28 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t5.md",
-      "dod": "Run PostgreSQL and API tests for concurrent, replayed, revoked and mismatched approvals. Run a browser check that no deploy request occurs before approval. Record actual evidence and close after independent review."
+      "dod": "Run PostgreSQL and API tests for concurrent, replayed, revoked and mismatched approvals. Run a browser check that no deploy request occurs before approval. Add stale-session, cross-site and relabelled production binding cases. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-07",
+        "PA-06"
+      ]
     },
     {
       "id": "T6",
@@ -111,7 +208,28 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t6.md",
-      "dod": "Run actionlint, infrastructure rendering and negative fixtures for missing approval, stale target, wrong digest, replay or neighboring resources. If existing scope cannot be proven, document the dedicated-namespace prerequisite. Record actual evidence and close after independent review."
+      "dod": "Run actionlint, infrastructure rendering and negative fixtures for missing approval, stale target, wrong digest, replay or neighboring resources. If existing scope cannot be proven, document the dedicated-namespace prerequisite. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-07",
+        "PA-06"
+      ]
     },
     {
       "id": "T7",
@@ -130,7 +248,28 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t7.md",
-      "dod": "Run the case matrix from the inventory against mocked permissions and workflow triggers. Record the exact cutover diff, read-only assumptions and recovery procedure. Record actual evidence and close after independent review."
+      "dod": "Run the case matrix from the inventory against mocked permissions and workflow triggers. Record the exact cutover diff, read-only assumptions and recovery procedure. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PA-06",
+        "ARCH-09"
+      ]
     },
     {
       "id": "T8",
@@ -149,7 +288,28 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t8.md",
-      "dod": "Run OpenObserve-fixture contract tests for current, delayed, absent, noisy and duplicate signals, including a generation change during observation. Record actual evidence and close after independent review."
+      "dod": "Run OpenObserve-fixture contract tests for current, delayed, absent, noisy and duplicate signals, including a generation change during observation. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-08",
+        "PA-06"
+      ]
     },
     {
       "id": "T9",
@@ -170,7 +330,28 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t9.md",
-      "dod": "Run a synthetic failure, verify zero automatic production actions, approve one rollback, reissue the request and verify one dispatch with rollback observation. Record actual evidence and close after independent review."
+      "dod": "Run a synthetic failure, verify zero automatic production actions, approve one rollback, reissue the request and verify one dispatch with rollback observation. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PA-06",
+        "ARCH-11"
+      ]
     },
     {
       "id": "T10",
@@ -189,7 +370,28 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t10.md",
-      "dod": "Run the complete Rust/PostgreSQL and browser fixture with process restart, duplicate dispatch, wrong candidate and missing approval negative cases. Record actual evidence and close after independent review."
+      "dod": "Run the complete Rust/PostgreSQL and browser fixture with process restart, duplicate dispatch, wrong candidate and missing approval negative cases. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PA-03",
+        "PA-04"
+      ]
     },
     {
       "id": "T11",
@@ -207,7 +409,28 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t11.md",
-      "dod": "Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. Assert that only agent Jobs tolerate the agent node taint and that agent egress goes through the proxy. Record actual evidence and close after independent review."
+      "dod": "Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. Assert that only agent Jobs tolerate the agent node taint and that agent egress goes through the proxy. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-15",
+        "ARCH-29"
+      ]
     },
     {
       "id": "T12",
@@ -226,7 +449,22 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t12.md",
-      "dod": "Record verified live identities and scopes, access denial, backup/restore evidence and rollback plan for the control plane. Record the installed protected workflow and target revision plus non-deploy denial evidence for the later live preflight. Record actual evidence and close after independent review."
+      "dod": "Record verified live identities and scopes, access denial, backup/restore evidence and rollback plan for the control plane. Record the installed protected workflow and target revision plus non-deploy denial evidence for the later live preflight. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-06"
+      ]
     },
     {
       "id": "T13",
@@ -244,7 +482,22 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t13.md",
-      "dod": "Run the approved real denial probes without deploying an unapproved workload and record effective GitHub policy and workflow revisions. Record actual evidence and close after independent review."
+      "dod": "Run the approved real denial probes without deploying an unapproved workload and record effective GitHub policy and workflow revisions. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-13"
+      ]
     },
     {
       "id": "T14",
@@ -262,7 +515,22 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t14.md",
-      "dod": "Record current protected workflow revision, safe permission probes, verified scope and independently reviewed go/no-go. No application deployment. Record actual evidence and close after independent review."
+      "dod": "Record current protected workflow revision, safe permission probes, verified scope and independently reviewed go/no-go. No application deployment. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-13"
+      ]
     },
     {
       "id": "T15",
@@ -280,7 +548,22 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t15.md",
-      "dod": "Record approved candidate and scope, protected run, observed image digest and automatic post-deployment monitoring. Reconcile any uncertain provider outcome before retry. Record actual evidence and close after independent review."
+      "dod": "Record approved candidate and scope, protected run, observed image digest and automatic post-deployment monitoring. Reconcile any uncertain provider outcome before retry. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-07"
+      ]
     },
     {
       "id": "T16",
@@ -297,7 +580,22 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t16.md",
-      "dod": "Verify the acceptance report with the owner and an independent reviewer. Reconcile each event and record any remaining blocker in the tracker. Record actual evidence and close after independent review."
+      "dod": "Verify the acceptance report with the owner and an independent reviewer. Reconcile each event and record any remaining blocker in the tracker. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "explorer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-12"
+      ]
     }
   ]
 }

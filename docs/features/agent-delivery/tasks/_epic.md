@@ -2,7 +2,7 @@
 
 Run role-separated developer and QA work behind a common scoped task contract, then connect exact, independently verified evidence to the release pipeline.
 
-Cross-package prerequisite: **rust-core/T11**. Follow the [serial implementation order](../../../implementation-plan.md#one-task-at-a-time).
+Cross-package prerequisite: **rust-core/T15**. Follow the [serial implementation order](../../../implementation-plan.md#one-task-at-a-time).
 
 [Spec](../spec.md) · [Architecture](../sad.md) · [Verification](../test-plan.md) · [Progress](tracker.md)
 

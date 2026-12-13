@@ -12,4 +12,4 @@ Olympus is the platform for developing, releasing and maintaining projects on He
 | Phase 0 | [Foundation evidence and OpenObserve](docs/foundation/README.md) |
 | Portal baseline | [Run the interactive prototype](portal/README.md) |
 
-The next task and its status are in the [platform foundation tracker](docs/features/platform-foundation/tasks/tracker.md).
+To continue development, open Claude Code or Codex in this repository and ask it to continue by the tasks. It follows [AGENTS.md](AGENTS.md) and picks the next card with `node tools/sdd/task-route.js next`.

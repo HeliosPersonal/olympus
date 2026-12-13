@@ -14,7 +14,23 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t1.md",
-      "dod": "A pinned dependency matrix and source audit reproduce the production-only route without a standing staging target; no live writes. Record actual evidence and close after independent review."
+      "dod": "A pinned dependency matrix and source audit reproduce the production-only route without a standing staging target; no live writes. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "explorer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-07",
+        "ARCH-13"
+      ]
     },
     {
       "id": "T2",
@@ -32,7 +48,28 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t2.md",
-      "dod": "Terraform formatting and backend-free validation, target render, and synthetic cross-project and approval denial assertions. Record actual evidence and close after independent review."
+      "dod": "Terraform formatting and backend-free validation, target render, and synthetic cross-project and approval denial assertions. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-07",
+        "ARCH-13"
+      ]
     },
     {
       "id": "T3",
@@ -49,7 +86,28 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t3.md",
-      "dod": "Diff rendered revisions, verify restoration of the previous route, and record independently reviewed scope and risks. Record actual evidence and close after independent review."
+      "dod": "Diff rendered revisions, verify restoration of the previous route, and record independently reviewed scope and risks. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-07",
+        "ARCH-13"
+      ]
     },
     {
       "id": "T4",
@@ -66,7 +124,22 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t4.md",
-      "dod": "Reviewed read-only baseline with owner, scope, timestamp, held unknowns and explicit CPU, RAM, PVC and ingest criteria. Record actual evidence and close after independent review."
+      "dod": "Reviewed read-only baseline with owner, scope, timestamp, held unknowns and explicit CPU, RAM, PVC and ingest criteria. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "explorer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-08"
+      ]
     },
     {
       "id": "T5",
@@ -84,7 +157,27 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t5.md",
-      "dod": "Backend-free Terraform validation, pinned Helm render and isolated backup/restore test. Record actual evidence and close after independent review."
+      "dod": "Backend-free Terraform validation, pinned Helm render and isolated backup/restore test. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-08"
+      ]
     },
     {
       "id": "T6",
@@ -102,7 +195,28 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t6.md",
-      "dod": "Pinned Alloy validation and synthetic trace correlation, retention, fault and foreign-scope checks. Record actual evidence and close after independent review."
+      "dod": "Pinned Alloy validation and synthetic trace correlation, retention, fault and foreign-scope checks. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-08",
+        "PA-07"
+      ]
     },
     {
       "id": "T7",
@@ -120,7 +234,22 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t7.md",
-      "dod": "Owner-authorized parity report, authenticated queries, restore evidence and synthetic loss of the Helios node. Record actual evidence and close after independent review."
+      "dod": "Owner-authorized parity report, authenticated queries, restore evidence and synthetic loss of the Helios node. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-08"
+      ]
     },
     {
       "id": "T8",
@@ -138,7 +267,22 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t8.md",
-      "dod": "Authoritative firing/recovery evidence and approved fallback revision. This card does not deploy any application. Record actual evidence and close after independent review."
+      "dod": "Authoritative firing/recovery evidence and approved fallback revision. This card does not deploy any application. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-08"
+      ]
     },
     {
       "id": "T9",
@@ -157,7 +301,22 @@
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t9.md",
-      "dod": "Cutoff, completed coverage, verified policy reconciliation and retirement authorization recorded. Record actual evidence and close after independent review."
+      "dod": "Cutoff, completed coverage, verified policy reconciliation and retirement authorization recorded. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-08"
+      ]
     }
   ]
 }

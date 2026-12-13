@@ -90,12 +90,28 @@
         "T11": {
           "repository": "olympus",
           "execution": "fixture-only"
+        },
+        "T12": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T13": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T14": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T15": {
+          "repository": "olympus",
+          "execution": "fixture-only"
         }
       }
     },
     {
       "slug": "agent-delivery",
-      "requires": "rust-core/T11",
+      "requires": "rust-core/T15",
       "routes": {
         "T1": {
           "repository": "olympus",
@@ -287,6 +303,22 @@
           "execution": "planning-only"
         },
         "T10": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T11": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T12": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T13": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T14": {
           "repository": "olympus",
           "execution": "planning-only"
         }

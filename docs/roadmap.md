@@ -30,7 +30,7 @@ Proposals in the [open decision list](architecture-decisions.md#open-decisions) 
 
 ## Decisions so far
 
-See [ARCH-01–29](architecture-decisions.md) for the accepted choices.
+See [ARCH-01–33](architecture-decisions.md) for the accepted choices. Release 1 ends with the Constant Learning proof plus task intake, the run graph and cost per pull request (ARCH-33).
 
 ## Shipped
 

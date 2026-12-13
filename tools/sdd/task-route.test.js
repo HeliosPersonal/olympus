@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { planTask, taskBranch } from "./task-route.js";
+import { nextTasks, planTask, taskBranch } from "./task-route.js";
 
 const features = fileURLToPath(new URL("../../docs/features", import.meta.url));
 const queueFile = fileURLToPath(new URL("../../docs/implementation-queue.json", import.meta.url));
@@ -35,6 +35,7 @@ function createWorkspace(t) {
     if (repo === "olympus") {
       cpSync(features, path.join(folder, "docs/features"), { recursive: true });
       cpSync(queueFile, path.join(folder, "docs/implementation-queue.json"));
+      cpSync(fileURLToPath(new URL("../../docs/architecture-decisions.md", import.meta.url)), path.join(folder, "docs/architecture-decisions.md"));
     }
     commit(folder);
   }
@@ -153,4 +154,64 @@ test("task checkout verification rejects a committed scope path pointing outside
   const worktree = path.join(settings.workspace, "outside-worktree");
   git(repo, "worktree", "add", "-b", "task/platform-foundation-t2", worktree);
   assert.throws(() => planTask({ ...settings, feature: "platform-foundation", id: "T2", checkout: worktree }), /Path hint leaves the task worktree/);
+});
+
+function frontmatter(file) {
+  const block = readFileSync(file, "utf8").split("---")[1];
+  return Object.fromEntries(block.trim().split("\n").map((line) => {
+    const at = line.indexOf(": ");
+    return [line.slice(0, at), JSON.parse(line.slice(at + 2))];
+  }));
+}
+
+test("cards, manifests and trackers agree and every product requirement is traced", () => {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  const traced = new Set();
+  for (const { slug } of queue.packages) {
+    const manifest = JSON.parse(readFileSync(path.join(features, slug, "tasks.json"), "utf8"));
+    const tracker = readFileSync(path.join(features, slug, "tasks/tracker.md"), "utf8");
+    for (const task of manifest.tasks) {
+      const card = frontmatter(path.join(root, task.file));
+      for (const key of ["id", "title", "status", "deps", "acs", "files_hint", "agents", "traces"]) {
+        assert.deepEqual(card[key], task[key], `${slug}/${task.id} ${key}`);
+      }
+      const row = tracker.split("\n").find((line) => line.startsWith(`| ${task.id} |`));
+      assert.ok(row?.includes(`| ${task.status} |`), `${slug}/${task.id} tracker status`);
+      assert.ok(task.traces.length > 0, `${slug}/${task.id} traces`);
+      for (const id of task.traces) {
+        assert.match(id, /^(PR-\d{2}|PA-\d{2}|W0\d|ARCH-\d{2}a?)$/, `${slug}/${task.id} trace ${id}`);
+        traced.add(id);
+      }
+    }
+  }
+  const required = [
+    ...Array.from({ length: 13 }, (_, i) => `PR-${String(i + 1).padStart(2, "0")}`),
+    ...Array.from({ length: 10 }, (_, i) => `PA-${String(i + 1).padStart(2, "0")}`),
+  ];
+  assert.deepEqual(required.filter((id) => !traced.has(id)), []);
+});
+
+test("next selects the first ready agent card, resumes started work and leaves owner-gated cards to the owner", (t) => {
+  const { catalog } = createWorkspace(t);
+  const first = nextTasks({ catalog });
+  assert.equal(`${first.next.feature}/${first.next.id}`, "platform-foundation/T1");
+  assert.equal(first.resume, false);
+  assert.ok(first.next.agents.every(({ claude, codex }) => ["haiku", "sonnet"].includes(claude) && ["gpt-6-luna", "gpt-6.1-terra"].includes(codex)));
+
+  const file = path.join(catalog, "docs/features/platform-foundation/tasks.json");
+  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  for (const task of manifest.tasks.slice(0, 6)) task.status = "done";
+  writeFileSync(file, JSON.stringify(manifest));
+  const afterPhaseZeroFixtures = nextTasks({ catalog });
+  assert.equal(`${afterPhaseZeroFixtures.next.feature}/${afterPhaseZeroFixtures.next.id}`, "rust-core/T1");
+  assert.deepEqual(afterPhaseZeroFixtures.waitingForOwner.map(({ id }) => id), ["T7"]);
+
+  const record = path.join(catalog, "docs/architecture-decisions.md");
+  writeFileSync(record, `${readFileSync(record, "utf8")}\n| ARCH-99 | Fixture question | rust-core/T1 |\n`);
+  assert.ok(nextTasks({ catalog }).decisionsDue.includes("ARCH-99"));
+
+  git(catalog, "branch", "task/rust-core-t1");
+  const resumed = nextTasks({ catalog });
+  assert.equal(resumed.resume, true);
+  assert.equal(resumed.next.id, "T1");
 });

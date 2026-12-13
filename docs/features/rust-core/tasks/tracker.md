@@ -13,3 +13,7 @@
 | T9 | [Prove Azure Blob compatibility without storing PoC artifacts in Azurite](t9.md) | `olympus` | `fixture-only` | todo | |
 | T10 | [Connect the existing portal task flow to a typed Rust API client](t10.md) | `olympus` | `fixture-only` | todo | |
 | T11 | [Measure 20 active tasks, the shared Job cap and an in-flight upgrade](t11.md) | `olympus` | `fixture-only` | todo | |
+| T12 | [Create, prioritise and control tasks](t12.md) | `olympus` | `fixture-only` | todo | |
+| T13 | [Build, version and migrate Olympus safely](t13.md) | `olympus` | `fixture-only` | todo | |
+| T14 | [Monitor, back up and clean up Olympus](t14.md) | `olympus` | `fixture-only` | todo | |
+| T15 | [Show the live run on its workflow graph](t15.md) | `olympus` | `fixture-only` | todo | |

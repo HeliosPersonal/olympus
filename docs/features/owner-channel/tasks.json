@@ -17,7 +17,27 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t1.md",
-      "dod": "Run decision_inbox PostgreSQL cases for each item kind, removal in the resolving transaction, observer redaction and cross-project denial. Record actual evidence and close after independent review."
+      "dod": "Run decision_inbox PostgreSQL cases for each item kind, removal in the resolving transaction, observer redaction and cross-project denial. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-25"
+      ]
     },
     {
       "id": "T2",
@@ -37,7 +57,27 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t2.md",
-      "dod": "Run telegram_binding cases for expired, reused and foreign codes, an unconfirmed binding, an observer, revocation, a group chat and an unknown sender. Record actual evidence and close after independent review."
+      "dod": "Run telegram_binding cases for expired, reused and foreign codes, an unconfirmed binding, an observer, revocation, a group chat and an unknown sender. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-25"
+      ]
     },
     {
       "id": "T3",
@@ -55,7 +95,27 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t3.md",
-      "dod": "Run the gateway tests against a fake Bot API with two gateway copies, a crash between commit and offset storage, duplicate updates, HTTP 429 and 403, message edits and a sentinel secret that must not appear in any sent message. Record actual evidence and close after independent review."
+      "dod": "Run the gateway tests against a fake Bot API with two gateway copies, a crash between commit and offset storage, duplicate updates, HTTP 429 and 403, message edits and a sentinel secret that must not appear in any sent message. Assert one-minute delivery with a fake clock, a foreign webhook alarm and the low-priority message kinds. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-25"
+      ]
     },
     {
       "id": "T4",
@@ -74,7 +134,27 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t4.md",
-      "dod": "Run telegram_commands for each command, pause and resume during active claims, cancellation with and without confirmation, audit records and the digest. Record actual evidence and close after independent review."
+      "dod": "Run telegram_commands for each command, pause and resume during active claims, cancellation with and without confirmation, audit records and the digest. Add reminder, quiet-hours and locale cases with a fake clock. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-25"
+      ]
     },
     {
       "id": "T5",
@@ -94,7 +174,28 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t5.md",
-      "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens, a budget above the policy maximum and a portal-only request. Record actual evidence and close after independent review."
+      "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens, a budget above the policy maximum and a portal-only request. Add `/new` and provenance label cases. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-04",
+        "ARCH-25"
+      ]
     },
     {
       "id": "T6",
@@ -114,7 +215,27 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t6.md",
-      "dod": "Run telegram_production with crafted approve, deploy and rollback callbacks, and the telegram-approval Playwright specification from the linked page to a portal approval, including an expired portal session. Record actual evidence and close after independent review."
+      "dod": "Run telegram_production with crafted approve, deploy and rollback callbacks, and the telegram-approval Playwright specification from the linked page to a portal approval, including an expired portal session. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-25a"
+      ]
     },
     {
       "id": "T7",
@@ -132,7 +253,28 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t7.md",
-      "dod": "Run cargo test --workspace with the owner_channel_e2e fixture against disposable services. Record the task, run, decision and message IDs and the skipped live Telegram coverage. Record actual evidence and close after independent review."
+      "dod": "Run cargo test --workspace with the owner_channel_e2e fixture against disposable services. Record the task, run, decision and message IDs and the skipped live Telegram coverage. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-25"
+      ]
     }
   ]
 }

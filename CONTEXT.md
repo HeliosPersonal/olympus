@@ -11,7 +11,7 @@ updated_at: "2026-12-13"
 - Attempt — one fenced execution of a ready step by one worker or agent Job. Not a run or a retry policy.
 - Candidate — a build output with a verified producing revision and immutable image digest.
 - Checkpoint — a durable artifact or confirmed operation reference from which work can resume.
-- Decision inbox — the owner's list of pending decisions, derived from waiting `human` steps and delivered to the portal and the Telegram bot. Not a notification log.
+- Decision inbox — the owner's list of pending decisions, derived from waiting `human` steps, blocked runs and parked quota and delivered to the portal and the Telegram bot. Not a notification log.
 - Deployment target — a project-scoped environment with a Kubernetes binding that can be selected in a workflow.
 - Discovery revision — the commit inspected when Olympus previews a repository import.
 - Execution-semantics version — the orchestrator behaviour a run is pinned to. Not the application release version.
@@ -19,6 +19,7 @@ updated_at: "2026-12-13"
 - Incident — a deduplicated environmental signal that can be investigated and linked to backlog work.
 - Lease — a time-limited claim on a ready step, carrying a fencing token that rejects writes from older claims.
 - Node kind — the published type of a workflow node: `agent`, `llm`, `gate`, `human`, `wait`, `join` or `operation`.
+- Oracle review — the independent `agent` review step that checks the paired Developer and QA verdict and its evidence before CI and release gates. Not the QA role.
 - Provider account — one owner-held Claude or Codex subscription, or later an API key, with its billing mode and concurrency limit. Not a model or a runtime.
 - Ready step — a workflow step whose dependencies are satisfied and that waits in the PostgreSQL queue for a claim.
 - Release evidence — a record tying an authorized workflow and observed deployment to an exact candidate and target.

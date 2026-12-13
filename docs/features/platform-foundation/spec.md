@@ -1,6 +1,6 @@
 ---
 status: Draft
-authority: ARCH-01–15
+authority: ARCH-01–29
 ---
 
 # Specification — Platform foundation and OpenObserve

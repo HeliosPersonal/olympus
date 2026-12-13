@@ -18,7 +18,23 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t1.md",
-      "dod": "Plan fixture and browser cases for repeat import, inaccessible repo, stale preview and an unresolved target that blocks release. Record actual evidence and close after independent review."
+      "dod": "Plan fixture and browser cases for repeat import, inaccessible repo, stale preview and an unresolved target that blocks release. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-01",
+        "PA-02"
+      ]
     },
     {
       "id": "T2",
@@ -38,7 +54,24 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t2.md",
-      "dod": "Plan cross-project browser route checks for empty, blocked, stale and permission-denied data plus accessibility and one fast path from task to evidence. Record actual evidence and close after independent review."
+      "dod": "Plan cross-project browser route checks for empty, blocked, stale and permission-denied data plus accessibility and one fast path from task to evidence. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04",
+        "PR-12",
+        "PA-08"
+      ]
     },
     {
       "id": "T3",
@@ -59,7 +92,23 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t3.md",
-      "dod": "Plan browser and PostgreSQL cases for cycles, concurrent edits, older revisions, export, and a running task that is unaffected by publication. Record actual evidence and close after independent review."
+      "dod": "Plan browser and PostgreSQL cases for cycles, concurrent edits, older revisions, export, and a running task that is unaffected by publication. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-05",
+        "PA-08"
+      ]
     },
     {
       "id": "T4",
@@ -80,7 +129,23 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t4.md",
-      "dod": "Plan positive and negative policy matrices including staging absent, arbitrary valid trigger names, version pinning, and an invalid or unknown equivalent-proof policy. Record actual evidence and close after independent review."
+      "dod": "Plan positive and negative policy matrices including staging absent, arbitrary valid trigger names, version pinning, and an invalid or unknown equivalent-proof policy. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-03",
+        "PA-04"
+      ]
     },
     {
       "id": "T5",
@@ -99,7 +164,23 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t5.md",
-      "dod": "Plan rendered manifests, fixtures for label/target substitution, staging-to-production denial, staging smoke and observation, and actual staging gates for the chosen additional project. Record actual evidence and close after independent review."
+      "dod": "Plan rendered manifests, fixtures for label/target substitution, staging-to-production denial, staging smoke and observation, and actual staging gates for the chosen additional project. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-07",
+        "PA-05"
+      ]
     },
     {
       "id": "T6",
@@ -120,7 +201,23 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t6.md",
-      "dod": "Plan provider-contract and browser fixtures for stale confirmation, partial response, rerun, name collision, observer denial and no implicit production permissions. Record actual evidence and close after independent review."
+      "dod": "Plan provider-contract and browser fixtures for stale confirmation, partial response, rerun, name collision, observer denial and no implicit production permissions. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-02",
+        "PA-02"
+      ]
     },
     {
       "id": "T7",
@@ -141,7 +238,23 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t7.md",
-      "dod": "Plan fixtures and browser checks for session, redemption scope, rotation, stale grants and redacted audit. Any live grant change requires separate authorization. Record actual evidence and close after independent review."
+      "dod": "Plan fixtures and browser checks for session, redemption scope, rotation, stale grants and redacted audit. Any live grant change requires separate authorization. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-09",
+        "PA-10"
+      ]
     },
     {
       "id": "T8",
@@ -162,7 +275,25 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t8.md",
-      "dod": "Plan ingestion and display tests for duplicate and out-of-order receipts, wrong scope, absent coverage, grouped metrics and cost corrections. Record actual evidence and close after independent review."
+      "dod": "Plan ingestion and display tests for duplicate and out-of-order receipts, wrong scope, absent coverage, grouped metrics and cost corrections. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-08",
+        "PR-12",
+        "PA-07",
+        "PA-09"
+      ]
     },
     {
       "id": "T9",
@@ -182,7 +313,22 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t9.md",
-      "dod": "Plan an Azurite migration and round-trip fixture, integrity mismatch rejection, fallback, multi-worker recovery and private artifact authorization. Record actual evidence and close after independent review."
+      "dod": "Plan an Azurite migration and round-trip fixture, integrity mismatch rejection, fallback, multi-worker recovery and private artifact authorization. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-24"
+      ]
     },
     {
       "id": "T10",
@@ -200,7 +346,160 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t10.md",
-      "dod": "Plan cross-browser, API, workflow, OpenObserve and negative authorization proofs with live approvals reported separately. Record actual evidence and close after independent review."
+      "dod": "Plan cross-browser, API, workflow, OpenObserve and negative authorization proofs with live approvals reported separately. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-01",
+        "PR-13"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Serve the Olympus MCP server and project assistant",
+      "layer": "app",
+      "deps": [
+        "T10"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "files_hint": [
+        "crates/olympus-mcp/",
+        "crates/olympus-api/src/mcp/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t11.md",
+      "dod": "Plan MCP contract tests for each tool, draft-only creation, a denied start and a cross-project request. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04",
+        "ARCH-21"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Publish role profiles and model settings",
+      "layer": "app",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/profiles/",
+        "portal/src/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t12.md",
+      "dod": "Plan profile publication, export, rollback to an earlier revision and permission-invariance tests. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-10",
+        "ARCH-20"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Manage account settings, language and sessions",
+      "layer": "ui",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "files_hint": [
+        "portal/src/",
+        "crates/olympus-api/src/auth/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t13.md",
+      "dod": "Plan settings, language persistence, session revocation and safe return route checks. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-11",
+        "PR-13",
+        "W01"
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "Archive and delete a project",
+      "layer": "app",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-14"
+      ],
+      "files_hint": [
+        "crates/olympus-core/src/projects/",
+        "crates/olympus-api/src/projects/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t14.md",
+      "dod": "Plan archive, binding revocation and purge tests, including a running task that blocks deletion. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-01",
+        "ARCH-28"
+      ]
     }
   ]
 }

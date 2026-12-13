@@ -61,7 +61,7 @@ The [product workstreams](product-workstreams.md) own requirements that span or 
 | First production-only delivery | [Constant Learning PoC](features/constant-learning-poc/tasks/tracker.md). Validate the exact built image without standing staging. Require owner approval and verify the observed release, post-deploy health and rollback proposal. |
 | Remaining product scope | [Portfolio expansion](features/portfolio-expansion/tasks/tracker.md). Complete multi-project settings, workflow editing, starter provisioning, staging variants and broader operating views. |
 
-Product acceptance requires each applicable PR ID to map to scoped tests and executable cards. The first release gate for the full product includes a second distinct project and both onboarding routes, one published workflow revision with retained run history, two runtime adapters, observer denial, and the staging/production/incident chain. Track progress in the [roadmap](roadmap.md#shipped).
+Release 1 is the Constant Learning production-only proof plus task intake, the live run graph and cost per pull request. Multi-project onboarding, the workflow editor, provisioning, staging routes and portfolio operations form release 2 (ARCH-33). Product acceptance requires each applicable PR ID to map to scoped tests and executable cards. The first release gate for the full product includes a second distinct project and both onboarding routes, one published workflow revision with retained run history, two runtime adapters, observer denial, and the staging/production/incident chain. Track progress in the [roadmap](roadmap.md#shipped).
 
 ## Measures and open decisions
 

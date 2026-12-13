@@ -1,23 +1,31 @@
-# Task routing by feature
+# Task routing and models
 
-The task ID in each row is scoped to the feature. Resolve the actual local model at assignment. Read the task card before dispatch and follow its repository scope. This routing table is advisory, independent of the `tasks.json` schema. The same task uses its same inputs and acceptance checks in Codex and Claude Code.
+Every card declares its roles in the `agents` field of its manifest entry and card frontmatter. `node tools/sdd/task-route.js next` and `node tools/sdd/task-route.js <feature> <id>` resolve each role to a concrete model for Claude Code and for Codex. The same card keeps the same inputs and acceptance checks in either client.
 
-| Role | Tier | Default use |
-|---|---|---|
-| Explorer | Fast | Read-only inventory, source correlation, contract inspection. Start with Haiku or a small Codex model. |
-| Test author | Balanced | Write and verify the failing acceptance test. Start with Sonnet or Sol. |
-| Implementer | Balanced | Implement the bounded change against the protected acceptance test. Start with Sonnet or Sol. |
-| Operator | Balanced | Run safe, scoped readiness checks and authorized fixture exercises. Use independent review for live apply, credentials or identity changes. |
-| UX implementer / browser verifier | Balanced / visual fast | Implement with Sonnet or Sol; verify navigation and layouts with Terra where available or a suitable Claude model. |
-| Independent reviewer | Judgment | Review authorization, rollout, migrations, scope checks, recovery and release invariants. Choose higher reasoning when the consequence warrants it. |
+## Allowed models
 
-| Feature | Suggested execution roles | Independent review before enabling the affected path |
-|---|---|---|
-| [Platform foundation](features/platform-foundation/tasks/tracker.md) | Fast for inventory, balanced for fixture infrastructure, scoped operator for a live cutover | Independently review namespace limits, authority, parity, restore and rollback. |
-| [Rust core](features/rust-core/tasks/tracker.md) | Balanced for isolated implementation and tests | Use judgment review for PostgreSQL, recovery, identity and access boundaries. |
-| [Agent delivery](features/agent-delivery/tasks/tracker.md) | Independent agents for Developer and QA, balanced for adapter fixtures | Verify tool scope, commit pairing, context isolation, recovery and budget. |
-| [Owner channel](features/owner-channel/tasks/tracker.md) | Balanced for gateway and commands | Use judgment review for binding, single-use tokens and the absence of production authority in the bot. |
-| [Constant Learning PoC](features/constant-learning-poc/tasks/tracker.md) | Balanced for fixtures, scoped operators for live cards | Independently verify candidate provenance, legacy denial, neighboring-scope denial and rollback authorization. |
-| [Portfolio expansion](features/portfolio-expansion/tasks/tracker.md) | Planning-only until each task is verified and promoted | Review project gate policies and scoped access before releasing the task. |
+| Tier | Claude Code | Codex | Use |
+|---|---|---|---|
+| fast | `haiku` | `gpt-6-luna` | Preferred. Inventory, enumerated fixtures, boilerplate, metadata review. |
+| balanced | `sonnet` | `gpt-6.1-terra` | Ceiling. Concurrency, persistence, security, recovery, release paths and review of code. |
 
-Reserve Judgment tier for review and ambiguous failures. A test failure with a clear cause generally needs a targeted Balanced retry. The person or agent that authored a security-sensitive change does not certify it alone. Record costs per role and test the cheaper choices with the [calibration fixtures](task-execution-contract.md#pilot-calibration).
+Opus, Fable, Sol, Astra and any other stronger model are not used for card work. This applies to subagents and to the session that coordinates a card. Set the Claude Code session model to Sonnet or Haiku, and the Codex model to `gpt-6.1-terra` or `gpt-6-luna`, before starting.
+
+## Roles by execution class
+
+| Execution class | Roles in order |
+|---|---|
+| `fixture-only` | `test_author`, `implementer`, `reviewer` |
+| `metadata-only` | `explorer`, `reviewer` |
+| `owner-gated-staging`, `owner-gated-production` | `operator` prepares, `reviewer` checks. The owner authorizes and performs live actions. |
+| `planning-only` | `planner`, `reviewer`. Never dispatched until promoted. |
+
+## Rules
+
+- The test author and the implementer are separate agents with separate contexts. The implementer never edits the test author's acceptance tests. A disputed test goes back to the test author.
+- The reviewer starts in a fresh context with the diff, card, spec section and outputs. Prefer the other client. For a card whose reviewer is `balanced · high`, a second review in the other client replaces the former judgment tier.
+- Retry a failed fast role once on the balanced tier. If the balanced tier fails twice on the same acceptance, mark the card `blocked` with the evidence and ask the owner. Never escalate above balanced.
+- The person or agent that authored a security-sensitive change does not certify it alone.
+- Record the resolved model, effort, attempts and usage for each role in the evidence packet ([task execution contract](task-execution-contract.md)). Use the [calibration fixtures](task-execution-contract.md#pilot-calibration) to move roles from balanced to fast over time.
+
+The resolver's `modelTiers` constant in [task-route.js](../tools/sdd/task-route.js) is the single place to change model identifiers when providers release new versions.
