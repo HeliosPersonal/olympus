@@ -47,7 +47,7 @@
         "ARCH-01",
         "ARCH-02"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",
@@ -97,7 +97,7 @@
         "ARCH-06",
         "ARCH-28"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
@@ -150,7 +150,7 @@
         "PR-06",
         "ARCH-14"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T4",
@@ -197,7 +197,7 @@
         "PR-06",
         "ARCH-03"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",
@@ -246,7 +246,7 @@
         "PR-06",
         "ARCH-19"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T6",
@@ -288,7 +288,7 @@
         "PR-06",
         "ARCH-18"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
@@ -337,7 +337,7 @@
         "ARCH-07",
         "ARCH-15"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
@@ -350,6 +350,7 @@
         "AC-08"
       ],
       "files_hint": [
+        "Cargo.toml",
         "Cargo.lock",
         "crates/olympus-core/Cargo.toml",
         "crates/olympus-api/Cargo.toml",
@@ -362,7 +363,8 @@
         "crates/olympus-api/src/artifacts/",
         "crates/olympus-api/tests/artifacts.rs",
         "crates/olympus-api/src/routes/",
-        "migrations/"
+        "migrations/",
+        "crates/olympus-api/src/main.rs"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t8.md",
@@ -388,7 +390,7 @@
         "PR-12",
         "ARCH-05"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T9",
@@ -403,7 +405,11 @@
       "files_hint": [
         "crates/olympus-core/src/artifacts/",
         "crates/olympus-core/tests/blob_compatibility.rs",
-        "tests/fixtures/azurite/"
+        "tests/fixtures/azurite/",
+        "crates/olympus-core/Cargo.toml",
+        "Cargo.toml",
+        "Cargo.lock",
+        ".github/workflows/ci.yml"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t9.md",
@@ -429,7 +435,7 @@
         "ARCH-05",
         "ARCH-24"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T10",
@@ -444,11 +450,24 @@
       "files_hint": [
         "portal/src/api/",
         "portal/src/ui/",
+        "portal/src/styles/poc-run.css",
         "portal/src/main.jsx",
+        "portal/src/server/portal-api.js",
         "portal/package.json",
         "portal/package-lock.json",
         "portal/tsconfig.json",
-        "portal/tests/poc-run.spec.js"
+        "portal/vite.config.js",
+        "portal/playwright.config.js",
+        "portal/README.md",
+        "portal/tests/poc-run.spec.js",
+        "portal/tests/rust-client.test.js",
+        "tests/fixtures/rust-api/",
+        "crates/olympus-api/src/routes/reads.rs",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/src/routes/runs.rs",
+        "crates/olympus-api/examples/poc_fixture.rs",
+        "crates/olympus-api/Cargo.toml",
+        "crates/olympus-api/tests/portal_reads.rs"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t10.md",
@@ -475,7 +494,7 @@
         "PR-13",
         "ARCH-04"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T11",
@@ -489,7 +508,20 @@
       ],
       "files_hint": [
         "crates/olympus-orchestrator/tests/concurrency.rs",
-        "tests/fixtures/queue-load/"
+        "tests/fixtures/queue-load/",
+        "migrations/",
+        "crates/olympus-core/src/capacity/",
+        "crates/olympus-core/src/storage/claims.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-core/src/workflow/semantics.rs",
+        "crates/olympus-core/src/workflow/start_run.rs",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/tests/capacity.rs",
+        "crates/olympus-orchestrator/src/worker.rs",
+        "crates/olympus-orchestrator/src/scheduler.rs",
+        "crates/olympus-orchestrator/src/lib.rs",
+        "docs/features/rust-core/evidence/queue-load.md",
+        "crates/olympus-orchestrator/src/main.rs"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t11.md",
@@ -530,8 +562,19 @@
       ],
       "files_hint": [
         "crates/olympus-core/src/tasks/",
+        "crates/olympus-core/src/domain/status.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-core/src/workflow/seed.rs",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/tests/task_state.rs",
         "crates/olympus-api/src/tasks/",
+        "crates/olympus-api/src/bin/olympus-admin.rs",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/src/routes/reads.rs",
+        "crates/olympus-api/src/routes/runs.rs",
+        "crates/olympus-api/src/lib.rs",
         "crates/olympus-api/tests/task_intake.rs",
+        "crates/olympus-api/Cargo.toml",
         "migrations/",
         "portal/src/",
         "portal/tests/task-intake.spec.js"
@@ -575,10 +618,16 @@
         "AC-13"
       ],
       "files_hint": [
-        ".github/workflows/",
+        ".github/",
         "deploy/",
         "crates/olympus-migrate/",
-        "crates/olympus-core/tests/schema_compat.rs"
+        "crates/olympus-core/tests/schema_compat.rs",
+        "crates/olympus-core/tests/fixtures/schema_compat/",
+        "crates/olympus-core/tests/workspace_layout.rs",
+        "Cargo.toml",
+        "Cargo.lock",
+        "crates/olympus-core/src/storage/lint.rs",
+        "crates/olympus-core/src/storage/mod.rs"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t13.md",
@@ -620,9 +669,23 @@
       "files_hint": [
         "crates/olympus-orchestrator/src/metrics/",
         "crates/olympus-orchestrator/src/retention/",
+        "crates/olympus-orchestrator/src/maintenance.rs",
+        "crates/olympus-orchestrator/src/main.rs",
+        "crates/olympus-orchestrator/src/lib.rs",
+        "crates/olympus-orchestrator/Cargo.toml",
+        "crates/olympus-orchestrator/tests/metrics.rs",
         "crates/olympus-orchestrator/tests/retention.rs",
+        "crates/olympus-orchestrator/tests/backup_restore.rs",
+        "migrations/",
+        "crates/olympus-core/src/storage/schema.rs",
         "deploy/alerts/",
-        "deploy/backup/"
+        "deploy/backup/",
+        "deploy/k8s/",
+        ".github/workflows/ci.yml",
+        "Cargo.toml",
+        "Cargo.lock",
+        "deploy/release/",
+        "deploy/tests/"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t14.md",
@@ -665,7 +728,16 @@
       "files_hint": [
         "portal/src/",
         "portal/tests/run-graph.spec.js",
-        "crates/olympus-api/src/runs/"
+        "portal/tests/run-graph.test.js",
+        "crates/olympus-api/src/runs/",
+        "crates/olympus-api/src/lib.rs",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/src/tasks/",
+        "crates/olympus-api/examples/poc_fixture.rs",
+        "crates/olympus-api/Cargo.toml",
+        "crates/olympus-api/tests/run_graph.rs",
+        "tests/fixtures/rust-api/"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t15.md",

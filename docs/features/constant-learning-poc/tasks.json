@@ -209,7 +209,9 @@
       "files_hint": [
         ".github/workflows/",
         "terraform/",
-        "tests/delivery/"
+        "tests/delivery/",
+        "deploy/targets/",
+        "deploy/olympus/"
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t6.md",
@@ -250,7 +252,8 @@
       "files_hint": [
         ".github/workflows/",
         "tools/deployment/",
-        "tests/delivery/"
+        "tests/delivery/",
+        "docs/deployment.md"
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t7.md",

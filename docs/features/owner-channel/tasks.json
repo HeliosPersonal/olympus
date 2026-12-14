@@ -11,9 +11,18 @@
       ],
       "files_hint": [
         "crates/olympus-core/src/inbox/",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/tests/inbox_rules.rs",
         "crates/olympus-api/src/inbox/",
+        "crates/olympus-api/src/routes/mod.rs",
         "crates/olympus-api/tests/decision_inbox.rs",
-        "migrations/"
+        "migrations/",
+        "portal/src/ui/decision-inbox.tsx",
+        "portal/src/styles/decision-inbox.css",
+        "portal/src/api/",
+        "portal/src/main.jsx",
+        "portal/tests/decision-inbox.spec.js",
+        "portal/playwright.config.js"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t1.md",
@@ -52,9 +61,20 @@
       ],
       "files_hint": [
         "crates/olympus-core/src/owner_channel/",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/tests/owner_channel_text.rs",
         "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-api/src/auth/",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/src/testing.rs",
         "crates/olympus-api/tests/telegram_binding.rs",
-        "migrations/"
+        "migrations/",
+        "portal/src/ui/telegram-account.tsx",
+        "portal/src/api/",
+        "portal/src/main.jsx",
+        "portal/tests/telegram-binding.spec.js",
+        "portal/playwright.config.js",
+        "tests/fixtures/rust-api/launch.mjs"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t2.md",
