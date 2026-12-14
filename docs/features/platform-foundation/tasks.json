@@ -30,7 +30,8 @@
       "traces": [
         "PR-07",
         "ARCH-13"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T2",
@@ -69,7 +70,8 @@
       "traces": [
         "PR-07",
         "ARCH-13"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T3",
@@ -107,7 +109,8 @@
       "traces": [
         "PR-07",
         "ARCH-13"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T4",
@@ -139,7 +142,8 @@
       ],
       "traces": [
         "PR-08"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T5",
@@ -177,7 +181,8 @@
       ],
       "traces": [
         "PR-08"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T6",
@@ -216,7 +221,8 @@
       "traces": [
         "PR-08",
         "PA-07"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T7",
@@ -230,7 +236,9 @@
       ],
       "files_hint": [
         "terraform/",
-        "tests/delivery/"
+        "tests/delivery/",
+        ".github/workflows/",
+        "docs/"
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t7.md",
@@ -249,7 +257,8 @@
       ],
       "traces": [
         "PR-08"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T8",
@@ -263,7 +272,8 @@
       ],
       "files_hint": [
         "terraform/",
-        "tests/delivery/"
+        "tests/delivery/",
+        "docs/"
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t8.md",
@@ -282,7 +292,8 @@
       ],
       "traces": [
         "PR-08"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T9",
@@ -297,7 +308,8 @@
       "files_hint": [
         "terraform/",
         "docs/",
-        "tests/delivery/"
+        "tests/delivery/",
+        ".github/workflows/"
       ],
       "status": "todo",
       "file": "docs/features/platform-foundation/tasks/t9.md",
@@ -316,7 +328,8 @@
       ],
       "traces": [
         "PR-08"
-      ]
+      ],
+      "ready": false
     }
   ]
 }

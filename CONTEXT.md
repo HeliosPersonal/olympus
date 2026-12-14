@@ -11,6 +11,7 @@ updated_at: "2026-12-13"
 - Attempt — one fenced execution of a ready step by one worker or agent Job. Not a run or a retry policy.
 - Candidate — a build output with a verified producing revision and immutable image digest.
 - Checkpoint — a durable artifact or confirmed operation reference from which work can resume.
+- Context pack — a read-only explorer's record of the files, conventions, test commands and decisions relevant to a task, pinned to a source revision. Not the analyst brief.
 - Decision inbox — the owner's list of pending decisions, derived from waiting `human` steps, blocked runs and parked quota and delivered to the portal and the Telegram bot. Not a notification log.
 - Deployment target — a project-scoped environment with a Kubernetes binding that can be selected in a workflow.
 - Discovery revision — the commit inspected when Olympus previews a repository import.

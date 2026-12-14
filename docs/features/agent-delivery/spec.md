@@ -27,9 +27,9 @@ As the Olympus owner, I want to run role-separated developer and QA work behind 
 
 ## 5. Acceptance criteria
 
-### AC-01 — Accept an immutable analyst brief before role work starts
+### AC-01 — Prepare a context pack and an immutable analyst brief
 
-Persist an analyst artifact with acceptance criteria, cases, declared interfaces and a distinct revision. Reject unclear or incomplete evidence. Every Developer and QA attempt pins the same accepted revision. A requirement change requires a new recorded revision and invalidates any paired test verdict based on superseded criteria.
+An explorer step on the fast tier reads the repository at the pinned source revision without writing and produces a context pack: relevant files with line ranges, existing conventions, test commands, related decisions, prior findings and similar tasks. Every path and line range is verified to exist at that revision. The analyst then writes the brief from the task text and the context pack. Persist an analyst artifact with acceptance criteria, cases, declared interfaces and a distinct revision. Reject unclear or incomplete evidence. Every Developer and QA attempt pins the same accepted revision. A requirement change requires a new recorded revision and invalidates any paired test verdict based on superseded criteria. Developer and QA receive the same context pack revision, and rework reuses it unless the source revision changes.
 
 ### AC-02 — Pin separate worktrees and role-owned revisions
 

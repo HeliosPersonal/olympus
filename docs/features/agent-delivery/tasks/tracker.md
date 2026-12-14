@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Accept an immutable analyst brief before role work starts](t1.md) | `olympus` | `fixture-only` | todo | |
+| T1 | [Prepare a context pack and an immutable analyst brief](t1.md) | `olympus` | `fixture-only` | todo | |
 | T2 | [Pin separate worktrees and role-owned revisions](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Validate one scoped task packet and result contract across both clients](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Render an isolated Kubernetes agent Job from a scoped grant](t4.md) | `olympus` | `fixture-only` | todo | |

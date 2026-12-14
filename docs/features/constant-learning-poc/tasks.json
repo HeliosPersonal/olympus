@@ -30,7 +30,8 @@
       "traces": [
         "PR-07",
         "ARCH-13"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T2",
@@ -69,7 +70,8 @@
       ],
       "traces": [
         "ARCH-09"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T3",
@@ -108,7 +110,8 @@
       ],
       "traces": [
         "ARCH-10"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T4",
@@ -147,7 +150,8 @@
       ],
       "traces": [
         "PR-07"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T5",
@@ -189,7 +193,8 @@
       "traces": [
         "PR-07",
         "PA-06"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T6",
@@ -229,7 +234,8 @@
       "traces": [
         "PR-07",
         "PA-06"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T7",
@@ -269,7 +275,8 @@
       "traces": [
         "PA-06",
         "ARCH-09"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T8",
@@ -309,7 +316,8 @@
       "traces": [
         "PR-08",
         "PA-06"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T9",
@@ -351,7 +359,8 @@
       "traces": [
         "PA-06",
         "ARCH-11"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T10",
@@ -391,7 +400,8 @@
       "traces": [
         "PA-03",
         "PA-04"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T11",
@@ -430,7 +440,8 @@
       "traces": [
         "ARCH-15",
         "ARCH-29"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T12",
@@ -464,7 +475,8 @@
       ],
       "traces": [
         "ARCH-06"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T13",
@@ -478,7 +490,8 @@
       ],
       "files_hint": [
         ".github/workflows/",
-        "tools/deployment/"
+        "tools/deployment/",
+        "docs/deployment.md"
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t13.md",
@@ -497,7 +510,8 @@
       ],
       "traces": [
         "ARCH-13"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T14",
@@ -511,7 +525,8 @@
       ],
       "files_hint": [
         "terraform/",
-        "tests/delivery/"
+        "tests/delivery/",
+        "docs/runbooks/"
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t14.md",
@@ -530,7 +545,8 @@
       ],
       "traces": [
         "ARCH-13"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T15",
@@ -544,7 +560,8 @@
       ],
       "files_hint": [
         ".github/workflows/",
-        "terraform/"
+        "terraform/",
+        "tests/delivery/"
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t15.md",
@@ -563,7 +580,8 @@
       ],
       "traces": [
         "PR-07"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T16",
@@ -595,7 +613,8 @@
       ],
       "traces": [
         "PR-12"
-      ]
+      ],
+      "ready": false
     }
   ]
 }

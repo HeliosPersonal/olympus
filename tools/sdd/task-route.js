@@ -274,6 +274,7 @@ export function nextTasks({ catalog = defaultCatalog } = {}) {
       const view = {
         feature: slug, id: task.id, title: task.title, status: task.status, execution: routes[task.id].execution,
         branch: taskBranch(slug, task.id), card: task.file, agents: resolveAgents(task),
+        prepare: task.ready !== true,
       };
       if (task.status === "in_progress" || (task.status === "todo" && branches.has(view.branch))) inProgress.push(view);
       else if (task.status === "blocked") blocked.push(view);

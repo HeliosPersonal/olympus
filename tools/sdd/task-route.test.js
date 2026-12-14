@@ -172,12 +172,14 @@ test("cards, manifests and trackers agree and every product requirement is trace
     const tracker = readFileSync(path.join(features, slug, "tasks/tracker.md"), "utf8");
     for (const task of manifest.tasks) {
       const card = frontmatter(path.join(root, task.file));
-      for (const key of ["id", "title", "status", "deps", "acs", "files_hint", "agents", "traces"]) {
+      for (const key of ["id", "title", "status", "deps", "acs", "files_hint", "agents", "traces", "ready"]) {
         assert.deepEqual(card[key], task[key], `${slug}/${task.id} ${key}`);
       }
       const row = tracker.split("\n").find((line) => line.startsWith(`| ${task.id} |`));
       assert.ok(row?.includes(`| ${task.status} |`), `${slug}/${task.id} tracker status`);
       assert.ok(task.traces.length > 0, `${slug}/${task.id} traces`);
+      assert.equal(typeof task.ready, "boolean", `${slug}/${task.id} ready`);
+      if (task.ready) assert.ok(readFileSync(path.join(root, task.file), "utf8").includes("## Contract"), `${slug}/${task.id} ready without a contract`);
       for (const id of task.traces) {
         assert.match(id, /^(PR-\d{2}|PA-\d{2}|W0\d|ARCH-\d{2}a?)$/, `${slug}/${task.id} trace ${id}`);
         traced.add(id);
@@ -196,6 +198,7 @@ test("next selects the first ready agent card, resumes started work and leaves o
   const first = nextTasks({ catalog });
   assert.equal(`${first.next.feature}/${first.next.id}`, "platform-foundation/T1");
   assert.equal(first.resume, false);
+  assert.equal(first.next.prepare, true);
   assert.ok(first.next.agents.every(({ claude, codex }) => ["haiku", "sonnet"].includes(claude) && ["gpt-6-luna", "gpt-6.1-terra"].includes(codex)));
 
   const file = path.join(catalog, "docs/features/platform-foundation/tasks.json");

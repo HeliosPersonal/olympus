@@ -3,7 +3,7 @@
   "tasks": [
     {
       "id": "T1",
-      "title": "Accept an immutable analyst brief before role work starts",
+      "title": "Prepare a context pack and an immutable analyst brief",
       "layer": "domain",
       "deps": [],
       "acs": [
@@ -15,7 +15,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t1.md",
-      "dod": "Run analyst_brief fixtures for incomplete briefs, independent role feeds, revised requirements and stale verification denial. Record actual evidence and close after independent review.",
+      "dod": "Run analyst_brief fixtures for incomplete briefs, independent role feeds, revised requirements and stale verification denial. Add a context pack that cites a missing path and assert rejection, and assert Developer and QA attempts pin the same context pack revision. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -36,7 +36,8 @@
       "traces": [
         "PR-06",
         "ARCH-08"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T2",
@@ -74,7 +75,8 @@
       ],
       "traces": [
         "ARCH-08"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T3",
@@ -119,7 +121,8 @@
         "ARCH-17",
         "ARCH-20",
         "ARCH-22"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T4",
@@ -160,7 +163,8 @@
         "PA-03",
         "ARCH-02",
         "ARCH-29"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T5",
@@ -200,7 +204,8 @@
       "traces": [
         "PR-09",
         "ARCH-23"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T6",
@@ -239,7 +244,8 @@
       "traces": [
         "PA-03",
         "ARCH-23"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T7",
@@ -278,7 +284,8 @@
       ],
       "traces": [
         "ARCH-08"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T8",
@@ -318,7 +325,8 @@
       "traces": [
         "PR-06",
         "ARCH-19"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T9",
@@ -361,7 +369,8 @@
         "PR-12",
         "PA-09",
         "ARCH-17"
-      ]
+      ],
+      "ready": false
     },
     {
       "id": "T10",
@@ -401,7 +410,8 @@
       "traces": [
         "PR-06",
         "PA-03"
-      ]
+      ],
+      "ready": false
     }
   ]
 }

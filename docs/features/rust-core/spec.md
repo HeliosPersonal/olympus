@@ -35,7 +35,7 @@ Implement a single versioned PostgreSQL model for project, immutable workflow re
 
 ### AC-03 — Create and enqueue a pinned run in one transaction
 
-Starting a versioned task pins project, workflow revision, source revision, role policy, budget, route and the orchestrator's execution-semantics version. Commit the run, history and initial ready steps together. Identical request-key replay returns the original run; conflicting inputs, stale expected revisions and injected transaction failure yield no partial run or stray ready work. Seed one built-in default workflow revision (analysis, parallel Developer and QA, Oracle review, CI, approval and deploy) so runs can start before the visual builder exists.
+Starting a versioned task pins project, workflow revision, source revision, role policy, budget, route and the orchestrator's execution-semantics version. Commit the run, history and initial ready steps together. Identical request-key replay returns the original run; conflicting inputs, stale expected revisions and injected transaction failure yield no partial run or stray ready work. Seed one built-in default workflow revision (context, analysis, parallel Developer and QA, Oracle review, CI, approval and deploy) so runs can start before the visual builder exists.
 
 ### AC-04 — Claim ready steps with recoverable fenced leases
 
