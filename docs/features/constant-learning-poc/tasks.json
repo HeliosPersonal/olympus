@@ -126,6 +126,7 @@
       "files_hint": [
         "crates/",
         "contracts/",
+        "migrations/",
         "tests/"
       ],
       "status": "todo",
@@ -168,6 +169,7 @@
         "migrations/",
         "portal/src/",
         "portal/tests/",
+        "portal/playwright.config.js",
         "tests/"
       ],
       "status": "todo",
@@ -294,6 +296,7 @@
       "files_hint": [
         "crates/",
         "contracts/",
+        "migrations/",
         "tests/"
       ],
       "status": "todo",

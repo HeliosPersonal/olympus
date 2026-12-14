@@ -112,8 +112,23 @@
         "AC-03"
       ],
       "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
         "crates/olympus-telegram/",
-        "tests/fixtures/telegram-api/"
+        "tests/fixtures/telegram-api/",
+        "crates/olympus-core/src/outbox/",
+        "crates/olympus-core/src/owner_channel/",
+        "crates/olympus-core/src/storage/roles.rs",
+        "crates/olympus-core/src/testing.rs",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/tests/owner_channel_render.rs",
+        "crates/olympus-core/tests/workspace_layout.rs",
+        "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-api/src/testing.rs",
+        "crates/olympus-api/tests/outbox_projection.rs",
+        "crates/olympus-orchestrator/src/scheduler.rs",
+        "crates/olympus-orchestrator/tests/metrics.rs",
+        "migrations/"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t3.md",

@@ -654,7 +654,7 @@
         "ARCH-02",
         "PR-07"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T14",
@@ -685,7 +685,8 @@
         "Cargo.toml",
         "Cargo.lock",
         "deploy/release/",
-        "deploy/tests/"
+        "deploy/tests/",
+        "crates/olympus-orchestrator/src/worker.rs"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t14.md",
@@ -765,7 +766,7 @@
         "PA-08",
         "ARCH-33"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }

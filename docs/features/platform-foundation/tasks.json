@@ -143,7 +143,7 @@
       "traces": [
         "PR-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",
@@ -258,7 +258,7 @@
       "traces": [
         "PR-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
@@ -293,7 +293,7 @@
       "traces": [
         "PR-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T9",
@@ -329,7 +329,7 @@
       "traces": [
         "PR-08"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }
