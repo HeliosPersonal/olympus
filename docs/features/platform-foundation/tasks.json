@@ -125,7 +125,7 @@
       "files_hint": [
         "docs/foundation/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/platform-foundation/tasks/t4.md",
       "dod": "Reviewed read-only baseline with owner, scope, timestamp, held unknowns and explicit CPU, RAM, PVC and ingest criteria. Record actual evidence and close after independent review.",
       "agents": [
