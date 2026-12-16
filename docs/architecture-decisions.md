@@ -70,7 +70,7 @@ Rulings under ARCH-35, given by the owner on 2026-12-16:
 
 Open as of 2026-12-16, from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12):
 
-1. **Branch protection of `olympus`.** The owner made the repository public on 2026-12-16, so branch protection and rulesets are now available on the Free plan; none is enabled. The rule "never commit directly to `main`" (AGENTS.md) is still enforced only by discipline. Why the rule exists: each card is one branch and one pull request, so that an independent reviewer checks it, the pull request carries the evidence packet and a revert undoes exactly one card. A direct commit by the owner is not a security problem; it only skips that record. Open: whether to enable a minimal protection (no force-push, no deletion, pull requests required with zero approvals so that agents can still merge their own fixture and metadata cards under ARCH-32).
+1. **Branch protection of `olympus`.** The owner made the repository public on 2026-12-16, so branch protection and rulesets are now available on the Free plan; none is enabled. The rule "never commit directly to `main`" (AGENTS.md) is still enforced only by discipline. Why the rule exists: each card is one branch and one pull request, so that an independent reviewer checks it, the pull request carries the evidence packet and a revert undoes exactly one card. A direct commit by the owner is not a security problem; it only skips that record. Open: whether to enable a minimal protection (no force-push, no deletion, pull requests required with zero approvals so that agents should still be able to merge their own fixture and metadata cards under ARCH-32; not yet tried on `olympus`).
 
 New proposals are added here with the card they must precede.
 

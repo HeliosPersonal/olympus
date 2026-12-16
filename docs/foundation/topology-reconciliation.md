@@ -243,17 +243,17 @@ The `list-secrets` call that confirmed the key names returned the secret values 
 
 ### Repository visibility and plan limits
 
-Observed through `gh api` on 2026-12-16: `constant-learning`, `infrastructure-helios` and `overflow` are public repositories, and `olympus` is private. The organization is on the Free plan. For `olympus`, the branch protection, rulesets and rules-for-branch endpoints all answer HTTP 403 "Upgrade to GitHub Pro or make this repository public", so no branch protection or ruleset can be enabled there on this plan. For the public repositories these features should be available on the Free plan (per GitHub plan rules and the readable HTTP 200 rulesets endpoints; no write was attempted) but are not enabled (`constant-learning` `main` has no protection, section 7), so the ARCH-09 remedy for Constant Learning needs a settings change, not a plan upgrade.
+Observed through `gh api` on 2026-12-16 (superseded below for `olympus`, which the owner made public later that day): `constant-learning`, `infrastructure-helios` and `overflow` are public repositories, and `olympus` is private. The organization is on the Free plan. For `olympus`, the branch protection, rulesets and rules-for-branch endpoints all answer HTTP 403 "Upgrade to GitHub Pro or make this repository public", so no branch protection or ruleset can be enabled there on this plan. For the public repositories these features should be available on the Free plan (per GitHub plan rules and the readable HTTP 200 rulesets endpoints; no write was attempted) but are not enabled (`constant-learning` `main` has no protection, section 7), so the ARCH-09 remedy for Constant Learning needs a settings change, not a plan upgrade.
 
 ### Changes made after the observation (2026-12-16)
 
-At the owner's request and with the owner's approval, three live changes were made through `gh api` with the owner's account. They change GitHub settings, not the repository files, and were made after sections 1 to 11 and the evidence above were recorded, so those parts describe the state before them.
+At the owner's request and with the owner's approval, three live changes were made: two through `gh api` with the owner's account and one in the GitHub interface. They change GitHub settings, not the repository files, and were made after sections 1 to 11 and the evidence above were recorded, so those parts describe the state before them.
 
 - `olympus` was made public by the owner (settings change in the GitHub interface). The history was scanned for token, key and password patterns before this note; only a `Password=<…>` placeholder matched.
 - `constant-learning`, environment `production`: required reviewer set to the owner, administrators cannot bypass, deployment branches limited to `main`. Read back afterwards: one reviewer, `can_admins_bypass` false, one branch policy `main`.
 - `constant-learning`, branch `main`: pull requests required with zero approvals, force-push and deletion forbidden, administrators not enforced. Read back afterwards.
 
-This is the interim gate of ARCH-35 ruling 1. The legacy push-to-`main` deploy job and the shared runner kubeconfig are unchanged, so the push still starts a deploy run that now waits for the owner's approval. The cluster was not touched (the Deployment generation stayed 34).
+This is the interim gate of ARCH-35 ruling 1. The legacy push-to-`main` deploy job and the shared runner kubeconfig are unchanged, so the push still starts a deploy run that now waits for the owner's approval. No cluster change was observed (the Deployment generation stayed 34).
 
 ### Third Terraform root
 
