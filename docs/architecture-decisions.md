@@ -61,6 +61,13 @@ Rulings under ARCH-34:
 
 ## Open decisions
 
-None. New proposals are added here with the card they must precede.
+Open as of 2026-12-16, from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12). Each must be settled before the live cards that depend on it:
+
+1. **ARCH-09 bypass.** Every push to Constant Learning `main` still deploys to `apps-production` without approval. The environment `production` has no protection or branch policy and `main` is unprotected. `constant-learning` is a public repository, so branch protection, rulesets and environment required reviewers can be enabled on the Free plan without an upgrade. Needed: an owner decision on how to gate or retire the path.
+2. **ARCH-13 scope.** The deploy runs as cluster administrator and no identity limited to Constant Learning exists. Shared or dedicated namespace stays open until a restricted identity is shown to be denied on the neighbors.
+3. **Branch protection of `olympus`.** The repository is private on the Free plan, and branch protection and rulesets answer HTTP 403 there. The rule "never commit directly to `main`" is therefore not enforced by GitHub. Needed: an owner decision to upgrade the plan, make the repository public, or accept that the rule and the App permissions are the only controls.
+4. **Infisical identity.** Constant Learning uses the shared `ServicesIdentity` (Admin on three projects, any source address, one non-expiring client secret in three cluster Secrets). Needed: a Constant Learning identity with read access to its own project, and a rotation plan for the shared secret.
+
+New proposals are added here with the card they must precede.
 
 [Target architecture](ad.md) · [Pre-implementation gate](pre-implementation.md)

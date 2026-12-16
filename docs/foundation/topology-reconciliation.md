@@ -241,6 +241,10 @@ After the offline pass above, the owner confirmed that the Helios cluster is rea
 
 The `list-secrets` call that confirmed the key names returned the secret values as well, because the connection still had read scope after the owner reconnected it. No value was written to any file, commit, pull request or memory. The owner was told which values were exposed to the operator transcript and advised to rotate them. This is an operational note for the owner, not a repository fact; the values are not repeated here.
 
+### Repository visibility and plan limits
+
+Observed through `gh api` on 2026-12-16: `constant-learning`, `infrastructure-helios` and `overflow` are public repositories, and `olympus` is private. The organization is on the Free plan. For `olympus`, the branch protection, rulesets and rules-for-branch endpoints all answer HTTP 403 "Upgrade to GitHub Pro or make this repository public", so no branch protection or ruleset can be enabled there on this plan. For the public repositories these features exist on the Free plan but are not enabled (`constant-learning` `main` has no protection, section 7), so the ARCH-09 remedy for Constant Learning needs a settings change, not a plan upgrade.
+
 ### Third Terraform root
 
 The remote state container also holds `wisewizard.tfstate` (6 resources, one of them `data.kubernetes_secret_v1.cloudflare_origin`). The names resemble the `wisewizard-config-*` ConfigMaps seen in `apps-production`, so this root probably manages them; that is inferred from names only. The state was inspected only for addresses, so the namespace of its resources is unknown, and the link between this root and the `wisewizard` repository in `olympus/docs/foundation/inventory.md:14` is unconfirmed. If the inference holds, it is a further neighbor of Constant Learning that section 8 does not list.
