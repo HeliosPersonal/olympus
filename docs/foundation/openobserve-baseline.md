@@ -6,7 +6,7 @@ Read-only baseline for `platform-foundation/T4`. T5 to T9 read the criteria bloc
 
 | Field | Value |
 |---|---|
-| Owner | Olympus owner (confirmed with `agree criteria` in chat, 2026-12-16T20:49:40Z) |
+| Owner | Viacheslav Melnichenko (confirmed with `agree criteria` in chat, 2026-12-16T20:49:40Z) |
 | Scope | `helios cluster, read-only` |
 | Observation timestamp (UTC) | 2026-12-16T16:37:46Z |
 | Method | Repository files plus read-only live commands run by the agent. The owner authorised read-only cluster access in chat during this session on 2026-12-16 (their words: reads are always free) and provided the SSH key for `ssh k3s`; that chat is the only record of the authorisation. Commands and output timestamps (UTC): `kubectl --context helios describe node k3s-01`, `top node`, `get pvc -A` and `top pods -A` at 16:37:39Z; Alloy pod start time and a read of the Alloy `/metrics` endpoint through the API server proxy at 16:37:46Z; `ssh k3s df -h /` at 16:37:15Z. No write and no Grafana Cloud access. Raw output is not stored in the repository. |
@@ -112,15 +112,15 @@ Findings:
 
 ## 6. Criteria (Q5)
 
-The owner confirmed this block in chat with the message `agree criteria` at 2026-12-16T20:49:40Z; the confirmation message carried no personal name, so the role is recorded. The values below are the card defaults, applied under the derivation rules; no measured value replaced a default.
+The owner confirmed this block in chat with the message `agree criteria` at 2026-12-16T20:49:40Z; the confirmation message carried no name, so the owner gave it in a following chat message. The values below are the card defaults, applied under the derivation rules; no measured value replaced a default.
 
 ```json
 {
   "schema": "openobserve-criteria/v1",
-  "owner": "Olympus owner",
+  "owner": "Viacheslav Melnichenko",
   "measuredAt": "2026-12-16T16:37:46Z",
   "measurementRefs": {"node": "section 5(b) live rows; 24 h p95 held in U-02", "openobserve": "U-04", "ingest": "section 5(b) Alloy counters; peak rates held in U-03"},
-  "agreedBy": "Olympus owner",
+  "agreedBy": "Viacheslav Melnichenko",
   "agreedAt": "2026-12-16T20:49:40Z",
   "node": {"cpuRequestRatioMax": 0.8, "memoryRequestRatioMax": 0.8, "memoryWorkingSetP95RatioMax": 0.8, "diskUsedRatioMax": 0.8},
   "openobserve": {"cpuRequestMilli": 250, "cpuLimitMilli": 1000, "memoryRequestMi": 512, "memoryLimitMi": 1536, "pvcSizeGi": 20, "pvcUsedRatioMax": 0.7, "retentionDays": 14},
