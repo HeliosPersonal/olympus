@@ -4,6 +4,8 @@ Olympus is a product for developing, releasing and maintaining personal projects
 
 ## Naming proposal
 
+The staging examples below (`.../environments/staging/`, `constant-learning-staging`, `examples/targets.json`) illustrate the convention for a project that has a staging target. Constant Learning has none: the [topology reconciliation](topology-reconciliation.md) records a production-only route and no object in `apps-staging`.
+
 The GitHub organization inventory currently shows `constant-learning`, `infrastructure-helios`, `jobhunter`, `olympus`, `overflow`, `sentra` and `wisewizard`. The current infrastructure repository mixes a category with a proper name. Keep the two concepts separate where we can:
 
 | Concept | Proposed convention | Example |
