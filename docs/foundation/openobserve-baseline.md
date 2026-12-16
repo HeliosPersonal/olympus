@@ -9,7 +9,7 @@ Read-only baseline for `platform-foundation/T4`. T5 to T9 read the criteria bloc
 | Owner | Olympus owner (confirmed with `agree criteria` in chat, 2026-12-16T20:49:40Z) |
 | Scope | `helios cluster, read-only` |
 | Observation timestamp (UTC) | 2026-12-16T16:37:46Z |
-| Method | Repository files plus read-only live commands run by the agent. The owner authorised read-only cluster access in chat on 2026-12-16 (reads are always free) and provided the SSH key for `ssh k3s`. Commands and output timestamps (UTC): `kubectl --context helios describe node k3s-01`, `top node`, `get pvc -A` and `top pods -A` at 16:37:39Z; Alloy pod start time and a read of the Alloy `/metrics` endpoint through the API server proxy at 16:37:46Z; `ssh k3s df -h /` at 16:37:15Z. No write and no Grafana Cloud access. Raw output is not stored in the repository. |
+| Method | Repository files plus read-only live commands run by the agent. The owner authorised read-only cluster access in chat during this session on 2026-12-16 (their words: reads are always free) and provided the SSH key for `ssh k3s`; that chat is the only record of the authorisation. Commands and output timestamps (UTC): `kubectl --context helios describe node k3s-01`, `top node`, `get pvc -A` and `top pods -A` at 16:37:39Z; Alloy pod start time and a read of the Alloy `/metrics` endpoint through the API server proxy at 16:37:46Z; `ssh k3s df -h /` at 16:37:15Z. No write and no Grafana Cloud access. Raw output is not stored in the repository. |
 
 Citations are written `infrastructure-helios/<path>:<line>` and point at `main` at commit `437b8fe`. Paths below that start with `docs/` are Olympus files.
 
@@ -51,7 +51,7 @@ Scope vocabulary: `platform` (Alloy-owned scrapes S01 to S06), `overflow-apps` (
 | S10 | Pod logs for `overflow-webapp` in `apps-staging` or `apps-production` (labels `level`, `module`) | `loki.source.kubernetes`, `infrastructure-helios/terraform/values/alloy-values.yaml:450` | overflow-apps | no (added by the T6 candidate relabel) | yes |
 | S11 | External heartbeat (new) | none today, `docs/ad.md:173` | platform | n/a | yes |
 
-S10 note: the namespace keep is `apps-staging|apps-production` (`infrastructure-helios/terraform/values/alloy-values.yaml:402`) and the app allowlist holds only `overflow-webapp` (`infrastructure-helios/terraform/values/alloy-values.yaml:410`). Live check on 2026-12-16 confirmed that only `overflow-webapp` is tailed, so Constant Learning pod logs are not collected today. Over 7 days the Alloy log writer sent 782 entries in total, consistent with that.
+S10 note: the namespace keep is `apps-staging|apps-production` (`infrastructure-helios/terraform/values/alloy-values.yaml:402`) and the app allowlist holds only `overflow-webapp` (`infrastructure-helios/terraform/values/alloy-values.yaml:410`). The live check recorded in `docs/foundation/topology-reconciliation.md` (HOLD-14, 2026-12-16) confirmed that only `overflow-webapp` is tailed, so Constant Learning pod logs are not collected today. Over 7 days the Alloy log writer sent 782 entries in total, consistent with that.
 
 ## 5. Node headroom (Q4)
 
@@ -73,7 +73,7 @@ Sources are the Terraform files; "var" means the value comes from a variable def
 | Headlamp (var defaults) | 100 | 500 | 128 | 256 | `infrastructure-helios/terraform/variables.tf:275` |
 | **Total declared** | **3200** | **12700** | **9984** | **36480** | sum of the rows above |
 
-Declared PVC sizes: PostgreSQL 100 Gi (`infrastructure-helios/terraform/variables.tf:74`), RabbitMQ 30 Gi (`infrastructure-helios/terraform/variables.tf:96`), Redis 15 Gi (`infrastructure-helios/terraform/variables.tf:175`), Redis Insight 256 Mi (`infrastructure-helios/terraform/redis.tf:210`), Ollama 40 Gi default (`infrastructure-helios/terraform/variables.tf:233`), where `ignore_changes` on the requests (`infrastructure-helios/terraform/ollama.tf:38`) explains the live 20 Gi. The committed `terraform/values/ollama-values.yaml` is generated and stale; the effective values are the variable defaults.
+Declared PVC sizes: PostgreSQL 100 Gi (`infrastructure-helios/terraform/variables.tf:74`), RabbitMQ 30 Gi (`infrastructure-helios/terraform/variables.tf:96`), Redis 15 Gi (`infrastructure-helios/terraform/variables.tf:175`), Redis Insight 256 Mi (`infrastructure-helios/terraform/redis.tf:210`), Ollama 40 Gi default (`infrastructure-helios/terraform/variables.tf:233`), where `ignore_changes` on the requests (`infrastructure-helios/terraform/ollama.tf:38`) is why Terraform does not reconcile the live 20 Gi PVC. The committed `terraform/values/ollama-values.yaml` is generated and stale; the effective values are the variable defaults.
 
 The declared total does not include the application workloads in `apps-production` and `apps-staging`, the ingress controller, or the Keycloak database, so it is lower than the live allocation in (b).
 
@@ -100,7 +100,7 @@ Alloy counters since that start, with the mean rate over the uptime (peaks are n
 | `prometheus_remote_storage_samples_total` | 41096761 | about 65.5 samples/s |
 | `prometheus_remote_storage_bytes_total` | 1562624736 | about 2490 B/s, about 0.20 GiB/day on the wire |
 | `otelcol_exporter_sent_spans_total` | 3640593 | about 5.8 spans/s (no byte counter exists) |
-| `loki_write_sent_entries_total` (substituted for the card's `otelcol_exporter_sent_log_records_total`, which this Alloy does not expose because no OTLP logs are sent) | 782 | about 0.001 entries/s |
+| `loki_write_sent_entries_total` (substituted for the card's `otelcol_exporter_sent_log_records_total`, which was not observed in the counters read; its existence is held in U-03) | 782 | about 0.001 entries/s |
 | `loki_write_sent_bytes_total` | 567712 | negligible (about 78 KB/day) |
 
 Findings:
@@ -161,5 +161,5 @@ No step in T5 to T9 exports, backfills, archives or retains old Grafana logs. Th
 | U-02 | 24 h p95 working set and CPU for the node | Needs 24 h of metrics from Grafana Cloud; `kubectl top` is a single sample | In Grafana Cloud Explore run `quantile_over_time(0.95, sum(container_memory_working_set_bytes{container!="",pod!=""})[24h:5m])` for memory (bytes; allocatable is 48170768 KiB x 1024 bytes) and `quantile_over_time(0.95, sum(rate(container_cpu_usage_seconds_total{container!="",pod!=""}[5m]))[24h:5m])` for CPU (cores; allocatable is 8), then divide by the allocatable values | T5 |
 | U-03 | Highest 5-minute rates over 7 days for samples, spans and log records | Alloy counters are cumulative; only the mean since 2026-12-09 is available | In Grafana Cloud Explore run `max_over_time(rate(prometheus_remote_storage_samples_total[5m])[7d:5m])`, `max_over_time(rate(otelcol_exporter_sent_spans_total[5m])[7d:5m])` and `max_over_time(rate(loki_write_sent_entries_total[5m])[7d:5m])`; also report whether `otelcol_exporter_sent_log_records_total` exists, because the card rule names it | none (defaults apply) |
 | U-04 | Daily storage volume of traces and the unit of the OpenObserve storage statistics | Trace bytes have no Alloy counter and no OpenObserve instance exists yet | After T5 or T7, run `kubectl --context helios -n monitoring exec openobserve-0 -- df -k /data` and `GET /api/default/streams` (read-only); the agent then applies the storage unit-band check from the T4 card | T7 |
-| U-05 | Whether OTLP producers set `olympus.scope` in `OTEL_RESOURCE_ATTRIBUTES` | Producer manifests live outside this repository | `kubectl --context helios get deploy -A -o yaml | grep -n OTEL_RESOURCE_ATTRIBUTES` (read-only, all namespaces) | T6 |
+| U-05 | Whether OTLP producers set `olympus.scope` in `OTEL_RESOURCE_ATTRIBUTES` | Producer manifests live outside this repository | `kubectl --context helios get deploy,sts,job,cronjob -A -o yaml | grep -n OTEL_RESOURCE_ATTRIBUTES` (read-only, all namespaces) | T6 |
 | U-06 | State and provider of the external heartbeat (S11) | Nothing in the repository or this baseline shows one today | Owner answer (not a command): the name of the external monitor, or confirmation that none exists | T8 |
