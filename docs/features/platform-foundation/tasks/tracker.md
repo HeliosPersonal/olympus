@@ -3,7 +3,7 @@
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
 | T1 | [Reconcile production-only topology against repository evidence](t1.md) | `olympus` | `metadata-only` | done | Result recorded in docs/foundation/topology-reconciliation.md: 16 live holds recorded; read-only live checks on 2026-12-16 closed 12 and narrowed 4 (HOLD-02, 08, 09, 15); legacy bypass (ARCH-09) still open. [PR 1](https://github.com/HeliosPersonal/olympus/pull/1). |
-| T2 | [Render the protected Constant Learning target and denied scopes](t2.md) | `helios` | `fixture-only` | todo | |
+| T2 | [Render the protected Constant Learning target and denied scopes](t2.md) | `helios` | `fixture-only` | in_progress | |
 | T3 | [Rehearse routing and rollback without a live infrastructure move](t3.md) | `helios` | `fixture-only` | todo | |
 | T4 | [Baseline telemetry coverage and single-node capacity](t4.md) | `olympus` | `metadata-only` | todo | |
 | T5 | [Render OpenObserve and prove restore of new telemetry](t5.md) | `helios` | `fixture-only` | todo | |
