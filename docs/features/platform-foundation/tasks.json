@@ -86,7 +86,7 @@
       "files_hint": [
         "tests/delivery/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/platform-foundation/tasks/t3.md",
       "dod": "Diff rendered revisions, verify restoration of the previous route, and record independently reviewed scope and risks. Record actual evidence and close after independent review.",
       "agents": [
