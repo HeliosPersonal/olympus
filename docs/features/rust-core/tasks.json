@@ -607,7 +607,7 @@
         "PA-08",
         "W02"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T13",
@@ -716,7 +716,7 @@
         "ARCH-05",
         "ARCH-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T15",

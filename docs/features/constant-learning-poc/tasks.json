@@ -71,7 +71,7 @@
       "traces": [
         "ARCH-09"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
@@ -111,7 +111,7 @@
       "traces": [
         "ARCH-10"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T4",
