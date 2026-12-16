@@ -12,7 +12,7 @@
       "files_hint": [
         "docs/foundation/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/platform-foundation/tasks/t1.md",
       "dod": "A pinned dependency matrix and source audit reproduce the production-only route without a standing staging target; no live writes. Record actual evidence and close after independent review.",
       "agents": [
