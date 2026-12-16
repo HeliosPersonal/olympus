@@ -173,7 +173,7 @@ No step targets `apps-staging`. Evidence:
 
 ## 10. Live holds (Q9)
 
-Every binding that the sections above mark as unverifiable appears once. Commands are read-only and run by the owner. `kubectl` commands use the Helios context.
+Every binding that the sections above mark as unverifiable appears once. Section 12 records which holds were closed or narrowed by read-only live checks after this document was first written. Commands are read-only and run by the owner. `kubectl` commands use the Helios context.
 
 | ID | Binding | Why not provable offline | Who can verify | Read-only command the owner runs |
 |---|---|---|---|---|
@@ -199,3 +199,41 @@ Cross-reference: IDs run from HOLD-01 to HOLD-16 with no gaps, and every ID is r
 ## 11. Preservation statement
 
 This document reconciles the accepted reports without changing them. `docs/foundation/inventory.md` (F01), `docs/foundation/deployment-ownership.md` (F02), `docs/foundation/refactoring.md` (F03) and `docs/foundation/layout.md` (F04) were not edited. The only file added by this card is `docs/foundation/topology-reconciliation.md`. The read-only checks above did not change any repository, GitHub setting, cluster or Terraform state.
+
+## 12. Live evidence addendum (2026-12-16, read-only)
+
+After the offline pass above, the owner confirmed that the Helios cluster is reachable from the operator machine and asked for the holds that read-only commands can settle. Only `get`, `logs`, `auth can-i`, `gh api` reads, `dig` and `curl` were run, with context `helios`. No Secret value was read. For `cloudflare-origin` only the public certificate expiry date was printed. Nothing was written. The original sections 1 to 11 are unchanged, so the table in section 10 shows the state before these checks.
+
+### Observed
+
+- `apps-production` holds Deployments `chat-svc`, `constant-learning`, `estimation-svc`, `notification-svc`, `overflow-webapp`, `profile-svc`, `searxng`, `stats-svc`, matching Services, and Ingresses including `constant-learning` (host `constant-learning.devoverflow.org`, TLS Secret `cloudflare-origin`).
+- Secrets in `apps-production`: `cloudflare-origin`, `constant-learning-infisical`, `ghcr-pull-secret`, `ibkr-basic-auth`, `infisical-credentials`, `infisical-creds`. ConfigMaps include `wisewizard-config-*` and `overflow-infra-config`. Names `ibkr-basic-auth`, `infisical-credentials`, `infisical-creds` and `wisewizard-config-*` are declared by no repository read in this card, so there are neighbors beyond section 8.
+- The `constant-learning` Deployment runs image `ghcr.io/heliospersonal/constant-learning@sha256:cc08431b57506f004fccdf966618ee831d9f9ff9fee1fa3cd44f58a6498c718b`, container port 8888, no `serviceAccountName` (the `default` ServiceAccount). Annotations record commit `1805979c483f96b3767ae951f73bf68d81af5d5a` (equal to GitHub `main`) and run number 50.
+- `apps-production` has no Role, no RoleBinding and no ServiceAccount other than `default`. Namespace-scoped access control does not exist. The cluster-level bindings are `cluster-admin` (`system:masters`), `headlamp-cluster-admin`, `headlamp-oidc-admins` (`cluster-admin`) and platform components. No identity limited to Constant Learning exists in the cluster.
+- `apps-staging` contains no Constant Learning object.
+- Secret `cloudflare-origin` exists in `infra-production` and `apps-production`. The `apps-production` certificate expires 2041-02-15 (`notAfter=Feb 15 15:47:00 2041 GMT`).
+- The `cloudflared` log on 2026-12-15T05:15:02Z shows tunnel configuration version 14. Both `*.devoverflow.org` and `devoverflow.org`, and a dedicated rule for `constant-learning.devoverflow.org`, route to `https://ingress-nginx-controller.ingress.svc.cluster.local:443` with `originServerName` `devoverflow.org`. The last rule is `http_status:404`.
+- Repository variable `PUBLIC_HOST` equals `constant-learning.devoverflow.org`. `dig +short CNAME` is empty and `dig +short A` returns 104.21.52.253 and 172.67.206.21.
+- The three most recent `ci-cd.yml` runs of `constant-learning` ended with success.
+
+### Status of the holds
+
+| ID | Status | Basis |
+|---|---|---|
+| HOLD-01 | Closed | Deployment, Service, Ingress and Secret `constant-learning-infisical` exist; digest above. |
+| HOLD-02 | Narrowed | Neighbors enumerated (more than section 8 lists). RBAC: none is scoped to the namespace, so access denial on neighbors cannot be shown for any identity limited to Constant Learning. |
+| HOLD-03 | Open | The runner host kubeconfig is not readable from the cluster. The cluster has no restricted identity, so the identity can only be cluster-wide today. The owner confirms it on the runner. |
+| HOLD-04 | Open | Reviewer identities not read. |
+| HOLD-05 | Closed | Value equals the documented host. |
+| HOLD-06 | Closed for the origin | Live `cloudflared` configuration v14 shows port 443 and origin server name `devoverflow.org`, which settles the port-80 versus 443 conflict in section 4. The dashboard view itself was not opened. A public probe from the operator machine failed at the TLS handshake (alert `access denied`), so the health endpoint is not confirmed. |
+| HOLD-07 | Narrowed | No CNAME is returned and the A answers are Cloudflare addresses. The record type in the zone stays a dashboard fact. |
+| HOLD-08, HOLD-09 | Open | Infisical data. |
+| HOLD-10 | Closed | Both Secrets exist; expiry 2041-02-15. |
+| HOLD-11, HOLD-12, HOLD-13 | Open | The `gh` token lacks `read:packages` and `admin:org`. |
+| HOLD-14, HOLD-15 | Open | Helm values and Terraform state were not read. |
+| HOLD-16 | Closed | Recent runs succeeded; run-number annotation 50. |
+
+### Effect on the findings
+
+- **ARCH-13.** No identity limited to Constant Learning exists, and the `default` ServiceAccount of `apps-production` is shared. Adopting the production Deployment in place requires a new ServiceAccount, Role and RoleBinding for Constant Learning plus a deploy credential bound to them. That is work for the render card (T2). The dedicated-namespace fallback is not needed yet, but the shared-namespace route is not proven.
+- **Port conflict.** Resolved to 443. The setup table at `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:21` is stale (pull request HeliosPersonal/infrastructure-helios#7).
