@@ -232,8 +232,13 @@ After the offline pass above, the owner confirmed that the Helios cluster is rea
 | HOLD-11 | Closed | After the owner granted `read:packages`, package `ghcr.io/heliospersonal/constant-learning` reads as `public`. |
 | HOLD-12 | Closed | The organization is on the Free plan; the organization rulesets API answers HTTP 403 "Upgrade to GitHub Team", so organization rulesets are not available on this plan and none can be listed or enforced. Repository-level `main` protection stays as observed in section 7. |
 | HOLD-13 | Closed | After the owner granted `admin:org`, group `HeliosRunners` (visibility `selected`) lists `constant-learning`, `infrastructure-helios` and `overflow`. The group has one online runner, `k3s-01`. |
-| HOLD-14, HOLD-15 | Open | Helm values and Terraform state were not read. |
+| HOLD-14 | Open | Helm values were not read. |
+| HOLD-15 | Narrowed | With a temporary read-only data role the owner granted and the operator removed afterwards, resource addresses (no values) were read from the remote state container `tfstate`. It holds three states: `infrastructure-helios`, `overflow` and `wisewizard`. `infrastructure-helios` contains `kubernetes_namespace.apps_production`, `kubernetes_namespace.apps_staging`, `kubernetes_secret_v1.cloudflare_origin` and `kubernetes_secret_v1.cloudflare_origin_monitoring`. `overflow` contains `kubernetes_secret_v1.cloudflare_origin_production` and `kubernetes_secret_v1.cloudflare_origin_staging`. Whether a `terraform plan` would change `apps-production` was not checked. |
 | HOLD-16 | Closed | Recent runs succeeded; run-number annotation 50. |
+
+### Third Terraform root
+
+The remote state container also holds `wisewizard.tfstate` (6 resources, one of them `data.kubernetes_secret_v1.cloudflare_origin`). This matches the `wisewizard-config-*` ConfigMaps seen in `apps-production`. The repository of that root was not read in this card, so it is a further neighbor of Constant Learning that offline evidence did not list in section 8.
 
 ### Access update
 
