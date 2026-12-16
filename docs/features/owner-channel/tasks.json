@@ -47,7 +47,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",
@@ -99,7 +99,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
@@ -124,6 +124,8 @@
         "crates/olympus-core/tests/owner_channel_render.rs",
         "crates/olympus-core/tests/workspace_layout.rs",
         "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/routes/mod.rs",
         "crates/olympus-api/src/testing.rs",
         "crates/olympus-api/tests/outbox_projection.rs",
         "crates/olympus-orchestrator/src/scheduler.rs",
@@ -166,9 +168,22 @@
         "AC-04"
       ],
       "files_hint": [
-        "crates/olympus-telegram/src/commands/",
+        "crates/olympus-core/Cargo.toml",
+        "crates/olympus-core/src/owner_channel/",
+        "crates/olympus-core/src/outbox/project.rs",
+        "crates/olympus-core/tests/owner_channel_commands.rs",
         "crates/olympus-api/src/owner_channel/",
-        "crates/olympus-api/tests/telegram_commands.rs"
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/tests/telegram_commands.rs",
+        "crates/olympus-api/tests/telegram_binding.rs",
+        "Cargo.toml",
+        "Cargo.lock",
+        "migrations/",
+        "portal/src/ui/telegram-account.tsx",
+        "portal/src/api/",
+        "portal/tests/telegram-preferences.spec.js",
+        "portal/playwright.config.js"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t4.md",
@@ -206,10 +221,15 @@
         "AC-05"
       ],
       "files_hint": [
-        "crates/olympus-telegram/src/actions/",
+        "crates/olympus-core/src/owner_channel/",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/tests/telegram_actions.rs",
-        "migrations/"
+        "migrations/",
+        "portal/src/api/provenance.ts",
+        "portal/src/api/client.ts",
+        "portal/src/ui/provenance-banner.tsx",
+        "portal/src/ui/poc-run.tsx",
+        "portal/tests/provenance-banner.test.js"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t5.md",
@@ -248,10 +268,18 @@
         "AC-06"
       ],
       "files_hint": [
-        "crates/olympus-telegram/src/production/",
+        "crates/olympus-core/src/owner_channel/",
+        "crates/olympus-core/tests/owner_channel_production.rs",
+        "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/tests/telegram_production.rs",
-        "portal/src/",
-        "portal/tests/telegram-approval.spec.js"
+        "migrations/",
+        "portal/src/ui/approval-page.tsx",
+        "portal/src/api/",
+        "portal/src/main.jsx",
+        "portal/tests/telegram-approval.spec.js",
+        "portal/playwright.config.js",
+        "tests/fixtures/rust-api/",
+        "crates/olympus-api/examples/poc_fixture.rs"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t6.md",
@@ -290,7 +318,9 @@
       ],
       "files_hint": [
         "crates/olympus-telegram/tests/owner_channel_e2e.rs",
-        "tests/fixtures/telegram-api/"
+        "crates/olympus-telegram/tests/support/",
+        "tests/fixtures/telegram-api/",
+        "docs/features/owner-channel/evidence/"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t7.md",

@@ -11,7 +11,11 @@
       ],
       "files_hint": [
         "crates/olympus-core/src/workflow/",
-        "crates/olympus-core/tests/analyst_brief.rs"
+        "crates/olympus-core/tests/analyst_brief.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-core/src/testing.rs",
+        "migrations/",
+        "tests/fixtures/analyst-brief/"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t1.md",
@@ -51,7 +55,14 @@
       ],
       "files_hint": [
         "crates/olympus-orchestrator/src/worktrees/",
-        "crates/olympus-orchestrator/tests/role_worktrees.rs"
+        "crates/olympus-orchestrator/tests/role_worktrees.rs",
+        "crates/olympus-orchestrator/src/lib.rs",
+        "crates/olympus-orchestrator/Cargo.toml",
+        "crates/olympus-core/src/workflow/scope.rs",
+        "crates/olympus-core/tests/scope_rules.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "migrations/",
+        "Cargo.lock"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t2.md",
@@ -90,9 +101,17 @@
       ],
       "files_hint": [
         "crates/olympus-core/src/agent_contract/",
+        "crates/olympus-core/src/redact/",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-core/tests/agent_contract.rs",
+        "crates/olympus-core/Cargo.toml",
         "crates/olympus-runner/",
         "tests/fixtures/agent-clients/",
-        "images/agent/"
+        "images/agent/",
+        "migrations/",
+        "Cargo.toml",
+        "Cargo.lock"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t3.md",
@@ -137,7 +156,21 @@
       "files_hint": [
         "crates/olympus-orchestrator/src/kubernetes/",
         "crates/olympus-orchestrator/tests/job_boundaries.rs",
-        "tests/fixtures/agent-jobs/"
+        "tests/fixtures/agent-jobs/",
+        "crates/olympus-orchestrator/src/lib.rs",
+        "crates/olympus-orchestrator/src/main.rs",
+        "crates/olympus-orchestrator/Cargo.toml",
+        "crates/olympus-core/src/accounts/",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-api/src/agent/",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/src/lib.rs",
+        "crates/olympus-api/Cargo.toml",
+        "crates/olympus-api/tests/agent_credentials.rs",
+        "migrations/",
+        "Cargo.toml",
+        "Cargo.lock"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t4.md",
@@ -179,7 +212,20 @@
       "files_hint": [
         "crates/olympus-core/src/tools/",
         "crates/olympus-api/src/tools/",
-        "crates/olympus-api/tests/scoped_tools.rs"
+        "crates/olympus-api/tests/scoped_tools.rs",
+        "crates/olympus-core/tests/tools_unit.rs",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-core/Cargo.toml",
+        "crates/olympus-api/src/lib.rs",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/src/routes/machine.rs",
+        "crates/olympus-api/src/auth/",
+        "crates/olympus-api/Cargo.toml",
+        "migrations/",
+        "tests/fixtures/github/",
+        "Cargo.toml",
+        "Cargo.lock"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t5.md",
@@ -219,7 +265,11 @@
       ],
       "files_hint": [
         "crates/olympus-orchestrator/src/tools/",
-        "crates/olympus-orchestrator/tests/tool_reconciliation.rs"
+        "crates/olympus-orchestrator/tests/tool_reconciliation.rs",
+        "crates/olympus-orchestrator/src/lib.rs",
+        "crates/olympus-orchestrator/src/main.rs",
+        "crates/olympus-orchestrator/Cargo.toml",
+        "migrations/"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t6.md",
@@ -260,7 +310,14 @@
       "files_hint": [
         "crates/olympus-core/src/evidence/",
         "crates/olympus-orchestrator/src/verification/",
-        "crates/olympus-orchestrator/tests/paired_verification.rs"
+        "crates/olympus-orchestrator/tests/paired_verification.rs",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-orchestrator/src/lib.rs",
+        "crates/olympus-orchestrator/Cargo.toml",
+        "migrations/",
+        "Cargo.toml",
+        "Cargo.lock"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t7.md",
@@ -300,7 +357,15 @@
       "files_hint": [
         "crates/olympus-core/src/findings/",
         "crates/olympus-orchestrator/src/workflow/",
-        "crates/olympus-orchestrator/tests/rework.rs"
+        "crates/olympus-orchestrator/tests/rework.rs",
+        "crates/olympus-core/src/workflow/agent_graph.rs",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-core/tests/findings_classify.rs",
+        "crates/olympus-core/tests/agent_graph.rs",
+        "crates/olympus-orchestrator/src/lib.rs",
+        "crates/olympus-api/src/bin/olympus-admin.rs",
+        "migrations/"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t8.md",
@@ -342,7 +407,16 @@
         "crates/olympus-runner/",
         "crates/olympus-api/",
         "migrations/",
-        "portal/src/"
+        "portal/src/",
+        "crates/olympus-core/src/usage/",
+        "crates/olympus-core/src/accounts/",
+        "crates/olympus-core/src/lib.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-core/tests/usage.rs",
+        "portal/tests/usage-format.test.js",
+        "portal/tests/cost-labels.spec.js",
+        "portal/playwright.config.js",
+        "tests/fixtures/rust-api/"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t9.md",
@@ -385,7 +459,22 @@
       "files_hint": [
         "portal/tests/poc-agent-run.spec.js",
         "crates/olympus-orchestrator/tests/agent_slice.rs",
-        "tests/fixtures/poc-agent-run/"
+        "tests/fixtures/poc-agent-run/",
+        "crates/olympus-orchestrator/src/slice/",
+        "crates/olympus-orchestrator/examples/agent_slice_fixture.rs",
+        "crates/olympus-orchestrator/src/lib.rs",
+        "crates/olympus-orchestrator/Cargo.toml",
+        "crates/olympus-api/src/delivery/",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/src/lib.rs",
+        "crates/olympus-core/src/evidence/",
+        "tests/fixtures/agent-clients/",
+        "portal/src/api/",
+        "portal/src/ui/",
+        "portal/playwright.config.js",
+        "portal/package.json",
+        "portal/package-lock.json",
+        "portal/README.md"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t10.md",

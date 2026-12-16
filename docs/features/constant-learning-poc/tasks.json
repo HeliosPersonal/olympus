@@ -31,7 +31,7 @@
         "PR-07",
         "ARCH-13"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",
@@ -381,7 +381,10 @@
       "files_hint": [
         "tests/",
         "crates/olympus-orchestrator/tests/",
-        "portal/tests/"
+        "crates/olympus-orchestrator/Cargo.toml",
+        "crates/olympus-api/examples/",
+        "portal/tests/",
+        "portal/playwright.config.js"
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t10.md",

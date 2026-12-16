@@ -513,6 +513,7 @@
         "crates/olympus-core/src/capacity/",
         "crates/olympus-core/src/storage/claims.rs",
         "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-core/tests/postgres_schema.rs",
         "crates/olympus-core/src/workflow/semantics.rs",
         "crates/olympus-core/src/workflow/start_run.rs",
         "crates/olympus-core/src/lib.rs",
@@ -548,7 +549,7 @@
         "ARCH-03",
         "ARCH-18"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T12",
@@ -577,7 +578,8 @@
         "crates/olympus-api/Cargo.toml",
         "migrations/",
         "portal/src/",
-        "portal/tests/task-intake.spec.js"
+        "portal/tests/task-intake.spec.js",
+        "portal/tests/rust-client.test.js"
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t12.md",
