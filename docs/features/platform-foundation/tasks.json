@@ -159,7 +159,7 @@
         "terraform/",
         "tests/delivery/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/platform-foundation/tasks/t5.md",
       "dod": "Backend-free Terraform validation, pinned Helm render and isolated backup/restore test. Record actual evidence and close after independent review.",
       "agents": [
