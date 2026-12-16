@@ -1,0 +1,201 @@
+# Topology reconciliation: Constant Learning production-only route
+
+Card: `docs/features/platform-foundation/tasks/t1.md` (platform-foundation/T1, AC-01).
+
+## 1. Header
+
+- Observation date (UTC): 2026-12-16
+- Operator: fast-tier explorer (Claude Code, `haiku`) for platform-foundation/T1
+- Statement: read-only, no live writes. No `kubectl`, Terraform, GitHub write, workflow dispatch, secret value or Terraform state content was read. Read-only `gh api`, `dig +short`, `git` and file reads were used.
+- Card branch base: `4422d9c77d3e5786128d73ea1cd52ddc715bd1ac`.
+- Olympus local `HEAD` at observation time: `dfed8e516b2f3586c49c2d38b39e7d573342432f` (the `chore: start platform-foundation/T1` commit on the card branch). This `HEAD` moves as the branch gets commits; the value above is pinned to the observation time.
+- Citation format: `` `<checkout>/<path>:<line>` ``, where `<checkout>` is `infrastructure-helios`, `constant-learning`, `overflow` or `olympus`, relative to `/Users/vmelnichenko/personal/`. Ranges `:a-b` cite the first line of the range.
+
+## 2. Dependency matrix (Q1)
+
+| GitHub slug | Checkout | Local `HEAD` (`git rev-parse HEAD`) | Cached `origin/main` | GitHub `main` (`gh api repos/<slug>/commits/main`) | F01 baseline | Drift in watched paths (`git diff --name-only <baseline> HEAD -- .github k8s terraform tools/deployment`) |
+|---|---|---|---|---|---|---|
+| `HeliosPersonal/infrastructure-helios` | `infrastructure-helios/` | `ef6d2b4000ccda70283d312373c792fffb912f2a` | `f8e29556cc867715b8815c3f7de2f4ed9f08f282` | `f8e29556cc867715b8815c3f7de2f4ed9f08f282` | `ef6d2b4000ccda70283d312373c792fffb912f2a` (`ef6d2b4`) | none |
+| `HeliosPersonal/constant-learning` | `constant-learning/` | `c4a8f6acfade002ee713a7dae3f83b0c6406a5fd` | `721adb1bee0536c55bf2b02755ebd8501afac596` (stale) | `1805979c483f96b3767ae951f73bf68d81af5d5a` | `c4a8f6acfade002ee713a7dae3f83b0c6406a5fd` (`c4a8f6a`) | none |
+| `HeliosPersonal/overflow` | `overflow/` | `efcd30a181d03d79146b297a3aa21b51275eb2cf` | `9d31c288284b3d2a0036bebb64809aafcd41e63e` | `9d31c288284b3d2a0036bebb64809aafcd41e63e` | `efcd30a181d03d79146b297a3aa21b51275eb2cf` (`efcd30a`) | none |
+| `HeliosPersonal/olympus` | `olympus/` (this repository) | `dfed8e516b2f3586c49c2d38b39e7d573342432f` | `4422d9c77d3e5786128d73ea1cd52ddc715bd1ac` | `4422d9c77d3e5786128d73ea1cd52ddc715bd1ac` | `c0bc03056672d7e3668f91062d626e9e08d4b071` (`c0bc030`) | none |
+
+Notes:
+
+- All 40-hex SHAs resolved. No `HOLD` row is needed for SHAs because every `gh api` call returned a commit.
+- Current means the GitHub `main` SHA, as the card requires. Facts below are cited from the local `HEAD`, which equals the F01 baseline for the three siblings.
+- The cached `origin/main` of `constant-learning` (`721adb1`) lags GitHub `main` (`1805979`). It was not refreshed because this card does not fetch into sibling checkouts.
+- Remote drift that does not change a cited fact:
+  - Helios GitHub `main` is 3 commits ahead of local `HEAD`. Changed files: `terraform/variables.tf` (hunk at line 236 onward, 4 lines added and 4 removed) and `terraform/terraform.tfvars.example` (4 and 4). Neither file is cited in this document, and the hunk does not touch `variables.tf` lines 27 to 30 cited by F01.
+  - `constant-learning` GitHub `main` (merge of PR #5, `fix/db-infisical-resilience`) and `overflow` GitHub `main` (4 merge commits, last `9d31c28`): the compare API reports 0 changed files against local `HEAD`, so the trees are identical.
+- F01 recorded Olympus GitHub `main` as `83014b0e` on 2026-12-12. The observation above is `4422d9c`. This is a later state, not a cited-fact drift.
+- Local working trees: `infrastructure-helios`, `constant-learning` and `overflow` are clean. `olympus` has only the untracked `.codex/` directory.
+
+## 3. Constant Learning production target (Q2)
+
+| Item | Observed value | Citation | Card expectation | Result |
+|---|---|---|---|---|
+| Namespace | `apps-production` | `constant-learning/k8s/overlays/production/kustomization.yaml:3`, `constant-learning/tools/deployment/deploy.py:16` | `apps-production` | Confirmed |
+| Deployment | `constant-learning` | `constant-learning/k8s/base/deployment.yaml:4` | `constant-learning` | Confirmed |
+| Service | `constant-learning` (type `ClusterIP`) | `constant-learning/k8s/base/service.yaml:4`, `constant-learning/k8s/base/service.yaml:12` | `constant-learning` | Confirmed |
+| Ingress | `constant-learning` (class `nginx`) | `constant-learning/k8s/overlays/production/ingress.yaml:4`, `constant-learning/k8s/overlays/production/ingress.yaml:6` | `constant-learning` | Confirmed |
+| Container port | `8888` (`containerPort`, `ASPNETCORE_URLS` `http://+:8888`) | `constant-learning/k8s/base/deployment.yaml:26`, `constant-learning/k8s/base/deployment.yaml:31`; Service `port` and `targetPort` at `constant-learning/k8s/base/service.yaml:10-11`; Ingress backend at `constant-learning/k8s/overlays/production/ingress.yaml:22` | `8888` | Confirmed |
+| Overlay path | `k8s/overlays/production` | `constant-learning/tools/deployment/deploy.py:119` | `k8s/overlays/production` | Confirmed |
+| Image path | `ghcr.io/heliospersonal/constant-learning` (lowercased owner) | `constant-learning/.github/workflows/ci-cd.yml:24`, `constant-learning/.github/workflows/ci-cd.yml:49`, `constant-learning/tools/deployment/deploy.py:80` | `ghcr.io/heliospersonal/constant-learning` | Confirmed |
+
+Additional facts used by later sections:
+
+- The base image is a placeholder, `ghcr.io/GITHUB_USERNAME/constant-learning:SHA_REPLACED_BY_CICD` (`constant-learning/k8s/base/deployment.yaml:24`). `deploy.py` appends the digest-pinned `images:` entry and the commit and run-number annotations to the production overlay (`constant-learning/tools/deployment/deploy.py:122-127`).
+- Replicas `1` and strategy `Recreate` (`constant-learning/k8s/base/deployment.yaml:10`, `:13`).
+- `envFrom` Secret `constant-learning-infisical` (`constant-learning/k8s/base/deployment.yaml:42`). `deploy.py` creates it from the three GitHub secrets (`constant-learning/tools/deployment/deploy.py:109-110`).
+- Staging overlay: `namespace: apps-staging` (`constant-learning/k8s/overlays/staging/kustomization.yaml:14`), `ASPNETCORE_ENVIRONMENT` `Staging` (`constant-learning/k8s/overlays/staging/patch-env.yaml:12`). No workflow or script applies this overlay (section 9).
+- Live existence of the Deployment, Service, Ingress and the bootstrap Secret in `apps-production`: HOLD-01. Live Deployment annotations and run history: HOLD-16.
+- The image is documented as a Public GHCR package (`constant-learning/docs/deployment.md:30`). Its visibility could not be read (HTTP 403, `read:packages` scope missing): HOLD-11.
+
+## 4. DNS and tunnel (Q3)
+
+| Item | Value | Citation | Status |
+|---|---|---|---|
+| Documented public host (`PUBLIC_HOST`) | `constant-learning.devoverflow.org` | `constant-learning/docs/deployment.md:54` | Documented. The repository variable `PUBLIC_HOST` exists (name observed through read-only `gh api`); its value was not read here. Value: HOLD-05. |
+| Documented tunnel origin | `https://ingress-nginx-controller.ingress.svc.cluster.local:443` | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:69` | Documented in two places. The Helios record is dated 2026-10-28 (`infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:67`). |
+| Documented origin server name | `devoverflow.org`, certificate verification on | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:70-71` | Documented. |
+| Local HTTP ConfigMap | Not an effective route | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:49` | The dashboard overrides the local ConfigMap. |
+| Source conflict | Setup table says the public hostname URL is `ingress-nginx-controller.ingress.svc.cluster.local:80` | `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:21` | The later dated section (`:69`, port 443) is treated as the record. The live dashboard value is HOLD-06. |
+| Public DNS answer | `dig +short constant-learning.devoverflow.org` returned two IPv4 answers: `104.21.52.253` and `172.67.206.21` | Command run in this card; no repository citation | Public answer only. The DNS record type and target are not proven offline: HOLD-07. |
+| Cloudflare dashboard state (routes, origin, health) | Not readable offline | `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:49` | HOLD-06. |
+
+The public Ingress host is the same value as the documented `PUBLIC_HOST`: `constant-learning/k8s/overlays/production/ingress.yaml:13` is a placeholder replaced by `constant-learning/tools/deployment/deploy.py:121`.
+
+## 5. Infisical references (Q4)
+
+Names and locations only. No values are recorded.
+
+| Reference | Documented value | Citation | Live state |
+|---|---|---|---|
+| Site | `https://eu.infisical.com` | `constant-learning/docs/deployment.md:34`; `constant-learning/k8s/base/deployment.yaml:35` (`INFISICAL_SITE_URL`) | Grant and project state: HOLD-08 |
+| Environment slug | `production` (the doc asks the operator to confirm the actual slug) | `constant-learning/docs/deployment.md:34` | Existence of the slug: HOLD-08 |
+| Path | `/app` | `constant-learning/docs/deployment.md:34`; `constant-learning/k8s/base/deployment.yaml:37` (`INFISICAL_SECRET_PATH`) | HOLD-08 |
+| Application key 1 | `CONNECTIONSTRINGS__CONSTANT_LEARNING` | `constant-learning/docs/deployment.md:38` | Key presence: HOLD-09 |
+| Application key 2 | `TELEGRAM__BOTTOKEN` | `constant-learning/docs/deployment.md:39` | HOLD-09 |
+| Application key 3 | `TELEGRAM__SECRETTOKEN` | `constant-learning/docs/deployment.md:40` | HOLD-09 |
+| Application key 4 | `TELEGRAM__WEBHOOKURL` (must equal the public host) | `constant-learning/docs/deployment.md:41` | HOLD-09 |
+| Application key 5 | `TELEGRAM__MINIAPPURL` | `constant-learning/docs/deployment.md:42` | HOLD-09 |
+| GitHub secret name | `INFISICAL_CLIENT_ID` | `constant-learning/docs/deployment.md:25`; `constant-learning/.github/workflows/ci-cd.yml:98` | Name observed in repository secrets (read-only `gh api` name list). Value not read. |
+| GitHub secret name | `INFISICAL_CLIENT_SECRET` | `constant-learning/docs/deployment.md:26`; `constant-learning/.github/workflows/ci-cd.yml:99` | Name observed. Value not read. |
+| GitHub secret name | `INFISICAL_PROJECT_ID` | `constant-learning/docs/deployment.md:27`; `constant-learning/.github/workflows/ci-cd.yml:100` | Name observed. The project ID value and identity grants: HOLD-08. |
+| Bootstrap Secret name | `constant-learning-infisical` with the three `INFISICAL_*` keys | `constant-learning/tools/deployment/deploy.py:109-110`; `constant-learning/k8s/base/deployment.yaml:42` | Live existence: HOLD-01 |
+| Required mode | `INFISICAL_REQUIRED` = `true` | `constant-learning/k8s/base/deployment.yaml:33`; `constant-learning/docs/deployment.md:46` | Repository fact |
+
+Other observations:
+
+- The repository secret names observed through read-only `gh api` are `CONNECTIONSTRINGS__CONSTANT_LEARNING`, `IDENTITY__CONTENTEDITORTELEGRAMUSERIDS__0`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID`, `TELEGRAM__BOTTOKEN`, `TELEGRAM__MINIAPPURL`, `TELEGRAM__SECRETTOKEN` and `TELEGRAM__WEBHOOKURL`. `KUBECONFIG` is absent (named lookup returned HTTP 404).
+- `constant-learning/docs/deployment.md:30` says the workflow does not read `CONNECTIONSTRINGS__*` or `TELEGRAM__*` repository secrets. The workflow reads only the `INFISICAL_*` names (`constant-learning/.github/workflows/ci-cd.yml:98-100`), so this is consistent. The secret names are still present at repository level.
+- The name `IDENTITY__CONTENTEDITORTELEGRAMUSERIDS__0` is not mentioned in any file under `constant-learning/`. It is an undocumented repository secret name for the owner to classify.
+- The environment `production` has no environment-level secrets or variables (read-only `gh api` returned empty lists).
+- `constant-learning/docs/deployment.md:34` documents the Infisical identity as having read access to the environment and path. Whether that holds: HOLD-08.
+
+## 6. TLS (Q5)
+
+The chain has three links.
+
+1. Source (Helios, `infra-production`). Terraform creates Secret `cloudflare-origin` of type `kubernetes.io/tls` in namespace `infra-production`: `infrastructure-helios/terraform/ingress.tf:57` (resource), `:59` (name), `:60` (namespace). The certificate and key come from local files through `filebase64` (`infrastructure-helios/terraform/ingress.tf:65-68`). The contents are not read here.
+2. Copy (Overflow, `apps-production`). Overflow Terraform reads the source Secret (`overflow/terraform/main.tf:24`, `:27` for namespace `infra-production`) and writes the same-named Secret into `apps-production`: `overflow/terraform/main.tf:49` (resource), `:52` (namespace from `local.namespace_production`). The namespace local comes from Helios remote state (`overflow/terraform/data.tf:41`). The copy is applied by Overflow's Terraform job (section 7).
+3. Consumption (Constant Learning). The production Ingress uses `secretName: cloudflare-origin` (`constant-learning/k8s/overlays/production/ingress.yaml:11`) for the host in `:10`. The deploy script only checks that the Secret exists before any change (`constant-learning/tools/deployment/deploy.py:185`). The repository states the same (`constant-learning/docs/deployment.md:56`).
+
+Documented, not verified: the origin certificate covers the apex and wildcard and expires on 2041-02-15 (`infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:74`). Certificate expiry from the live Secret, and the live Secret presence in `infra-production` and `apps-production`: HOLD-10.
+
+## 7. Legacy deploy triggers (Q6)
+
+| Trigger and workflow | GitHub environment | Approval gate documented | Can deploy to `apps-production` without owner approval | Notes |
+|---|---|---|---|---|
+| Push to `main`, `constant-learning/.github/workflows/ci-cd.yml` job `deploy-production` (`:4-6` trigger, `:74` condition, `:78` environment, `:82-84` concurrency, `:91-101` deploy step) | `production`. Observed through read-only `gh api`: no protection rules, `deployment_branch_policy` null, `can_admins_bypass` true. | None. `constant-learning/docs/deployment.md:52` says not to add required reviewers for automatic runs. `constant-learning/docs/deployment.md:60` says every push to `main` deploys and `workflow_dispatch` is not added. | **Yes.** | **Legacy bypass (ARCH-09).** `main` has no classic branch protection (HTTP 404) and no rulesets (empty list), observed through `gh api`. Documented intent at `constant-learning/docs/deployment.md:52` restricts the environment to protected `main`; the observed environment branch policy is null. The job `if` at `constant-learning/.github/workflows/ci-cd.yml:74` is the only ref guard. Org-level rulesets: HOLD-12. |
+| Push to `main` or manual `production` dispatch, `overflow/.github/workflows/ci-cd.yml` job `deploy-production` (`:4-7` push, `:15` dispatch, `:410-412` condition, `:414` environment, `:416-417` NAMESPACE and OVERLAY, `:479` `kubectl apply -k .`) | `production`. Observed: no protection rules, `can_admins_bypass` true. | None documented in the repository. | **Yes.** | Writes the Overflow workloads into `apps-production` (section 8). F02 records the same trigger (`olympus/docs/foundation/deployment-ownership.md:37`). |
+| Push to `development` or `main`, or manual dispatch, `overflow/.github/workflows/ci-cd.yml` job `terraform` (`:4-7`, `:15`, `:207-212` condition, `:215` environment, `:268-274` apply) | `production` for `main` refs, otherwise `staging` (`:215`). Observed `production`: no protection rules. | None documented. | **Yes** for `main` pushes; the apply runs `terraform apply -auto-approve tfplan` (`:274`). | Writes `apps-production` objects: the TLS copy (`overflow/terraform/main.tf:49-52`) and `overflow-infra-config` (`overflow/terraform/main.tf:174-177`). The root also contains staging and production, so a `development` run can change production objects (`olympus/docs/foundation/deployment-ownership.md:44`). Live state of this root: HOLD-15. |
+| Push to `main` touching `terraform/**` or `deploy.yml`, `infrastructure-helios/.github/workflows/deploy.yml` job `apply` (`:3-8` triggers, `:145` condition, `:146-147` environment, `:183` apply) | `production`. Observed: `required_reviewers` rule present, `custom_branch_policies` true, `protected_branches` false, `can_admins_bypass` false. | Yes: required reviewers (observed, `gh api`). | **No**, assuming the reviewer rule holds. Reviewer identities: HOLD-04. | Writes the `apps-production` Namespace object only (`infrastructure-helios/terraform/namespaces.tf:32-34`). Constant Learning workloads are not in this root. |
+
+Compare with F02 (`olympus/docs/foundation/deployment-ownership.md:33-37`). The F02 Constant Learning row matches the observed trigger, environment and overlay. The Helios apply and Overflow rows match F02 as well. The live approval state of each `production` environment is the part F02 leaves open.
+
+## 8. Neighboring workloads (Q7)
+
+Declared in `apps-production` by Overflow. The base files are cited. Live occupancy is HOLD-02.
+
+| Kind | Name | Citation |
+|---|---|---|
+| Deployment | `profile-svc` | `overflow/k8s/base/profile-svc/deployment.yaml:4` |
+| Deployment | `stats-svc` | `overflow/k8s/base/stats-svc/deployment.yaml:11` |
+| Deployment | `chat-svc` | `overflow/k8s/base/chat-svc/deployment.yaml:10` |
+| Deployment | `estimation-svc` | `overflow/k8s/base/estimation-svc/deployment.yaml:12` |
+| Deployment | `notification-svc` | `overflow/k8s/base/notification-svc/deployment.yaml:4` |
+| Deployment | `overflow-webapp` | `overflow/k8s/base/overflow-webapp/deployment.yaml:11` |
+| Deployment | `searxng` (no Ingress) | `overflow/k8s/base/searxng/deployment.yaml:13`; the production overlay includes it at `overflow/k8s/overlays/production/kustomization.yaml:24` |
+| ConfigMap | `app-config`, generated by the production overlay (`behavior: create`) | `overflow/k8s/overlays/production/kustomization.yaml:52-55` |
+| ConfigMap | `overflow-infra-config` | `overflow/terraform/main.tf:174-177` |
+| Secret | `cloudflare-origin` (copy of the Helios source) | `overflow/terraform/main.tf:49-52` |
+| Secret | `infisical-credentials` (base `infisical` component, included by the production overlay) | `overflow/k8s/base/infisical/secret.yaml:12`; `overflow/k8s/overlays/production/kustomization.yaml:20` |
+| Secret | `searxng-secret` (required by the SearXNG Deployment, created by CI) | `overflow/k8s/base/searxng/deployment.yaml:5`; `overflow/.github/workflows/ci-cd.yml:454` |
+| Secret | GHCR pull Secret (created by CI) | `overflow/.github/workflows/ci-cd.yml:445` |
+
+The seven Deployments match the card list. No Overflow object is named `constant-learning`.
+
+Alloy log collection (Helios):
+
+- Namespace rule keeps `apps-staging|apps-production`: `infrastructure-helios/terraform/values/alloy-values.yaml:402` (inside `discovery.relabel "pod_logs"` at `:396`).
+- A second rule keeps only pods whose `app` label is `overflow-webapp`: `infrastructure-helios/terraform/values/alloy-values.yaml:410`.
+- Consequence observed in source: Constant Learning pods (label `app: constant-learning`, `constant-learning/k8s/base/deployment.yaml:6`) are not matched by this rule. Live Alloy configuration: HOLD-14.
+
+## 9. Production-only route (Q8)
+
+Ordered route, each step cited.
+
+1. Push to `main` starts the workflow: `constant-learning/.github/workflows/ci-cd.yml:4-6`.
+2. Job `build-and-push`: checkout `:31`; Docker guard for the PostgreSQL tests `:38-39`; build `:41-42`; tests `:44-45`; lowercased owner `:47-49`; Buildx `:51`; GHCR login `:54-59`; build and push with tag `$GITHUB_SHA` `:61-69`; outputs `image` and `digest` `:23-25`.
+3. Job `deploy-production`: needs `build-and-push` `:73`; condition `refs/heads/main` on push `:74`; runner group `HeliosRunners` and labels `:76-77`; environment `production` `:78`; timeout `:79`; concurrency `constant-learning-production`, no cancel `:82-84`; checkout of the exact SHA `:86-90`; environment variables for `PUBLIC_HOST`, `KUBECONFIG` and the three `INFISICAL_*` names `:92-100`; run `python3 -u tools/deployment/deploy.py` `:101`.
+4. `deploy.py` `settings()`: push and `main` only `constant-learning/tools/deployment/deploy.py:72-73`; 40-hex SHA and `sha256:` digest `:78`; image must equal `ghcr.io/<lowercased repository>` `:80-82`; `PUBLIC_HOST` DNS syntax `:83-84`.
+5. `deploy()` `constant-learning/tools/deployment/deploy.py:176`: first GitHub `main` check, skip if stale `:178-180`; temporary directory `:181`; `prepare()` `:183`, which uses the `KUBECONFIG` secret or the runner `~/.kube/config` `:94-106`, writes the bootstrap Secret `:108-114`, substitutes the host `:116-121` and appends the digest and annotations `:122-127`; rendered-manifest check `:128-130`.
+6. Read-only cluster checks: namespace `:184`; `cloudflare-origin` existence `:185`; previous Deployment `:186-188`; second `main` and run-number check under the concurrency lock `:190-192`.
+7. Writes: Secret apply `:199`; manifests apply `:201`; rollout wait of 8 minutes `:203`; Deployment image check `:204-207`.
+8. HTTPS health: `health(host)` `:209`; function `constant-learning/tools/deployment/deploy.py:136-151`; path `/api/telegram/health` at `:140`; success requires HTTP 200 and `status` = `healthy`.
+9. Failure path: diagnostics without environment or Secret values `:211-213`; final error output `:218-226`.
+
+The runner group that step 3 selects (`HeliosRunners`, `constant-learning/docs/deployment.md:50`) is not verified: HOLD-13.
+
+No step targets `apps-staging`. Evidence:
+
+- `grep -rn "apps-staging" constant-learning/.github constant-learning/tools/deployment` returned no lines (exit 1, no matches).
+- The only `apps-staging` reference in the repository is `constant-learning/k8s/overlays/staging/kustomization.yaml:14`. No workflow applies that overlay; F02 records the same (`olympus/docs/foundation/deployment-ownership.md:45`).
+
+### Findings against ARCH-09 and ARCH-13 (stop conditions for the owner)
+
+- **ARCH-09 contradiction.** `olympus/docs/architecture-decisions.md:15` requires that the exact candidate gets explicit owner approval before any production deployment, and that the legacy main-to-production bypass be retired or gated before a live promotion. The observed route deploys to `apps-production` on every push to `main` with no approval gate (section 7). The repository documents this intent (`constant-learning/docs/deployment.md:52`, `:60`). The bypass is still open. This is a stop condition for the owner.
+- **ARCH-13 status.** `olympus/docs/architecture-decisions.md:19` keeps the shared namespace during the transition only if access denial on neighboring resources is proven before live cutover. Neighbors (section 8) are live in `apps-production`. Access denial is not proven offline: HOLD-02 and HOLD-03. The dedicated-namespace fallback is not decided here.
+- **ARCH-13 check passed.** No Constant Learning object was found in `apps-staging`: the repository grep is empty and no workflow applies the staging overlay. Helios declares `apps-staging` (`infrastructure-helios/terraform/namespaces.tf:9-11`). Live occupancy of `apps-staging`: HOLD-02.
+- **Environment policy drift.** `constant-learning/docs/deployment.md:52` asks for an environment restricted to protected `main`. Observed: no branch policy on the environment (`deployment_branch_policy` null) and no protection on `main`.
+
+## 10. Live holds (Q9)
+
+Every binding that the sections above mark as unverifiable appears once. Commands are read-only and run by the owner. `kubectl` commands use the Helios context.
+
+| ID | Binding | Why not provable offline | Who can verify | Read-only command the owner runs |
+|---|---|---|---|---|
+| HOLD-01 | Deployment, Service, Ingress `constant-learning` and Secret `constant-learning-infisical` exist in `apps-production`; live image digest | Cluster state | Helios platform operator | `kubectl --context helios -n apps-production get deploy,svc,ing,secret -o name` |
+| HOLD-02 | Live occupancy of `apps-production` by the Overflow objects in section 8, and RBAC scope (roles, bindings, service accounts) that would prove access denial on neighbors (ARCH-13) | Cluster state and RBAC | Helios platform operator | `kubectl --context helios -n apps-production get role,rolebinding,sa -o name` and `kubectl --context helios -n apps-production get deploy,cm,secret -o name` |
+| HOLD-03 | Kube context and identity used by the `HeliosRunners` runner when `KUBECONFIG` is absent (section 5, repository secret lookup 404) | Runner-local kubeconfig, not in the repository | Runner operator | On the runner: `kubectl config current-context` and `kubectl --context <context> --namespace apps-production auth can-i --list` |
+| HOLD-04 | Reviewer identities of the Helios `production` environment (one `User` reviewer entry observed) and whether any reviewer is the owner | Reviewer identities not in the read | Helios organization owner | `gh api repos/HeliosPersonal/infrastructure-helios/environments/production --jq '.protection_rules[] \| select(.type=="required_reviewers") \| .reviewers'` |
+| HOLD-05 | Value of repository variable `PUBLIC_HOST` (name observed only) | Value not read in this card | Constant Learning admin | `gh api repos/HeliosPersonal/constant-learning/actions/variables/PUBLIC_HOST --jq .value` |
+| HOLD-06 | Cloudflare public hostname for `constant-learning.devoverflow.org`: origin URL, origin server name, TLS verification, route precedence and tunnel health | Dashboard state; local ConfigMap is not effective | Cloudflare account owner | Zero Trust dashboard, read-only view; public probe: `curl -sS -o /dev/null -w '%{http_code}\n' https://constant-learning.devoverflow.org/api/telegram/health` |
+| HOLD-07 | DNS record type and target for the hostname (only the public A answers were observed) | Authoritative zone not read | Cloudflare account owner | `dig +short CNAME constant-learning.devoverflow.org` and `dig +short A constant-learning.devoverflow.org` |
+| HOLD-08 | Infisical: project ID value (GitHub secret `INFISICAL_PROJECT_ID`), existence of environment slug `production`, path `/app`, and the machine identity's read grant | Infisical project data; no token is used | Infisical project administrator | Infisical web UI, read-only view of project environments and machine identity grants. No command. |
+| HOLD-09 | Five application keys (section 5) exist under `production` `/app`, and `TELEGRAM__WEBHOOKURL` and `TELEGRAM__MINIAPPURL` match the public host | Only the key presence can be checked, and only inside Infisical | Infisical project administrator | Infisical web UI key list for `production` `/app`, names only, no values revealed |
+| HOLD-10 | Live Secret `cloudflare-origin` in `infra-production` and `apps-production`, and its certificate expiry (documented 2041-02-15) | Cluster and certificate state | Helios platform operator | `kubectl --context helios -n infra-production get secret cloudflare-origin -o name`, `kubectl --context helios -n apps-production get secret cloudflare-origin -o name`, and `kubectl --context helios -n apps-production get secret cloudflare-origin -o jsonpath='{.data.tls.crt}' \| base64 -d \| openssl x509 -noout -enddate` (public certificate only, no key read) |
+| HOLD-11 | GHCR package `ghcr.io/heliospersonal/constant-learning` is Public (required by `constant-learning/docs/deployment.md:30`) | Package visibility API returned HTTP 403 (needs `read:packages`) | GitHub organization owner | `gh api /orgs/HeliosPersonal/packages/container/constant-learning --jq .visibility` with a token that has `read:packages` |
+| HOLD-12 | Organization rulesets that may protect `main` of `constant-learning` (repository rulesets empty, classic protection 404 observed) | Organization-level rulesets not read | GitHub organization owner | `gh api orgs/HeliosPersonal/rulesets --jq '.[].name'` |
+| HOLD-13 | `HeliosRunners` runner group allows `constant-learning` (`constant-learning/docs/deployment.md:50`) | Runner group read needs `admin:org` scope (HTTP 403 observed) | GitHub organization owner | `gh api orgs/HeliosPersonal/actions/runner-groups --jq '.runner_groups[] \| {name, selected_repositories_url}'` with `admin:org` |
+| HOLD-14 | Live Alloy configuration matches `infrastructure-helios/terraform/values/alloy-values.yaml:396-412` | Live Helm release values | Helios platform operator | `helm --kube-context helios -n monitoring list -o name`, then `helm --kube-context helios -n monitoring get values <alloy-release>` |
+| HOLD-15 | Helios Terraform state contains the `apps_production` namespace and the Overflow TLS copy as declared; no pending plan changes to `apps-production` | Terraform state and remote state are not read in this card | Helios and Overflow Terraform operators with Azure access | `terraform -chdir=infrastructure-helios/terraform state list` filtered for `apps_production` and `cloudflare_origin` (addresses only) |
+| HOLD-16 | Live run history and run-number annotation on the Constant Learning Deployment | Actions history and cluster annotation | Platform engineer | `gh run list --repo HeliosPersonal/constant-learning --workflow ci-cd.yml --limit 5` and `kubectl --context helios -n apps-production get deploy constant-learning -o jsonpath='{.metadata.annotations}'` |
+
+Cross-reference: IDs run from HOLD-01 to HOLD-16 with no gaps, and every ID is referenced from the sections above. HOLD-01 is in sections 3 and 5. HOLD-02 and HOLD-03 are in sections 8 and 9. HOLD-04 and HOLD-12 are in section 7. HOLD-05, HOLD-06 and HOLD-07 are in section 4. HOLD-08 and HOLD-09 are in section 5. HOLD-10 is in section 6. HOLD-11 and HOLD-16 are in section 3. HOLD-13 is in section 9. HOLD-14 is in section 8. HOLD-15 is in section 7.
+
+## 11. Preservation statement
+
+This document reconciles the accepted reports without changing them. `docs/foundation/inventory.md` (F01), `docs/foundation/deployment-ownership.md` (F02), `docs/foundation/refactoring.md` (F03) and `docs/foundation/layout.md` (F04) were not edited. The only file added by this card is `docs/foundation/topology-reconciliation.md`. The read-only checks above did not change any repository, GitHub setting, cluster or Terraform state.
