@@ -222,16 +222,22 @@ After the offline pass above, the owner confirmed that the Helios cluster is rea
 |---|---|---|
 | HOLD-01 | Closed | Deployment, Service, Ingress and Secret `constant-learning-infisical` exist; digest above. |
 | HOLD-02 | Narrowed | Neighbors enumerated (more than section 8 lists). RBAC: none is scoped to the namespace, so access denial on neighbors cannot be shown for any identity limited to Constant Learning. |
-| HOLD-03 | Open | The runner host kubeconfig is not readable from the cluster. The cluster has no restricted identity, so the identity can only be cluster-wide today. The owner confirms it on the runner. |
-| HOLD-04 | Open | Reviewer identities not read. |
+| HOLD-03 | Narrowed | The runner group `HeliosRunners` has one online runner named `k3s-01` (labels `self-hosted`, `Linux`, `X64`), named `k3s-01`; its host is not confirmed. Its kubeconfig is not readable from here. The cluster has no restricted identity, so the identity can only be cluster-wide today. The kubeconfig user on the runner host stays to be confirmed. |
+| HOLD-04 | Closed | The only required reviewer of the Helios `production` environment is the operator account (type `User`), and administrators cannot bypass the rule. `prevent_self_review` is false, so the operator can approve their own deployment. |
 | HOLD-05 | Closed | Value equals the documented host. |
 | HOLD-06 | Narrowed | Live `cloudflared` configuration v14 settles origin URL, port 443 and origin server name `devoverflow.org`, which resolves the port-80 versus 443 conflict in section 4. TLS verification, route precedence and tunnel health remain open: the dashboard was not opened, and a public probe from the operator machine failed at the TLS handshake (alert `access denied`). |
 | HOLD-07 | Narrowed | No CNAME is returned and the A answers are Cloudflare addresses. The record type in the zone stays a dashboard fact. |
 | HOLD-08, HOLD-09 | Open | Infisical data. |
 | HOLD-10 | Closed | Both Secrets exist; expiry 2041-02-15. |
-| HOLD-11, HOLD-12, HOLD-13 | Open | The `gh` token lacks `read:packages` and `admin:org`. |
+| HOLD-11 | Closed | After the owner granted `read:packages`, package `ghcr.io/heliospersonal/constant-learning` reads as `public`. |
+| HOLD-12 | Closed | The organization is on the Free plan; the organization rulesets API answers HTTP 403 "Upgrade to GitHub Team", so organization rulesets are not available on this plan and none can be listed or enforced. Repository-level `main` protection stays as observed in section 7. |
+| HOLD-13 | Closed | After the owner granted `admin:org`, group `HeliosRunners` (visibility `selected`) lists `constant-learning`, `infrastructure-helios` and `overflow`. The group has one online runner, `k3s-01`. |
 | HOLD-14, HOLD-15 | Open | Helm values and Terraform state were not read. |
 | HOLD-16 | Closed | Recent runs succeeded; run-number annotation 50. |
+
+### Access update
+
+The owner refreshed the `gh` token of the operator account with `read:packages` and `admin:org` through the device flow. Reads in this section for HOLD-04, HOLD-11, HOLD-12 and HOLD-13 were made after that and wrote nothing.
 
 ### Effect on the findings
 
