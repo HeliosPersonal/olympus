@@ -74,7 +74,8 @@
         "portal/src/main.jsx",
         "portal/tests/telegram-binding.spec.js",
         "portal/playwright.config.js",
-        "tests/fixtures/rust-api/launch.mjs"
+        "tests/fixtures/rust-api/launch.mjs",
+        "crates/olympus-core/src/storage/schema.rs"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t2.md",
@@ -131,7 +132,8 @@
         "crates/olympus-api/tests/outbox_projection.rs",
         "crates/olympus-orchestrator/src/scheduler.rs",
         "crates/olympus-orchestrator/tests/metrics.rs",
-        "migrations/"
+        "migrations/",
+        "crates/olympus-core/src/storage/schema.rs"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t3.md",
@@ -156,7 +158,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T4",
@@ -184,7 +186,8 @@
         "portal/src/ui/telegram-account.tsx",
         "portal/src/api/",
         "portal/tests/telegram-preferences.spec.js",
-        "portal/playwright.config.js"
+        "portal/playwright.config.js",
+        "crates/olympus-core/src/storage/schema.rs"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t4.md",
@@ -209,7 +212,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",
@@ -230,7 +233,9 @@
         "portal/src/api/client.ts",
         "portal/src/ui/provenance-banner.tsx",
         "portal/src/ui/poc-run.tsx",
-        "portal/tests/provenance-banner.test.js"
+        "portal/tests/provenance-banner.test.js",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-api/src/routes/mod.rs"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t5.md",
@@ -256,7 +261,7 @@
         "PR-04",
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T6",
@@ -280,7 +285,9 @@
         "portal/tests/telegram-approval.spec.js",
         "portal/playwright.config.js",
         "tests/fixtures/rust-api/",
-        "crates/olympus-api/examples/poc_fixture.rs"
+        "crates/olympus-api/examples/poc_fixture.rs",
+        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-api/src/routes/mod.rs"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t6.md",
@@ -305,7 +312,7 @@
       "traces": [
         "ARCH-25a"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
@@ -318,10 +325,12 @@
         "AC-07"
       ],
       "files_hint": [
+        "Cargo.lock",
         "crates/olympus-telegram/tests/owner_channel_e2e.rs",
         "crates/olympus-telegram/tests/support/",
         "tests/fixtures/telegram-api/",
-        "docs/features/owner-channel/evidence/"
+        "docs/features/owner-channel/evidence/",
+        "crates/olympus-telegram/Cargo.toml"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t7.md",
@@ -347,7 +356,7 @@
         "PR-06",
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }

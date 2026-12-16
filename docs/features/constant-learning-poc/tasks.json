@@ -367,7 +367,7 @@
         "PA-06",
         "ARCH-11"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T10",
@@ -411,7 +411,7 @@
         "PA-03",
         "PA-04"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T11",
@@ -486,7 +486,7 @@
       "traces": [
         "ARCH-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T13",
@@ -521,7 +521,7 @@
       "traces": [
         "ARCH-13"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T14",
@@ -556,7 +556,7 @@
       "traces": [
         "ARCH-13"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T15",
@@ -591,7 +591,7 @@
       "traces": [
         "PR-07"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T16",
@@ -624,7 +624,7 @@
       "traces": [
         "PR-12"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }
