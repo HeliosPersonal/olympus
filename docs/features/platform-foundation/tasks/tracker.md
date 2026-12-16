@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Reconcile production-only topology against repository evidence](t1.md) | `olympus` | `metadata-only` | todo | |
+| T1 | [Reconcile production-only topology against repository evidence](t1.md) | `olympus` | `metadata-only` | in_progress | |
 | T2 | [Render the protected Constant Learning target and denied scopes](t2.md) | `helios` | `fixture-only` | todo | |
 | T3 | [Rehearse routing and rollback without a live infrastructure move](t3.md) | `helios` | `fixture-only` | todo | |
 | T4 | [Baseline telemetry coverage and single-node capacity](t4.md) | `olympus` | `metadata-only` | todo | |
