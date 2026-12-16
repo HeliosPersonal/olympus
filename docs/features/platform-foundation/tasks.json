@@ -47,7 +47,7 @@
         "terraform/",
         "tests/delivery/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/platform-foundation/tasks/t2.md",
       "dod": "Terraform formatting and backend-free validation, target render, and synthetic cross-project and approval denial assertions. Record actual evidence and close after independent review.",
       "agents": [
