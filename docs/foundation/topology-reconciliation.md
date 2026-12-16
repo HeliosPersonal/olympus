@@ -247,7 +247,7 @@ Observed through `gh api` on 2026-12-16: `constant-learning`, `infrastructure-he
 
 ### Changes made after the observation (2026-12-16)
 
-At the owner's request and with the owner's approval, three live changes were made through `gh api` with the owner's account. They are the first writes of this document and were made after sections 1 to 11 and the evidence above were recorded, so those parts describe the state before them.
+At the owner's request and with the owner's approval, three live changes were made through `gh api` with the owner's account. They change GitHub settings, not the repository files, and were made after sections 1 to 11 and the evidence above were recorded, so those parts describe the state before them.
 
 - `olympus` was made public by the owner (settings change in the GitHub interface). The history was scanned for token, key and password patterns before this note; only a `Password=<…>` placeholder matched.
 - `constant-learning`, environment `production`: required reviewer set to the owner, administrators cannot bypass, deployment branches limited to `main`. Read back afterwards: one reviewer, `can_admins_bypass` false, one branch policy `main`.
