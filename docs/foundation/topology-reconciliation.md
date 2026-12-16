@@ -202,7 +202,7 @@ This document reconciles the accepted reports without changing them. `docs/found
 
 ## 12. Live evidence addendum (2026-12-16, read-only)
 
-After the offline pass above, the owner confirmed that the Helios cluster is reachable from the operator machine and asked for the holds that read-only commands can settle. Only `get`, `logs`, `auth can-i`, `gh api` reads, `dig` and `curl` were run, with context `helios`. No Secret value was read. For `cloudflare-origin` only the public certificate expiry date was printed. The cluster, `gh api`, `dig` and `curl` checks wrote nothing. Separately, the operator opened the documentation pull request HeliosPersonal/infrastructure-helios#7 (open, not merged). The original sections 1 to 11 are unchanged, so the table in section 10 shows the state before these checks.
+After the offline pass above, the owner confirmed that the Helios cluster is reachable from the operator machine and asked for the holds that read-only commands can settle. Only `get`, `logs`, `auth can-i`, `gh api` reads, `dig` and `curl` were run, with context `helios`, plus a read of the Terraform remote state described under HOLD-15. No Secret value was printed or recorded. For `cloudflare-origin` only the public certificate expiry date was printed. The cluster, `gh api`, `dig` and `curl` checks wrote nothing. Separately, the operator opened the documentation pull request HeliosPersonal/infrastructure-helios#7, which the owner then approved and merged. The state read used a temporary read-only Azure data role that the owner approved and the operator removed afterwards; the grant and the removal are Azure access changes, not repository, cluster or Terraform state changes. The original sections 1 to 11 are unchanged, so the table in section 10 shows the state before these checks (superseded where this section says so, for example HOLD-15 and the statement at the top that no Terraform state content was read).
 
 ### Observed
 
@@ -232,12 +232,17 @@ After the offline pass above, the owner confirmed that the Helios cluster is rea
 | HOLD-11 | Closed | After the owner granted `read:packages`, package `ghcr.io/heliospersonal/constant-learning` reads as `public`. |
 | HOLD-12 | Closed | The organization is on the Free plan; the organization rulesets API answers HTTP 403 "Upgrade to GitHub Team", so organization rulesets are not available on this plan and none can be listed or enforced. Repository-level `main` protection stays as observed in section 7. |
 | HOLD-13 | Closed | After the owner granted `admin:org`, group `HeliosRunners` (visibility `selected`) lists `constant-learning`, `infrastructure-helios` and `overflow`. The group has one online runner, `k3s-01`. |
-| HOLD-14, HOLD-15 | Open | Helm values and Terraform state were not read. |
+| HOLD-14 | Open | Helm values were not read. |
+| HOLD-15 | Narrowed | With a temporary read-only data role the owner granted and the operator removed afterwards, the remote state container `tfstate` was downloaded to a private temporary file, and only resource addresses were printed or recorded (no value). The addresses below are filtered for namespace and `cloudflare_origin` names, as the original `state list` command in this row's source would be, and are not the full contents. It holds three states: `infrastructure-helios`, `overflow` and `wisewizard`. `infrastructure-helios` contains, among others, `kubernetes_namespace.apps_production`, `kubernetes_namespace.apps_staging`, `kubernetes_secret_v1.cloudflare_origin` and `kubernetes_secret_v1.cloudflare_origin_monitoring`. `overflow` contains, among others, `kubernetes_secret_v1.cloudflare_origin_production` and `kubernetes_secret_v1.cloudflare_origin_staging`. Whether a `terraform plan` would change `apps-production` was not checked, and the presence of an address does not show that the declared attributes match the live objects. `kubernetes_secret_v1.cloudflare_origin_monitoring` is conditional in the source (`infrastructure-helios/terraform/headlamp.tf:203`), so its real address carries an index. |
 | HOLD-16 | Closed | Recent runs succeeded; run-number annotation 50. |
+
+### Third Terraform root
+
+The remote state container also holds `wisewizard.tfstate` (6 resources, one of them `data.kubernetes_secret_v1.cloudflare_origin`). The names resemble the `wisewizard-config-*` ConfigMaps seen in `apps-production`, so this root probably manages them; that is inferred from names only. The state was inspected only for addresses, so the namespace of its resources is unknown, and the link between this root and the `wisewizard` repository in `olympus/docs/foundation/inventory.md:14` is unconfirmed. If the inference holds, it is a further neighbor of Constant Learning that section 8 does not list.
 
 ### Access update
 
-The owner refreshed the `gh` token of the operator account with `read:packages` and `admin:org` through the device flow. Reads in this section for HOLD-04, HOLD-11, HOLD-12 and HOLD-13 were made after that and wrote nothing.
+The owner refreshed the `gh` token of the operator account with `read:packages` and `admin:org` through the device flow. Reads in this section for HOLD-04, HOLD-11, HOLD-12 and HOLD-13 were made after that and wrote nothing. The Azure state read is described under HOLD-15.
 
 ### Effect on the findings
 
