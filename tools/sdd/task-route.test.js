@@ -51,6 +51,8 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
   const declared = {
     "rust-core": "platform-foundation/T6",
     "constant-learning-poc": ["owner-channel/T7", "platform-foundation/T9"],
+    // agent-delivery/T11 depends on constant-learning-poc/T5 (cross-package dep), so owner-channel cannot wait for it.
+    "owner-channel": "agent-delivery/T10",
   };
   const known = new Set();
   let prerequisite = null;
@@ -77,6 +79,27 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
     prerequisite = `${feature}/${manifest.tasks.at(-1).id}`;
   }
   assert.ok(count >= 50);
+  // Cross-package deps name an existing card, and package requires plus card deps form no cycle.
+  const edges = new Map();
+  const manifests = new Map();
+  for (const { slug, requires } of queue.packages) {
+    const manifest = JSON.parse(readFileSync(path.join(features, slug, "tasks.json"), "utf8"));
+    manifests.set(slug, manifest);
+    for (const task of manifest.tasks) {
+      const needs = [...task.deps.map((dep) => (dep.includes("/") ? dep : `${slug}/${dep}`)), ...[requires].flat().filter(Boolean)];
+      edges.set(`${slug}/${task.id}`, needs);
+    }
+  }
+  for (const [card, needs] of edges) for (const need of needs) assert.ok(edges.has(need), `${card} needs unknown card ${need}`);
+  const state = new Map();
+  const visit = (card) => {
+    assert.notEqual(state.get(card), "open", `dependency cycle through ${card}`);
+    if (state.get(card) === "done") return;
+    state.set(card, "open");
+    edges.get(card).forEach(visit);
+    state.set(card, "done");
+  };
+  [...edges.keys()].forEach(visit);
   assert.deepEqual(readdirSync(features).sort(), [...active].sort());
   const retired = [
     "durable-execution", "environment-integrations", "helios-delivery", "incident-triage",
@@ -191,6 +214,31 @@ test("cards, manifests and trackers agree and every product requirement is trace
     ...Array.from({ length: 10 }, (_, i) => `PA-${String(i + 1).padStart(2, "0")}`),
   ];
   assert.deepEqual(required.filter((id) => !traced.has(id)), []);
+});
+
+test("next honors a dependency on a card of another package", (t) => {
+  const { catalog } = createWorkspace(t);
+  const settle = (done) => {
+    for (const { slug } of queue.packages) {
+      const file = path.join(catalog, `docs/features/${slug}/tasks.json`);
+      const manifest = JSON.parse(readFileSync(file, "utf8"));
+      for (const task of manifest.tasks) task.status = done.has(`${slug}/${task.id}`) ? "done" : "todo";
+      writeFileSync(file, JSON.stringify(manifest));
+    }
+  };
+  const doneBefore = new Set();
+  for (const { slug } of queue.packages.filter(({ slug }) => !["agent-delivery", "constant-learning-poc", "portfolio-expansion"].includes(slug))) {
+    for (const id of Object.keys(queue.packages.find((entry) => entry.slug === slug).routes)) doneBefore.add(`${slug}/${id}`);
+  }
+  for (let n = 1; n <= 10; n++) doneBefore.add(`agent-delivery/T${n}`);
+  for (let n = 1; n <= 4; n++) doneBefore.add(`constant-learning-poc/T${n}`);
+  settle(doneBefore);
+  const waiting = nextTasks({ catalog });
+  assert.equal(`${waiting.next.feature}/${waiting.next.id}`, "constant-learning-poc/T5");
+  doneBefore.add("constant-learning-poc/T5");
+  settle(doneBefore);
+  const released = nextTasks({ catalog });
+  assert.equal(`${released.next.feature}/${released.next.id}`, "agent-delivery/T11");
 });
 
 test("next selects the first ready agent card, resumes started work and leaves owner-gated cards to the owner", (t) => {

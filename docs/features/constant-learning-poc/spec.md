@@ -31,7 +31,7 @@ Pin repository and approved build ref, the deployed digest, workload and ingress
 
 ### AC-02 — Separate candidate build from production on Constant Learning CI
 
-Add a candidate build path for the approved source revision with a pinned digest and producer/run identifiers. A branch push, an untrusted ref or candidate job has no production credential and cannot enqueue a production deployment. Keep fixture work isolated from existing live release settings.
+Add a candidate build path for the approved source revision with a pinned digest and producer/run identifiers. A branch push, an untrusted ref or candidate job has no production credential and cannot enqueue a production deployment. Keep fixture work isolated from existing live release settings. Name each build run after the Olympus operation key it was dispatched with, so Olympus can find the run again after a lost response (owner ruling, ARCH-34). The build accepts the main branch, or an `olympus/*` role branch whose head is the input SHA so that Olympus CI can run on agent branches, and no other ref.
 
 ### AC-03 — Smoke-test the exact built image in a disposable fixture
 

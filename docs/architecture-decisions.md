@@ -46,6 +46,19 @@ These are decisions for the first Olympus PoC and its path to the product. They 
 | ARCH-32 | Agents developing Olympus merge their own fixture and metadata cards after independent review and passing checks. | Owner-gated cards and changes to protected paths (CI workflows, deployment files, `AGENTS.md`, `CLAUDE.md`) wait for the owner. In target projects, Olympus never merges protected-path changes without the owner. [Agent instructions](../AGENTS.md) |
 | ARCH-33 | Release 1 is the Constant Learning production-only proof plus task intake, the live run graph and cost per pull request. | Multi-project onboarding, the workflow editor, provisioning, staging routes and portfolio operations form release 2. |
 
+## Accepted on 2026-12-16
+
+| ID | Owner decision | Consequences |
+|---|---|---|
+| ARCH-34 | Owner rulings on readiness findings. Settle the open items of the [readiness audit](readiness-audit.md) as listed below. | The listed cards and specs carry each ruling. A card whose contract changed was checked against the [Definition of Ready](definition-of-ready.md) again. |
+
+Rulings under ARCH-34:
+
+1. **Release dispatcher.** A new card, [agent-delivery T11](features/agent-delivery/tasks/t11.md), implements the GitHub-App-backed `ReleaseDispatcher` that constant-learning-poc T5 defines as a trait with a fake. It dispatches `olympus-deploy.yml` with `workflow_dispatch`, reads the workflow runs before it writes, and finds the run by its run name. Its tests use a fake GitHub HTTP server only. It runs after constant-learning-poc T5, and constant-learning-poc T15 depends on it. A card may name a card of another package in `deps` as `<package>/<id>` for this.
+2. **Telegram control actions.** Pause, cancel, resume, failover, retry, start and budget actions from Telegram are applied through rust-core functions and recorded by a `bot_action` row, an audit event and a history entry, not by signals. Signals exist only for decisions on waiting human steps and for clarification replies. A run paused by the owner is a run blocked with reason `paused_by_owner`; rust-core has no separate pause state. [Owner channel AC-05](features/owner-channel/spec.md)
+3. **Subscription share and billing mode.** The allocated subscription share spreads the monthly fee over a 30-day window by time: an attempt's share is the fee times its elapsed time divided by 30 days. An attempt with no provider account is recorded with billing mode `api_key`. [Agent delivery AC-09](features/agent-delivery/spec.md)
+4. **Accepted proposals.** (a) Downloading a swept (expired) artifact answers `410 artifact_gone`, and artifact rows stay append-only (rust-core T8). (b) The owner-channel daily digest reads usage through a core-level read, `olympus_core::usage::run_usd_micros` (agent-delivery T9, owner-channel T4). (c) The default run budget is 4 hours of wall time and 5 attempts per step. Owner-channel owns the `budget_policy` that stores it and agent-delivery adopts it. (d) `deploy/release/protected-paths.json` also covers `images/`, Dockerfiles, `k8s/`, `helm/`, `terraform/`, `deployment/`, `kubernetes/` and compose files, aligned with the agent-delivery T5 classifier through a shared fixture (rust-core T13). (e) The Constant Learning `candidate-build.yml` takes an `olympus_operation_key` input and names its run `olympus <key>` so agent-delivery CI reconciliation can find it (constant-learning-poc T2).
+
 ## Open decisions
 
 None. New proposals are added here with the card they must precede.

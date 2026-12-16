@@ -278,7 +278,8 @@ export function nextTasks({ catalog = defaultCatalog } = {}) {
       };
       if (task.status === "in_progress" || (task.status === "todo" && branches.has(view.branch))) inProgress.push(view);
       else if (task.status === "blocked") blocked.push(view);
-      else if (task.status === "todo" && open && task.deps.every((dep) => done(`${slug}/${dep}`))) ready.push(view);
+      // A dep is a card of this package, or `<package>/<id>` for a card of another package.
+      else if (task.status === "todo" && open && task.deps.every((dep) => done(dep.includes("/") ? dep : `${slug}/${dep}`))) ready.push(view);
     }
   }
   const ownerGated = ({ execution }) => execution.startsWith("owner-gated");

@@ -152,6 +152,10 @@
         "T10": {
           "repository": "olympus",
           "execution": "fixture-only"
+        },
+        "T11": {
+          "repository": "olympus",
+          "execution": "fixture-only"
         }
       }
     },

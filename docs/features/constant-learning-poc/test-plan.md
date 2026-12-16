@@ -5,7 +5,7 @@ All listed checks are planned. Record actual commands, results, denied cases and
 | Acceptance | Card | Verification |
 |---|---|---|
 | AC-01 | [T1](tasks/t1.md) | Run a read-only route inventory. Turn the discovered legacy and alternate paths into a denial matrix that covers push, dispatch, retry, stale approvals and neighboring workloads. |
-| AC-02 | [T2](tasks/t2.md) | Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. |
+| AC-02 | [T2](tasks/t2.md) | Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. Assert the run name carries the Olympus operation key and an invalid key is rejected. Assert an olympus/* branch head is accepted and every other non-main ref is rejected. |
 | AC-03 | [T3](tasks/t3.md) | Build the application, run its tests and exercise the disposable fixture for success, launch failure, unhealthy response, wrong digest and cleanup. |
 | AC-04 | [T4](tasks/t4.md) | Run Rust contract tests for current, duplicate, wrong-producer, cross-project and superseded evidence. Verify that an unrelated successful QA run cannot qualify the candidate. Add an OIDC token from another workflow and a simulated evidence record. |
 | AC-05 | [T5](tasks/t5.md) | Run PostgreSQL and API tests for concurrent, replayed, revoked and mismatched approvals. Run a browser check that no deploy request occurs before approval. Add stale-session, cross-site and relabelled production binding cases. |

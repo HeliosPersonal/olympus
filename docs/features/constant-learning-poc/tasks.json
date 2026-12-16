@@ -50,7 +50,7 @@
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t2.md",
-      "dod": "Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. Record actual evidence and close after independent review.",
+      "dod": "Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. Assert the run name carries the Olympus operation key and an invalid key is rejected. Assert an olympus/* branch head is accepted and every other non-main ref is rejected. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -563,7 +563,8 @@
       "title": "Deploy the separately approved Constant Learning digest",
       "layer": "infra",
       "deps": [
-        "T14"
+        "T14",
+        "agent-delivery/T11"
       ],
       "acs": [
         "AC-15"

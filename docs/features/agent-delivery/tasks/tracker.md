@@ -12,3 +12,4 @@
 | T8 | [Return failed verification to the responsible role with retained evidence](t8.md) | `olympus` | `fixture-only` | todo | |
 | T9 | [Account for provider accounts, quotas, usage and budget outcomes](t9.md) | `olympus` | `fixture-only` | todo | |
 | T10 | [Exercise a browser-closed task through independent agent verification](t10.md) | `olympus` | `fixture-only` | todo | |
+| T11 | [Dispatch the approved release workflow through the GitHub App](t11.md) | `olympus` | `fixture-only` | todo | |

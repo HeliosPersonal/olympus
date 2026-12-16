@@ -15,7 +15,7 @@ Execute this package through the [active queue](../../implementation-plan.md). T
 
 ## 3. Boundaries
 
-Live work needs scoped authorization. Retain secret-free evidence. Keep deployment and rollback approval candidate-specific.
+Live work needs scoped authorization. Retain secret-free evidence. Keep deployment and rollback approval candidate-specific. The default budget of a run is 4 hours of wall time and 5 attempts per step; owner-channel stores it as its `budget_policy` and this package adopts it as stated (ARCH-34).
 
 Subscription mode uses the owner's own Claude and Codex accounts through their official CLIs only. Never extract their OAuth tokens for direct API calls or proxies, and never share one account between people. API-key accounts and a model gateway are later extensions ([ARCH-17](../../architecture-decisions.md#confirmations-from-2026-12-13)). Agent profiles, traces, the GitHub App and agent Job placement follow ARCH-20, ARCH-22, ARCH-23 and ARCH-29 in the [decision record](../../architecture-decisions.md#accepted-on-2026-12-13).
 
@@ -61,11 +61,15 @@ Track implementation, QA, environment or requirement failures using the same sco
 
 ### AC-09 — Account for provider accounts, quotas, usage and budget outcomes
 
-Register each provider account with its billing mode and concurrency limit. Subscription accounts come first and API-key accounts are a later extension. Dispatch never exceeds an account's limit. A quota-exhausted attempt parks its step on a durable timer until the reported reset without consuming its attempt ceiling, and moves to another account or runtime only when the role policy allows it. Record scoped model and attempt, provider usage when available, explicit estimates or unknowns, elapsed time and exhaustion reasons. Label usage as provider-reported tokens, an API-equivalent estimate or an allocated subscription share; subscription runs never report billed spend. Budgets limit tokens, attempts and wall time, and money limits apply only to API-key accounts. Duplicate events do not increase cost. Use portable CLI evidence without assuming an unapproved gateway or billing path. Keep the pricing revision used for every estimate. Roll usage up to each pull request and task so cost per pull request is available with the same labels. The portal shows cost per task and per pull request with these labels.
+Register each provider account with its billing mode and concurrency limit. Subscription accounts come first and API-key accounts are a later extension. Dispatch never exceeds an account's limit. A quota-exhausted attempt parks its step on a durable timer until the reported reset without consuming its attempt ceiling, and moves to another account or runtime only when the role policy allows it. Record scoped model and attempt, provider usage when available, explicit estimates or unknowns, elapsed time and exhaustion reasons. Label usage as provider-reported tokens, an API-equivalent estimate or an allocated subscription share; subscription runs never report billed spend. The allocated share spreads the monthly subscription fee over a 30-day window by time: an attempt's share is the fee times its elapsed time divided by 30 days (owner-confirmed, ARCH-34). An attempt with no provider account is recorded with billing mode `api_key` (owner-confirmed, ARCH-34). Budgets limit tokens, attempts and wall time, and money limits apply only to API-key accounts. Duplicate events do not increase cost. Use portable CLI evidence without assuming an unapproved gateway or billing path. Keep the pricing revision used for every estimate. Roll usage up to each pull request and task so cost per pull request is available with the same labels. The portal shows cost per task and per pull request with these labels.
 
 ### AC-10 — Exercise a browser-closed task through independent agent verification
 
 Start a synthetic task from the existing UI, close the browser, and prove that the two role-owned branches, a pinned evidence pair and artifact references are retained across restart. Force rework once and verify it is visible under the same run without rerunning a completed independent branch unnecessarily. No production mutation is authorized by this fixture.
+
+### AC-11 — Dispatch the approved release workflow through the GitHub App
+
+Olympus dispatches the guarded deploy workflow of the approved target through the GitHub App, with an installation token narrowed to the deploy repository and the `actions` permission of the operation, and no other credential. The request carries exactly the four workflow inputs of one recorded approval and is refused when it differs from that approval. The run is found again by the run name that contains the approval ID. A lost response never causes a second dispatch: Olympus reads the workflow runs before it writes, and it maps a refusal and an unknown outcome to different errors. The orchestrator binary composes the dispatcher into its deploy step and refuses to start in release mode without the App configuration. Tests use a fake GitHub HTTP server only; no live write.
 
 ## 6. Verification
 
