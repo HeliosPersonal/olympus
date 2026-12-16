@@ -243,7 +243,7 @@ The `list-secrets` call that confirmed the key names returned the secret values 
 
 ### Repository visibility and plan limits
 
-Observed through `gh api` on 2026-12-16: `constant-learning`, `infrastructure-helios` and `overflow` are public repositories, and `olympus` is private. The organization is on the Free plan. For `olympus`, the branch protection, rulesets and rules-for-branch endpoints all answer HTTP 403 "Upgrade to GitHub Pro or make this repository public", so no branch protection or ruleset can be enabled there on this plan. For the public repositories these features exist on the Free plan but are not enabled (`constant-learning` `main` has no protection, section 7), so the ARCH-09 remedy for Constant Learning needs a settings change, not a plan upgrade.
+Observed through `gh api` on 2026-12-16: `constant-learning`, `infrastructure-helios` and `overflow` are public repositories, and `olympus` is private. The organization is on the Free plan. For `olympus`, the branch protection, rulesets and rules-for-branch endpoints all answer HTTP 403 "Upgrade to GitHub Pro or make this repository public", so no branch protection or ruleset can be enabled there on this plan. For the public repositories these features should be available on the Free plan (per GitHub plan rules and the readable HTTP 200 rulesets endpoints; no write was attempted) but are not enabled (`constant-learning` `main` has no protection, section 7), so the ARCH-09 remedy for Constant Learning needs a settings change, not a plan upgrade.
 
 ### Third Terraform root
 
