@@ -114,6 +114,7 @@
       "files_hint": [
         "Cargo.toml",
         "Cargo.lock",
+        "crates/olympus-core/Cargo.toml",
         "crates/olympus-telegram/",
         "tests/fixtures/telegram-api/",
         "crates/olympus-core/src/outbox/",

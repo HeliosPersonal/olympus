@@ -43,7 +43,7 @@
         "PR-06",
         "ARCH-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",
@@ -90,7 +90,7 @@
       "traces": [
         "ARCH-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
@@ -145,7 +145,7 @@
         "ARCH-20",
         "ARCH-22"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T4",
@@ -201,7 +201,7 @@
         "ARCH-02",
         "ARCH-29"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",
@@ -255,7 +255,7 @@
         "PR-09",
         "ARCH-23"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T6",
@@ -299,7 +299,7 @@
         "PA-03",
         "ARCH-23"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
@@ -346,7 +346,7 @@
       "traces": [
         "ARCH-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
@@ -359,6 +359,7 @@
         "AC-08"
       ],
       "files_hint": [
+        "crates/olympus-core/src/workflow/mod.rs",
         "crates/olympus-core/src/findings/",
         "crates/olympus-orchestrator/src/workflow/",
         "crates/olympus-orchestrator/tests/rework.rs",
@@ -395,7 +396,7 @@
         "PR-06",
         "ARCH-19"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T9",
@@ -448,7 +449,7 @@
         "PA-09",
         "ARCH-17"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T10",
@@ -504,7 +505,7 @@
         "PR-06",
         "PA-03"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }

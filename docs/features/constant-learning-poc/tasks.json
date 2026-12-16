@@ -152,7 +152,7 @@
       "traces": [
         "PR-07"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",
@@ -196,7 +196,7 @@
         "PR-07",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T6",
@@ -239,7 +239,7 @@
         "PR-07",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
@@ -281,7 +281,7 @@
         "PA-06",
         "ARCH-09"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
@@ -323,7 +323,7 @@
         "PR-08",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T9",
@@ -340,6 +340,7 @@
         "migrations/",
         "portal/src/",
         "portal/tests/",
+        "portal/playwright.config.js",
         "tests/"
       ],
       "status": "todo",
@@ -450,7 +451,7 @@
         "ARCH-15",
         "ARCH-29"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T12",
