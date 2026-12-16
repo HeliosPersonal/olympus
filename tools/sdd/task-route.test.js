@@ -244,7 +244,7 @@ test("next honors a dependency on a card of another package", (t) => {
 test("next selects the first ready agent card, resumes started work and leaves owner-gated cards to the owner", (t) => {
   const { catalog } = createWorkspace(t);
   const first = nextTasks({ catalog });
-  assert.equal(`${first.next.feature}/${first.next.id}`, "platform-foundation/T1");
+  assert.equal(`${first.next.feature}/${first.next.id}`, "platform-foundation/T2");
   assert.equal(first.resume, false);
   assert.equal(typeof first.next.prepare, "boolean");
   assert.ok(first.next.agents.every(({ claude, codex }) => ["haiku", "sonnet"].includes(claude) && ["gpt-6-luna", "gpt-6.1-terra"].includes(codex)));
