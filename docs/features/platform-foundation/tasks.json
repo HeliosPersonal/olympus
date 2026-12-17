@@ -240,7 +240,7 @@
         ".github/workflows/",
         "docs/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/platform-foundation/tasks/t7.md",
       "dod": "Owner-authorized parity report, authenticated queries, restore evidence and synthetic loss of the Helios node. Record actual evidence and close after independent review.",
       "agents": [
