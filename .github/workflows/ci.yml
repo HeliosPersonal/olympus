@@ -37,7 +37,7 @@ jobs:
       - name: Build
         run: cargo build --workspace
       - name: Install PostgreSQL 18 client tools
-        run: /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y postgresql-client-18
+        run: sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y postgresql-client-18
       - name: Test
         run: cargo test --workspace
 
