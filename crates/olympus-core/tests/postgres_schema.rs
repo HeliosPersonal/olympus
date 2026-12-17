@@ -366,3 +366,62 @@ async fn enum_labels_match_contract() {
         assert_eq!(labels, expected, "{name}");
     }
 }
+
+#[tokio::test]
+async fn upgraded_database_keeps_rows() {
+    let db = TestDb::upgraded_from(220).await;
+    sqlx::query("INSERT INTO olympus.project (id,slug,name,created_at) VALUES ('00000000-0000-7000-8000-000000000001','upgrade','Upgrade','2026-01-01')")
+        .execute(&db.admin).await.unwrap();
+    sqlx::query("INSERT INTO olympus.task (id,project_id,task_key,title,created_at,updated_at) VALUES ('00000000-0000-7000-8000-000000000002','00000000-0000-7000-8000-000000000001','UP-1','Task','2026-01-01','2026-01-01')")
+        .execute(&db.admin).await.unwrap();
+    sqlx::query("INSERT INTO olympus.workflow_revision (id,project_id,workflow_key,revision,schema_version,graph,graph_sha256,published_by,published_at) VALUES ('00000000-0000-7000-8000-000000000003','00000000-0000-7000-8000-000000000001','default',1,1,'{}',decode(repeat('00',32),'hex'),'system','2026-01-01')")
+        .execute(&db.admin).await.unwrap();
+    let before: Vec<String> = sqlx::query_scalar("SELECT row_to_json(t)::text FROM olympus.task t")
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
+    db.apply_remaining().await;
+    let after: Vec<String> = sqlx::query_scalar("SELECT row_to_json(t)::text FROM olympus.task t")
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(before, after);
+    for table in ["project", "task", "workflow_revision"] {
+        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM olympus.{table}"))
+            .fetch_one(&db.app)
+            .await
+            .unwrap();
+        assert_eq!(count, 1, "{table}");
+    }
+}
+
+#[tokio::test]
+async fn pool_never_exceeds_max() {
+    use olympus_core::storage::{pool, settings::DbSettings};
+    let db = TestDb::fresh().await;
+    let url = db.url_for("olympus_app", &db.name);
+    let mut settings =
+        DbSettings::from_lookup(&|key| (key == "OLYMPUS_DATABASE_URL").then(|| url.clone()))
+            .unwrap();
+    settings.pool_max = 3;
+    settings.acquire_timeout_ms = 300;
+    db.app.close().await;
+    let pool = pool::connect(&settings).await.unwrap();
+    let _a = pool.acquire().await.unwrap();
+    let _b = pool.acquire().await.unwrap();
+    let _c = pool.acquire().await.unwrap();
+    let start = std::time::Instant::now();
+    assert!(matches!(
+        pool.acquire().await,
+        Err(sqlx::Error::PoolTimedOut)
+    ));
+    assert!((250..=2000).contains(&start.elapsed().as_millis()));
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_stat_activity WHERE usename='olympus_app' AND datname=$1",
+    )
+    .bind(&db.name)
+    .fetch_one(&db.admin)
+    .await
+    .unwrap();
+    assert!(count <= 3, "{count} connections");
+}
