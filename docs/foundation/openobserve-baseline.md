@@ -35,7 +35,7 @@ Related components: `otelcol.exporter.prometheus.default` (OTLP metrics to Prome
 
 ## 4. Required signal roster (Q3)
 
-Scope vocabulary: `platform` (Alloy-owned scrapes S01 to S06), `overflow-apps` (S10), `producer` (S07 to S09, scope set by the application's `OTEL_RESOURCE_ATTRIBUTES`, see T6). Today no producer or scrape sets `olympus.scope`. The T6 candidate path adds the label for `platform` scrapes and `overflow-apps` pod logs (`docs/features/platform-foundation/tasks/t6.md:85`).
+Scope vocabulary: `platform` (Alloy-owned scrapes S01 to S06), `overflow-apps` (S10: pod logs of `overflow-webapp` and `constant-learning`, ARCH-36 ruling 4), `producer` (S07 to S09, scope set by the application's `OTEL_RESOURCE_ATTRIBUTES`, see T6). Today no producer or scrape sets `olympus.scope`. The T6 candidate path adds the label for `platform` scrapes and `overflow-apps` pod logs (`docs/features/platform-foundation/tasks/t6.md:85`).
 
 | ID | Signal | Source | Scope | Producer labels the signal with olympus.scope | Required for retirement |
 |---|---|---|---|---|---|
@@ -48,10 +48,10 @@ Scope vocabulary: `platform` (Alloy-owned scrapes S01 to S06), `overflow-apps` (
 | S07 | OTLP traces | OTLP receiver, `infrastructure-helios/terraform/values/alloy-values.yaml:118` | producer | unknown, U-05 | yes |
 | S08 | OTLP metrics | OTLP receiver, `infrastructure-helios/terraform/values/alloy-values.yaml:118` | producer | unknown, U-05 | yes |
 | S09 | OTLP logs (after `drop_health_logs`) | OTLP receiver and filter, `infrastructure-helios/terraform/values/alloy-values.yaml:150` | producer | unknown, U-05 | yes |
-| S10 | Pod logs for `overflow-webapp` in `apps-staging` or `apps-production` (labels `level`, `module`) | `loki.source.kubernetes`, `infrastructure-helios/terraform/values/alloy-values.yaml:450` | overflow-apps | no (added by the T6 candidate relabel) | yes |
+| S10 | Pod logs for `overflow-webapp` and `constant-learning` (the latter after platform-foundation T8 step L1) in `apps-staging` or `apps-production` (labels `level`, `module`) | `loki.source.kubernetes`, `infrastructure-helios/terraform/values/alloy-values.yaml:450` | overflow-apps | no (added by the T6 candidate relabel) | yes |
 | S11 | External heartbeat (new) | none today, `docs/ad.md:173` | platform | n/a | yes |
 
-S10 note: the namespace keep is `apps-staging|apps-production` (`infrastructure-helios/terraform/values/alloy-values.yaml:402`) and the app allowlist holds only `overflow-webapp` (`infrastructure-helios/terraform/values/alloy-values.yaml:410`). The live check recorded in `docs/foundation/topology-reconciliation.md` (HOLD-14, 2026-12-16) confirmed that only `overflow-webapp` is tailed, so Constant Learning pod logs are not collected today. Over 7 days the Alloy log writer sent 782 entries in total, consistent with that.
+S10 note: the namespace keep is `apps-staging|apps-production` (`infrastructure-helios/terraform/values/alloy-values.yaml:402`) and the app allowlist holds only `overflow-webapp` (`infrastructure-helios/terraform/values/alloy-values.yaml:410`). The live check recorded in `docs/foundation/topology-reconciliation.md` (HOLD-14, 2026-12-16) confirmed that only `overflow-webapp` is tailed, so Constant Learning pod logs are not collected today. Per ARCH-36 ruling 4, platform-foundation T8 step L1 adds `constant-learning` to the allowlist and S10 covers both apps from then on. Over 7 days the Alloy log writer sent 782 entries in total, consistent with that.
 
 ## 5. Node headroom (Q4)
 
