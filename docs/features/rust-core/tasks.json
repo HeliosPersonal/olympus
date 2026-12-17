@@ -68,7 +68,7 @@
         "docs/rust-conventions.md",
         "crates/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t16.md",
       "dod": "Written conventions, a moderate lint set, manifest inheritance rules and an .editorconfig exist, the five fixtures prove the rules, and the negative lint check fails as stated. Record actual evidence and close after independent review.",
       "agents": [

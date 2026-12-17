@@ -3,7 +3,7 @@
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
 | T1 | [Bootstrap the Rust workspace and its two process entry points](t1.md) | `olympus` | `fixture-only` | done | [PR 25](https://github.com/HeliosPersonal/olympus/pull/25): Rust workspace with API and orchestrator processes, 32 tests with 0 ignored, CI and disposable PostgreSQL; chrono, rsa and libsqlite3-sys advisories ignored by owner decision until 2027-03-17 |
-| T16 | [Set Rust conventions and enforce them in the build](t16.md) | `olympus` | `fixture-only` | in_progress | Runs before T2 (owner request 2026-12-17). |
+| T16 | [Set Rust conventions and enforce them in the build](t16.md) | `olympus` | `fixture-only` | done | [PR #36](https://github.com/HeliosPersonal/olympus/pull/36): Rust conventions documented and enforced; verification and review passed. |
 | T2 | [Create the PostgreSQL execution schema and verify isolated restore](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Create and enqueue a pinned run in one transaction](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Claim ready steps with recoverable fenced leases](t4.md) | `olympus` | `fixture-only` | todo | |
