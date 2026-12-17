@@ -7,7 +7,9 @@ use olympus_core::clock::{Clock, SharedClock, SystemClock};
 use olympus_core::testing::ManualClock;
 
 fn start() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 12, 17, 9, 0, 0).single().expect("fixed test date must be valid")
+    Utc.with_ymd_and_hms(2026, 12, 17, 9, 0, 0)
+        .single()
+        .expect("fixed test date must be valid")
 }
 
 fn assert_send_sync<T: Send + Sync>() {}
