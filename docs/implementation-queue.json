@@ -51,6 +51,10 @@
           "repository": "olympus",
           "execution": "fixture-only"
         },
+        "T16": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
         "T2": {
           "repository": "olympus",
           "execution": "fixture-only"
