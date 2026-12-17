@@ -52,6 +52,7 @@ These are decisions for the first Olympus PoC and its path to the product. They 
 |---|---|---|
 | ARCH-34 | Owner rulings on readiness findings. Settle the open items of the [readiness audit](readiness-audit.md) as listed below. | The listed cards and specs carry each ruling. A card whose contract changed was checked against the [Definition of Ready](definition-of-ready.md) again. |
 | ARCH-35 | Owner rulings on the live topology findings of 2026-12-16 ([topology reconciliation](foundation/topology-reconciliation.md), section 12). Rulings 1 to 3 below. | Constant Learning keeps its namespace and gets a restricted release identity. Its production environment gets a required reviewer and a branch policy. Its Infisical access moves to a project-limited identity. Cards carry the rulings as listed. |
+| ARCH-36 | Owner rulings of 2026-12-17 on the open items after platform-foundation T6. Rulings 1 to 4 below. | `olympus` stays without branch protection. The OpenObserve root password rule is tightened in Helios. The external heartbeat service is Healthchecks.io. Constant Learning pod logs join the Alloy allowlist when T8 moves logs. |
 
 Rulings under ARCH-34:
 
@@ -66,11 +67,18 @@ Rulings under ARCH-35, given by the owner on 2026-12-16:
 2. **ARCH-13 scope.** Keep the shared namespace `apps-production`. Create a ServiceAccount, Role and RoleBinding limited to the Constant Learning objects and build the deploy kubeconfig from them. Prove denial on the neighbors and on `kube-system` (platform-foundation T2, constant-learning-poc T6 and T14). Move Constant Learning to a dedicated namespace only if that proof fails.
 3. **Infisical identity.** Create a Constant Learning identity with read access to the `constant-learning` project only, trusted addresses limited to the runner and a client secret with an expiry. Then rotate the shared `ServicesIdentity` secret. The creation and the rotation are owner-gated live steps in constant-learning-poc T13 and T14.
 
+Rulings under ARCH-36, given by the owner on 2026-12-17:
+
+1. **Branch protection of `olympus`.** None is enabled. The rule "never commit directly to `main`" (AGENTS.md) stays a convention, and agents keep merging fixture and metadata cards themselves under ARCH-32. This settles the former open decision 1.
+2. **OpenObserve root password.** The precondition on `kubernetes_secret_v1.openobserve_root` also requires an upper-case letter, a lower-case letter, a digit and a special character, because OpenObserve v1.1.2 refuses to start with a weaker password and the failure only shows as a 600 s Helm timeout. A small Helios pull request changes `terraform/openobserve.tf` and its test. It touches `terraform/`, so the owner merges it. It amends the platform-foundation T5 contract.
+3. **External heartbeat service.** Healthchecks.io for signal S11. The node pings once a minute and the service notifies the owner after 300 s of silence. It replaces the detection that Grafana Cloud gives today, because OpenObserve runs on the same node that it watches. The check URL is the only secret ([platform-foundation T7](features/platform-foundation/tasks/t7.md)). The test notification channel is still to be named by the owner.
+4. **Constant Learning pod logs.** They are added to the Alloy pod-log allowlist when platform-foundation T8 moves log delivery, under scope `overflow-apps`, which stays the only log scope switched there. The T8 card is amended, and checked against the [Definition of Ready](definition-of-ready.md) again, when it is prepared. The allowlist is in `infrastructure-helios/terraform/values/alloy-values.yaml` and also feeds the incumbent export, so the change is a live Alloy change under owner approval.
+
 ## Open decisions
 
-Open as of 2026-12-16, from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12):
+Open as of 2026-12-17, after the rulings of 2026-12-16 from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12):
 
-1. **Branch protection of `olympus`.** The owner made the repository public on 2026-12-16, so branch protection and rulesets are now available on the Free plan; none is enabled. The rule "never commit directly to `main`" (AGENTS.md) is still enforced only by discipline. Why the rule exists: each card is one branch and one pull request, so that an independent reviewer checks it, the pull request carries the evidence packet and a revert undoes exactly one card. A direct commit by the owner is not a security problem; it only skips that record. Open: whether to enable a minimal protection (no force-push, no deletion, pull requests required with zero approvals so that agents should still be able to merge their own fixture and metadata cards under ARCH-32; not yet tried on `olympus`).
+None. The former open decision on branch protection of `olympus` is settled in ARCH-36, ruling 1.
 
 New proposals are added here with the card they must precede.
 
