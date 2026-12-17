@@ -198,7 +198,7 @@
         "terraform/values/",
         "tests/delivery/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/platform-foundation/tasks/t6.md",
       "dod": "Pinned Alloy validation and synthetic trace correlation, retention, fault and foreign-scope checks. Record actual evidence and close after independent review.",
       "agents": [
