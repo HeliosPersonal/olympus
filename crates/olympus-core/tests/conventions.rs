@@ -99,7 +99,8 @@ fn check_deps(table: &Value, bad: &mut bool) {
                                     })
                             })
                     });
-                if !workspace && !path
+                if (!workspace && !path)
+                    || (spec.contains_key("path") && !path)
                     || ["version", "git", "registry"]
                         .iter()
                         .any(|k| spec.contains_key(*k))
@@ -160,6 +161,14 @@ fn dependency_path_must_name_a_workspace_member() {
     let good = read_text("crates/olympus-core/tests/fixtures/conventions/good.toml");
     let invalid = good.replace("workspace = true }", "path = \"../not-a-member\" }");
     assert_eq!(check_manifest(&invalid), ["deps-from-workspace"]);
+    let invalid_with_workspace = good.replace(
+        "workspace = true }",
+        "workspace = true, path = \"../not-a-member\" }",
+    );
+    assert_eq!(
+        check_manifest(&invalid_with_workspace),
+        ["deps-from-workspace"]
+    );
 }
 
 #[test]
