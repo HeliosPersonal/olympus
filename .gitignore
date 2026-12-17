@@ -6,3 +6,6 @@ playwright-report/
 .flux/
 .claude/*.local.md
 .worktrees/
+
+# Local build output. Cargo.lock stays committed.
+target/
