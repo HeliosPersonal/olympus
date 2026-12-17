@@ -310,7 +310,7 @@
         "tests/delivery/",
         "docs/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/platform-foundation/tasks/t8.md",
       "dod": "Authoritative firing/recovery evidence and approved fallback revision. This card does not deploy any application. Record actual evidence and close after independent review.",
       "agents": [
