@@ -99,8 +99,7 @@ fn check_deps(table: &Value, bad: &mut bool) {
                                     })
                             })
                     });
-                if (!workspace && !path)
-                    || (spec.contains_key("path") && !path)
+                if (!path && (!workspace || spec.contains_key("path")))
                     || ["version", "git", "registry"]
                         .iter()
                         .any(|k| spec.contains_key(*k))
