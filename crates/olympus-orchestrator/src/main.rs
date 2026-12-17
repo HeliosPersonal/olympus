@@ -1,0 +1,37 @@
+use std::process::ExitCode;
+
+use olympus_core::config::OrchestratorSettings;
+use olympus_core::{shutdown, telemetry};
+use olympus_orchestrator::run;
+use serde_json::json;
+
+const SERVICE: &str = "olympus-orchestrator";
+
+fn env_lookup(key: &str) -> Option<String> {
+    std::env::var(key).ok()
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    telemetry::init_tracing(SERVICE);
+
+    let settings = match OrchestratorSettings::from_lookup(&env_lookup) {
+        Ok(settings) => settings,
+        Err(err) => {
+            tracing::error!(error = %err, "invalid configuration");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // Register the signal handlers before announcing the process (see olympus-api).
+    let stop = shutdown::signal();
+    println!("{}", json!({"event": "started", "service": SERVICE}));
+
+    match run(settings, stop).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            tracing::error!(error = %err, "orchestrator failed");
+            ExitCode::FAILURE
+        }
+    }
+}
