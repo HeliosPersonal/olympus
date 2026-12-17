@@ -275,7 +275,7 @@
         "tests/delivery/",
         "docs/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/platform-foundation/tasks/t10.md",
       "dod": "Disabled-by-default ingress and network policy change with tests, the Cloudflare Access application and public hostname row, and the recorded checks C1 to C7 with owner approvals. Record actual evidence and close after independent review.",
       "agents": [
