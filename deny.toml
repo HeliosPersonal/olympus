@@ -4,6 +4,16 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# Owner decision 2026-12-17 (rust-core/T1). Review these three by 2027-03-17 or when a fix is
+# released: drop each entry as soon as a patched version exists. Do not add other ignores here.
+ignore = [
+    # chrono is mandated by the rust-core contract (Clock trait); no patched version exists.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; mandated by the T1 contract, no fix available; review by 2027-03-17" },
+    # rsa and libsqlite3-sys appear only in Cargo.lock through sqlx-macros-core 0.8.x, which lists
+    # sqlx-mysql and sqlx-sqlite unconditionally. They are never compiled into a binary.
+    { id = "RUSTSEC-2023-0071", reason = "rsa is locked via sqlx-macros-core but not compiled; review by 2027-03-17 or on the next sqlx upgrade" },
+    { id = "RUSTSEC-2026-0459", reason = "libsqlite3-sys is locked via sqlx-macros-core but not compiled; review by 2027-03-17 or on the next sqlx upgrade" },
+]
 
 [licenses]
 version = 2
