@@ -28,8 +28,7 @@ fn api_bind_is_read_from_olympus_api_bind() {
 #[test]
 fn api_bind_rejects_an_unparsable_address() {
     let err = ApiSettings::from_lookup(&env_of(&[("OLYMPUS_API_BIND", "not-an-address")]))
-        .err()
-        .expect("invalid bind must be an error");
+        .expect_err("invalid bind must be an error");
     match err {
         ConfigError::Invalid { var, value, .. } => {
             assert_eq!(var, "OLYMPUS_API_BIND");
@@ -65,8 +64,7 @@ fn orchestrator_tick_accepts_both_range_bounds() {
 #[test]
 fn orchestrator_tick_rejects_values_below_range() {
     let err = OrchestratorSettings::from_lookup(&env_of(&[("OLYMPUS_ORCH_TICK_MS", "49")]))
-        .err()
-        .expect("49 is below the range");
+        .expect_err("49 is below the range");
     match err {
         ConfigError::OutOfRange {
             var,
@@ -84,8 +82,7 @@ fn orchestrator_tick_rejects_values_below_range() {
 #[test]
 fn orchestrator_tick_rejects_values_above_range() {
     let err = OrchestratorSettings::from_lookup(&env_of(&[("OLYMPUS_ORCH_TICK_MS", "60001")]))
-        .err()
-        .expect("60001 is above the range");
+        .expect_err("60001 is above the range");
     match err {
         ConfigError::OutOfRange {
             var,
@@ -103,8 +100,7 @@ fn orchestrator_tick_rejects_values_above_range() {
 #[test]
 fn orchestrator_tick_rejects_non_numeric_values() {
     let err = OrchestratorSettings::from_lookup(&env_of(&[("OLYMPUS_ORCH_TICK_MS", "fast")]))
-        .err()
-        .expect("non-numeric tick must be an error");
+        .expect_err("non-numeric tick must be an error");
     match err {
         ConfigError::Invalid { var, value, .. } => {
             assert_eq!(var, "OLYMPUS_ORCH_TICK_MS");

@@ -89,10 +89,10 @@ fn collect_route_literals(dir: &Path, found: &mut Vec<(PathBuf, String)>) {
             let mut rest = text.as_str();
             while let Some(index) = rest.find(".route(") {
                 let after = rest[index + ".route(".len()..].trim_start();
-                if let Some(literal) = after.strip_prefix('"') {
-                    if let Some(end) = literal.find('"') {
-                        found.push((path.clone(), literal[..end].to_owned()));
-                    }
+                if let Some(literal) = after.strip_prefix('"')
+                    && let Some(end) = literal.find('"')
+                {
+                    found.push((path.clone(), literal[..end].to_owned()));
                 }
                 rest = &rest[index + ".route(".len()..];
             }
