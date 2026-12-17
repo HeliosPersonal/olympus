@@ -50,11 +50,57 @@
       "ready": true
     },
     {
+      "id": "T16",
+      "title": "Set Rust conventions and enforce them in the build",
+      "layer": "wiring",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "clippy.toml",
+        "rustfmt.toml",
+        ".editorconfig",
+        "docs/rust-conventions.md",
+        "crates/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-core/tasks/t16.md",
+      "dod": "Written conventions, a moderate lint set, manifest inheritance rules and an .editorconfig exist, the five fixtures prove the rules, and the negative lint check fails as stated. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": true
+    },
+    {
       "id": "T2",
       "title": "Create the PostgreSQL execution schema and verify isolated restore",
       "layer": "infra",
       "deps": [
-        "T1"
+        "T1",
+        "T16"
       ],
       "acs": [
         "AC-02"
