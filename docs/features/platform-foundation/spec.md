@@ -61,6 +61,10 @@ Switch by verified scope under production authorization. Exactly one authoritati
 
 After agreed stability and separate retirement approval, remove retired export/notification configuration and revoke scoped credentials. Retain configuration evidence required for rollback within the agreed window. Never copy or archive old logs.
 
+### AC-10 — Reach OpenObserve at its own hostname behind a login
+
+Make the OpenObserve UI reachable at `observe.devoverflow.org` through the existing Cloudflare Tunnel and `ingress-nginx`, only after Cloudflare Access and the OpenObserve login. Keep gRPC ingestion private and make no change outside the accepted plan scope. Added on the owner's request of 2026-12-17.
+
 ## 6. Verification
 
 Use the [test plan](test-plan.md) and [tracker](tasks/tracker.md).

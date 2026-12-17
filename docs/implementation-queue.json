@@ -33,6 +33,10 @@
           "repository": "helios",
           "execution": "owner-gated-staging"
         },
+        "T10": {
+          "repository": "helios",
+          "execution": "owner-gated-production"
+        },
         "T8": {
           "repository": "helios",
           "execution": "owner-gated-production"
