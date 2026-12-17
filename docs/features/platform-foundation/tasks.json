@@ -261,6 +261,41 @@
       "ready": true
     },
     {
+      "id": "T10",
+      "title": "Expose OpenObserve at its own hostname behind a login, like Headlamp",
+      "layer": "infra",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "terraform/",
+        "tests/delivery/",
+        "docs/"
+      ],
+      "status": "todo",
+      "file": "docs/features/platform-foundation/tasks/t10.md",
+      "dod": "Disabled-by-default ingress and network policy change with tests, the Cloudflare Access application and public hostname row, and the recorded checks C1 to C7 with owner approvals. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-08"
+      ],
+      "ready": true
+    },
+    {
       "id": "T8",
       "title": "Shift production telemetry and paging after explicit approval",
       "layer": "infra",

@@ -13,3 +13,4 @@ All listed checks are planned. Record actual commands, results, denied cases and
 | AC-07 | [T7](tasks/t7.md) | Owner-authorized parity report, authenticated queries, restore evidence and synthetic loss of the Helios node. |
 | AC-08 | [T8](tasks/t8.md) | Authoritative firing/recovery evidence and approved fallback revision. This card does not deploy any application. |
 | AC-09 | [T9](tasks/t9.md) | Cutoff, completed coverage, verified policy reconciliation and retirement authorization recorded. |
+| AC-10 | [T10](tasks/t10.md) | Ingress and network policy tests, Cloudflare Access application, anonymous requests never reach OpenObserve (302 or 403, checks C1 and C2), gRPC stays private (C4, C5), owner sign-in works (C3), no regression (C6), no alternate external path (C7). |
