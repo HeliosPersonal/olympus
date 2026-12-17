@@ -476,3 +476,41 @@ async fn backup_role_is_read_only() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[tokio::test]
+async fn neighbor_database_is_unreadable() {
+    let db = TestDb::fresh().await;
+    let neighbor = format!("neighbor_{}", db.name);
+    sqlx::query(&format!("CREATE DATABASE {neighbor}"))
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    let admin = sqlx::PgPool::connect(&db.url_for("postgres", &neighbor))
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE secret (value text)")
+        .execute(&admin)
+        .await
+        .unwrap();
+    sqlx::query(&format!("REVOKE ALL ON DATABASE {neighbor} FROM PUBLIC"))
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    let result = sqlx::PgPool::connect(&db.url_for("olympus_app", &neighbor)).await;
+    let err = match result {
+        Ok(pool) => sqlx::query("SELECT * FROM secret")
+            .execute(&pool)
+            .await
+            .unwrap_err(),
+        Err(err) => err,
+    };
+    assert_eq!(
+        err.as_database_error().and_then(|e| e.code()).as_deref(),
+        Some("42501")
+    );
+    admin.close().await;
+    sqlx::query(&format!("DROP DATABASE {neighbor} WITH (FORCE)"))
+        .execute(&db.admin)
+        .await
+        .unwrap();
+}
