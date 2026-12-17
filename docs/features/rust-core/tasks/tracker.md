@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Bootstrap the Rust workspace and its two process entry points](t1.md) | `olympus` | `fixture-only` | todo | |
+| T1 | [Bootstrap the Rust workspace and its two process entry points](t1.md) | `olympus` | `fixture-only` | in_progress | |
 | T2 | [Create the PostgreSQL execution schema and verify isolated restore](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Create and enqueue a pinned run in one transaction](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Claim ready steps with recoverable fenced leases](t4.md) | `olympus` | `fixture-only` | todo | |

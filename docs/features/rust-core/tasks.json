@@ -23,7 +23,7 @@
         "crates/olympus-api/",
         "crates/olympus-orchestrator/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/rust-core/tasks/t1.md",
       "dod": "Run cargo fmt --all -- --check, cargo build --workspace and cargo test --workspace. Run a process fixture that starts and stops the two binaries independently. Run actionlint on the CI workflow, run an integration test without `OLYMPUS_TEST_DATABASE_URL` and confirm the failure message, and run `cargo deny check`. Record actual evidence and close after independent review.",
       "agents": [
