@@ -425,3 +425,54 @@ async fn pool_never_exceeds_max() {
     .unwrap();
     assert!(count <= 3, "{count} connections");
 }
+
+#[tokio::test]
+async fn backup_role_is_read_only() {
+    use olympus_core::storage::schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES};
+    let db = TestDb::fresh().await;
+    let backup = sqlx::PgPool::connect(&db.url_for("olympus_backup", &db.name))
+        .await
+        .unwrap();
+    for table in APPEND_ONLY_TABLES.iter().chain(MUTABLE_TABLES) {
+        sqlx::query(&format!("SELECT * FROM olympus.{table} LIMIT 1"))
+            .execute(&backup)
+            .await
+            .unwrap();
+        let column = if *table == "audit_checkpoint" {
+            "checkpoint_date"
+        } else {
+            "id"
+        };
+        for statement in [
+            format!("INSERT INTO olympus.{table} DEFAULT VALUES"),
+            format!("UPDATE olympus.{table} SET {column}={column}"),
+            format!("DELETE FROM olympus.{table}"),
+            format!("TRUNCATE olympus.{table}"),
+        ] {
+            let err = sqlx::query(&statement).execute(&backup).await.unwrap_err();
+            assert_eq!(
+                err.as_database_error().and_then(|e| e.code()).as_deref(),
+                Some("42501"),
+                "{statement}: {err}"
+            );
+        }
+    }
+    for statement in ["CREATE TABLE olympus.x(a int)", "CREATE SCHEMA backup_test"] {
+        let err = sqlx::query(statement).execute(&backup).await.unwrap_err();
+        assert_eq!(
+            err.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("42501"),
+            "{statement}: {err}"
+        );
+    }
+    let pg_dump = std::env::var_os("OLYMPUS_TEST_PG_BIN_DIR").map_or_else(
+        || std::path::PathBuf::from("pg_dump"),
+        |dir| std::path::PathBuf::from(dir).join("pg_dump"),
+    );
+    let output = std::process::Command::new(pg_dump).arg("--schema-only").arg("--dbname").arg(db.url_for("olympus_backup", &db.name)).output().expect("pg_dump 18 not found: install PostgreSQL 18 client tools or set OLYMPUS_TEST_PG_BIN_DIR");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
