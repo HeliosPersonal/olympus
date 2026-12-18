@@ -7,7 +7,7 @@ use super::transitions::StepRow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "olympus.operation_state", rename_all = "snake_case")]
+#[sqlx(type_name = "operation_state", rename_all = "snake_case")]
 pub enum OperationState {
     Reserved,
     Dispatched,
