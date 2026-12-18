@@ -36,11 +36,9 @@ pub async fn publish_revision(
     graph: &WorkflowGraph,
     actor: &Actor,
 ) -> Result<WorkflowRevisionRow, RevisionError> {
-    if graph.schema_version != 1 {
-        return Err(RevisionError::InvalidGraph(vec![
-            "unsupported schema version".into(),
-        ]));
-    }
+    super::validate::validate(graph).map_err(|errors| {
+        RevisionError::InvalidGraph(errors.into_iter().map(|error| error.to_string()).collect())
+    })?;
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("workflow.publish:{project}:{workflow_key}"))

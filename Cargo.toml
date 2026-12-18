@@ -24,6 +24,7 @@ print_stdout = "warn"
 print_stderr = "warn"
 
 [workspace.dependencies]
+async-trait = "0.1"
 tokio-util = "0.7"
 gethostname = "0.5"
 sha2 = "0.10"
