@@ -474,6 +474,12 @@ async fn rework_limit_blocks_run() {
         .await
         .unwrap();
     assert_eq!(extra, 0);
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT event_name FROM olympus.execution_history ORDER BY seq")
+            .fetch_all(&db.admin)
+            .await
+            .unwrap();
+    println!("rework history: {}", events.join(" -> "));
 }
 
 #[tokio::test]
