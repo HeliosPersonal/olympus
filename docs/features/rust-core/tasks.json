@@ -172,7 +172,7 @@
         "crates/olympus-api/tests/process.rs",
         "crates/olympus-core/src/testing.rs"
       ],
-      "status": "blocked",
+      "status": "in_progress",
       "file": "docs/features/rust-core/tasks/t3.md",
       "dod": "Run start_run PostgreSQL integration cases for concurrent replay, conflicting revisions and rollback between run insert and queue insert. Assert new graph publication affects only future runs. Assert a run starts from the seeded default revision. Record actual evidence and close after independent review.",
       "agents": [
