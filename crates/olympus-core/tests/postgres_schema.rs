@@ -354,7 +354,9 @@ async fn lock_timeout_is_enforced() {
 
 #[tokio::test]
 async fn enum_labels_match_rust_enums() {
-    use olympus_core::domain::status::{AttemptStatus, NodeKind, RunStatus, StepStatus};
+    use olympus_core::domain::status::{
+        ApprovalDecision, AttemptStatus, NodeKind, RunStatus, StepStatus,
+    };
     let db = TestDb::fresh().await;
     fn labels<T: std::fmt::Debug>(values: &[T]) -> Vec<String> {
         values
@@ -363,6 +365,10 @@ async fn enum_labels_match_rust_enums() {
             .collect()
     }
     let rust_enums = [
+        (
+            "approval_decision",
+            labels(&[ApprovalDecision::Approved, ApprovalDecision::Rejected]),
+        ),
         (
             "node_kind",
             labels(&[
@@ -961,4 +967,37 @@ async fn appended_row_hash_rewrite_fails_checkpoint() {
             ..
         }
     ));
+}
+
+#[tokio::test]
+async fn bootstrap_rejects_wrong_schema_owner() {
+    use olympus_core::storage::{StorageError, roles};
+    let db = TestDb::fresh().await;
+    sqlx::query("ALTER SCHEMA olympus OWNER TO postgres")
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    let err = roles::bootstrap_database(&db.admin, &db.name)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, StorageError::InvalidInput(_)), "{err:?}");
+    let owner: String = sqlx::query_scalar("SELECT r.rolname FROM pg_namespace n JOIN pg_roles r ON r.oid=n.nspowner WHERE n.nspname='olympus'").fetch_one(&db.admin).await.unwrap();
+    assert_eq!(owner, "postgres");
+}
+
+#[test]
+fn fixture_rejects_nonlocal_database_urls() {
+    use olympus_core::testing::{HarnessError, database_url_from};
+    for url in [
+        "postgres://postgres@production.example.com/postgres",
+        "postgres://postgres@192.0.2.1/postgres",
+    ] {
+        assert!(
+            matches!(
+                database_url_from(Some(url)),
+                Err(HarnessError::NonLocal { .. })
+            ),
+            "{url}"
+        );
+    }
 }
