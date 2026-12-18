@@ -192,6 +192,12 @@ pub async fn heartbeat(
     let now = clock.now();
     let expires = now + Duration::milliseconds(cfg.lease_ms);
     let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL lock_timeout = '1s'")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SET LOCAL statement_timeout = '2s'")
+        .execute(&mut *tx)
+        .await?;
     let row = sqlx::query("SELECT fencing_token, status::text AS status, lease_expires_at FROM olympus.step WHERE id = $1 FOR UPDATE")
         .bind(claim.step_id).fetch_optional(&mut *tx).await?;
     let Some(row) = row else {
@@ -270,13 +276,16 @@ pub async fn finish_claim(
         .as_str()
         .expect("status is string")
         .to_owned();
+    use sqlx::Connection;
+    let mut tx = conn.begin().await?;
     let updated = sqlx::query("UPDATE olympus.step SET status = $3::olympus.step_status, finished_at = $4, updated_at = $4, lease_owner = NULL, lease_expires_at = NULL WHERE id = $1 AND fencing_token = $2 AND status = 'claimed'")
-        .bind(claim.step_id).bind(claim.fencing_token).bind(step_status).bind(now).execute(&mut *conn).await?;
+        .bind(claim.step_id).bind(claim.fencing_token).bind(step_status).bind(now).execute(&mut *tx).await?;
     if updated.rows_affected() == 0 {
-        return Err(stale(conn, claim).await?);
+        return Err(stale(&mut tx, claim).await?);
     }
     sqlx::query("UPDATE olympus.attempt SET status = $3::olympus.attempt_status, finished_at = $4 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started'")
-        .bind(claim.step_id).bind(claim.fencing_token).bind(attempt_status).bind(now).execute(&mut *conn).await?;
+        .bind(claim.step_id).bind(claim.fencing_token).bind(attempt_status).bind(now).execute(&mut *tx).await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -289,6 +298,12 @@ pub async fn reclaim_expired(
     cfg.validate()?;
     let now = clock.now();
     let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL lock_timeout = '1s'")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SET LOCAL statement_timeout = '2s'")
+        .execute(&mut *tx)
+        .await?;
     let rows = sqlx::query("SELECT id, project_id, run_id, fencing_token FROM olympus.step WHERE status = 'claimed' AND lease_expires_at <= $1 ORDER BY lease_expires_at, id FOR UPDATE SKIP LOCKED LIMIT $2")
         .bind(now).bind(cfg.reclaim_batch).fetch_all(&mut *tx).await?;
     let mut reclaimed = Vec::with_capacity(rows.len());
