@@ -40,6 +40,7 @@ async fn duplicate_completion_is_noop() {
     )
     .await
     .unwrap();
+    let before = counts(&db).await;
     let second = commit_result(
         &db.app,
         &clock,
@@ -57,6 +58,9 @@ async fn duplicate_completion_is_noop() {
         .await
         .unwrap();
     assert_eq!(count, 1);
+    assert_eq!(counts(&db).await, before);
+    let duplicates: i64 = sqlx::query_scalar("SELECT count(*) FROM (SELECT run_id,node_key,iteration FROM olympus.step GROUP BY 1,2,3 HAVING count(*) > 1) d").fetch_one(&db.admin).await.unwrap();
+    assert_eq!(duplicates, 0);
 }
 
 #[tokio::test]
@@ -149,15 +153,17 @@ async fn failpoint_rolls_back_everything() {
             step_id: c.step_id,
             fencing_token: c.fencing_token,
         };
-        assert!(commit_result_with_failpoint(
-            &db.app,
-            &clock,
-            &Actor::System,
-            receipt(reference.clone(), StepResult::Succeeded),
-            failpoint
-        )
-        .await
-        .is_err());
+        let before = counts(&db).await;
+        let mut original = receipt(reference.clone(), StepResult::Succeeded);
+        original.artifacts = vec![ArtifactRef {
+            artifact_id: olympus_core::ids::ArtifactId(olympus_core::ids::new_id()),
+            name: "artifact".into(),
+        }];
+        assert!(
+            commit_result_with_failpoint(&db.app, &clock, &Actor::System, original, failpoint)
+                .await
+                .is_err()
+        );
         let state: (String, i64) =
             sqlx::query_as("SELECT status::text, fencing_token FROM olympus.step WHERE id=$1")
                 .bind(c.step_id.0)
@@ -170,6 +176,13 @@ async fn failpoint_rolls_back_everything() {
             .await
             .unwrap();
         assert_eq!(count, 0);
+        assert_eq!(counts(&db).await, before);
+        let artifacts: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM olympus.step_receipt_artifact")
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(artifacts, 0);
         let restarted = sqlx::PgPool::connect(&db.url_for("olympus_app", &db.name))
             .await
             .unwrap();
@@ -185,7 +198,16 @@ async fn failpoint_rolls_back_everything() {
             .unwrap(),
             CommitOutcome::Committed { .. }
         ));
+        assert_eq!(status(&db, "analysis").await, "ready");
+        let events: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.execution_history WHERE event_name IN ('workflow.receipt.recorded', 'workflow.step.succeeded')").fetch_one(&db.admin).await.unwrap();
+        assert_eq!(events, 2);
+        assert_eq!(counts(&db).await.0, before.0);
+        assert!(counts(&db).await.1 > before.1);
     }
+}
+
+async fn counts(db: &TestDb) -> (i64, i64) {
+    sqlx::query_as("SELECT (SELECT count(*) FROM olympus.step), (SELECT count(*) FROM olympus.execution_history)").fetch_one(&db.admin).await.unwrap()
 }
 
 async fn workflow_fixture() -> (TestDb, ManualClock) {
@@ -322,7 +344,16 @@ async fn join_does_not_advance_when_one_branch_fails() {
         },
     )
     .await;
-    assert_eq!(status(&db, "join_dev_qa").await, "pending");
+    for key in [
+        "join_dev_qa",
+        "oracle_review",
+        "oracle_gate",
+        "ci",
+        "approval",
+        "deploy",
+    ] {
+        assert_eq!(status(&db, key).await, "pending");
+    }
     let state: String = sqlx::query_scalar("SELECT status::text FROM olympus.run")
         .fetch_one(&db.admin)
         .await
@@ -359,6 +390,24 @@ async fn rework_limit_blocks_run() {
         )
         .await;
         if iteration < 3 {
+            let gate: String = sqlx::query_scalar("SELECT status::text FROM olympus.step WHERE node_key='oracle_gate' AND iteration=$1").bind(iteration).fetch_one(&db.admin).await.unwrap();
+            assert_eq!(gate, "rejected");
+            for key in ["qa", "context"] {
+                let entries: (i64, String) = sqlx::query_as(
+                    "SELECT count(*), min(status::text) FROM olympus.step WHERE node_key=$1",
+                )
+                .bind(key)
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+                assert_eq!(entries, (1, "succeeded".into()));
+            }
+            let payloads: Vec<serde_json::Value> = sqlx::query_scalar("SELECT payload FROM olympus.execution_history WHERE event_name='workflow.rework.started' ORDER BY seq").fetch_all(&db.admin).await.unwrap();
+            assert_eq!(payloads.len(), (iteration + 1) as usize);
+            assert_eq!(
+                payloads[iteration as usize],
+                serde_json::json!({"schema_version":1,"gate":"oracle_gate","target":"developer","iteration":iteration+1})
+            );
             let rows: Vec<(String, String)> = sqlx::query_as("SELECT node_key, status::text FROM olympus.step WHERE iteration=$1 ORDER BY node_key").bind(iteration + 1).fetch_all(&db.admin).await.unwrap();
             assert_eq!(
                 rows,
@@ -568,4 +617,105 @@ async fn dispatcher_reserves_operation_once() {
             .await
             .unwrap();
     assert_eq!(state, (1, "confirmed".into()));
+}
+
+struct CountingExecutor {
+    calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    fail: bool,
+}
+#[async_trait::async_trait]
+impl olympus_orchestrator::dispatch::StepExecutor for CountingExecutor {
+    async fn execute(
+        &self,
+        _: &olympus_core::storage::claims::Claim,
+    ) -> olympus_orchestrator::dispatch::StepReceiptBody {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let result = if self.fail {
+            StepResult::Failed {
+                class: olympus_core::workflow::receipts::FailureClass::Permanent,
+                message: "failed".into(),
+            }
+        } else {
+            StepResult::Succeeded
+        };
+        olympus_orchestrator::dispatch::StepReceiptBody {
+            result,
+            artifacts: vec![],
+            detail: serde_json::json!({}),
+        }
+    }
+}
+
+fn dispatcher(
+    db: &TestDb,
+    clock: ManualClock,
+    calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    fail: bool,
+) -> olympus_orchestrator::dispatch::Dispatcher {
+    use std::sync::Arc;
+    olympus_orchestrator::dispatch::Dispatcher {
+        queue: olympus_orchestrator::queue::QueueWorker {
+            pool: db.app.clone(),
+            clock: Arc::new(clock),
+            worker_id: "dispatcher".into(),
+            cfg: ClaimConfig::default(),
+        },
+        executor: Arc::new(CountingExecutor { calls, fail }),
+    }
+}
+
+#[tokio::test]
+async fn dispatcher_completes_join_without_executor() {
+    let (db, clock) = workflow_fixture().await;
+    reach_fork(&db, &clock).await;
+    for _ in 0..2 {
+        let c = claim(&db, &clock).await;
+        complete(&db, &clock, c, StepResult::Succeeded).await;
+    }
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    dispatcher(&db, clock, calls.clone(), false)
+        .run_once()
+        .await
+        .unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(status(&db, "join_dev_qa").await, "succeeded");
+    assert_eq!(status(&db, "oracle_review").await, "ready");
+}
+
+#[tokio::test]
+async fn dispatcher_leaves_human_claimed() {
+    let (db, clock) = workflow_fixture().await;
+    advance_to_gate(&db, &clock).await;
+    let c = claim(&db, &clock).await;
+    complete(&db, &clock, c, StepResult::GatePassed).await;
+    let c = claim(&db, &clock).await;
+    complete(&db, &clock, c, StepResult::Succeeded).await;
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    dispatcher(&db, clock, calls.clone(), false)
+        .run_once()
+        .await
+        .unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(status(&db, "approval").await, "claimed");
+    assert_eq!(status(&db, "deploy").await, "pending");
+}
+
+#[tokio::test]
+async fn dispatcher_marks_failed_operation() {
+    let (db, clock) = workflow_fixture().await;
+    advance_to_gate(&db, &clock).await;
+    let c = claim(&db, &clock).await;
+    complete(&db, &clock, c, StepResult::GatePassed).await;
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    dispatcher(&db, clock, calls.clone(), true)
+        .run_once()
+        .await
+        .unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let state: String = sqlx::query_scalar("SELECT state::text FROM olympus.operation")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(state, "failed");
+    assert_eq!(status(&db, "approval").await, "pending");
 }
