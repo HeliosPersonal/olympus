@@ -1,0 +1,71 @@
+use super::StorageError;
+use sqlx::PgPool;
+
+pub struct RolePasswords {
+    pub migrator: String,
+    pub app: String,
+    pub backup: String,
+}
+
+pub async fn ensure_roles(admin: &PgPool, passwords: &RolePasswords) -> Result<(), StorageError> {
+    let mut tx = admin.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(1330403661)")
+        .execute(&mut *tx)
+        .await?;
+    for (name, password, limit, extra) in [
+        ("olympus_migrator", &passwords.migrator, 5, "INHERIT"),
+        ("olympus_app", &passwords.app, 20, "NOINHERIT"),
+        ("olympus_backup", &passwords.backup, 3, "NOINHERIT"),
+    ] {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                .bind(name)
+                .fetch_one(&mut *tx)
+                .await?;
+        if !exists {
+            sqlx::query(&format!("CREATE ROLE {name}"))
+                .execute(&mut *tx)
+                .await?;
+        }
+        let literal = password.replace('\'', "''");
+        sqlx::query(&format!("ALTER ROLE {name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS {extra} CONNECTION LIMIT {limit} PASSWORD '{literal}'")).execute(&mut *tx).await?;
+        sqlx::query(&format!("ALTER ROLE {name} SET search_path = olympus"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    for (key, value) in [
+        ("statement_timeout", "15s"),
+        ("lock_timeout", "3s"),
+        ("idle_in_transaction_session_timeout", "30s"),
+    ] {
+        sqlx::query(&format!("ALTER ROLE olympus_app SET {key} = '{value}'"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn bootstrap_database(admin: &PgPool, database: &str) -> Result<(), StorageError> {
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(admin)
+        .await?;
+    if current != database {
+        return Err(StorageError::InvalidInput(
+            "admin pool must connect to target database".into(),
+        ));
+    }
+    let quoted = format!("\"{}\"", database.replace('"', "\"\""));
+    for statement in [
+        "CREATE SCHEMA IF NOT EXISTS olympus AUTHORIZATION olympus_migrator".to_owned(),
+        format!("REVOKE ALL ON DATABASE {quoted} FROM PUBLIC"),
+        format!(
+            "GRANT CONNECT ON DATABASE {quoted} TO olympus_app, olympus_migrator, olympus_backup"
+        ),
+        "GRANT USAGE ON SCHEMA olympus TO olympus_app, olympus_backup".to_owned(),
+        "REVOKE CREATE ON SCHEMA public FROM PUBLIC".to_owned(),
+    ] {
+        sqlx::query(&statement).execute(admin).await?;
+    }
+    Ok(())
+}
