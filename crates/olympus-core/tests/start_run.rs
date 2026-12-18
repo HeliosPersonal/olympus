@@ -91,28 +91,28 @@ async fn setup() -> (TestDb, ProjectId, TaskId) {
         &Actor::System,
     )
     .await
-    .unwrap();
+    .expect("seed test project");
     let task = TaskId(new_id());
     sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, title, created_at, updated_at) VALUES ($1,$2,'T-1','Task',now(),now())")
-        .bind(task.0).bind(project.0).execute(&db.admin).await.unwrap();
+        .bind(task.0).bind(project.0).execute(&db.admin).await.expect("insert test task");
     (db, project, task)
 }
 
 fn command(project_id: ProjectId, task_id: TaskId, key: &str) -> StartRunCommand {
     StartRunCommand {
-        project_id, task_id, request_key: RequestKey::try_from(key.to_owned()).unwrap(),
+        project_id, task_id, request_key: RequestKey::try_from(key.to_owned()).expect("validate fixture request key"),
         expected_task_revision: 1, workflow_key: "default".into(), expected_workflow_revision: None,
         source_revision: "a".repeat(40),
-        role_policy: serde_json::from_value(json!({"schema_version":1,"roles":{}})).unwrap(),
-        budget: serde_json::from_value(json!({"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null})).unwrap(),
-        route: serde_json::from_value(json!({"schema_version":1,"kind":"production_only","targets":["production"]})).unwrap(),
+        role_policy: serde_json::from_value(json!({"schema_version":1,"roles":{}})).expect("parse fixture role policy"),
+        budget: serde_json::from_value(json!({"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null})).expect("parse fixture budget"),
+        route: serde_json::from_value(json!({"schema_version":1,"kind":"production_only","targets":["production"]})).expect("parse fixture route"),
         actor: Actor::System,
     }
 }
 
 async fn counts(db: &TestDb) -> [i64; 4] {
     let row = sqlx::query("SELECT (SELECT count(*) FROM olympus.run) AS runs, (SELECT count(*) FROM olympus.step) AS steps, (SELECT count(*) FROM olympus.execution_history) AS history, (SELECT count(*) FROM olympus.request_key) AS keys")
-        .fetch_one(&db.admin).await.unwrap();
+        .fetch_one(&db.admin).await.expect("count persisted rows");
     [
         row.get("runs"),
         row.get("steps"),
