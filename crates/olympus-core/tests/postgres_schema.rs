@@ -156,11 +156,8 @@ async fn append_only_tables_deny_update_delete_truncate() {
     use olympus_core::storage::schema::APPEND_ONLY_TABLES;
     let db = TestDb::fresh().await;
     for table in APPEND_ONLY_TABLES {
-        let column = match *table {
-            "audit_checkpoint" => "checkpoint_date",
-            "request_key" => "project_id",
-            _ => "id",
-        };
+        let column: String = sqlx::query_scalar("SELECT quote_ident(a.attname) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='olympus' AND c.relname=$1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum LIMIT 1")
+            .bind(table).fetch_one(&db.admin).await.expect("find a real table column");
         for statement in [
             format!("UPDATE olympus.{table} SET {column} = {column}"),
             format!("DELETE FROM olympus.{table}"),
@@ -557,11 +554,8 @@ async fn backup_role_is_read_only() {
             .execute(&backup)
             .await
             .unwrap();
-        let column = match *table {
-            "audit_checkpoint" => "checkpoint_date",
-            "request_key" => "project_id",
-            _ => "id",
-        };
+        let column: String = sqlx::query_scalar("SELECT quote_ident(a.attname) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='olympus' AND c.relname=$1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum LIMIT 1")
+            .bind(table).fetch_one(&db.admin).await.expect("find a real table column");
         for statement in [
             format!("INSERT INTO olympus.{table} DEFAULT VALUES"),
             format!("UPDATE olympus.{table} SET {column}={column}"),
