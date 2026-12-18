@@ -53,3 +53,4 @@ Statuses are `todo`, `in_progress`, `blocked` and `done`. A card moves `todo` â†
 | Packages | [Specs, SADs, test plans, cards and trackers](docs/features/) |
 | Architecture | [AD](docs/ad.md) and [decision record](docs/architecture-decisions.md) |
 | Prototype portal | [portal/](portal/README.md) |
+| Rust conventions | [docs/rust-conventions.md](docs/rust-conventions.md) |
