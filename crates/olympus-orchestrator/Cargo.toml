@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+async-trait = "0.1"
 olympus-core = { path = "../olympus-core" }
 gethostname = { workspace = true }
 sqlx = { workspace = true }
