@@ -54,7 +54,7 @@ impl Dispatcher {
         if matches!(claim.node_kind, NodeKind::Human | NodeKind::Wait) {
             return Ok(DispatchOutcome::Claimed(claim));
         }
-        let heartbeat = self.queue.start_heartbeat(&claim);
+        let _heartbeat = self.queue.start_heartbeat(&claim);
         if claim.node_kind == NodeKind::Operation {
             let row = sqlx::query("SELECT s.attempt_count,s.max_attempts,s.available_at,w.graph FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE s.id=$1").bind(claim.step_id).fetch_one(&self.queue.pool).await?;
             let graph: WorkflowGraph = serde_json::from_value(row.try_get("graph")?)
@@ -111,7 +111,6 @@ impl Dispatcher {
             artifacts: body.artifacts,
             detail: body.detail,
         };
-        let lost = heartbeat.lost();
         const MAX_COMMIT_ATTEMPTS: usize = 100;
         for attempt in 0..MAX_COMMIT_ATTEMPTS {
             match receipts::commit_result(
@@ -124,10 +123,7 @@ impl Dispatcher {
             {
                 Ok(result) => return Ok(DispatchOutcome::Completed(result)),
                 Err(CommitError::LockContended) if attempt + 1 < MAX_COMMIT_ATTEMPTS => {
-                    tokio::select! {
-                        _ = lost.cancelled() => return Ok(DispatchOutcome::Completed(CommitOutcome::Stale)),
-                        _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => {},
-                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                 }
                 Err(error) => return Err(error.into()),
             }
