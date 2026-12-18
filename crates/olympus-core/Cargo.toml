@@ -12,6 +12,7 @@ workspace = true
 testing = []
 
 [dependencies]
+sha2 = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
 sqlx = { workspace = true }

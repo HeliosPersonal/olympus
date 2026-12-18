@@ -4,5 +4,6 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "audit_event",
     "audit_checkpoint",
     "approval",
+    "request_key",
 ];
 pub const MUTABLE_TABLES: &[&str] = &["project", "task", "run", "step", "attempt"];

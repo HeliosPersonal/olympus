@@ -8,5 +8,6 @@ pub mod storage;
 pub mod telemetry;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod workflow;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -24,6 +24,7 @@ print_stdout = "warn"
 print_stderr = "warn"
 
 [workspace.dependencies]
+sha2 = "0.10"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync"] }
 serde = { version = "1", features = ["derive"] }
