@@ -547,7 +547,9 @@ async fn pool_never_exceeds_max() {
 async fn backup_role_is_read_only() {
     use olympus_core::storage::schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES};
     let db = TestDb::fresh().await;
-    let backup = sqlx::PgPool::connect(&db.url_for("olympus_backup", &db.name))
+    let backup = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&db.url_for("olympus_backup", &db.name))
         .await
         .unwrap();
     for table in APPEND_ONLY_TABLES.iter().chain(MUTABLE_TABLES) {
@@ -582,6 +584,7 @@ async fn backup_role_is_read_only() {
             "{statement}: {err}"
         );
     }
+    backup.close().await;
     let pg_dump = std::env::var_os("OLYMPUS_TEST_PG_BIN_DIR").map_or_else(
         || std::path::PathBuf::from("pg_dump"),
         |dir| std::path::PathBuf::from(dir).join("pg_dump"),
