@@ -20,6 +20,7 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+chrono = { workspace = true }
 olympus-core = { path = "../olympus-core", features = ["testing"] }
 serde_json = { workspace = true }
 
