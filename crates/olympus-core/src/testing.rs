@@ -236,3 +236,49 @@ impl Drop for TestDb {
         .expect("cleanup thread");
     }
 }
+
+/// Helpers for inserting test data as the fixture administrator.
+pub mod fixtures {
+    use super::TestDb;
+    use crate::ids::{ProjectId, TaskId, new_id};
+
+    #[derive(Debug, Clone)]
+    pub struct TaskRow {
+        pub id: TaskId,
+        pub project_id: ProjectId,
+        pub task_key: String,
+        pub revision: i32,
+        pub title: String,
+    }
+
+    pub async fn insert_project(db: &TestDb, slug: &str) -> ProjectId {
+        let id = ProjectId(new_id());
+        sqlx::query(
+            "INSERT INTO olympus.project (id, slug, name, created_at) VALUES ($1, $2, $2, now())",
+        )
+        .bind(id)
+        .bind(slug)
+        .execute(&db.admin)
+        .await
+        .expect("insert project fixture");
+        id
+    }
+
+    pub async fn insert_task(
+        db: &TestDb,
+        project: ProjectId,
+        task_key: &str,
+        title: &str,
+    ) -> TaskRow {
+        let id = TaskId(new_id());
+        sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, revision, title, created_at, updated_at) VALUES ($1, $2, $3, 1, $4, now(), now())")
+            .bind(id).bind(project).bind(task_key).bind(title).execute(&db.admin).await.expect("insert task fixture");
+        TaskRow {
+            id,
+            project_id: project,
+            task_key: task_key.into(),
+            revision: 1,
+            title: title.into(),
+        }
+    }
+}
