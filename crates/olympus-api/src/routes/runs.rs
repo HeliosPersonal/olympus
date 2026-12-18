@@ -1,8 +1,8 @@
 use crate::app::AppState;
 use axum::{
     Extension, Json,
-    body::Bytes,
-    extract::{Path, State},
+    body::to_bytes,
+    extract::{Path, Request, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -47,7 +47,7 @@ pub async fn start(
     Path(project): Path<String>,
     actor: Option<Extension<Actor>>,
     headers: HeaderMap,
-    body: Bytes,
+    request: Request,
 ) -> Response {
     let actor = match actor {
         None => {
@@ -77,6 +77,10 @@ pub async fn start(
     {
         Some(key) => key,
         None => return invalid("Idempotency-Key", "missing or invalid key"),
+    };
+    let body = match to_bytes(request.into_body(), 2 * 1024 * 1024).await {
+        Ok(body) => body,
+        Err(_) => return invalid("body", "body is unreadable or too large"),
     };
     let body: Body = match serde_json::from_slice(&body) {
         Ok(body) => body,
