@@ -105,7 +105,7 @@ pub enum StartRunError {
     Database(#[from] sqlx::Error),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Failpoint {
+enum InternalFailpoint {
     AfterRunInsert,
     AfterStepInsert,
     BeforeCommit,
@@ -117,19 +117,37 @@ pub async fn start_run(
 ) -> Result<StartRunOutput, StartRunError> {
     execute(pool, clock, cmd, None).await
 }
+#[cfg(any(test, feature = "testing"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failpoint {
+    AfterRunInsert,
+    AfterStepInsert,
+    BeforeCommit,
+}
+#[cfg(any(test, feature = "testing"))]
 pub async fn start_run_with_failpoint(
     pool: &PgPool,
     clock: &dyn Clock,
     cmd: StartRunCommand,
     at: Failpoint,
 ) -> Result<StartRunOutput, StartRunError> {
-    execute(pool, clock, cmd, Some(at)).await
+    execute(
+        pool,
+        clock,
+        cmd,
+        Some(match at {
+            Failpoint::AfterRunInsert => InternalFailpoint::AfterRunInsert,
+            Failpoint::AfterStepInsert => InternalFailpoint::AfterStepInsert,
+            Failpoint::BeforeCommit => InternalFailpoint::BeforeCommit,
+        }),
+    )
+    .await
 }
 async fn execute(
     pool: &PgPool,
     clock: &dyn Clock,
     c: StartRunCommand,
-    fail: Option<Failpoint>,
+    fail: Option<InternalFailpoint>,
 ) -> Result<StartRunOutput, StartRunError> {
     let mut errors = Vec::new();
     let mut check = |ok: bool, field: &str| {
@@ -166,7 +184,10 @@ async fn execute(
         return Err(StartRunError::Validation(errors));
     }
     let request = serde_json::json!({"project_id":c.project_id,"task_id":c.task_id,"expected_task_revision":c.expected_task_revision,"workflow_key":c.workflow_key,"expected_workflow_revision":c.expected_workflow_revision,"source_revision":c.source_revision,"role_policy":c.role_policy,"budget":c.budget,"route":c.route});
-    let hash = Sha256::digest(serde_json::to_vec(&request).unwrap()).to_vec();
+    let hash = Sha256::digest(
+        serde_json::to_vec(&request).expect("serializing a known JSON value succeeds"),
+    )
+    .to_vec();
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("{}:run.start:{}", c.project_id, c.request_key.0))
@@ -188,8 +209,8 @@ async fn execute(
         .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
     let now = clock.now();
     let id = RunId(new_id());
-    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',$12,$13,$13)").bind(id).bind(c.project_id).bind(c.task_id).bind(revision).bind(task.try_get::<serde_json::Value,_>("snapshot")?).bind(wid).bind(&c.source_revision).bind(serde_json::to_value(&c.role_policy).unwrap()).bind(serde_json::to_value(&c.budget).unwrap()).bind(serde_json::to_value(&c.route).unwrap()).bind(CURRENT.0).bind(c.actor.as_history_string()).bind(now).execute(&mut *tx).await?;
-    if fail == Some(Failpoint::AfterRunInsert) {
+    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',$12,$13,$13)").bind(id).bind(c.project_id).bind(c.task_id).bind(revision).bind(task.try_get::<serde_json::Value,_>("snapshot")?).bind(wid).bind(&c.source_revision).bind(serde_json::to_value(&c.role_policy).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.budget).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.route).expect("serializing a known JSON value succeeds")).bind(CURRENT.0).bind(c.actor.as_history_string()).bind(now).execute(&mut *tx).await?;
+    if fail == Some(InternalFailpoint::AfterRunInsert) {
         return Err(StartRunError::Injected);
     }
     let ready = graph.initial_ready_nodes();
@@ -207,12 +228,13 @@ async fn execute(
                 StepStatus::Pending
             },
         };
-        let kind = serde_json::to_value(node.kind).unwrap();
+        let kind =
+            serde_json::to_value(node.kind).expect("serializing a known JSON value succeeds");
         let status = if is_ready { "ready" } else { "pending" };
-        sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) VALUES ($1,$2,$3,$4,$5::olympus.node_kind,0,$6::olympus.step_status,$7,$8,$8,$8)").bind(step.id).bind(c.project_id).bind(id).bind(&node.key).bind(kind.as_str().unwrap()).bind(status).bind(c.budget.max_attempts_per_step as i32).bind(now).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) VALUES ($1,$2,$3,$4,$5::olympus.node_kind,0,$6::olympus.step_status,$7,$8,$8,$8)").bind(step.id).bind(c.project_id).bind(id).bind(&node.key).bind(kind.as_str().expect("serializing a known JSON value succeeds")).bind(status).bind(c.budget.max_attempts_per_step as i32).bind(now).execute(&mut *tx).await?;
         steps.push(step);
     }
-    if fail == Some(Failpoint::AfterStepInsert) {
+    if fail == Some(InternalFailpoint::AfterStepInsert) {
         return Err(StartRunError::Injected);
     }
     let payload = serde_json::json!({"schema_version":1,"workflow_revision":wr,"source_revision":c.source_revision,"semantics_version":CURRENT.0,"step_ids":steps.iter().map(|s|s.id).collect::<Vec<_>>()});
@@ -247,8 +269,8 @@ async fn execute(
         steps,
         replayed: false,
     };
-    sqlx::query("INSERT INTO olympus.request_key (project_id,scope,key,request_hash,status_code,response,created_at) VALUES ($1,'run.start',$2,$3,201,$4,$5)").bind(c.project_id).bind(&c.request_key.0).bind(hash).bind(serde_json::to_value(&out).unwrap()).bind(now).execute(&mut *tx).await?;
-    if fail == Some(Failpoint::BeforeCommit) {
+    sqlx::query("INSERT INTO olympus.request_key (project_id,scope,key,request_hash,status_code,response,created_at) VALUES ($1,'run.start',$2,$3,201,$4,$5)").bind(c.project_id).bind(&c.request_key.0).bind(hash).bind(serde_json::to_value(&out).expect("serializing a known JSON value succeeds")).bind(now).execute(&mut *tx).await?;
+    if fail == Some(InternalFailpoint::BeforeCommit) {
         return Err(StartRunError::Injected);
     }
     tx.commit().await?;
