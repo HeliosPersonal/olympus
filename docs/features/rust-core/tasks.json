@@ -267,7 +267,7 @@
         "crates/olympus-orchestrator/tests/workflow_transitions.rs",
         "migrations/"
       ],
-      "status": "in_progress",
+      "status": "blocked",
       "file": "docs/features/rust-core/tasks/t5.md",
       "dod": "Run workflow_transitions with both join orders, a rework edge at and beyond its iteration limit, stale and duplicate receipts, terminal failure and an injected transaction rollback. Check history and queue entries are consistent after restart. Record actual evidence and close after independent review.",
       "agents": [
