@@ -606,13 +606,13 @@ async fn neighbor_database_is_unreadable() {
     let admin = sqlx::PgPool::connect(&db.url_for("postgres", &neighbor))
         .await
         .unwrap();
-    sqlx::query("CREATE TABLE secret (value text)")
+    sqlx::query("CREATE TABLE public.secret (value text)")
         .execute(&admin)
         .await
         .unwrap();
     let result = sqlx::PgPool::connect(&db.url_for("olympus_app", &neighbor)).await;
     let err = match result {
-        Ok(pool) => sqlx::query("SELECT * FROM secret")
+        Ok(pool) => sqlx::query("SELECT * FROM public.secret")
             .execute(&pool)
             .await
             .unwrap_err(),
