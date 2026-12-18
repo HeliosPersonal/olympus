@@ -1,9 +1,8 @@
 use chrono::{Duration, Utc};
 use olympus_core::{
-    clock::Clock,
     domain::actor::Actor,
     storage::claims::{claim_next, reclaim_expired, ClaimConfig, ClaimRef},
-    testing::{fixtures::insert_ready_steps, ManualClock, TestDb},
+    testing::{ManualClock, TestDb},
     workflow::{
         receipts::{ArtifactRef, StepReceipt, StepResult},
         transitions::{
@@ -24,9 +23,7 @@ fn receipt(claim: ClaimRef, result: StepResult) -> StepReceipt {
 
 #[tokio::test]
 async fn duplicate_completion_is_noop() {
-    let db = TestDb::fresh().await;
-    let clock = ManualClock::new(Utc::now());
-    insert_ready_steps(&db, 1, clock.now()).await;
+    let (db, clock) = workflow_fixture().await;
     let c = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
         .await
         .unwrap()
@@ -64,9 +61,7 @@ async fn duplicate_completion_is_noop() {
 
 #[tokio::test]
 async fn duplicate_with_different_outcome_conflicts() {
-    let db = TestDb::fresh().await;
-    let clock = ManualClock::new(Utc::now());
-    insert_ready_steps(&db, 1, clock.now()).await;
+    let (db, clock) = workflow_fixture().await;
     let c = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
         .await
         .unwrap()
@@ -102,9 +97,7 @@ async fn duplicate_with_different_outcome_conflicts() {
 
 #[tokio::test]
 async fn stale_receipt_is_rejected() {
-    let db = TestDb::fresh().await;
-    let clock = ManualClock::new(Utc::now());
-    insert_ready_steps(&db, 1, clock.now()).await;
+    let (db, clock) = workflow_fixture().await;
     let cfg = ClaimConfig::default();
     let c = claim_next(&db.app, &clock, "worker", &cfg)
         .await
@@ -147,9 +140,7 @@ async fn failpoint_rolls_back_everything() {
         CommitFailpoint::AfterDependents,
         CommitFailpoint::BeforeCommit,
     ] {
-        let db = TestDb::fresh().await;
-        let clock = ManualClock::new(Utc::now());
-        insert_ready_steps(&db, 1, clock.now()).await;
+        let (db, clock) = workflow_fixture().await;
         let c = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
             .await
             .unwrap()
@@ -179,9 +170,13 @@ async fn failpoint_rolls_back_everything() {
             .await
             .unwrap();
         assert_eq!(count, 0);
+        let restarted = sqlx::PgPool::connect(&db.url_for("olympus_app", &db.name))
+            .await
+            .unwrap();
+        assert_eq!(status(&db, "analysis").await, "pending");
         assert!(matches!(
             commit_result(
-                &db.app,
+                &restarted,
                 &clock,
                 &Actor::System,
                 receipt(reference, StepResult::Succeeded)
@@ -503,4 +498,74 @@ async fn concurrent_duplicate_completion() {
     }
     assert_eq!((committed, duplicate), (1, 5));
     assert_eq!(status(&db, "analysis").await, "ready");
+}
+
+#[tokio::test]
+async fn dispatcher_reserves_operation_once() {
+    use olympus_core::{
+        domain::status::{NodeKind, StepStatus},
+        ids::{ProjectId, RunId, StepId},
+        workflow::{operations::reserve, transitions::StepRow},
+    };
+    use olympus_orchestrator::{
+        dispatch::{DispatchOutcome, Dispatcher, StepExecutor, StepReceiptBody},
+        queue::QueueWorker,
+    };
+    use std::sync::Arc;
+    struct Executor;
+    #[async_trait::async_trait]
+    impl StepExecutor for Executor {
+        async fn execute(&self, _: &olympus_core::storage::claims::Claim) -> StepReceiptBody {
+            StepReceiptBody {
+                result: StepResult::Succeeded,
+                artifacts: vec![],
+                detail: serde_json::json!({}),
+            }
+        }
+    }
+    let (db, clock) = workflow_fixture().await;
+    advance_to_gate(&db, &clock).await;
+    let gate = claim(&db, &clock).await;
+    complete(&db, &clock, gate, StepResult::GatePassed).await;
+    let row: (uuid::Uuid, uuid::Uuid, uuid::Uuid, i64, i32, i32, chrono::DateTime<Utc>) = sqlx::query_as("SELECT id, project_id, run_id, fencing_token, attempt_count, max_attempts, available_at FROM olympus.step WHERE node_key='ci'").fetch_one(&db.admin).await.unwrap();
+    let step = StepRow {
+        id: StepId(row.0),
+        project_id: ProjectId(row.1),
+        run_id: RunId(row.2),
+        node_key: "ci".into(),
+        node_kind: NodeKind::Operation,
+        iteration: 0,
+        status: StepStatus::Ready,
+        fencing_token: row.3,
+        attempt_count: row.4,
+        max_attempts: row.5,
+        available_at: row.6,
+    };
+    let mut conn = db.app.acquire().await.unwrap();
+    let one = reserve(&mut conn, &clock, &step, "ci", serde_json::json!({}))
+        .await
+        .unwrap();
+    let two = reserve(&mut conn, &clock, &step, "ci", serde_json::json!({}))
+        .await
+        .unwrap();
+    assert_eq!(one.id, two.id);
+    let dispatcher = Dispatcher {
+        queue: QueueWorker {
+            pool: db.app.clone(),
+            clock: Arc::new(clock),
+            worker_id: "dispatcher".into(),
+            cfg: ClaimConfig::default(),
+        },
+        executor: Arc::new(Executor),
+    };
+    assert!(matches!(
+        dispatcher.run_once().await.unwrap(),
+        DispatchOutcome::Completed(CommitOutcome::Committed { .. })
+    ));
+    let state: (i64, String) =
+        sqlx::query_as("SELECT count(*), min(state::text) FROM olympus.operation")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert_eq!(state, (1, "confirmed".into()));
 }
