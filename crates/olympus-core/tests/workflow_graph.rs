@@ -8,7 +8,7 @@ fn rework(graph: &mut WorkflowGraph) -> &mut GraphEdge {
         .edges
         .iter_mut()
         .find(|e| e.kind == EdgeKind::Rework)
-        .unwrap()
+        .expect("default graph has a rework edge")
 }
 
 #[test]
