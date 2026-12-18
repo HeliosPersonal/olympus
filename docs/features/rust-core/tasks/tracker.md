@@ -6,7 +6,7 @@
 | T16 | [Set Rust conventions and enforce them in the build](t16.md) | `olympus` | `fixture-only` | done | [PR #36](https://github.com/HeliosPersonal/olympus/pull/36): Rust conventions documented and enforced; verification and review passed. |
 | T2 | [Create the PostgreSQL execution schema and verify isolated restore](t2.md) | `olympus` | `fixture-only` | done | [PR #38](https://github.com/HeliosPersonal/olympus/pull/38): schema, isolated restore and audit verified; owner approved CDLA and must merge protected CI change. |
 | T3 | [Create and enqueue a pinned run in one transaction](t3.md) | `olympus` | `fixture-only` | done | [PR #41](https://github.com/HeliosPersonal/olympus/pull/41): pinned run creation, replay and rollback verified. |
-| T4 | [Claim ready steps with recoverable fenced leases](t4.md) | `olympus` | `fixture-only` | todo | |
+| T4 | [Claim ready steps with recoverable fenced leases](t4.md) | `olympus` | `fixture-only` | done | [PR #44](https://github.com/HeliosPersonal/olympus/pull/44): fenced claims, recovery and crash tests verified. |
 | T5 | [Commit results and unblock dependent steps atomically](t5.md) | `olympus` | `fixture-only` | todo | |
 | T6 | [Persist timers, waits, external signals and bounded cancellation](t6.md) | `olympus` | `fixture-only` | todo | |
 | T7 | [Authorize Keycloak sessions and enforce the portal boundary](t7.md) | `olympus` | `fixture-only` | todo | |

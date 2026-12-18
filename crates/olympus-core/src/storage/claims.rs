@@ -1,0 +1,330 @@
+use crate::{
+    clock::Clock,
+    domain::status::NodeKind,
+    ids::{AttemptId, ProjectId, RunId, StepId, new_id},
+};
+use chrono::{DateTime, Duration, Utc};
+use sqlx::{PgPool, Row};
+
+#[derive(Debug, Clone)]
+pub struct ClaimConfig {
+    pub lease_ms: i64,
+    pub heartbeat_ms: i64,
+    pub reclaim_batch: i64,
+    pub kinds: Vec<NodeKind>,
+}
+impl Default for ClaimConfig {
+    fn default() -> Self {
+        Self {
+            lease_ms: 30_000,
+            heartbeat_ms: 10_000,
+            reclaim_batch: 50,
+            kinds: vec![
+                NodeKind::Agent,
+                NodeKind::Llm,
+                NodeKind::Gate,
+                NodeKind::Human,
+                NodeKind::Wait,
+                NodeKind::Join,
+                NodeKind::Operation,
+            ],
+        }
+    }
+}
+impl ClaimConfig {
+    pub fn validate(&self) -> Result<(), ClaimError> {
+        if !(5_000..=600_000).contains(&self.lease_ms)
+            || self.heartbeat_ms <= 0
+            || self.heartbeat_ms > self.lease_ms / 3
+            || !(1..=500).contains(&self.reclaim_batch)
+            || self.kinds.is_empty()
+        {
+            return Err(ClaimError::InvalidConfig(
+                "invalid claim configuration".into(),
+            ));
+        }
+        Ok(())
+    }
+    pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Self, ClaimError> {
+        let mut cfg = Self::default();
+        for (key, value) in [
+            ("OLYMPUS_CLAIM_LEASE_MS", &mut cfg.lease_ms),
+            ("OLYMPUS_CLAIM_HEARTBEAT_MS", &mut cfg.heartbeat_ms),
+        ] {
+            if let Some(raw) = get(key) {
+                *value = raw
+                    .parse()
+                    .map_err(|_| ClaimError::InvalidConfig(key.into()))?;
+            }
+        }
+        cfg.validate()?;
+        Ok(cfg)
+    }
+}
+#[derive(Debug, Clone)]
+pub struct Claim {
+    pub step_id: StepId,
+    pub run_id: RunId,
+    pub project_id: ProjectId,
+    pub node_key: String,
+    pub node_kind: NodeKind,
+    pub iteration: i32,
+    pub attempt_id: AttemptId,
+    pub attempt_no: i32,
+    pub fencing_token: i64,
+    pub worker_id: String,
+    pub lease_expires_at: DateTime<Utc>,
+}
+#[derive(Debug, Clone)]
+pub struct ClaimRef {
+    pub step_id: StepId,
+    pub fencing_token: i64,
+}
+#[derive(Debug, thiserror::Error)]
+pub enum ClaimError {
+    #[error("stale claim")]
+    Stale { current_token: Option<i64> },
+    #[error("lease expired")]
+    LeaseExpired,
+    #[error("claim timed out")]
+    Timeout,
+    #[error("invalid configuration: {0}")]
+    InvalidConfig(String),
+    #[error("database error: {0}")]
+    Database(sqlx::Error),
+}
+impl From<sqlx::Error> for ClaimError {
+    fn from(e: sqlx::Error) -> Self {
+        if let sqlx::Error::Database(ref d) = e
+            && matches!(d.code().as_deref(), Some("55P03" | "57014"))
+        {
+            return Self::Timeout;
+        }
+        Self::Database(e)
+    }
+}
+
+pub async fn claim_next(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    worker_id: &str,
+    cfg: &ClaimConfig,
+) -> Result<Option<Claim>, ClaimError> {
+    cfg.validate()?;
+    let now = clock.now();
+    let expires = now + Duration::milliseconds(cfg.lease_ms);
+    let kinds: Vec<String> = cfg
+        .kinds
+        .iter()
+        .map(|k| {
+            serde_json::to_value(k)
+                .expect("node kind serializes")
+                .as_str()
+                .expect("node kind is string")
+                .to_owned()
+        })
+        .collect();
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL lock_timeout = '1s'")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SET LOCAL statement_timeout = '2s'")
+        .execute(&mut *tx)
+        .await?;
+    let row = sqlx::query("SELECT s.id, s.run_id, s.project_id, s.node_key, s.node_kind::text AS node_kind, s.iteration FROM olympus.step s JOIN olympus.run r ON r.id = s.run_id AND r.project_id = s.project_id WHERE s.status = 'ready' AND s.available_at <= $1 AND s.node_kind::text = ANY($2) AND r.status = 'running' ORDER BY s.available_at, s.id FOR UPDATE OF s SKIP LOCKED LIMIT 1").bind(now).bind(&kinds).fetch_optional(&mut *tx).await?;
+    let Some(row) = row else {
+        tx.commit().await?;
+        return Ok(None);
+    };
+    let step_id = StepId(row.try_get("id")?);
+    let run_id = RunId(row.try_get("run_id")?);
+    let project_id = ProjectId(row.try_get("project_id")?);
+    let node_key = row.try_get("node_key")?;
+    let kind: String = row.try_get("node_kind")?;
+    let node_kind = serde_json::from_value(serde_json::Value::String(kind))
+        .map_err(|e| ClaimError::InvalidConfig(e.to_string()))?;
+    let iteration = row.try_get("iteration")?;
+    let updated = sqlx::query("UPDATE olympus.step SET status = 'claimed', fencing_token = fencing_token + 1, lease_owner = $2, lease_expires_at = $3, attempt_count = attempt_count + 1, updated_at = $4 WHERE id = $1 RETURNING fencing_token, attempt_count").bind(step_id).bind(worker_id).bind(expires).bind(now).fetch_one(&mut *tx).await?;
+    let fencing_token: i64 = updated.try_get("fencing_token")?;
+    let attempt_no: i32 = updated.try_get("attempt_count")?;
+    let attempt_id = AttemptId(new_id());
+    sqlx::query("INSERT INTO olympus.attempt (id, project_id, run_id, step_id, attempt_no, iteration, fencing_token, worker_id, status, started_at, lease_expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'started',$9,$10)").bind(attempt_id).bind(project_id).bind(run_id).bind(step_id).bind(attempt_no).bind(iteration).bind(fencing_token).bind(worker_id).bind(now).bind(expires).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.execution_history (id, project_id, run_id, step_id, attempt_id, event_name, schema_version, from_status, to_status, actor, payload, occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.claimed',1,'ready','claimed',$6,$7,$8)").bind(new_id()).bind(project_id).bind(run_id).bind(step_id).bind(attempt_id).bind(format!("orchestrator:{worker_id}")).bind(serde_json::json!({"schema_version":1,"fencing_token":fencing_token,"attempt_no":attempt_no,"lease_expires_at":expires})).bind(now).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Some(Claim {
+        step_id,
+        run_id,
+        project_id,
+        node_key,
+        node_kind,
+        iteration,
+        attempt_id,
+        attempt_no,
+        fencing_token,
+        worker_id: worker_id.to_owned(),
+        lease_expires_at: expires,
+    }))
+}
+
+#[derive(Debug, Clone)]
+pub struct HeartbeatOutcome {
+    pub lease_expires_at: DateTime<Utc>,
+}
+
+async fn stale(conn: &mut sqlx::PgConnection, claim: &ClaimRef) -> Result<ClaimError, ClaimError> {
+    let token =
+        sqlx::query_scalar::<_, i64>("SELECT fencing_token FROM olympus.step WHERE id = $1")
+            .bind(claim.step_id)
+            .fetch_optional(conn)
+            .await?;
+    Ok(ClaimError::Stale {
+        current_token: token,
+    })
+}
+
+pub async fn heartbeat(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    claim: &ClaimRef,
+    cfg: &ClaimConfig,
+) -> Result<HeartbeatOutcome, ClaimError> {
+    cfg.validate()?;
+    let now = clock.now();
+    let expires = now + Duration::milliseconds(cfg.lease_ms);
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL lock_timeout = '1s'")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SET LOCAL statement_timeout = '2s'")
+        .execute(&mut *tx)
+        .await?;
+    let row = sqlx::query("SELECT fencing_token, status::text AS status, lease_expires_at FROM olympus.step WHERE id = $1 FOR UPDATE")
+        .bind(claim.step_id).fetch_optional(&mut *tx).await?;
+    let Some(row) = row else {
+        return Err(ClaimError::Stale {
+            current_token: None,
+        });
+    };
+    let token: i64 = row.try_get("fencing_token")?;
+    let status: String = row.try_get("status")?;
+    if token != claim.fencing_token || status != "claimed" {
+        return Err(ClaimError::Stale {
+            current_token: Some(token),
+        });
+    }
+    let old_expiry: DateTime<Utc> = row.try_get("lease_expires_at")?;
+    if old_expiry <= now {
+        return Err(ClaimError::LeaseExpired);
+    }
+    sqlx::query("UPDATE olympus.step SET lease_expires_at = $2, updated_at = $3 WHERE id = $1")
+        .bind(claim.step_id)
+        .bind(expires)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE olympus.attempt SET lease_expires_at = $3 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started'")
+        .bind(claim.step_id).bind(claim.fencing_token).bind(expires).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(HeartbeatOutcome {
+        lease_expires_at: expires,
+    })
+}
+
+pub async fn require_current(
+    conn: &mut sqlx::PgConnection,
+    claim: &ClaimRef,
+) -> Result<(), ClaimError> {
+    let row = sqlx::query(
+        "SELECT fencing_token, status::text AS status FROM olympus.step WHERE id = $1 FOR UPDATE",
+    )
+    .bind(claim.step_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match row {
+        None => Err(ClaimError::Stale {
+            current_token: None,
+        }),
+        Some(row) => {
+            let token: i64 = row.try_get("fencing_token")?;
+            let status: String = row.try_get("status")?;
+            if token == claim.fencing_token && status == "claimed" {
+                Ok(())
+            } else {
+                Err(ClaimError::Stale {
+                    current_token: Some(token),
+                })
+            }
+        }
+    }
+}
+
+pub async fn finish_claim(
+    conn: &mut sqlx::PgConnection,
+    clock: &dyn Clock,
+    claim: &ClaimRef,
+    step_to: crate::domain::status::StepStatus,
+    attempt_to: crate::domain::status::AttemptStatus,
+) -> Result<(), ClaimError> {
+    let now = clock.now();
+    let step_status = serde_json::to_value(step_to)
+        .expect("step status serializes")
+        .as_str()
+        .expect("status is string")
+        .to_owned();
+    let attempt_status = serde_json::to_value(attempt_to)
+        .expect("attempt status serializes")
+        .as_str()
+        .expect("status is string")
+        .to_owned();
+    use sqlx::Connection;
+    let mut tx = conn.begin().await?;
+    let updated = sqlx::query("UPDATE olympus.step SET status = $3::olympus.step_status, finished_at = $4, updated_at = $4, lease_owner = NULL, lease_expires_at = NULL WHERE id = $1 AND fencing_token = $2 AND status = 'claimed'")
+        .bind(claim.step_id).bind(claim.fencing_token).bind(step_status).bind(now).execute(&mut *tx).await?;
+    if updated.rows_affected() == 0 {
+        return Err(stale(&mut tx, claim).await?);
+    }
+    sqlx::query("UPDATE olympus.attempt SET status = $3::olympus.attempt_status, finished_at = $4 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started'")
+        .bind(claim.step_id).bind(claim.fencing_token).bind(attempt_status).bind(now).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn reclaim_expired(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    worker_id: &str,
+    cfg: &ClaimConfig,
+) -> Result<Vec<StepId>, ClaimError> {
+    cfg.validate()?;
+    let now = clock.now();
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL lock_timeout = '1s'")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SET LOCAL statement_timeout = '2s'")
+        .execute(&mut *tx)
+        .await?;
+    let rows = sqlx::query("SELECT id, project_id, run_id, fencing_token FROM olympus.step WHERE status = 'claimed' AND lease_expires_at <= $1 ORDER BY lease_expires_at, id FOR UPDATE SKIP LOCKED LIMIT $2")
+        .bind(now).bind(cfg.reclaim_batch).fetch_all(&mut *tx).await?;
+    let mut reclaimed = Vec::with_capacity(rows.len());
+    for row in rows {
+        let step_id = StepId(row.try_get("id")?);
+        let project_id = ProjectId(row.try_get("project_id")?);
+        let run_id = RunId(row.try_get("run_id")?);
+        let token: i64 = row.try_get("fencing_token")?;
+        let attempt_id: Option<uuid::Uuid> = sqlx::query_scalar("UPDATE olympus.attempt SET status = 'abandoned', finished_at = $3 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started' RETURNING id")
+            .bind(step_id).bind(token).bind(now).fetch_optional(&mut *tx).await?;
+        sqlx::query("UPDATE olympus.step SET status = 'ready', available_at = $2, lease_owner = NULL, lease_expires_at = NULL, updated_at = $2 WHERE id = $1")
+            .bind(step_id).bind(now).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO olympus.execution_history (id, project_id, run_id, step_id, attempt_id, event_name, schema_version, from_status, to_status, cause, actor, payload, occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.lease_expired',1,'claimed','ready','lease_expired',$6,$7,$8)")
+            .bind(new_id()).bind(project_id).bind(run_id).bind(step_id).bind(attempt_id).bind(format!("orchestrator:{worker_id}")).bind(serde_json::json!({"schema_version":1,"fencing_token":token})).bind(now).execute(&mut *tx).await?;
+        reclaimed.push(step_id);
+    }
+    tx.commit().await?;
+    Ok(reclaimed)
+}
+
+pub async fn active_agent_slots(pool: &PgPool) -> Result<i64, ClaimError> {
+    Ok(sqlx::query_scalar("SELECT count(*) FROM olympus.step WHERE status = 'claimed' AND node_kind IN ('agent', 'llm', 'operation')")
+        .fetch_one(pool).await?)
+}

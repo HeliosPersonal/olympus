@@ -281,4 +281,29 @@ pub mod fixtures {
             title: title.into(),
         }
     }
+
+    /// Creates a running run with `count` ready agent steps at the supplied clock instant.
+    pub async fn insert_ready_steps(
+        db: &TestDb,
+        count: usize,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Vec<crate::ids::StepId> {
+        use crate::ids::{RunId, StepId, WorkflowRevisionId};
+        let project = insert_project(db, &format!("fixture-{}", new_id().simple())).await;
+        let task = insert_task(db, project, "FIXTURE-1", "Fixture task").await;
+        let workflow = WorkflowRevisionId(new_id());
+        let run = RunId(new_id());
+        sqlx::query("INSERT INTO olympus.workflow_revision (id,project_id,workflow_key,revision,schema_version,graph,graph_sha256,published_by,published_at) VALUES ($1,$2,'default',1,1,'{}',decode(repeat('00',32),'hex'),'fixture',$3)")
+            .bind(workflow).bind(project).bind(now).execute(&db.admin).await.expect("insert workflow fixture");
+        sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ($1,$2,$3,1,'{}',$4,repeat('a',40),'{}','{}','{}',1,'running','fixture',$5,$5)")
+            .bind(run).bind(project).bind(task.id).bind(workflow).bind(now).execute(&db.admin).await.expect("insert run fixture");
+        let mut steps = Vec::with_capacity(count);
+        for index in 0..count {
+            let id = StepId(new_id());
+            sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,status,available_at,created_at,updated_at) VALUES ($1,$2,$3,$4,'agent','ready',$5,$5,$5)")
+                .bind(id).bind(project).bind(run).bind(format!("n{index:02}")).bind(now).execute(&db.admin).await.expect("insert ready step fixture");
+            steps.push(id);
+        }
+        steps
+    }
 }

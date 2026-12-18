@@ -10,12 +10,17 @@ workspace = true
 
 [dependencies]
 olympus-core = { path = "../olympus-core" }
+gethostname = { workspace = true }
+sqlx = { workspace = true }
+tokio-util = { workspace = true }
+uuid = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+chrono = { workspace = true }
 olympus-core = { path = "../olympus-core", features = ["testing"] }
 serde_json = { workspace = true }
 
