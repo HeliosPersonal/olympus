@@ -1,4 +1,4 @@
-use super::transitions::{Settlement, StepRow, settle_and_unblock};
+use super::transitions::{Settlement, StepRow, mapped_step_status, settle_and_unblock};
 use crate::{
     clock::Clock,
     domain::{
