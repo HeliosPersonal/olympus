@@ -285,7 +285,7 @@ async fn commit_writes_receipt_history_and_dependents() {
     let counts: (i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM olympus.step_receipt), (SELECT count(*) FROM olympus.step_receipt_artifact)").fetch_one(&db.admin).await.unwrap();
     assert_eq!(counts, (1, 2));
     assert_eq!(status(&db, "analysis").await, "ready");
-    let history: Vec<String> = sqlx::query_scalar("SELECT event_type FROM olympus.execution_history WHERE event_type IN ('workflow.receipt.recorded','workflow.step.succeeded') ORDER BY event_type").fetch_all(&db.admin).await.unwrap();
+    let history: Vec<String> = sqlx::query_scalar("SELECT event_name FROM olympus.execution_history WHERE event_name IN ('workflow.receipt.recorded','workflow.step.succeeded') ORDER BY event_name").fetch_all(&db.admin).await.unwrap();
     assert_eq!(
         history,
         ["workflow.receipt.recorded", "workflow.step.succeeded"]
@@ -338,4 +338,135 @@ async fn join_does_not_advance_when_one_branch_fails() {
         .await
         .unwrap();
     assert_eq!(operations, 0);
+}
+
+async fn advance_to_gate(db: &TestDb, clock: &ManualClock) {
+    reach_fork(db, clock).await;
+    for _ in 0..4 {
+        let c = claim(db, clock).await;
+        complete(db, clock, c, StepResult::Succeeded).await;
+    }
+}
+
+#[tokio::test]
+async fn rework_limit_blocks_run() {
+    let (db, clock) = workflow_fixture().await;
+    advance_to_gate(&db, &clock).await;
+    for iteration in 0..=3 {
+        let c = claim(&db, &clock).await;
+        complete(
+            &db,
+            &clock,
+            c,
+            StepResult::GateFailed {
+                reason: "rework".into(),
+            },
+        )
+        .await;
+        if iteration < 3 {
+            let rows: Vec<(String, String)> = sqlx::query_as("SELECT node_key, status::text FROM olympus.step WHERE iteration=$1 ORDER BY node_key").bind(iteration + 1).fetch_all(&db.admin).await.unwrap();
+            assert_eq!(
+                rows,
+                vec![
+                    ("developer".into(), "ready".into()),
+                    ("join_dev_qa".into(), "pending".into()),
+                    ("oracle_gate".into(), "pending".into()),
+                    ("oracle_review".into(), "pending".into())
+                ]
+            );
+            for _ in 0..3 {
+                let c = claim(&db, &clock).await;
+                complete(&db, &clock, c, StepResult::Succeeded).await;
+            }
+        }
+    }
+    let state: (String, Option<String>) =
+        sqlx::query_as("SELECT status::text, status_reason FROM olympus.run")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert_eq!(
+        state,
+        ("blocked".into(), Some("rework_limit_reached".into()))
+    );
+    let findings: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM olympus.finding WHERE kind='rework_limit_reached'",
+    )
+    .fetch_one(&db.admin)
+    .await
+    .unwrap();
+    assert_eq!(findings, 1);
+    let extra: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.step WHERE iteration=4")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(extra, 0);
+}
+
+#[tokio::test]
+async fn rejected_branch_stays_visible_without_operation() {
+    let (db, clock) = workflow_fixture().await;
+    reach_fork(&db, &clock).await;
+    for _ in 0..3 {
+        let c = claim(&db, &clock).await;
+        complete(&db, &clock, c, StepResult::Succeeded).await;
+    }
+    let c = claim(&db, &clock).await;
+    complete(
+        &db,
+        &clock,
+        c,
+        StepResult::Rejected {
+            reason: "review".into(),
+        },
+    )
+    .await;
+    for key in ["ci", "approval", "deploy"] {
+        assert_eq!(status(&db, key).await, "pending");
+    }
+    let state: String = sqlx::query_scalar("SELECT status::text FROM olympus.run")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(state, "blocked");
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.operation")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn commit_on_non_running_run_creates_no_follow_on() {
+    let (db, clock) = workflow_fixture().await;
+    let c = claim(&db, &clock).await;
+    sqlx::query("UPDATE olympus.run SET status='cancelling'")
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    complete(&db, &clock, c, StepResult::Succeeded).await;
+    assert_eq!(status(&db, "analysis").await, "pending");
+    let receipts: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.step_receipt")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(receipts, 1);
+}
+
+#[tokio::test]
+async fn run_succeeds_when_every_node_succeeded() {
+    let (db, clock) = workflow_fixture().await;
+    advance_to_gate(&db, &clock).await;
+    let c = claim(&db, &clock).await;
+    complete(&db, &clock, c, StepResult::GatePassed).await;
+    for _ in 0..3 {
+        let c = claim(&db, &clock).await;
+        complete(&db, &clock, c, StepResult::Succeeded).await;
+    }
+    let state: (String, bool) =
+        sqlx::query_as("SELECT status::text, finished_at IS NOT NULL FROM olympus.run")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert_eq!(state, ("succeeded".into(), true));
 }
