@@ -192,3 +192,150 @@ async fn failpoint_rolls_back_everything() {
         ));
     }
 }
+
+async fn workflow_fixture() -> (TestDb, ManualClock) {
+    use olympus_core::{
+        ids::{new_id, TaskId},
+        workflow::{
+            seed::create_project_with_default_workflow,
+            start_run::{start_run, RequestKey, StartRunCommand},
+        },
+    };
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(Utc::now());
+    let project = create_project_with_default_workflow(
+        &db.app,
+        &clock,
+        "transition-test",
+        "Test",
+        &Actor::System,
+    )
+    .await
+    .unwrap();
+    let task = TaskId(new_id());
+    sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, title, created_at, updated_at) VALUES ($1,$2,'T-1','Task',now(),now())").bind(task.0).bind(project.0).execute(&db.admin).await.unwrap();
+    let command = StartRunCommand {
+        project_id: project, task_id: task, request_key: RequestKey::try_from("transition-test".to_owned()).unwrap(),
+        expected_task_revision: 1, workflow_key: "default".into(), expected_workflow_revision: None,
+        source_revision: "a".repeat(40),
+        role_policy: serde_json::from_value(serde_json::json!({"schema_version":1,"roles":{}})).unwrap(),
+        budget: serde_json::from_value(serde_json::json!({"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null})).unwrap(),
+        route: serde_json::from_value(serde_json::json!({"schema_version":1,"kind":"production_only","targets":["production"]})).unwrap(), actor: Actor::System,
+    };
+    start_run(&db.app, &clock, command).await.unwrap();
+    (db, clock)
+}
+
+async fn claim(db: &TestDb, clock: &ManualClock) -> ClaimRef {
+    let c = claim_next(&db.app, clock, "test", &ClaimConfig::default())
+        .await
+        .unwrap()
+        .unwrap();
+    ClaimRef {
+        step_id: c.step_id,
+        fencing_token: c.fencing_token,
+    }
+}
+
+async fn complete(db: &TestDb, clock: &ManualClock, c: ClaimRef, result: StepResult) {
+    assert!(matches!(
+        commit_result(&db.app, clock, &Actor::System, receipt(c, result))
+            .await
+            .unwrap(),
+        CommitOutcome::Committed { .. }
+    ));
+}
+
+async fn status(db: &TestDb, key: &str) -> String {
+    sqlx::query_scalar(
+        "SELECT status::text FROM olympus.step WHERE node_key=$1 ORDER BY iteration DESC LIMIT 1",
+    )
+    .bind(key)
+    .fetch_one(&db.admin)
+    .await
+    .unwrap()
+}
+
+async fn reach_fork(db: &TestDb, clock: &ManualClock) {
+    for _ in 0..2 {
+        let c = claim(db, clock).await;
+        complete(db, clock, c, StepResult::Succeeded).await;
+    }
+}
+
+#[tokio::test]
+async fn commit_writes_receipt_history_and_dependents() {
+    use olympus_core::ids::{new_id, ArtifactId};
+    let (db, clock) = workflow_fixture().await;
+    let c = claim(&db, &clock).await;
+    let mut r = receipt(c, StepResult::Succeeded);
+    r.artifacts = vec![
+        ArtifactRef {
+            artifact_id: ArtifactId(new_id()),
+            name: "one".into(),
+        },
+        ArtifactRef {
+            artifact_id: ArtifactId(new_id()),
+            name: "two".into(),
+        },
+    ];
+    commit_result(&db.app, &clock, &Actor::System, r)
+        .await
+        .unwrap();
+    let counts: (i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM olympus.step_receipt), (SELECT count(*) FROM olympus.step_receipt_artifact)").fetch_one(&db.admin).await.unwrap();
+    assert_eq!(counts, (1, 2));
+    assert_eq!(status(&db, "analysis").await, "ready");
+    let history: Vec<String> = sqlx::query_scalar("SELECT event_type FROM olympus.execution_history WHERE event_type IN ('workflow.receipt.recorded','workflow.step.succeeded') ORDER BY event_type").fetch_all(&db.admin).await.unwrap();
+    assert_eq!(
+        history,
+        ["workflow.receipt.recorded", "workflow.step.succeeded"]
+    );
+}
+
+#[tokio::test]
+async fn join_waits_for_both_orders() {
+    for reverse in [false, true] {
+        let (db, clock) = workflow_fixture().await;
+        reach_fork(&db, &clock).await;
+        let first = claim(&db, &clock).await;
+        let second = claim(&db, &clock).await;
+        let (first, second) = if reverse {
+            (second, first)
+        } else {
+            (first, second)
+        };
+        complete(&db, &clock, first, StepResult::Succeeded).await;
+        assert_eq!(status(&db, "join_dev_qa").await, "pending");
+        complete(&db, &clock, second, StepResult::Succeeded).await;
+        assert_eq!(status(&db, "join_dev_qa").await, "ready");
+    }
+}
+
+#[tokio::test]
+async fn join_does_not_advance_when_one_branch_fails() {
+    use olympus_core::workflow::receipts::FailureClass;
+    let (db, clock) = workflow_fixture().await;
+    reach_fork(&db, &clock).await;
+    let c = claim(&db, &clock).await;
+    complete(
+        &db,
+        &clock,
+        c,
+        StepResult::Failed {
+            class: FailureClass::Permanent,
+            message: "failed".into(),
+        },
+    )
+    .await;
+    assert_eq!(status(&db, "join_dev_qa").await, "pending");
+    let state: String = sqlx::query_scalar("SELECT status::text FROM olympus.run")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(state, "failed");
+    let operations: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.operation")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(operations, 0);
+}
