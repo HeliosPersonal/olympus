@@ -34,6 +34,13 @@ async fn fencing_token_increases_per_claim() {
                     .unwrap(),
                 ids
             );
+            let persisted: (String, i64) =
+                sqlx::query_as("SELECT status::text, fencing_token FROM olympus.step WHERE id=$1")
+                    .bind(ids[0].0)
+                    .fetch_one(&db.admin)
+                    .await
+                    .unwrap();
+            assert_eq!(persisted, ("ready".into(), token));
         }
     }
 }
@@ -105,6 +112,8 @@ async fn stale_attempt_cannot_finish() {
         .await,
         Err(ClaimError::Stale { .. })
     ));
+    let state: (String, i64, String, i32) = sqlx::query_as("SELECT s.status::text, s.fencing_token, a.status::text, a.attempt_no FROM olympus.step s JOIN olympus.attempt a ON a.id=$2 WHERE s.id=$1").bind(second.step_id.0).bind(second.attempt_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(state, ("claimed".into(), 2, "started".into(), 2));
     let current = ClaimRef {
         step_id: second.step_id,
         fencing_token: second.fencing_token,
@@ -504,18 +513,22 @@ async fn crashed_worker_step_is_reclaimed() {
         .unwrap();
         std::future::pending::<()>().await;
     });
-    loop {
-        let status: String =
-            sqlx::query_scalar("SELECT status::text FROM olympus.step WHERE id=$1")
-                .bind(ids[0].0)
-                .fetch_one(&db.admin)
-                .await
-                .unwrap();
-        if status == "claimed" {
-            break;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let status: String =
+                sqlx::query_scalar("SELECT status::text FROM olympus.step WHERE id=$1")
+                    .bind(ids[0].0)
+                    .fetch_one(&db.admin)
+                    .await
+                    .unwrap();
+            if status == "claimed" {
+                break;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::task::yield_now().await;
-    }
+    })
+    .await
+    .expect("worker did not claim within five seconds");
     task.abort();
     let _ = task.await;
     clock.advance(Duration::milliseconds(30_001));
@@ -632,6 +645,155 @@ async fn active_agent_slots_counts_claimed_agent_steps_only() {
         olympus_core::storage::claims::active_agent_slots(&db.app)
             .await
             .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn claim_filters_future_steps_kinds_and_non_running_runs() {
+    use olympus_core::domain::status::NodeKind;
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    let ids = insert_ready_steps(&db, 3, clock.now()).await;
+    sqlx::query("UPDATE olympus.step SET available_at=$2 WHERE id=$1")
+        .bind(ids[0].0)
+        .bind(clock.now() + Duration::seconds(1))
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE olympus.step SET node_kind='join' WHERE id=$1")
+        .bind(ids[1].0)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    let cfg = ClaimConfig {
+        kinds: vec![NodeKind::Agent],
+        ..ClaimConfig::default()
+    };
+    sqlx::query("UPDATE olympus.run SET status='blocked' WHERE id=(SELECT run_id FROM olympus.step WHERE id=$1)").bind(ids[2].0).execute(&db.admin).await.unwrap();
+    assert!(
+        claim_next(&db.app, &clock, "worker", &cfg)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    sqlx::query("UPDATE olympus.run SET status='running' WHERE id=(SELECT run_id FROM olympus.step WHERE id=$1)").bind(ids[2].0).execute(&db.admin).await.unwrap();
+    assert_eq!(
+        claim_next(&db.app, &clock, "worker", &cfg)
+            .await
+            .unwrap()
+            .unwrap()
+            .step_id,
+        ids[2]
+    );
+    assert!(
+        claim_next(&db.app, &clock, "worker", &cfg)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    clock.advance(Duration::seconds(1));
+    assert_eq!(
+        claim_next(&db.app, &clock, "worker", &cfg)
+            .await
+            .unwrap()
+            .unwrap()
+            .step_id,
+        ids[0]
+    );
+    assert!(
+        claim_next(&db.app, &clock, "worker", &cfg)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let join_cfg = ClaimConfig {
+        kinds: vec![NodeKind::Join],
+        ..ClaimConfig::default()
+    };
+    assert_eq!(
+        claim_next(&db.app, &clock, "worker", &join_cfg)
+            .await
+            .unwrap()
+            .unwrap()
+            .step_id,
+        ids[1]
+    );
+}
+
+#[tokio::test]
+async fn reclaim_respects_batch_and_records_exact_metadata() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    insert_ready_steps(&db, 3, clock.now()).await;
+    let cfg = ClaimConfig {
+        reclaim_batch: 2,
+        ..ClaimConfig::default()
+    };
+    let mut claims = Vec::new();
+    for _ in 0..3 {
+        claims.push(
+            claim_next(&db.app, &clock, "worker", &cfg)
+                .await
+                .unwrap()
+                .unwrap(),
+        );
+    }
+    let claim = &claims[0];
+    let attempt: (i32, i32, i64, String, String, chrono::DateTime<Utc>) = sqlx::query_as("SELECT attempt_no, iteration, fencing_token, worker_id, status::text, lease_expires_at FROM olympus.attempt WHERE id=$1").bind(claim.attempt_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(
+        attempt,
+        (
+            1,
+            claim.iteration,
+            1,
+            "worker".into(),
+            "started".into(),
+            claim.lease_expires_at
+        )
+    );
+    let history: (String, String, String, serde_json::Value) = sqlx::query_as("SELECT from_status, to_status, actor, payload FROM olympus.execution_history WHERE step_id=$1 AND event_name='workflow.step.claimed'").bind(claim.step_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(
+        (&history.0[..], &history.1[..], &history.2[..]),
+        ("ready", "claimed", "orchestrator:worker")
+    );
+    assert_eq!(history.3["schema_version"], 1);
+    assert_eq!(history.3["fencing_token"], 1);
+    assert_eq!(history.3["attempt_no"], 1);
+    let expiry =
+        chrono::DateTime::parse_from_rfc3339(history.3["lease_expires_at"].as_str().unwrap())
+            .unwrap()
+            .with_timezone(&Utc);
+    assert_eq!(expiry, claim.lease_expires_at);
+    clock.advance(Duration::milliseconds(30_001));
+    let reclaimed = reclaim_expired(&db.app, &clock, "reclaimer", &cfg)
+        .await
+        .unwrap();
+    assert_eq!(reclaimed.len(), 2);
+    let remaining: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM olympus.step WHERE status='claimed'")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert_eq!(remaining, 1);
+    for id in reclaimed {
+        let metadata: (String, Option<chrono::DateTime<Utc>>, String, String, String) = sqlx::query_as("SELECT a.status::text, a.finished_at, h.from_status, h.to_status, h.cause FROM olympus.attempt a JOIN olympus.execution_history h ON h.step_id=a.step_id WHERE a.step_id=$1 AND h.event_name='workflow.step.lease_expired'").bind(id.0).fetch_one(&db.admin).await.unwrap();
+        assert_eq!(
+            metadata,
+            (
+                "abandoned".into(),
+                Some(clock.now()),
+                "claimed".into(),
+                "ready".into(),
+                "lease_expired".into()
+            )
+        );
+    }
+    assert_eq!(
+        reclaim_expired(&db.app, &clock, "reclaimer", &cfg)
+            .await
+            .unwrap()
+            .len(),
         1
     );
 }
