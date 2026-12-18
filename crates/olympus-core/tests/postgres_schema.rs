@@ -19,6 +19,11 @@ async fn fresh_database_applies_migrations_in_order() {
             .unwrap();
     println!("migration order: {actual:?}");
     assert_eq!(actual, expected);
+    for table in ["project", "task", "workflow_revision", "run", "step", "attempt", "execution_history", "approval", "audit_event", "audit_checkpoint"] {
+        let exists: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
+            .bind(format!("olympus.{table}")).fetch_one(&db.admin).await.unwrap();
+        assert!(exists, "missing table {table}");
+    }
 }
 
 #[tokio::test]
@@ -49,6 +54,9 @@ async fn role_limits_are_configured() {
             "missing {value}: {config:?}"
         );
     }
+    let backup_limit: i32 = sqlx::query_scalar("SELECT rolconnlimit FROM pg_roles WHERE rolname = 'olympus_backup'")
+        .fetch_one(&db.admin).await.unwrap();
+    assert_eq!(backup_limit, 3);
     let timeout: String = sqlx::query_scalar("SHOW statement_timeout")
         .fetch_one(&db.app)
         .await
@@ -176,6 +184,10 @@ async fn schema_is_owned_by_migrator() {
     let wrong: Vec<String> = sqlx::query_scalar("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_roles r ON r.oid=c.relowner WHERE n.nspname='olympus' AND r.rolname <> 'olympus_migrator'")
         .fetch_all(&db.admin).await.unwrap();
     assert!(wrong.is_empty(), "wrong owners: {wrong:?}");
+    let wrong_functions: Vec<String> = sqlx::query_scalar("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner WHERE n.nspname='olympus' AND r.rolname <> 'olympus_migrator'").fetch_all(&db.admin).await.unwrap();
+    assert!(wrong_functions.is_empty(), "wrong function owners: {wrong_functions:?}");
+    let wrong_types: Vec<String> = sqlx::query_scalar("SELECT t.typname FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace JOIN pg_roles r ON r.oid=t.typowner WHERE n.nspname='olympus' AND t.typtype='e' AND r.rolname <> 'olympus_migrator'").fetch_all(&db.admin).await.unwrap();
+    assert!(wrong_types.is_empty(), "wrong enum owners: {wrong_types:?}");
 }
 
 async fn seed_audit(db: &TestDb) {
@@ -188,7 +200,10 @@ async fn seed_audit(db: &TestDb) {
 #[tokio::test]
 async fn audit_chain_links_rows() {
     let db = TestDb::fresh().await;
-    seed_audit(&db).await;
+    sqlx::query("INSERT INTO olympus.audit_event (id, actor, event_name, schema_version, payload, occurred_at, prev_hash, row_hash) VALUES (gen_random_uuid(), 'system', 'audit.event.created', 1, '{}', '2026-01-01T00:00:00Z', decode(repeat('ff',32),'hex'), decode(repeat('ff',32),'hex'))").execute(&db.app).await.unwrap();
+    for _ in 0..9 {
+        sqlx::query("INSERT INTO olympus.audit_event (id, actor, event_name, schema_version, payload, occurred_at) VALUES (gen_random_uuid(), 'system', 'audit.event.created', 1, '{}', '2026-01-01T00:00:00Z')").execute(&db.app).await.unwrap();
+    }
     let rows = sqlx::query("SELECT prev_hash, row_hash FROM olympus.audit_event ORDER BY seq")
         .fetch_all(&db.admin)
         .await
@@ -199,6 +214,7 @@ async fn audit_chain_links_rows() {
         assert_eq!(row.get::<Vec<u8>, _>("prev_hash"), previous);
         previous = row.get("row_hash");
         assert_eq!(previous.len(), 32);
+        assert_ne!(previous, vec![255_u8; 32]);
     }
 }
 
@@ -376,15 +392,19 @@ async fn upgraded_database_keeps_rows() {
         .execute(&db.admin).await.unwrap();
     sqlx::query("INSERT INTO olympus.workflow_revision (id,project_id,workflow_key,revision,schema_version,graph,graph_sha256,published_by,published_at) VALUES ('00000000-0000-7000-8000-000000000003','00000000-0000-7000-8000-000000000001','default',1,1,'{}',decode(repeat('00',32),'hex'),'system','2026-01-01')")
         .execute(&db.admin).await.unwrap();
-    let before: Vec<String> = sqlx::query_scalar("SELECT row_to_json(t)::text FROM olympus.task t")
-        .fetch_all(&db.admin)
-        .await
-        .unwrap();
+    let mut before = Vec::new();
+    for table in ["project", "task", "workflow_revision"] {
+        let rows: Vec<String> = sqlx::query_scalar(&format!("SELECT row_to_json(t)::text FROM olympus.{table} t ORDER BY id"))
+            .fetch_all(&db.admin).await.unwrap();
+        before.push(rows);
+    }
     db.apply_remaining().await;
-    let after: Vec<String> = sqlx::query_scalar("SELECT row_to_json(t)::text FROM olympus.task t")
-        .fetch_all(&db.admin)
-        .await
-        .unwrap();
+    let mut after = Vec::new();
+    for table in ["project", "task", "workflow_revision"] {
+        let rows: Vec<String> = sqlx::query_scalar(&format!("SELECT row_to_json(t)::text FROM olympus.{table} t ORDER BY id"))
+            .fetch_all(&db.admin).await.unwrap();
+        after.push(rows);
+    }
     assert_eq!(before, after);
     for table in ["project", "task", "workflow_revision"] {
         let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM olympus.{table}"))
@@ -490,10 +510,6 @@ async fn neighbor_database_is_unreadable() {
         .unwrap();
     sqlx::query("CREATE TABLE secret (value text)")
         .execute(&admin)
-        .await
-        .unwrap();
-    sqlx::query(&format!("REVOKE ALL ON DATABASE {neighbor} FROM PUBLIC"))
-        .execute(&db.admin)
         .await
         .unwrap();
     let result = sqlx::PgPool::connect(&db.url_for("olympus_app", &neighbor)).await;
