@@ -28,7 +28,7 @@ async fn send(method: &str, path: &str) -> (StatusCode, Vec<u8>) {
     let app = build_router(AppState::new(
         sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://olympus_app@127.0.0.1:1/none")
-            .unwrap(),
+            .expect("placeholder database URL must be valid"),
         Arc::new(SystemClock),
     ));
     let request = Request::builder()
