@@ -15,7 +15,7 @@ trap 'exit 143' TERM
 
 docker run -d --name "$name" -e POSTGRES_PASSWORD="$password" -p 127.0.0.1::5432 postgres:18.6 >/dev/null
 for ((i=0; i<60; i++)); do
-  if docker exec "$name" pg_isready -U postgres -d postgres >/dev/null 2>&1; then break; fi
+  if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then break; fi
   if [[ $i -eq 59 ]]; then echo "PostgreSQL fixture did not become ready" >&2; exit 1; fi
   sleep 1
 done
