@@ -156,20 +156,13 @@ async fn append_only_tables_deny_update_delete_truncate() {
     use olympus_core::storage::schema::APPEND_ONLY_TABLES;
     let db = TestDb::fresh().await;
     for table in APPEND_ONLY_TABLES {
+        let column = match *table {
+            "audit_checkpoint" => "checkpoint_date",
+            "request_key" => "project_id",
+            _ => "id",
+        };
         for statement in [
-            format!(
-                "UPDATE olympus.{table} SET {} = {}",
-                if *table == "audit_checkpoint" {
-                    "checkpoint_date"
-                } else {
-                    "id"
-                },
-                if *table == "audit_checkpoint" {
-                    "checkpoint_date"
-                } else {
-                    "id"
-                }
-            ),
+            format!("UPDATE olympus.{table} SET {column} = {column}"),
             format!("DELETE FROM olympus.{table}"),
             format!("TRUNCATE olympus.{table}"),
         ] {
@@ -562,10 +555,10 @@ async fn backup_role_is_read_only() {
             .execute(&backup)
             .await
             .unwrap();
-        let column = if *table == "audit_checkpoint" {
-            "checkpoint_date"
-        } else {
-            "id"
+        let column = match *table {
+            "audit_checkpoint" => "checkpoint_date",
+            "request_key" => "project_id",
+            _ => "id",
         };
         for statement in [
             format!("INSERT INTO olympus.{table} DEFAULT VALUES"),
