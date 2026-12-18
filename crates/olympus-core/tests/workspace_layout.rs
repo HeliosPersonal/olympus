@@ -250,6 +250,7 @@ fn lint_and_policy_files_match_contract() {
             "Zlib",
             "MPL-2.0",
             "CC0-1.0",
+            "CDLA-Permissive-2.0",
             "OpenSSL",
         ]
     );
