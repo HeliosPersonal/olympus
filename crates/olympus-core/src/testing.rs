@@ -240,7 +240,7 @@ impl Drop for TestDb {
 /// Helpers for inserting test data as the fixture administrator.
 pub mod fixtures {
     use super::TestDb;
-    use crate::ids::{new_id, ProjectId, TaskId};
+    use crate::ids::{ProjectId, TaskId, new_id};
 
     #[derive(Debug, Clone)]
     pub struct TaskRow {
