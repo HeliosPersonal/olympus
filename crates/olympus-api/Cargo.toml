@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde = { workspace = true }
+sqlx = { workspace = true }
 axum = { workspace = true }
 olympus-core = { path = "../olympus-core" }
 serde_json = { workspace = true }

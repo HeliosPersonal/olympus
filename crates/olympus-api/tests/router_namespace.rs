@@ -25,7 +25,12 @@ const PROTOTYPE_PATHS: [&str; 6] = [
 ];
 
 async fn send(method: &str, path: &str) -> (StatusCode, Vec<u8>) {
-    let app = build_router(AppState::new(Arc::new(SystemClock)));
+    let app = build_router(AppState::new(
+        sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://olympus_app@127.0.0.1:1/none")
+            .unwrap(),
+        Arc::new(SystemClock),
+    ));
     let request = Request::builder()
         .method(method)
         .uri(path)

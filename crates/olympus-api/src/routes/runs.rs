@@ -1,0 +1,109 @@
+use crate::app::AppState;
+use axum::{
+    Extension, Json,
+    body::Bytes,
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+};
+use olympus_core::{
+    domain::actor::Actor,
+    ids::{ProjectId, TaskId},
+    workflow::{
+        run_input::{Budget, RolePolicy, Route},
+        start_run::{RequestKey, StartRunCommand, StartRunError, start_run},
+    },
+};
+use serde::Deserialize;
+use serde_json::json;
+
+#[derive(Deserialize)]
+struct Body {
+    task_id: TaskId,
+    expected_task_revision: i32,
+    #[serde(default = "default_workflow")]
+    workflow_key: String,
+    expected_workflow_revision: Option<i32>,
+    source_revision: String,
+    role_policy: RolePolicy,
+    budget: Budget,
+    route: Route,
+}
+fn default_workflow() -> String {
+    "default".into()
+}
+fn error(status: StatusCode, code: &str, message: &str) -> Response {
+    (
+        status,
+        Json(json!({"error":{"code":code,"message":message}})),
+    )
+        .into_response()
+}
+fn invalid(field: &str, reason: &str) -> Response {
+    (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({"error":{"code":"invalid_request","message":"invalid request","fields":[{"field":field,"reason":reason}]}}))).into_response()
+}
+pub async fn start(
+    State(state): State<AppState>,
+    Path(project): Path<String>,
+    actor: Option<Extension<Actor>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let actor = match actor {
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error":{"code":"unauthenticated"}})),
+            )
+                .into_response();
+        }
+        Some(Extension(actor @ Actor::Owner(_))) => actor,
+        _ => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({"error":{"code":"forbidden"}})),
+            )
+                .into_response();
+        }
+    };
+    let project_id: ProjectId = match project.parse() {
+        Ok(id) => id,
+        Err(_) => return invalid("project_id", "invalid UUID"),
+    };
+    let key = match headers
+        .get("Idempotency-Key")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| RequestKey::try_from(v).ok())
+    {
+        Some(key) => key,
+        None => return invalid("Idempotency-Key", "missing or invalid key"),
+    };
+    let body: Body = match serde_json::from_slice(&body) {
+        Ok(body) => body,
+        Err(_) => return invalid("body", "invalid JSON body"),
+    };
+    let cmd = StartRunCommand {
+        project_id,
+        request_key: key,
+        task_id: body.task_id,
+        expected_task_revision: body.expected_task_revision,
+        workflow_key: body.workflow_key,
+        expected_workflow_revision: body.expected_workflow_revision,
+        source_revision: body.source_revision,
+        role_policy: body.role_policy,
+        budget: body.budget,
+        route: body.route,
+        actor,
+    };
+    match start_run(&state.pool, state.clock.as_ref(), cmd).await {
+        Ok(result) => (if result.replayed { StatusCode::OK } else { StatusCode::CREATED }, Json(result)).into_response(),
+        Err(StartRunError::Validation(fields)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({"error":{"code":"invalid_request","message":"invalid request","fields":fields}}))).into_response(),
+        Err(StartRunError::TaskNotFound) => error(StatusCode::NOT_FOUND,"task_not_found","task not found"),
+        Err(StartRunError::WorkflowNotFound) => error(StatusCode::NOT_FOUND,"workflow_not_found","workflow not found"),
+        Err(StartRunError::StaleTaskRevision{current}) => (StatusCode::CONFLICT,Json(json!({"error":{"code":"stale_task_revision","message":"stale task revision","current_revision":current}}))).into_response(),
+        Err(StartRunError::StaleWorkflowRevision{current}) => (StatusCode::CONFLICT,Json(json!({"error":{"code":"stale_workflow_revision","message":"stale workflow revision","current_revision":current}}))).into_response(),
+        Err(StartRunError::KeyConflict) => error(StatusCode::CONFLICT,"idempotency_key_conflict","idempotency key conflict"),
+        Err(StartRunError::Database(sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) | sqlx::Error::Tls(_))) => error(StatusCode::SERVICE_UNAVAILABLE,"database_unavailable","database unavailable"),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR,"internal","internal error"),
+    }
+}

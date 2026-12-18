@@ -50,7 +50,30 @@ async fn main() -> ExitCode {
         json!({"event": "started", "service": SERVICE, "addr": addr.to_string()})
     );
 
-    let app = build_router(AppState::new(Arc::new(SystemClock)));
+    let db_settings = match olympus_core::storage::settings::DbSettings::from_lookup(&|key| {
+        env_lookup(key).or_else(|| {
+            if key == "OLYMPUS_DATABASE_URL" {
+                tracing::warn!("database URL is unconfigured");
+                Some("postgres://olympus_app@127.0.0.1:1/unconfigured".into())
+            } else {
+                None
+            }
+        })
+    }) {
+        Ok(value) => value,
+        Err(err) => {
+            tracing::error!(error = %err, "invalid database configuration");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pool = match olympus_core::storage::pool::connect_lazy(&db_settings) {
+        Ok(pool) => pool,
+        Err(err) => {
+            tracing::error!(error = %err, "invalid database URL");
+            return ExitCode::FAILURE;
+        }
+    };
+    let app = build_router(AppState::new(pool, Arc::new(SystemClock)));
     match axum::serve(listener, app)
         .with_graceful_shutdown(stop)
         .await

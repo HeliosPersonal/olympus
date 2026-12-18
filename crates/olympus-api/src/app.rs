@@ -7,11 +7,12 @@ use crate::routes;
 #[derive(Clone)]
 pub struct AppState {
     pub clock: SharedClock,
+    pub pool: sqlx::PgPool,
 }
 
 impl AppState {
-    pub fn new(clock: SharedClock) -> Self {
-        Self { clock }
+    pub fn new(pool: sqlx::PgPool, clock: SharedClock) -> Self {
+        Self { pool, clock }
     }
 }
 
