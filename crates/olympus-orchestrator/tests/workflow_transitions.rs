@@ -475,6 +475,7 @@ async fn run_succeeds_when_every_node_succeeded() {
 async fn concurrent_duplicate_completion() {
     let (db, clock) = workflow_fixture().await;
     let reference = claim(&db, &clock).await;
+    let clock = std::sync::Arc::new(clock);
     let mut tasks = Vec::new();
     for _ in 0..6 {
         let pool = db.app.clone();
@@ -483,7 +484,7 @@ async fn concurrent_duplicate_completion() {
         tasks.push(tokio::spawn(async move {
             commit_result(
                 &pool,
-                &clock,
+                clock.as_ref(),
                 &Actor::System,
                 receipt(reference, StepResult::Succeeded),
             )
