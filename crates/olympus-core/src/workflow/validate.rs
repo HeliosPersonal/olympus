@@ -73,7 +73,9 @@ pub fn validate(graph: &WorkflowGraph) -> Result<(), Vec<GraphError>> {
             && nodes.contains_key(edge.from.as_str())
             && nodes.contains_key(edge.to.as_str())
         {
-            *incoming.get_mut(edge.to.as_str()).unwrap() += 1;
+            *incoming
+                .get_mut(edge.to.as_str())
+                .expect("known edge target") += 1;
             adjacency.entry(&edge.from).or_default().push(&edge.to);
         }
     }
@@ -113,7 +115,7 @@ pub fn validate(graph: &WorkflowGraph) -> Result<(), Vec<GraphError>> {
     while let Some(key) = queue.pop_front() {
         if let Some(next) = adjacency.get(key) {
             for dest in next {
-                let count = incoming.get_mut(dest).unwrap();
+                let count = incoming.get_mut(dest).expect("known edge target");
                 *count -= 1;
                 if *count == 0 {
                     queue.push_back(dest);
@@ -130,15 +132,15 @@ pub fn validate(graph: &WorkflowGraph) -> Result<(), Vec<GraphError>> {
         errors.push(GraphError::CycleWithoutReworkEdge(cyclic));
     }
     for edge in graph.edges.iter().filter(|e| e.kind == EdgeKind::Rework) {
-        if let Some(kind) = nodes.get(edge.from.as_str()) {
-            if *kind != NodeKind::Gate {
-                errors.push(GraphError::ReworkFromNonGate(edge.from.clone()));
-            }
+        if let Some(kind) = nodes.get(edge.from.as_str())
+            && *kind != NodeKind::Gate
+        {
+            errors.push(GraphError::ReworkFromNonGate(edge.from.clone()));
         }
-        if let Some(kind) = nodes.get(edge.to.as_str()) {
-            if *kind != NodeKind::Agent {
-                errors.push(GraphError::ReworkToNonAgent(edge.to.clone()));
-            }
+        if let Some(kind) = nodes.get(edge.to.as_str())
+            && *kind != NodeKind::Agent
+        {
+            errors.push(GraphError::ReworkToNonAgent(edge.to.clone()));
         }
         let value = edge.max_iterations.unwrap_or(0);
         if !(1..=10).contains(&value) {
