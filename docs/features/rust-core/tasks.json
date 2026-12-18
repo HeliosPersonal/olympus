@@ -117,7 +117,7 @@
         "crates/olympus-core/tests/postgres_schema.rs",
         "migrations/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t2.md",
       "dod": "Run the PostgreSQL-backed postgres_schema integration suite covering fresh and upgraded databases, grants, foreign-scope denial, bounded pool configuration, and backup/restore. Record migration order and every check result. Assert update and delete are denied on history, audit and approval tables, the runtime role cannot run DDL, role timeouts apply, and a tampered audit row fails the hash-chain check. Record actual evidence and close after independent review.",
       "agents": [
