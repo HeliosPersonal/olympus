@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn pool_settings_are_validated() {
-        let lookup = |max: Option<&str>| {
+        let lookup = |max: Option<&'static str>| {
             move |key: &str| match key {
                 "OLYMPUS_DATABASE_URL" => Some("postgres://localhost/olympus".to_owned()),
                 "OLYMPUS_DB_POOL_MAX" => max.map(str::to_owned),
