@@ -470,3 +470,36 @@ async fn run_succeeds_when_every_node_succeeded() {
             .unwrap();
     assert_eq!(state, ("succeeded".into(), true));
 }
+
+#[tokio::test]
+async fn concurrent_duplicate_completion() {
+    let (db, clock) = workflow_fixture().await;
+    let reference = claim(&db, &clock).await;
+    let mut tasks = Vec::new();
+    for _ in 0..6 {
+        let pool = db.app.clone();
+        let clock = clock.clone();
+        let reference = reference.clone();
+        tasks.push(tokio::spawn(async move {
+            commit_result(
+                &pool,
+                &clock,
+                &Actor::System,
+                receipt(reference, StepResult::Succeeded),
+            )
+            .await
+            .unwrap()
+        }));
+    }
+    let mut committed = 0;
+    let mut duplicate = 0;
+    for task in tasks {
+        match task.await.unwrap() {
+            CommitOutcome::Committed { .. } => committed += 1,
+            CommitOutcome::Duplicate { .. } => duplicate += 1,
+            other => panic!("unexpected outcome: {other:?}"),
+        }
+    }
+    assert_eq!((committed, duplicate), (1, 5));
+    assert_eq!(status(&db, "analysis").await, "ready");
+}
