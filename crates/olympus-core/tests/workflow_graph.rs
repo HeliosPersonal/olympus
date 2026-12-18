@@ -170,3 +170,20 @@ fn validate_requires_object_config_for_wait_and_human() {
         );
     }
 }
+
+#[test]
+fn validate_rejects_join_with_duplicate_edges_from_one_source() {
+    let mut graph = WorkflowGraph::default_graph();
+    graph
+        .edges
+        .retain(|e| !(e.from == "qa" && e.to == "join_dev_qa"));
+    graph.edges.push(GraphEdge {
+        from: "developer".into(),
+        to: "join_dev_qa".into(),
+        kind: EdgeKind::Next,
+        max_iterations: None,
+    });
+    assert!(
+        matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::JoinNeedsTwoInputs(k) if k == "join_dev_qa")))
+    );
+}
