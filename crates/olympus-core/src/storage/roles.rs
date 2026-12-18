@@ -27,6 +27,16 @@ pub async fn ensure_roles(admin: &PgPool, passwords: &RolePasswords) -> Result<(
                 .execute(&mut *tx)
                 .await?;
         }
+        if name != "olympus_migrator" {
+            let parents: Vec<String> = sqlx::query_scalar("SELECT parent.rolname FROM pg_auth_members m JOIN pg_roles parent ON parent.oid = m.roleid JOIN pg_roles member ON member.oid = m.member WHERE member.rolname = $1")
+                .bind(name).fetch_all(&mut *tx).await?;
+            for parent in parents {
+                let quoted = format!("\"{}\"", parent.replace('"', "\"\""));
+                sqlx::query(&format!("REVOKE {quoted} FROM {name}"))
+                    .execute(&mut *tx)
+                    .await?;
+            }
+        }
         let literal = password.replace('\'', "''");
         sqlx::query(&format!("ALTER ROLE {name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS {extra} CONNECTION LIMIT {limit} PASSWORD '{literal}'")).execute(&mut *tx).await?;
         sqlx::query(&format!("ALTER ROLE {name} SET search_path = olympus"))
@@ -53,6 +63,16 @@ pub async fn bootstrap_database(admin: &PgPool, database: &str) -> Result<(), St
     if current != database {
         return Err(StorageError::InvalidInput(
             "admin pool must connect to target database".into(),
+        ));
+    }
+    let owner: Option<String> = sqlx::query_scalar("SELECT r.rolname FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner WHERE n.nspname = 'olympus'")
+        .fetch_optional(admin).await?;
+    if owner
+        .as_deref()
+        .is_some_and(|owner| owner != "olympus_migrator")
+    {
+        return Err(StorageError::InvalidInput(
+            "existing olympus schema is not owned by olympus_migrator".into(),
         ));
     }
     let quoted = format!("\"{}\"", database.replace('"', "\"\""));
