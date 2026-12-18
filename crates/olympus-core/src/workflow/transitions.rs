@@ -99,12 +99,11 @@ async fn history(
     actor: &Actor,
     clock: &dyn Clock,
     event: &str,
-    from: Option<&str>,
-    to: Option<&str>,
+    statuses: (Option<&str>, Option<&str>),
     payload: serde_json::Value,
 ) -> Result<(), CommitError> {
     sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,1,$6,$7,$8,$9,$10)")
-        .bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(event).bind(from).bind(to).bind(actor.as_history_string()).bind(payload).bind(clock.now()).execute(conn).await?;
+        .bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(event).bind(statuses.0).bind(statuses.1).bind(actor.as_history_string()).bind(payload).bind(clock.now()).execute(conn).await?;
     Ok(())
 }
 
@@ -128,8 +127,7 @@ pub async fn settle_and_unblock(
         actor,
         clock,
         event,
-        Some("claimed"),
-        Some(name),
+        (Some("claimed"), Some(name)),
         serde_json::json!({"schema_version":1}),
     )
     .await?;
@@ -184,8 +182,7 @@ pub async fn settle_and_unblock(
             } else {
                 "workflow.run.blocked"
             },
-            Some("running"),
-            Some(run),
+            (Some("running"), Some(run)),
             serde_json::json!({"schema_version":1}),
         )
         .await?;
@@ -246,7 +243,7 @@ pub async fn settle_and_unblock(
                 out.ready.push(id);
             }
         }
-        history(&mut *conn,step,actor,clock,"workflow.rework.started",None,None,serde_json::json!({"schema_version":1,"gate":edge.from,"target":edge.to,"iteration":iteration})).await?;
+        history(&mut *conn,step,actor,clock,"workflow.rework.started",(None,None),serde_json::json!({"schema_version":1,"gate":edge.from,"target":edge.to,"iteration":iteration})).await?;
         return Ok(out);
     }
     let rows = sqlx::query("SELECT DISTINCT ON (node_key) id,node_key,status::text AS status FROM olympus.step WHERE run_id=$1 ORDER BY node_key,iteration DESC").bind(step.run_id).fetch_all(&mut *conn).await?;
@@ -285,8 +282,7 @@ pub async fn settle_and_unblock(
                 actor,
                 clock,
                 "workflow.step.ready",
-                Some("pending"),
-                Some("ready"),
+                (Some("pending"), Some("ready")),
                 serde_json::json!({"schema_version":1}),
             )
             .await?;
@@ -307,8 +303,7 @@ pub async fn settle_and_unblock(
             actor,
             clock,
             "workflow.run.succeeded",
-            Some("running"),
-            Some("succeeded"),
+            (Some("running"), Some("succeeded")),
             serde_json::json!({"schema_version":1}),
         )
         .await?;
