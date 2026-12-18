@@ -19,9 +19,23 @@ async fn fresh_database_applies_migrations_in_order() {
             .unwrap();
     println!("migration order: {actual:?}");
     assert_eq!(actual, expected);
-    for table in ["project", "task", "workflow_revision", "run", "step", "attempt", "execution_history", "approval", "audit_event", "audit_checkpoint"] {
+    for table in [
+        "project",
+        "task",
+        "workflow_revision",
+        "run",
+        "step",
+        "attempt",
+        "execution_history",
+        "approval",
+        "audit_event",
+        "audit_checkpoint",
+    ] {
         let exists: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
-            .bind(format!("olympus.{table}")).fetch_one(&db.admin).await.unwrap();
+            .bind(format!("olympus.{table}"))
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
         assert!(exists, "missing table {table}");
     }
 }
@@ -54,8 +68,11 @@ async fn role_limits_are_configured() {
             "missing {value}: {config:?}"
         );
     }
-    let backup_limit: i32 = sqlx::query_scalar("SELECT rolconnlimit FROM pg_roles WHERE rolname = 'olympus_backup'")
-        .fetch_one(&db.admin).await.unwrap();
+    let backup_limit: i32 =
+        sqlx::query_scalar("SELECT rolconnlimit FROM pg_roles WHERE rolname = 'olympus_backup'")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
     assert_eq!(backup_limit, 3);
     let timeout: String = sqlx::query_scalar("SHOW statement_timeout")
         .fetch_one(&db.app)
@@ -185,7 +202,10 @@ async fn schema_is_owned_by_migrator() {
         .fetch_all(&db.admin).await.unwrap();
     assert!(wrong.is_empty(), "wrong owners: {wrong:?}");
     let wrong_functions: Vec<String> = sqlx::query_scalar("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner WHERE n.nspname='olympus' AND r.rolname <> 'olympus_migrator'").fetch_all(&db.admin).await.unwrap();
-    assert!(wrong_functions.is_empty(), "wrong function owners: {wrong_functions:?}");
+    assert!(
+        wrong_functions.is_empty(),
+        "wrong function owners: {wrong_functions:?}"
+    );
     let wrong_types: Vec<String> = sqlx::query_scalar("SELECT t.typname FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace JOIN pg_roles r ON r.oid=t.typowner WHERE n.nspname='olympus' AND t.typtype='e' AND r.rolname <> 'olympus_migrator'").fetch_all(&db.admin).await.unwrap();
     assert!(wrong_types.is_empty(), "wrong enum owners: {wrong_types:?}");
 }
@@ -333,7 +353,68 @@ async fn lock_timeout_is_enforced() {
 
 #[tokio::test]
 async fn enum_labels_match_contract() {
+    use olympus_core::domain::status::{AttemptStatus, NodeKind, RunStatus, StepStatus};
     let db = TestDb::fresh().await;
+    fn labels<T: std::fmt::Debug>(values: &[T]) -> Vec<String> {
+        values
+            .iter()
+            .map(|value| format!("{value:?}").to_lowercase())
+            .collect()
+    }
+    let rust_enums = [
+        (
+            "node_kind",
+            labels(&[
+                NodeKind::Agent,
+                NodeKind::Llm,
+                NodeKind::Gate,
+                NodeKind::Human,
+                NodeKind::Wait,
+                NodeKind::Join,
+                NodeKind::Operation,
+            ]),
+        ),
+        (
+            "run_status",
+            labels(&[
+                RunStatus::Running,
+                RunStatus::Blocked,
+                RunStatus::Cancelling,
+                RunStatus::Succeeded,
+                RunStatus::Failed,
+                RunStatus::Cancelled,
+            ]),
+        ),
+        (
+            "step_status",
+            labels(&[
+                StepStatus::Pending,
+                StepStatus::Ready,
+                StepStatus::Claimed,
+                StepStatus::Waiting,
+                StepStatus::Succeeded,
+                StepStatus::Failed,
+                StepStatus::Rejected,
+                StepStatus::Blocked,
+                StepStatus::Cancelled,
+            ]),
+        ),
+        (
+            "attempt_status",
+            labels(&[
+                AttemptStatus::Started,
+                AttemptStatus::Suspended,
+                AttemptStatus::Succeeded,
+                AttemptStatus::Failed,
+                AttemptStatus::Abandoned,
+                AttemptStatus::Cancelled,
+            ]),
+        ),
+    ];
+    for (name, expected) in rust_enums {
+        let actual: Vec<String> = sqlx::query_scalar("SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='olympus' AND t.typname=$1 ORDER BY e.enumsortorder").bind(name).fetch_all(&db.admin).await.unwrap();
+        assert_eq!(actual, expected, "{name}");
+    }
     for (name, expected) in [
         (
             "node_kind",
@@ -394,18 +475,34 @@ async fn upgraded_database_keeps_rows() {
         .execute(&db.admin).await.unwrap();
     let mut before = Vec::new();
     for table in ["project", "task", "workflow_revision"] {
-        let rows: Vec<String> = sqlx::query_scalar(&format!("SELECT row_to_json(t)::text FROM olympus.{table} t ORDER BY id"))
-            .fetch_all(&db.admin).await.unwrap();
+        let rows: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT row_to_json(t)::text FROM olympus.{table} t ORDER BY id"
+        ))
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
         before.push(rows);
     }
     db.apply_remaining().await;
     let mut after = Vec::new();
     for table in ["project", "task", "workflow_revision"] {
-        let rows: Vec<String> = sqlx::query_scalar(&format!("SELECT row_to_json(t)::text FROM olympus.{table} t ORDER BY id"))
-            .fetch_all(&db.admin).await.unwrap();
+        let rows: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT row_to_json(t)::text FROM olympus.{table} t ORDER BY id"
+        ))
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
         after.push(rows);
     }
     assert_eq!(before, after);
+    for (table, expected) in [
+        ("project", vec!["INSERT", "SELECT", "UPDATE"]),
+        ("task", vec!["INSERT", "SELECT", "UPDATE"]),
+        ("workflow_revision", vec!["INSERT", "SELECT"]),
+    ] {
+        let privileges: Vec<String> = sqlx::query_scalar("SELECT privilege_type FROM information_schema.role_table_grants WHERE table_schema='olympus' AND table_name=$1 AND grantee='olympus_app' ORDER BY privilege_type").bind(table).fetch_all(&db.admin).await.unwrap();
+        assert_eq!(privileges, expected, "{table}");
+    }
     for table in ["project", "task", "workflow_revision"] {
         let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM olympus.{table}"))
             .fetch_one(&db.app)
@@ -532,7 +629,11 @@ async fn neighbor_database_is_unreadable() {
 }
 #[tokio::test]
 async fn backup_restore_parity() {
-    use olympus_core::storage::{audit::{self, AuditVerification}, roles, schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES}};
+    use olympus_core::storage::{
+        audit::{self, AuditVerification},
+        roles,
+        schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES},
+    };
     use olympus_core::testing::ManualClock;
     let db = TestDb::fresh().await;
     sqlx::raw_sql(r#"
@@ -549,56 +650,142 @@ async fn backup_restore_parity() {
       SELECT gen_random_uuid(),'00000000-0000-7000-8000-000000000001','00000000-0000-7000-8003-000000000001','run.state.changed',1,'system',now() FROM generate_series(1,60);
     "#).execute(&db.admin).await.unwrap();
     seed_audit(&db).await;
-    for (table, expected) in [("task",3_i64),("workflow_revision",3),("run",5),("step",25),("execution_history",60),("audit_event",10)] {
-        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM olympus.{table}")).fetch_one(&db.admin).await.unwrap();
+    for (table, expected) in [
+        ("task", 3_i64),
+        ("workflow_revision", 3),
+        ("run", 5),
+        ("step", 25),
+        ("execution_history", 60),
+        ("audit_event", 10),
+    ] {
+        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM olympus.{table}"))
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
         assert_eq!(count, expected, "{table}");
     }
-    let checkpoint = audit::write_checkpoint(&db.app, &ManualClock::new(chrono::Utc::now())).await.unwrap();
+    let checkpoint = audit::write_checkpoint(&db.app, &ManualClock::new(chrono::Utc::now()))
+        .await
+        .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("backup.dump");
-    let bin = |name| std::env::var_os("OLYMPUS_TEST_PG_BIN_DIR").map_or_else(|| std::path::PathBuf::from(name), |dir| std::path::PathBuf::from(dir).join(name));
+    let bin = |name| {
+        std::env::var_os("OLYMPUS_TEST_PG_BIN_DIR").map_or_else(
+            || std::path::PathBuf::from(name),
+            |dir| std::path::PathBuf::from(dir).join(name),
+        )
+    };
     let output = std::process::Command::new(bin("pg_dump")).arg("--format=custom").arg("--file").arg(&file).arg(db.url_for("postgres", &db.name)).output().expect("pg_dump 18 not found: install PostgreSQL 18 client tools or set OLYMPUS_TEST_PG_BIN_DIR");
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let target = format!("restore_{}", db.name);
-    sqlx::query(&format!("CREATE DATABASE {target}")).execute(&db.admin).await.unwrap();
+    sqlx::query(&format!("CREATE DATABASE {target}"))
+        .execute(&db.admin)
+        .await
+        .unwrap();
     let url = db.url_for("postgres", &target);
-    let output = std::process::Command::new(bin("pg_restore")).arg("--exit-on-error").arg(format!("--dbname={url}")).arg(&file).output().expect("pg_restore 18 not found");
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let output = std::process::Command::new(bin("pg_restore"))
+        .arg("--exit-on-error")
+        .arg(format!("--dbname={url}"))
+        .arg(&file)
+        .output()
+        .expect("pg_restore 18 not found");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let restored = sqlx::PgPool::connect(&url).await.unwrap();
     roles::bootstrap_database(&restored, &target).await.unwrap();
     for table in ["task", "workflow_revision", "run", "execution_history"] {
-        let q = format!("SELECT count(*), md5(string_agg(row_to_json(t)::text, ',' ORDER BY id)) FROM olympus.{table} t");
+        let q = format!(
+            "SELECT count(*), md5(string_agg(row_to_json(t)::text, ',' ORDER BY id)) FROM olympus.{table} t"
+        );
         let source: (i64, Option<String>) = sqlx::query_as(&q).fetch_one(&db.admin).await.unwrap();
-        let target_rows: (i64, Option<String>) = sqlx::query_as(&q).fetch_one(&restored).await.unwrap();
+        let target_rows: (i64, Option<String>) =
+            sqlx::query_as(&q).fetch_one(&restored).await.unwrap();
         assert_eq!(source, target_rows, "{table}");
     }
-    assert!(matches!(audit::verify(&restored, checkpoint.checkpoint_date).await.unwrap(), AuditVerification::Ok { rows: 10, .. }));
+    assert!(matches!(
+        audit::verify(&restored, checkpoint.checkpoint_date)
+            .await
+            .unwrap(),
+        AuditVerification::Ok { rows: 10, .. }
+    ));
     let tables: Vec<String> = sqlx::query_scalar("SELECT table_name FROM information_schema.tables WHERE table_schema='olympus' AND table_type='BASE TABLE' AND table_name <> '_sqlx_migrations' ORDER BY table_name").fetch_all(&restored).await.unwrap();
     for table in &tables {
         let append = APPEND_ONLY_TABLES.contains(&table.as_str());
         assert_ne!(append, MUTABLE_TABLES.contains(&table.as_str()), "{table}");
-        for (role, expected) in [("olympus_app", if append { vec!["INSERT", "SELECT"] } else { vec!["INSERT", "SELECT", "UPDATE"] }), ("olympus_backup", vec!["SELECT"])] {
+        for (role, expected) in [
+            (
+                "olympus_app",
+                if append {
+                    vec!["INSERT", "SELECT"]
+                } else {
+                    vec!["INSERT", "SELECT", "UPDATE"]
+                },
+            ),
+            ("olympus_backup", vec!["SELECT"]),
+        ] {
             let actual: Vec<String> = sqlx::query_scalar("SELECT privilege_type FROM information_schema.role_table_grants WHERE table_schema='olympus' AND table_name=$1 AND grantee=$2 ORDER BY privilege_type").bind(table).bind(role).fetch_all(&restored).await.unwrap();
             assert_eq!(actual, expected, "{table} {role}");
         }
     }
-    for table in APPEND_ONLY_TABLES.iter().chain(MUTABLE_TABLES) { assert!(tables.iter().any(|t| t == table)); }
+    for table in APPEND_ONLY_TABLES.iter().chain(MUTABLE_TABLES) {
+        assert!(tables.iter().any(|t| t == table));
+    }
     restored.close().await;
-    sqlx::query(&format!("DROP DATABASE {target} WITH (FORCE)")).execute(&db.admin).await.unwrap();
+    sqlx::query(&format!("DROP DATABASE {target} WITH (FORCE)"))
+        .execute(&db.admin)
+        .await
+        .unwrap();
 }
 // Add to postgres_schema.rs; requires the T2 migrations and TestDb.
 async fn seed_scoped_rows(db: &TestDb) {
     for (p, t, w, r, s, a) in [(1, 11, 21, 31, 41, 51), (2, 12, 22, 32, 42, 52)] {
         let id = |n: i32| format!("00000000-0000-7000-8000-{n:012}");
         let statements = [
-            format!("INSERT INTO olympus.project (id,slug,name,created_at) VALUES ('{}','p{p}','P',now())", id(p)),
-            format!("INSERT INTO olympus.task (id,project_id,task_key,title,created_at,updated_at) VALUES ('{}','{}','T','T',now(),now())", id(t),id(p)),
-            format!("INSERT INTO olympus.workflow_revision (id,project_id,workflow_key,revision,schema_version,graph,graph_sha256,published_by,published_at) VALUES ('{}','{}','default',1,1,'{{}}',decode(repeat('00',32),'hex'),'system',now())", id(w),id(p)),
-            format!("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ('{}','{}','{}',1,'{{}}','{}',repeat('a',40),'{{}}','{{}}','{{}}',1,'running','system',now(),now())",id(r),id(p),id(t),id(w)),
-            format!("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,status,available_at,created_at,updated_at) VALUES ('{}','{}','{}','node','agent','pending',now(),now(),now())",id(s),id(p),id(r)),
-            format!("INSERT INTO olympus.attempt (id,project_id,run_id,step_id,attempt_no,iteration,fencing_token,worker_id,status,started_at) VALUES ('{}','{}','{}','{}',1,0,1,'worker','started',now())",id(a),id(p),id(r),id(s)),
+            format!(
+                "INSERT INTO olympus.project (id,slug,name,created_at) VALUES ('{}','p{p}','P',now())",
+                id(p)
+            ),
+            format!(
+                "INSERT INTO olympus.task (id,project_id,task_key,title,created_at,updated_at) VALUES ('{}','{}','T','T',now(),now())",
+                id(t),
+                id(p)
+            ),
+            format!(
+                "INSERT INTO olympus.workflow_revision (id,project_id,workflow_key,revision,schema_version,graph,graph_sha256,published_by,published_at) VALUES ('{}','{}','default',1,1,'{{}}',decode(repeat('00',32),'hex'),'system',now())",
+                id(w),
+                id(p)
+            ),
+            format!(
+                "INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ('{}','{}','{}',1,'{{}}','{}',repeat('a',40),'{{}}','{{}}','{{}}',1,'running','system',now(),now())",
+                id(r),
+                id(p),
+                id(t),
+                id(w)
+            ),
+            format!(
+                "INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,status,available_at,created_at,updated_at) VALUES ('{}','{}','{}','node','agent','pending',now(),now(),now())",
+                id(s),
+                id(p),
+                id(r)
+            ),
+            format!(
+                "INSERT INTO olympus.attempt (id,project_id,run_id,step_id,attempt_no,iteration,fencing_token,worker_id,status,started_at) VALUES ('{}','{}','{}','{}',1,0,1,'worker','started',now())",
+                id(a),
+                id(p),
+                id(r),
+                id(s)
+            ),
         ];
-        for statement in statements { sqlx::query(&statement).execute(&db.admin).await.unwrap(); }
+        for statement in statements {
+            sqlx::query(&statement).execute(&db.admin).await.unwrap();
+        }
     }
 }
 
@@ -607,38 +794,80 @@ async fn cross_project_foreign_keys_are_rejected() {
     let db = TestDb::fresh().await;
     seed_scoped_rows(&db).await;
     let id = |n: i32| format!("00000000-0000-7000-8000-{n:012}");
-    let (p,t,w,r,s,a)=(id(1),id(11),id(21),id(31),id(41),id(51));
-    let bad_run = |task: &str, workflow: &str| format!("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES (gen_random_uuid(),'{p}','{task}',1,'{{}}','{workflow}',repeat('a',40),'{{}}','{{}}','{{}}',1,'running','system',now(),now())");
-    let statements = [bad_run(&id(12),&w), bad_run(&t,&id(22)),
-        format!("INSERT INTO olympus.attempt (id,project_id,run_id,step_id,attempt_no,iteration,fencing_token,worker_id,status,started_at) VALUES (gen_random_uuid(),'{p}','{}','{s}',2,0,2,'worker','started',now())",id(32)),
-        format!("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,event_name,schema_version,actor,occurred_at) VALUES (gen_random_uuid(),'{p}','{r}','{}','workflow.step.ready',1,'system',now())",id(42)),
-        format!("INSERT INTO olympus.execution_history (id,project_id,run_id,attempt_id,event_name,schema_version,actor,occurred_at) VALUES (gen_random_uuid(),'{p}','{r}','{}','workflow.step.ready',1,'system',now())",id(52)),
-        format!("INSERT INTO olympus.approval (id,project_id,run_id,step_id,node_key,decision,subject,decided_by,decided_at) VALUES (gen_random_uuid(),'{p}','{r}','{}','node','approved','{{}}','owner',now())",id(42)),
+    let (p, t, w, r, s, a) = (id(1), id(11), id(21), id(31), id(41), id(51));
+    let bad_run = |task: &str, workflow: &str| {
+        format!(
+            "INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES (gen_random_uuid(),'{p}','{task}',1,'{{}}','{workflow}',repeat('a',40),'{{}}','{{}}','{{}}',1,'running','system',now(),now())"
+        )
+    };
+    let statements = [
+        bad_run(&id(12), &w),
+        bad_run(&t, &id(22)),
+        format!(
+            "INSERT INTO olympus.attempt (id,project_id,run_id,step_id,attempt_no,iteration,fencing_token,worker_id,status,started_at) VALUES (gen_random_uuid(),'{p}','{}','{s}',2,0,2,'worker','started',now())",
+            id(32)
+        ),
+        format!(
+            "INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,event_name,schema_version,actor,occurred_at) VALUES (gen_random_uuid(),'{p}','{r}','{}','workflow.step.ready',1,'system',now())",
+            id(42)
+        ),
+        format!(
+            "INSERT INTO olympus.execution_history (id,project_id,run_id,attempt_id,event_name,schema_version,actor,occurred_at) VALUES (gen_random_uuid(),'{p}','{r}','{}','workflow.step.ready',1,'system',now())",
+            id(52)
+        ),
+        format!(
+            "INSERT INTO olympus.approval (id,project_id,run_id,step_id,node_key,decision,subject,decided_by,decided_at) VALUES (gen_random_uuid(),'{p}','{r}','{}','node','approved','{{}}','owner',now())",
+            id(42)
+        ),
     ];
     let _ = a;
-    for statement in statements { let error = sqlx::query(&statement).execute(&db.admin).await.unwrap_err(); assert_eq!(error.as_database_error().and_then(|e| e.code()).as_deref(), Some("23503"), "{statement}: {error}"); }
+    for statement in statements {
+        let error = sqlx::query(&statement)
+            .execute(&db.admin)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("23503"),
+            "{statement}: {error}"
+        );
+    }
 }
 
 fn history_event(name: &'static str) -> olympus_core::storage::history::NewHistory {
-    use olympus_core::{domain::actor::Actor, ids::{ProjectId, RunId}};
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{ProjectId, RunId},
+    };
     olympus_core::storage::history::NewHistory {
         project_id: ProjectId("00000000-0000-7000-8000-000000000001".parse().unwrap()),
         run_id: RunId("00000000-0000-7000-8000-000000000031".parse().unwrap()),
-        step_id: None, attempt_id: None, event_name: name,
-        from_status: None, to_status: None, cause: None,
-        actor: Actor::System, payload: serde_json::json!({}), occurred_at: chrono::Utc::now(),
+        step_id: None,
+        attempt_id: None,
+        event_name: name,
+        from_status: None,
+        to_status: None,
+        cause: None,
+        actor: Actor::System,
+        payload: serde_json::json!({}),
+        occurred_at: chrono::Utc::now(),
     }
 }
 
 #[tokio::test]
 async fn history_event_names_are_checked() {
-    use olympus_core::storage::{history, StorageError};
+    use olympus_core::storage::{StorageError, history};
     let db = TestDb::fresh().await;
     seed_scoped_rows(&db).await;
     let mut conn = db.app.acquire().await.unwrap();
-    let error = history::append(&mut conn, &history_event("invalid-name")).await.unwrap_err();
+    let error = history::append(&mut conn, &history_event("invalid-name"))
+        .await
+        .unwrap_err();
     match error {
-        StorageError::Database(error) => assert_eq!(error.as_database_error().and_then(|e| e.code()).as_deref(), Some("23514")),
+        StorageError::Database(error) => assert_eq!(
+            error.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("23514")
+        ),
         other => panic!("expected database check violation, got {other:?}"),
     }
 }
@@ -649,9 +878,16 @@ async fn history_seq_increases() {
     let db = TestDb::fresh().await;
     seed_scoped_rows(&db).await;
     let mut conn = db.app.acquire().await.unwrap();
-    let first = history::append(&mut conn, &history_event("workflow.run.created")).await.unwrap();
-    let second = history::append(&mut conn, &history_event("workflow.run.started")).await.unwrap();
-    assert!(second > first, "history sequence did not increase: {first}, {second}");
+    let first = history::append(&mut conn, &history_event("workflow.run.created"))
+        .await
+        .unwrap();
+    let second = history::append(&mut conn, &history_event("workflow.run.started"))
+        .await
+        .unwrap();
+    assert!(
+        second > first,
+        "history sequence did not increase: {first}, {second}"
+    );
 }
 #[tokio::test]
 async fn forbid_mutation_blocks_even_the_owner() {
@@ -665,9 +901,19 @@ async fn forbid_mutation_blocks_even_the_owner() {
     ] {
         sqlx::query(statement).execute(&db.migrator).await.unwrap();
     }
-    for statement in ["UPDATE olympus.execution_history SET actor='changed'", "DELETE FROM olympus.execution_history"] {
-        let error = sqlx::query(statement).execute(&db.migrator).await.unwrap_err();
-        assert_eq!(error.as_database_error().and_then(|e| e.code()).as_deref(), Some("55000"), "{statement}: {error}");
+    for statement in [
+        "UPDATE olympus.execution_history SET actor='changed'",
+        "DELETE FROM olympus.execution_history",
+    ] {
+        let error = sqlx::query(statement)
+            .execute(&db.migrator)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("55000"),
+            "{statement}: {error}"
+        );
     }
 }
 
@@ -677,14 +923,30 @@ async fn appended_row_hash_rewrite_fails_checkpoint() {
     use olympus_core::testing::ManualClock;
     let db = TestDb::fresh().await;
     seed_audit(&db).await;
-    let checkpoint = audit::write_checkpoint(&db.app, &ManualClock::new(chrono::Utc::now())).await.unwrap();
-    sqlx::query("ALTER TABLE olympus.audit_event DISABLE TRIGGER USER").execute(&db.admin).await.unwrap();
-    let rows = sqlx::query("SELECT seq FROM olympus.audit_event ORDER BY seq").fetch_all(&db.admin).await.unwrap();
+    let checkpoint = audit::write_checkpoint(&db.app, &ManualClock::new(chrono::Utc::now()))
+        .await
+        .unwrap();
+    sqlx::query("ALTER TABLE olympus.audit_event DISABLE TRIGGER USER")
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    let rows = sqlx::query("SELECT seq FROM olympus.audit_event ORDER BY seq")
+        .fetch_all(&db.admin)
+        .await
+        .unwrap();
     let mut previous = vec![0_u8; 32];
     for row in rows {
         let seq: i64 = row.get("seq");
         previous = sqlx::query_scalar("UPDATE olympus.audit_event SET payload = jsonb_set(payload, '{rewritten}', 'true'), prev_hash = $1, row_hash = olympus.audit_hash($1, seq, id, project_id, actor, event_name, schema_version, jsonb_set(payload, '{rewritten}', 'true'), occurred_at) WHERE seq = $2 RETURNING row_hash")
             .bind(&previous).bind(seq).fetch_one(&db.admin).await.unwrap();
     }
-    assert!(matches!(audit::verify(&db.app, checkpoint.checkpoint_date).await.unwrap(), AuditVerification::Tampered { failure: AuditFailure::CheckpointMismatch, .. }));
+    assert!(matches!(
+        audit::verify(&db.app, checkpoint.checkpoint_date)
+            .await
+            .unwrap(),
+        AuditVerification::Tampered {
+            failure: AuditFailure::CheckpointMismatch,
+            ..
+        }
+    ));
 }
