@@ -7,3 +7,5 @@ CREATE FUNCTION olympus.forbid_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'olympus: table % is append-only', TG_TABLE_NAME USING ERRCODE = '55000'; END $$;
 ALTER DEFAULT PRIVILEGES IN SCHEMA olympus GRANT SELECT ON TABLES TO olympus_backup;
 ALTER DEFAULT PRIVILEGES IN SCHEMA olympus GRANT SELECT ON SEQUENCES TO olympus_backup;
+
+GRANT SELECT ON olympus._sqlx_migrations TO olympus_backup;
