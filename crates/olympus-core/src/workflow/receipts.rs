@@ -216,7 +216,7 @@ async fn execute(
     claims::finish_claim(&mut tx, clock, &receipt.claim, step_status, attempt_status)
         .await
         .map_err(claim_error)?;
-    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.receipt.recorded',1,$6,$7,$8)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(actor.as_history_string()).bind(serde_json::json!({"schema_version":1,"receipt_id":id})).bind(now).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.receipt.recorded',1,'claimed',$6,$7,$8,$9)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(serde_json::to_value(step_status).expect("step status serializes").as_str().expect("status is string")).bind(actor.as_history_string()).bind(serde_json::json!({"schema_version":1,"receipt_id":id})).bind(now).execute(&mut *tx).await?;
     if step.node_kind == NodeKind::Operation {
         let state = match receipt.result {
             StepResult::Succeeded => Some("confirmed"),

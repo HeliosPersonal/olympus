@@ -63,6 +63,7 @@ pub fn validate(graph: &WorkflowGraph) -> Result<(), Vec<GraphError>> {
     }
     let mut incoming: HashMap<&str, usize> = nodes.keys().map(|&k| (k, 0)).collect();
     let mut adjacency: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut incoming_sources: HashMap<&str, HashSet<&str>> = HashMap::new();
     for edge in &graph.edges {
         for key in [&edge.from, &edge.to] {
             if !nodes.contains_key(key.as_str()) {
@@ -77,6 +78,10 @@ pub fn validate(graph: &WorkflowGraph) -> Result<(), Vec<GraphError>> {
                 .get_mut(edge.to.as_str())
                 .expect("known edge target") += 1;
             adjacency.entry(&edge.from).or_default().push(&edge.to);
+            incoming_sources
+                .entry(&edge.to)
+                .or_default()
+                .insert(&edge.from);
         }
     }
     let starts: Vec<_> = incoming
@@ -103,7 +108,11 @@ pub fn validate(graph: &WorkflowGraph) -> Result<(), Vec<GraphError>> {
         false
     };
     for node in &graph.nodes {
-        if node.kind == NodeKind::Join && incoming.get(node.key.as_str()).copied().unwrap_or(0) < 2
+        if node.kind == NodeKind::Join
+            && incoming_sources
+                .get(node.key.as_str())
+                .map_or(0, HashSet::len)
+                < 2
         {
             errors.push(GraphError::JoinNeedsTwoInputs(node.key.clone()));
         }
