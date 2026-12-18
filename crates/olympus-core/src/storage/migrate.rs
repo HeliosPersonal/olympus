@@ -1,5 +1,5 @@
 use super::StorageError;
-use sqlx::{migrate::Migrator, PgPool};
+use sqlx::{PgPool, migrate::Migrator};
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 

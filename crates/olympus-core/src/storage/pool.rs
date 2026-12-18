@@ -1,5 +1,5 @@
-use super::{settings::DbSettings, StorageError};
-use sqlx::{postgres::PgPoolOptions, PgPool};
+use super::{StorageError, settings::DbSettings};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::time::Duration;
 
 pub async fn connect(settings: &DbSettings) -> Result<PgPool, StorageError> {

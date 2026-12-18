@@ -36,5 +36,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
 nix = { version = "0.29", features = ["signal"] }
 toml = "1.2"
+tempfile = "3"
 tower = "0.5"
 url = "2"
