@@ -279,3 +279,37 @@ pub async fn finish_claim(
         .bind(claim.step_id).bind(claim.fencing_token).bind(attempt_status).bind(now).execute(&mut *conn).await?;
     Ok(())
 }
+
+pub async fn reclaim_expired(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    worker_id: &str,
+    cfg: &ClaimConfig,
+) -> Result<Vec<StepId>, ClaimError> {
+    cfg.validate()?;
+    let now = clock.now();
+    let mut tx = pool.begin().await?;
+    let rows = sqlx::query("SELECT id, project_id, run_id, fencing_token FROM olympus.step WHERE status = 'claimed' AND lease_expires_at <= $1 ORDER BY lease_expires_at, id FOR UPDATE SKIP LOCKED LIMIT $2")
+        .bind(now).bind(cfg.reclaim_batch).fetch_all(&mut *tx).await?;
+    let mut reclaimed = Vec::with_capacity(rows.len());
+    for row in rows {
+        let step_id = StepId(row.try_get("id")?);
+        let project_id = ProjectId(row.try_get("project_id")?);
+        let run_id = RunId(row.try_get("run_id")?);
+        let token: i64 = row.try_get("fencing_token")?;
+        let attempt_id: Option<uuid::Uuid> = sqlx::query_scalar("UPDATE olympus.attempt SET status = 'abandoned', finished_at = $3 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started' RETURNING id")
+            .bind(step_id).bind(token).bind(now).fetch_optional(&mut *tx).await?;
+        sqlx::query("UPDATE olympus.step SET status = 'ready', available_at = $2, lease_owner = NULL, lease_expires_at = NULL, updated_at = $2 WHERE id = $1")
+            .bind(step_id).bind(now).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO olympus.execution_history (id, project_id, run_id, step_id, attempt_id, event_name, schema_version, from_status, to_status, cause, actor, payload, occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.lease_expired',1,'claimed','ready','lease_expired',$6,$7,$8)")
+            .bind(new_id()).bind(project_id).bind(run_id).bind(step_id).bind(attempt_id).bind(format!("orchestrator:{worker_id}")).bind(serde_json::json!({"schema_version":1,"fencing_token":token})).bind(now).execute(&mut *tx).await?;
+        reclaimed.push(step_id);
+    }
+    tx.commit().await?;
+    Ok(reclaimed)
+}
+
+pub async fn active_agent_slots(pool: &PgPool) -> Result<i64, ClaimError> {
+    Ok(sqlx::query_scalar("SELECT count(*) FROM olympus.step WHERE status = 'claimed' AND node_kind IN ('agent', 'llm', 'operation')")
+        .fetch_one(pool).await?)
+}
