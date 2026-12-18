@@ -5,3 +5,5 @@ pub mod seed;
 pub mod semantics;
 
 pub mod start_run;
+
+pub mod validate;
