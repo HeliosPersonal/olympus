@@ -68,6 +68,8 @@ pub enum CommitError {
     InvalidResult(String),
     #[error("database: {0}")]
     Database(#[from] sqlx::Error),
+    #[error("step lock contention exceeded retry limit")]
+    LockContended,
     #[error("injected failure")]
     Injected,
 }
@@ -127,6 +129,24 @@ async fn execute(
     receipt: StepReceipt,
     fail: Option<Failpoint>,
 ) -> Result<CommitOutcome, CommitError> {
+    const MAX_ATTEMPTS: usize = 10;
+    for attempt in 0..MAX_ATTEMPTS {
+        match execute_once(pool, clock, actor, receipt.clone(), fail).await {
+            Err(CommitError::LockContended) if attempt + 1 < MAX_ATTEMPTS => {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            result => return result,
+        }
+    }
+    Err(CommitError::LockContended)
+}
+async fn execute_once(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    actor: &Actor,
+    receipt: StepReceipt,
+    fail: Option<Failpoint>,
+) -> Result<CommitOutcome, CommitError> {
     let mut tx = pool.begin().await?;
     let run: Option<Uuid> = sqlx::query_scalar("SELECT run_id FROM olympus.step WHERE id=$1")
         .bind(receipt.claim.step_id)
@@ -139,7 +159,14 @@ async fn execute(
         .bind(run)
         .fetch_one(&mut *tx)
         .await?;
-    let row = sqlx::query("SELECT id,project_id,run_id,node_key,node_kind::text AS node_kind,iteration,status::text AS status,fencing_token,attempt_count,max_attempts,available_at FROM olympus.step WHERE id=$1 FOR UPDATE").bind(receipt.claim.step_id).fetch_one(&mut *tx).await?;
+    let row = match sqlx::query("SELECT id,project_id,run_id,node_key,node_kind::text AS node_kind,iteration,status::text AS status,fencing_token,attempt_count,max_attempts,available_at FROM olympus.step WHERE id=$1 FOR UPDATE NOWAIT").bind(receipt.claim.step_id).fetch_one(&mut *tx).await {
+        Ok(row) => row,
+        Err(sqlx::Error::Database(error)) if error.code().as_deref() == Some("55P03") => {
+            tx.rollback().await?;
+            return Err(CommitError::LockContended);
+        }
+        Err(error) => return Err(error.into()),
+    };
     let decode = |e| sqlx::Error::Decode(Box::new(e));
     let step = StepRow {
         id: row.try_get("id")?,
