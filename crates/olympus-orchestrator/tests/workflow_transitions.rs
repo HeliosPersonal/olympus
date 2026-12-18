@@ -975,13 +975,13 @@ async fn dispatcher_commits_late_result_after_lease_expiry_without_reexecution()
         olympus_core::storage::claims::heartbeat(&db.app, clock.as_ref(), &claim, &cfg).await,
         Err(olympus_core::storage::claims::ClaimError::LeaseExpired)
     ));
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
     let mut blocker = db.admin.begin().await.unwrap();
     sqlx::query("SELECT id FROM olympus.step WHERE id=$1 FOR UPDATE")
         .bind(id)
         .fetch_one(&mut *blocker)
         .await
         .unwrap();
-    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
     release.notify_one();
     tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     blocker.commit().await.unwrap();
