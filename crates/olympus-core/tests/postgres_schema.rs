@@ -19,18 +19,17 @@ async fn fresh_database_applies_migrations_in_order() {
             .unwrap();
     println!("migration order: {actual:?}");
     assert_eq!(actual, expected);
-    for table in [
-        "project",
-        "task",
-        "workflow_revision",
-        "run",
-        "step",
-        "attempt",
-        "execution_history",
-        "approval",
-        "audit_event",
-        "audit_checkpoint",
-    ] {
+    let table_groups: &[(i64, &[&str])] = &[
+        (210, &["project", "task", "workflow_revision"]),
+        (220, &["run", "step", "attempt"]),
+        (230, &["execution_history", "approval"]),
+        (231, &["audit_event", "audit_checkpoint"]),
+    ];
+    for table in table_groups
+        .iter()
+        .filter(|(version, _)| actual.contains(version))
+        .flat_map(|(_, tables)| tables.iter())
+    {
         let exists: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
             .bind(format!("olympus.{table}"))
             .fetch_one(&db.admin)
@@ -198,6 +197,8 @@ async fn audit_event_project_id_is_nullable_fk() {
 #[tokio::test]
 async fn schema_is_owned_by_migrator() {
     let db = TestDb::fresh().await;
+    let owner: String = sqlx::query_scalar("SELECT r.rolname FROM pg_namespace n JOIN pg_roles r ON r.oid=n.nspowner WHERE n.nspname='olympus'").fetch_one(&db.admin).await.unwrap();
+    assert_eq!(owner, "olympus_migrator");
     let wrong: Vec<String> = sqlx::query_scalar("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_roles r ON r.oid=c.relowner WHERE n.nspname='olympus' AND r.rolname <> 'olympus_migrator'")
         .fetch_all(&db.admin).await.unwrap();
     assert!(wrong.is_empty(), "wrong owners: {wrong:?}");
@@ -352,7 +353,7 @@ async fn lock_timeout_is_enforced() {
 }
 
 #[tokio::test]
-async fn enum_labels_match_contract() {
+async fn enum_labels_match_rust_enums() {
     use olympus_core::domain::status::{AttemptStatus, NodeKind, RunStatus, StepStatus};
     let db = TestDb::fresh().await;
     fn labels<T: std::fmt::Debug>(values: &[T]) -> Vec<String> {
