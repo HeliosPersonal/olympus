@@ -1,13 +1,13 @@
 use chrono::{Duration, Utc};
 use olympus_core::{
     domain::actor::Actor,
-    storage::claims::{claim_next, reclaim_expired, ClaimConfig, ClaimRef},
+    storage::claims::{ClaimConfig, ClaimRef, claim_next, reclaim_expired},
     testing::{ManualClock, TestDb},
     workflow::{
         receipts::{ArtifactRef, StepReceipt, StepResult},
         transitions::{
-            commit_result, commit_result_with_failpoint, CommitError, CommitFailpoint,
-            CommitOutcome,
+            CommitError, CommitFailpoint, CommitOutcome, commit_result,
+            commit_result_with_failpoint,
         },
     },
 };
@@ -219,10 +219,10 @@ async fn workflow_fixture() -> (TestDb, ManualClock) {
 
 async fn workflow_fixture_with_wait(wait: bool) -> (TestDb, ManualClock) {
     use olympus_core::{
-        ids::{new_id, TaskId},
+        ids::{TaskId, new_id},
         workflow::{
             seed::create_project_with_default_workflow,
-            start_run::{start_run, RequestKey, StartRunCommand},
+            start_run::{RequestKey, StartRunCommand, start_run},
         },
     };
     let db = TestDb::fresh().await;
@@ -309,7 +309,7 @@ async fn reach_fork(db: &TestDb, clock: &ManualClock) {
 
 #[tokio::test]
 async fn commit_writes_receipt_history_and_dependents() {
-    use olympus_core::ids::{new_id, ArtifactId};
+    use olympus_core::ids::{ArtifactId, new_id};
     let (db, clock) = workflow_fixture().await;
     let c = claim(&db, &clock).await;
     let mut r = receipt(c, StepResult::Succeeded);
@@ -769,7 +769,7 @@ async fn dispatcher_leaves_wait_claimed() {
 async fn publish_rejects_invalid_graph_without_writes() {
     use olympus_core::workflow::{
         graph::WorkflowGraph,
-        revisions::{publish_revision, RevisionError},
+        revisions::{RevisionError, publish_revision},
     };
     let (db, clock) = workflow_fixture().await;
     let project: uuid::Uuid = sqlx::query_scalar("SELECT id FROM olympus.project")
