@@ -219,7 +219,7 @@
         "crates/olympus-orchestrator/tests/claims.rs",
         "crates/olympus-core/src/testing.rs"
       ],
-      "status": "in_progress",
+      "status": "blocked",
       "file": "docs/features/rust-core/tasks/t4.md",
       "dod": "Run claims with two independent database connections, injected clock and killed orchestrator. Validate single active lease, reclaim, command timeout and stale-completion denial. Record actual evidence and close after independent review.",
       "agents": [
