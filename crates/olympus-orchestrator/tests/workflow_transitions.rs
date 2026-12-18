@@ -907,3 +907,97 @@ async fn commit_lock_contention_exhausts_without_writes_then_retries() {
     ));
     assert_eq!(status(&db, "analysis").await, "ready");
 }
+
+#[tokio::test]
+async fn dispatcher_commits_late_result_after_lease_expiry_without_reexecution() {
+    use olympus_orchestrator::{
+        dispatch::{DispatchOutcome, Dispatcher, StepExecutor, StepReceiptBody},
+        queue::QueueWorker,
+    };
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    struct PausedExecutor {
+        started: Arc<tokio::sync::Notify>,
+        release: Arc<tokio::sync::Notify>,
+        calls: Arc<AtomicUsize>,
+    }
+    #[async_trait::async_trait]
+    impl StepExecutor for PausedExecutor {
+        async fn execute(&self, _: &olympus_core::storage::claims::Claim) -> StepReceiptBody {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.started.notify_one();
+            self.release.notified().await;
+            StepReceiptBody {
+                result: StepResult::Succeeded,
+                artifacts: vec![],
+                detail: serde_json::json!({}),
+            }
+        }
+    }
+    let (db, clock) = workflow_fixture().await;
+    let clock = Arc::new(clock);
+    let started = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let cfg = ClaimConfig {
+        lease_ms: 5000,
+        heartbeat_ms: 1000,
+        ..ClaimConfig::default()
+    };
+    let dispatcher = Dispatcher {
+        queue: QueueWorker {
+            pool: db.app.clone(),
+            clock: clock.clone(),
+            worker_id: "late".into(),
+            cfg: cfg.clone(),
+        },
+        executor: Arc::new(PausedExecutor {
+            started: started.clone(),
+            release: release.clone(),
+            calls: calls.clone(),
+        }),
+    };
+    let task = tokio::spawn(async move { dispatcher.run_once().await });
+    started.notified().await;
+    let (id, token): (uuid::Uuid, i64) =
+        sqlx::query_as("SELECT id, fencing_token FROM olympus.step WHERE node_key='context'")
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    clock.advance(Duration::milliseconds(5001));
+    let claim = ClaimRef {
+        step_id: olympus_core::ids::StepId(id),
+        fencing_token: token,
+    };
+    assert!(matches!(
+        olympus_core::storage::claims::heartbeat(&db.app, clock.as_ref(), &claim, &cfg).await,
+        Err(olympus_core::storage::claims::ClaimError::LeaseExpired)
+    ));
+    let mut blocker = db.admin.begin().await.unwrap();
+    sqlx::query("SELECT id FROM olympus.step WHERE id=$1 FOR UPDATE")
+        .bind(id)
+        .fetch_one(&mut *blocker)
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    release.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    blocker.commit().await.unwrap();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(5), task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        result,
+        DispatchOutcome::Completed(CommitOutcome::Committed { .. })
+    ));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.step_receipt")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
