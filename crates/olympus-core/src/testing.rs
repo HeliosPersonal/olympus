@@ -102,3 +102,130 @@ impl Clock for ManualClock {
         *self.locked()
     }
 }
+
+pub const TEST_MIGRATOR_PASSWORD: &str = "olympus_test_migrator";
+pub const TEST_APP_PASSWORD: &str = "olympus_test_app";
+pub const TEST_BACKUP_PASSWORD: &str = "olympus_test_backup";
+
+pub struct TestDb {
+    pub name: String,
+    pub admin: sqlx::PgPool,
+    pub migrator: sqlx::PgPool,
+    pub app: sqlx::PgPool,
+}
+
+impl TestDb {
+    pub async fn fresh() -> Self {
+        Self::create(None).await
+    }
+    pub async fn upgraded_from(version: i64) -> Self {
+        Self::create(Some(version)).await
+    }
+    async fn create(version: Option<i64>) -> Self {
+        use crate::storage::{migrate, roles};
+        let base = require_database_url();
+        let cluster = sqlx::PgPool::connect(&base)
+            .await
+            .expect("connect test cluster");
+        roles::ensure_roles(
+            &cluster,
+            &roles::RolePasswords {
+                migrator: TEST_MIGRATOR_PASSWORD.into(),
+                app: TEST_APP_PASSWORD.into(),
+                backup: TEST_BACKUP_PASSWORD.into(),
+            },
+        )
+        .await
+        .expect("create test roles");
+        let name = format!("olympus_test_{}", uuid::Uuid::now_v7().simple());
+        sqlx::query(&format!("CREATE DATABASE \"{name}\""))
+            .execute(&cluster)
+            .await
+            .expect("create test database");
+        let mut url = url::Url::parse(&base).expect("valid URL");
+        url.set_path(&name);
+        let admin = sqlx::PgPool::connect(url.as_str())
+            .await
+            .expect("connect test admin");
+        roles::bootstrap_database(&admin, &name)
+            .await
+            .expect("bootstrap test database");
+        url.set_username("olympus_migrator").expect("set user");
+        url.set_password(Some(TEST_MIGRATOR_PASSWORD))
+            .expect("set password");
+        let migrator = sqlx::PgPool::connect(url.as_str())
+            .await
+            .expect("connect migrator");
+        if let Some(version) = version {
+            let all = migrate::migrator();
+            let count = all.iter().take_while(|m| m.version <= version).count();
+            let partial = sqlx::migrate::Migrator {
+                migrations: std::borrow::Cow::Borrowed(&all.migrations[..count]),
+                ignore_missing: false,
+                locking: true,
+                no_tx: false,
+            };
+            partial
+                .run(&migrator)
+                .await
+                .expect("apply partial migrations");
+        } else {
+            migrate::run(&migrator).await.expect("apply migrations");
+        }
+        url.set_username("olympus_app").expect("set user");
+        url.set_password(Some(TEST_APP_PASSWORD))
+            .expect("set password");
+        let app = sqlx::PgPool::connect(url.as_str())
+            .await
+            .expect("connect app");
+        Self {
+            name,
+            admin,
+            migrator,
+            app,
+        }
+    }
+    pub async fn apply_remaining(&self) {
+        crate::storage::migrate::run(&self.migrator)
+            .await
+            .expect("apply remaining migrations");
+    }
+    pub fn url_for(&self, user: &str, database: &str) -> String {
+        let mut url = url::Url::parse(&require_database_url()).expect("valid URL");
+        url.set_path(database);
+        let password = match user {
+            "olympus_migrator" => Some(TEST_MIGRATOR_PASSWORD),
+            "olympus_app" => Some(TEST_APP_PASSWORD),
+            "olympus_backup" => Some(TEST_BACKUP_PASSWORD),
+            _ => None,
+        };
+        if let Some(password) = password {
+            url.set_username(user).expect("set user");
+            url.set_password(Some(password)).expect("set password");
+        }
+        url.into()
+    }
+}
+impl Drop for TestDb {
+    fn drop(&mut self) {
+        let name = self.name.clone();
+        let base = require_database_url();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("cleanup runtime");
+            runtime.block_on(async move {
+                let pool = sqlx::PgPool::connect(&base)
+                    .await
+                    .expect("connect for cleanup");
+                sqlx::query(&format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)"))
+                    .execute(&pool)
+                    .await
+                    .expect("drop test database");
+            });
+        })
+        .join()
+        .expect("cleanup thread");
+    }
+}
