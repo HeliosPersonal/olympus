@@ -165,3 +165,117 @@ pub async fn claim_next(
         lease_expires_at: expires,
     }))
 }
+
+#[derive(Debug, Clone)]
+pub struct HeartbeatOutcome {
+    pub lease_expires_at: DateTime<Utc>,
+}
+
+async fn stale(conn: &mut sqlx::PgConnection, claim: &ClaimRef) -> Result<ClaimError, ClaimError> {
+    let token =
+        sqlx::query_scalar::<_, i64>("SELECT fencing_token FROM olympus.step WHERE id = $1")
+            .bind(claim.step_id)
+            .fetch_optional(conn)
+            .await?;
+    Ok(ClaimError::Stale {
+        current_token: token,
+    })
+}
+
+pub async fn heartbeat(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    claim: &ClaimRef,
+    cfg: &ClaimConfig,
+) -> Result<HeartbeatOutcome, ClaimError> {
+    cfg.validate()?;
+    let now = clock.now();
+    let expires = now + Duration::milliseconds(cfg.lease_ms);
+    let mut tx = pool.begin().await?;
+    let row = sqlx::query("SELECT fencing_token, status::text AS status, lease_expires_at FROM olympus.step WHERE id = $1 FOR UPDATE")
+        .bind(claim.step_id).fetch_optional(&mut *tx).await?;
+    let Some(row) = row else {
+        return Err(ClaimError::Stale {
+            current_token: None,
+        });
+    };
+    let token: i64 = row.try_get("fencing_token")?;
+    let status: String = row.try_get("status")?;
+    if token != claim.fencing_token || status != "claimed" {
+        return Err(ClaimError::Stale {
+            current_token: Some(token),
+        });
+    }
+    let old_expiry: DateTime<Utc> = row.try_get("lease_expires_at")?;
+    if old_expiry <= now {
+        return Err(ClaimError::LeaseExpired);
+    }
+    sqlx::query("UPDATE olympus.step SET lease_expires_at = $2, updated_at = $3 WHERE id = $1")
+        .bind(claim.step_id)
+        .bind(expires)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE olympus.attempt SET lease_expires_at = $3 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started'")
+        .bind(claim.step_id).bind(claim.fencing_token).bind(expires).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(HeartbeatOutcome {
+        lease_expires_at: expires,
+    })
+}
+
+pub async fn require_current(
+    conn: &mut sqlx::PgConnection,
+    claim: &ClaimRef,
+) -> Result<(), ClaimError> {
+    let row = sqlx::query(
+        "SELECT fencing_token, status::text AS status FROM olympus.step WHERE id = $1 FOR UPDATE",
+    )
+    .bind(claim.step_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match row {
+        None => Err(ClaimError::Stale {
+            current_token: None,
+        }),
+        Some(row) => {
+            let token: i64 = row.try_get("fencing_token")?;
+            let status: String = row.try_get("status")?;
+            if token == claim.fencing_token && status == "claimed" {
+                Ok(())
+            } else {
+                Err(ClaimError::Stale {
+                    current_token: Some(token),
+                })
+            }
+        }
+    }
+}
+
+pub async fn finish_claim(
+    conn: &mut sqlx::PgConnection,
+    clock: &dyn Clock,
+    claim: &ClaimRef,
+    step_to: crate::domain::status::StepStatus,
+    attempt_to: crate::domain::status::AttemptStatus,
+) -> Result<(), ClaimError> {
+    let now = clock.now();
+    let step_status = serde_json::to_value(step_to)
+        .expect("step status serializes")
+        .as_str()
+        .expect("status is string")
+        .to_owned();
+    let attempt_status = serde_json::to_value(attempt_to)
+        .expect("attempt status serializes")
+        .as_str()
+        .expect("status is string")
+        .to_owned();
+    let updated = sqlx::query("UPDATE olympus.step SET status = $3::olympus.step_status, finished_at = $4, updated_at = $4, lease_owner = NULL, lease_expires_at = NULL WHERE id = $1 AND fencing_token = $2 AND status = 'claimed'")
+        .bind(claim.step_id).bind(claim.fencing_token).bind(step_status).bind(now).execute(&mut *conn).await?;
+    if updated.rows_affected() == 0 {
+        return Err(stale(conn, claim).await?);
+    }
+    sqlx::query("UPDATE olympus.attempt SET status = $3::olympus.attempt_status, finished_at = $4 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started'")
+        .bind(claim.step_id).bind(claim.fencing_token).bind(attempt_status).bind(now).execute(&mut *conn).await?;
+    Ok(())
+}
