@@ -9,10 +9,14 @@ use olympus_core::{
     testing::{ManualClock, TestDb, fixtures::insert_ready_steps},
 };
 
+fn test_now() -> chrono::DateTime<Utc> {
+    chrono::DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap()
+}
+
 #[tokio::test]
 async fn fencing_token_increases_per_claim() {
     let db = TestDb::fresh().await;
-    let clock = ManualClock::new(Utc::now());
+    let clock = ManualClock::new(test_now());
     let ids = insert_ready_steps(&db, 1, clock.now()).await;
     let cfg = ClaimConfig::default();
     for token in 1..=3 {
@@ -37,7 +41,7 @@ async fn fencing_token_increases_per_claim() {
 #[tokio::test]
 async fn heartbeat_after_reclaim_is_stale() {
     let db = TestDb::fresh().await;
-    let clock = ManualClock::new(Utc::now());
+    let clock = ManualClock::new(test_now());
     insert_ready_steps(&db, 1, clock.now()).await;
     let cfg = ClaimConfig::default();
     let claim = claim_next(&db.app, &clock, "worker", &cfg)
@@ -65,7 +69,7 @@ async fn heartbeat_after_reclaim_is_stale() {
 #[tokio::test]
 async fn stale_attempt_cannot_finish() {
     let db = TestDb::fresh().await;
-    let clock = ManualClock::new(Utc::now());
+    let clock = ManualClock::new(test_now());
     insert_ready_steps(&db, 1, clock.now()).await;
     let cfg = ClaimConfig::default();
     let first = claim_next(&db.app, &clock, "first", &cfg)
@@ -129,4 +133,505 @@ fn claim_config_validation() {
     cfg = ClaimConfig::default();
     cfg.reclaim_batch = 501;
     assert!(cfg.validate().is_err());
+}
+
+async fn extra_pool(db: &TestDb, max: u32) -> sqlx::PgPool {
+    sqlx::postgres::PgPoolOptions::new()
+        .max_connections(max)
+        .connect(&db.url_for("olympus_app", &db.name))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn two_pools_claim_each_step_once() {
+    let db = TestDb::fresh().await;
+    let clock = std::sync::Arc::new(ManualClock::new(test_now()));
+    let ids = insert_ready_steps(&db, 50, clock.now()).await;
+    let pools = [extra_pool(&db, 8).await, extra_pool(&db, 8).await];
+    let mut tasks = tokio::task::JoinSet::new();
+    for (index, pool) in pools.iter().enumerate() {
+        for _ in 0..16 {
+            let pool = pool.clone();
+            let clock = clock.clone();
+            tasks.spawn(async move {
+                let mut claims = Vec::new();
+                while let Some(claim) = claim_next(
+                    &pool,
+                    clock.as_ref(),
+                    &format!("worker-{index}"),
+                    &ClaimConfig::default(),
+                )
+                .await
+                .unwrap()
+                {
+                    claims.push((claim.step_id, claim.fencing_token));
+                }
+                claims
+            });
+        }
+    }
+    let mut claims = Vec::new();
+    while let Some(result) = tasks.join_next().await {
+        claims.extend(result.unwrap());
+    }
+    assert_eq!(claims.len(), 50);
+    assert!(claims.iter().all(|(_, token)| *token == 1));
+    let unique: std::collections::HashSet<_> = claims.into_iter().map(|(id, _)| id).collect();
+    assert_eq!(unique.len(), 50);
+    assert!(ids.iter().all(|id| unique.contains(id)));
+}
+
+#[tokio::test]
+async fn claim_transaction_obeys_timeouts() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let mut locked = db.admin.begin().await.unwrap();
+    sqlx::query("LOCK TABLE olympus.step IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *locked)
+        .await
+        .unwrap();
+    let start = std::time::Instant::now();
+    assert!(matches!(
+        claim_next(&db.app, &clock, "worker", &ClaimConfig::default()).await,
+        Err(ClaimError::Timeout)
+    ));
+    let elapsed = start.elapsed();
+    eprintln!("claim timeout elapsed: {elapsed:?}");
+    assert!(
+        (std::time::Duration::from_millis(800)..=std::time::Duration::from_secs(3))
+            .contains(&elapsed)
+    );
+    locked.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn claim_skips_locked_rows() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    let ids = insert_ready_steps(&db, 2, clock.now()).await;
+    let mut locked = db.admin.begin().await.unwrap();
+    sqlx::query("SELECT id FROM olympus.step WHERE id = $1 FOR UPDATE")
+        .bind(ids[0].0)
+        .execute(&mut *locked)
+        .await
+        .unwrap();
+    let claim = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        claim_next(&db.app, &clock, "worker", &ClaimConfig::default()),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .unwrap();
+    assert_eq!(claim.step_id, ids[1]);
+    locked.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn claim_sets_lease() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let claim = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(claim.lease_expires_at, clock.now() + Duration::seconds(30));
+    let attempt: (String, i64) =
+        sqlx::query_as("SELECT status::text, fencing_token FROM olympus.attempt WHERE id=$1")
+            .bind(claim.attempt_id.0)
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert_eq!(attempt, ("started".into(), 1));
+    let history: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.execution_history WHERE step_id=$1 AND event_name='workflow.step.claimed'").bind(claim.step_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(history, 1);
+}
+
+#[tokio::test]
+async fn heartbeat_extends_current_lease() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let cfg = ClaimConfig::default();
+    let claim = claim_next(&db.app, &clock, "worker", &cfg)
+        .await
+        .unwrap()
+        .unwrap();
+    clock.advance(Duration::seconds(10));
+    let reference = ClaimRef {
+        step_id: claim.step_id,
+        fencing_token: claim.fencing_token,
+    };
+    let result = heartbeat(&db.app, &clock, &reference, &cfg).await.unwrap();
+    assert_eq!(result.lease_expires_at, clock.now() + Duration::seconds(30));
+    let leases: (chrono::DateTime<Utc>, chrono::DateTime<Utc>) = sqlx::query_as("SELECT s.lease_expires_at, a.lease_expires_at FROM olympus.step s JOIN olympus.attempt a ON a.step_id=s.id WHERE a.id=$1").bind(claim.attempt_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(leases, (result.lease_expires_at, result.lease_expires_at));
+}
+
+#[tokio::test]
+async fn heartbeat_with_old_token_is_stale() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let cfg = ClaimConfig::default();
+    let first = claim_next(&db.app, &clock, "first", &cfg)
+        .await
+        .unwrap()
+        .unwrap();
+    clock.advance(Duration::milliseconds(30_001));
+    reclaim_expired(&db.app, &clock, "reclaimer", &cfg)
+        .await
+        .unwrap();
+    claim_next(&db.app, &clock, "second", &cfg)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        heartbeat(
+            &db.app,
+            &clock,
+            &ClaimRef {
+                step_id: first.step_id,
+                fencing_token: first.fencing_token
+            },
+            &cfg
+        )
+        .await,
+        Err(ClaimError::Stale { .. })
+    ));
+}
+
+#[test]
+fn worker_id_has_expected_format() {
+    let id = olympus_orchestrator::queue::new_worker_id();
+    let parts: Vec<_> = id.split(':').collect();
+    assert_eq!(parts.len(), 3);
+    assert!(!parts[0].is_empty());
+    assert!(parts[1].parse::<u32>().is_ok());
+    let uuid = uuid::Uuid::parse_str(parts[2]).unwrap();
+    assert_eq!(uuid.get_version_num(), 7);
+}
+
+#[tokio::test]
+async fn poll_once_claims_one_step_or_none() {
+    let db = TestDb::fresh().await;
+    let clock = std::sync::Arc::new(ManualClock::new(test_now()));
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let worker = olympus_orchestrator::queue::QueueWorker {
+        pool: db.app.clone(),
+        clock,
+        worker_id: "worker".into(),
+        cfg: ClaimConfig::default(),
+    };
+    assert!(worker.poll_once().await.unwrap().is_some());
+    assert!(worker.poll_once().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn lease_guard_renews_lease() {
+    let db = TestDb::fresh().await;
+    let clock = std::sync::Arc::new(ManualClock::new(test_now()));
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let worker = olympus_orchestrator::queue::QueueWorker {
+        pool: db.app.clone(),
+        clock: clock.clone(),
+        worker_id: "worker".into(),
+        cfg: ClaimConfig {
+            heartbeat_ms: 50,
+            ..ClaimConfig::default()
+        },
+    };
+    let claim = worker.poll_once().await.unwrap().unwrap();
+    let _guard = worker.start_heartbeat(&claim);
+    let mut previous = claim.lease_expires_at;
+    let mut changes = 0;
+    for _ in 0..20 {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        clock.advance(Duration::seconds(1));
+        let current: chrono::DateTime<Utc> =
+            sqlx::query_scalar("SELECT lease_expires_at FROM olympus.step WHERE id=$1")
+                .bind(claim.step_id.0)
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        if current > previous {
+            changes += 1;
+            previous = current;
+        }
+    }
+    assert!(changes >= 2, "observed {changes} renewals");
+}
+
+#[tokio::test]
+async fn lease_guard_lost_is_cancelled_on_stale() {
+    let db = TestDb::fresh().await;
+    let clock = std::sync::Arc::new(ManualClock::new(test_now()));
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let worker = olympus_orchestrator::queue::QueueWorker {
+        pool: db.app.clone(),
+        clock: clock.clone(),
+        worker_id: "worker".into(),
+        cfg: ClaimConfig {
+            heartbeat_ms: 50,
+            ..ClaimConfig::default()
+        },
+    };
+    let claim = worker.poll_once().await.unwrap().unwrap();
+    let guard = worker.start_heartbeat(&claim);
+    clock.advance(Duration::milliseconds(30_001));
+    reclaim_expired(&db.app, clock.as_ref(), "reclaimer", &worker.cfg)
+        .await
+        .unwrap();
+    claim_next(&db.app, clock.as_ref(), "other", &worker.cfg)
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        guard.lost().cancelled(),
+    )
+    .await
+    .expect("lost lease cancellation");
+}
+
+#[tokio::test]
+async fn claims_child_claim_and_hang() {
+    if std::env::var_os("OLYMPUS_CLAIM_CHILD").is_none() {
+        return;
+    }
+    let url = std::env::var("OLYMPUS_CLAIM_CHILD_URL").unwrap();
+    let instant =
+        chrono::DateTime::parse_from_rfc3339(&std::env::var("OLYMPUS_CLAIM_CHILD_CLOCK").unwrap())
+            .unwrap()
+            .with_timezone(&Utc);
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&url)
+        .await
+        .unwrap();
+    claim_next(
+        &pool,
+        &ManualClock::new(instant),
+        "child",
+        &ClaimConfig::default(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    std::future::pending::<()>().await;
+}
+
+#[tokio::test]
+async fn killed_process_leaves_step_reclaimable() {
+    use nix::{
+        sys::signal::{Signal, kill},
+        unistd::Pid,
+    };
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    let ids = insert_ready_steps(&db, 1, clock.now()).await;
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "claims_child_claim_and_hang", "--nocapture"])
+        .env("OLYMPUS_CLAIM_CHILD", "1")
+        .env(
+            "OLYMPUS_CLAIM_CHILD_URL",
+            db.url_for("olympus_app", &db.name),
+        )
+        .env("OLYMPUS_CLAIM_CHILD_CLOCK", clock.now().to_rfc3339())
+        .spawn()
+        .unwrap();
+    let wait = async {
+        loop {
+            let status: String =
+                sqlx::query_scalar("SELECT status::text FROM olympus.step WHERE id=$1")
+                    .bind(ids[0].0)
+                    .fetch_one(&db.admin)
+                    .await
+                    .unwrap();
+            if status == "claimed" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    if tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+        .await
+        .is_err()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("child did not claim");
+    }
+    kill(Pid::from_raw(child.id() as i32), Signal::SIGKILL).unwrap();
+    child.wait().unwrap();
+    clock.advance(Duration::milliseconds(30_001));
+    let cfg = ClaimConfig::default();
+    assert_eq!(
+        reclaim_expired(&db.app, &clock, "reclaimer", &cfg)
+            .await
+            .unwrap(),
+        ids
+    );
+    assert_eq!(
+        claim_next(&db.app, &clock, "second", &cfg)
+            .await
+            .unwrap()
+            .unwrap()
+            .fencing_token,
+        2
+    );
+}
+
+#[tokio::test]
+async fn crashed_worker_step_is_reclaimed() {
+    let db = TestDb::fresh().await;
+    let clock = std::sync::Arc::new(ManualClock::new(test_now()));
+    let ids = insert_ready_steps(&db, 1, clock.now()).await;
+    let pool = extra_pool(&db, 2).await;
+    let task_clock = clock.clone();
+    let task = tokio::spawn(async move {
+        claim_next(
+            &pool,
+            task_clock.as_ref(),
+            "crashed",
+            &ClaimConfig::default(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        std::future::pending::<()>().await;
+    });
+    loop {
+        let status: String =
+            sqlx::query_scalar("SELECT status::text FROM olympus.step WHERE id=$1")
+                .bind(ids[0].0)
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        if status == "claimed" {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    task.abort();
+    let _ = task.await;
+    clock.advance(Duration::milliseconds(30_001));
+    let cfg = ClaimConfig::default();
+    assert_eq!(
+        reclaim_expired(&db.app, clock.as_ref(), "reclaimer", &cfg)
+            .await
+            .unwrap(),
+        ids
+    );
+    let state: (String, String) = sqlx::query_as("SELECT s.status::text, a.status::text FROM olympus.step s JOIN olympus.attempt a ON a.step_id=s.id WHERE s.id=$1").bind(ids[0].0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(state, ("ready".into(), "abandoned".into()));
+    let history: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.execution_history WHERE step_id=$1 AND event_name='workflow.step.lease_expired' AND cause='lease_expired'").bind(ids[0].0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(history, 1);
+    assert_eq!(
+        claim_next(&db.app, clock.as_ref(), "second", &cfg)
+            .await
+            .unwrap()
+            .unwrap()
+            .fencing_token,
+        2
+    );
+}
+
+#[tokio::test]
+async fn heartbeat_after_expiry_is_rejected() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let cfg = ClaimConfig::default();
+    let claim = claim_next(&db.app, &clock, "worker", &cfg)
+        .await
+        .unwrap()
+        .unwrap();
+    clock.advance(Duration::seconds(31));
+    assert!(matches!(
+        heartbeat(
+            &db.app,
+            &clock,
+            &ClaimRef {
+                step_id: claim.step_id,
+                fencing_token: claim.fencing_token
+            },
+            &cfg
+        )
+        .await,
+        Err(ClaimError::LeaseExpired)
+    ));
+    let lease: chrono::DateTime<Utc> =
+        sqlx::query_scalar("SELECT lease_expires_at FROM olympus.step WHERE id=$1")
+            .bind(claim.step_id.0)
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert_eq!(lease, claim.lease_expires_at);
+}
+
+#[tokio::test]
+async fn late_result_before_reclaim_is_current() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let claim = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
+        .await
+        .unwrap()
+        .unwrap();
+    clock.advance(Duration::seconds(31));
+    let mut conn = db.app.acquire().await.unwrap();
+    let reference = ClaimRef {
+        step_id: claim.step_id,
+        fencing_token: claim.fencing_token,
+    };
+    require_current(&mut conn, &reference).await.unwrap();
+    finish_claim(
+        &mut conn,
+        &clock,
+        &reference,
+        StepStatus::Succeeded,
+        AttemptStatus::Succeeded,
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn active_agent_slots_counts_claimed_agent_steps_only() {
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(test_now());
+    let ids = insert_ready_steps(&db, 3, clock.now()).await;
+    sqlx::query("UPDATE olympus.step SET node_kind='join' WHERE id=$1")
+        .bind(ids[1].0)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE olympus.step SET status='waiting' WHERE id=$1")
+        .bind(ids[2].0)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    let cfg = ClaimConfig::default();
+    assert!(
+        claim_next(&db.app, &clock, "worker", &cfg)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        claim_next(&db.app, &clock, "worker", &cfg)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(
+        olympus_core::storage::claims::active_agent_slots(&db.app)
+            .await
+            .unwrap(),
+        1
+    );
 }
