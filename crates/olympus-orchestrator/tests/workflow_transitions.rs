@@ -791,3 +791,35 @@ async fn publish_rejects_invalid_graph_without_writes() {
         .unwrap();
     assert_eq!(before, after);
 }
+
+#[tokio::test]
+async fn expired_reclaim_and_commit_do_not_deadlock() {
+    use std::{sync::Arc, time::Duration as StdDuration};
+    let (db, clock) = workflow_fixture().await;
+    let c = claim(&db, &clock).await;
+    clock.advance(Duration::milliseconds(30_001));
+    // Hold the contested step until an actual database waiter appears, ensuring both
+    // transactions overlap while exercising the same expired claim.
+    let mut blocker = db.admin.begin().await.unwrap();
+    sqlx::query("SELECT id FROM olympus.step WHERE id=$1 FOR UPDATE").bind(c.step_id.0).fetch_one(&mut *blocker).await.unwrap();
+    let clock = Arc::new(clock);
+    let barrier = Arc::new(tokio::sync::Barrier::new(3));
+    let reclaim = { let pool = db.app.clone(); let clock = clock.clone(); let barrier = barrier.clone(); tokio::spawn(async move { barrier.wait().await; reclaim_expired(&pool, clock.as_ref(), "reclaimer", &ClaimConfig::default()).await }) };
+    let commit = { let pool = db.app.clone(); let clock = clock.clone(); let barrier = barrier.clone(); let reference = c.clone(); tokio::spawn(async move { barrier.wait().await; commit_result(&pool, clock.as_ref(), &Actor::System, receipt(reference, StepResult::Succeeded)).await }) };
+    barrier.wait().await;
+    tokio::time::timeout(StdDuration::from_secs(5), async {
+        loop {
+            let waiting: i64 = sqlx::query_scalar("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND pid <> pg_backend_pid()").fetch_one(&db.admin).await.unwrap();
+            if waiting > 0 { break; }
+            tokio::task::yield_now().await;
+        }
+    }).await.expect("a transaction must wait on the held step");
+    blocker.commit().await.unwrap();
+    let (reclaimed, committed) = tokio::time::timeout(StdDuration::from_secs(5), async { (reclaim.await.unwrap(), commit.await.unwrap()) }).await.expect("reclaim and commit must finish without deadlock");
+    let reclaimed = reclaimed.expect("reclaim must not deadlock");
+    match committed.expect("commit must not deadlock") {
+        CommitOutcome::Stale => { assert_eq!(reclaimed, vec![c.step_id]); assert_eq!(status(&db, "context").await, "ready"); }
+        CommitOutcome::Committed { .. } => { assert!(reclaimed.is_empty()); assert_eq!(status(&db, "context").await, "succeeded"); }
+        other => panic!("unexpected outcome: {other:?}"),
+    }
+}
