@@ -214,7 +214,7 @@ async fn schema_is_owned_by_migrator() {
 async fn seed_audit(db: &TestDb) {
     for _ in 0..10 {
         sqlx::query("INSERT INTO olympus.audit_event (id, actor, event_name, schema_version, payload, occurred_at) VALUES (gen_random_uuid(), 'system', 'audit.event.created', 1, '{}', '2026-01-01T00:00:00Z')")
-            .execute(&db.app).await.unwrap();
+            .execute(&db.app).await.expect("seed audit event");
     }
 }
 
@@ -785,7 +785,10 @@ async fn seed_scoped_rows(db: &TestDb) {
             ),
         ];
         for statement in statements {
-            sqlx::query(&statement).execute(&db.admin).await.unwrap();
+            sqlx::query(&statement)
+                .execute(&db.admin)
+                .await
+                .expect("seed scoped fixture row");
         }
     }
 }
@@ -841,8 +844,16 @@ fn history_event(name: &'static str) -> olympus_core::storage::history::NewHisto
         ids::{ProjectId, RunId},
     };
     olympus_core::storage::history::NewHistory {
-        project_id: ProjectId("00000000-0000-7000-8000-000000000001".parse().unwrap()),
-        run_id: RunId("00000000-0000-7000-8000-000000000031".parse().unwrap()),
+        project_id: ProjectId(
+            "00000000-0000-7000-8000-000000000001"
+                .parse()
+                .expect("valid fixture project UUID"),
+        ),
+        run_id: RunId(
+            "00000000-0000-7000-8000-000000000031"
+                .parse()
+                .expect("valid fixture run UUID"),
+        ),
         step_id: None,
         attempt_id: None,
         event_name: name,
