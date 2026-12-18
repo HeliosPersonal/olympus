@@ -71,6 +71,7 @@ pub enum CommitError {
     #[error("injected failure")]
     Injected,
 }
+#[cfg_attr(not(any(test, feature = "testing")), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Failpoint {
     AfterReceipt,
