@@ -40,12 +40,21 @@ async fn send(
         request = request.header("Idempotency-Key", key);
     }
     let response = app
-        .oneshot(request.body(Body::from(body.to_string())).unwrap())
+        .oneshot(
+            request
+                .body(Body::from(body.to_string()))
+                .expect("request must build"),
+        )
         .await
-        .unwrap();
+        .expect("router must respond");
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap())
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("response body must be readable");
+    (
+        status,
+        serde_json::from_slice(&bytes).expect("response must contain JSON"),
+    )
 }
 async fn setup() -> (
     TestDb,
@@ -61,7 +70,7 @@ async fn setup() -> (
         &owner(),
     )
     .await
-    .unwrap();
+    .expect("default workflow must be seeded");
     let task = insert_task(&db, project, "TASK-1", "Task").await;
     (db, project, task.id)
 }
@@ -75,45 +84,72 @@ async fn route_returns_201_then_200_and_conflict() {
     assert!(
         first["run"]["id"]
             .as_str()
-            .unwrap()
+            .expect("HTTP test fixture or response must be valid")
             .parse::<olympus_core::ids::RunId>()
             .is_ok()
     );
     assert!(
         first["run"]["workflow_revision_id"]
             .as_str()
-            .unwrap()
+            .expect("HTTP test fixture or response must be valid")
             .parse::<olympus_core::ids::WorkflowRevisionId>()
             .is_ok()
     );
-    assert!(first["run"]["created_at"].as_str().unwrap().contains('T'));
+    assert!(
+        first["run"]["created_at"]
+            .as_str()
+            .expect("HTTP test fixture or response must be valid")
+            .contains('T')
+    );
     assert_eq!(first["run"]["task_revision"], 1);
     assert_eq!(first["run"]["source_revision"], input["source_revision"]);
-    assert_eq!(first["run"].as_object().unwrap().len(), 11);
+    assert_eq!(
+        first["run"]
+            .as_object()
+            .expect("HTTP test fixture or response must be valid")
+            .len(),
+        11
+    );
     assert_eq!(first["run"]["project_id"], project.to_string());
     assert_eq!(first["run"]["task_id"], task.to_string());
     assert_eq!(first["run"]["workflow_key"], "default");
     assert_eq!(first["run"]["workflow_revision"], 1);
     assert_eq!(first["run"]["semantics_version"], 1);
     assert_eq!(first["run"]["status"], "running");
-    assert_eq!(first["steps"].as_array().unwrap().len(), 10);
-    for (step, (key, kind)) in first["steps"].as_array().unwrap().iter().zip([
-        ("context", "agent"),
-        ("analysis", "agent"),
-        ("developer", "agent"),
-        ("qa", "agent"),
-        ("join_dev_qa", "join"),
-        ("oracle_review", "agent"),
-        ("oracle_gate", "gate"),
-        ("ci", "operation"),
-        ("approval", "human"),
-        ("deploy", "operation"),
-    ]) {
-        assert_eq!(step.as_object().unwrap().len(), 5);
+    assert_eq!(
+        first["steps"]
+            .as_array()
+            .expect("HTTP test fixture or response must be valid")
+            .len(),
+        10
+    );
+    for (step, (key, kind)) in first["steps"]
+        .as_array()
+        .expect("HTTP test fixture or response must be valid")
+        .iter()
+        .zip([
+            ("context", "agent"),
+            ("analysis", "agent"),
+            ("developer", "agent"),
+            ("qa", "agent"),
+            ("join_dev_qa", "join"),
+            ("oracle_review", "agent"),
+            ("oracle_gate", "gate"),
+            ("ci", "operation"),
+            ("approval", "human"),
+            ("deploy", "operation"),
+        ])
+    {
+        assert_eq!(
+            step.as_object()
+                .expect("HTTP test fixture or response must be valid")
+                .len(),
+            5
+        );
         assert!(
             step["id"]
                 .as_str()
-                .unwrap()
+                .expect("HTTP test fixture or response must be valid")
                 .parse::<olympus_core::ids::StepId>()
                 .is_ok()
         );
@@ -170,7 +206,7 @@ async fn auth_precedes_validation_and_validation_precedes_lookup() {
     assert!(
         result["error"]["fields"]
             .as_array()
-            .unwrap()
+            .expect("HTTP test fixture or response must be valid")
             .iter()
             .any(|f| f["field"] == "source_revision")
     );
