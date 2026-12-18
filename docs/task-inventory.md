@@ -19,7 +19,7 @@ Requires: none
 | [T7](features/platform-foundation/tasks/t7.md) | Qualify OpenObserve with authorized non-production telemetry | owner-gated-staging | helios | done | yes | operator sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-08 |
 | [T10](features/platform-foundation/tasks/t10.md) | Expose OpenObserve at its own hostname behind a login, like Headlamp | owner-gated-production | helios | done | yes | operator sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-08 |
 | [T8](features/platform-foundation/tasks/t8.md) | Shift production telemetry and paging after explicit approval | owner-gated-production | helios | done | yes | operator sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-08 |
-| [T9](features/platform-foundation/tasks/t9.md) | Retire old exporters after the verified overlap | owner-gated-production | helios | todo | yes | operator sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-08 |
+| [T9](features/platform-foundation/tasks/t9.md) | Retire old exporters after the verified overlap | owner-gated-production | helios | in_progress | yes | operator sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-08 |
 
 ## rust-core
 

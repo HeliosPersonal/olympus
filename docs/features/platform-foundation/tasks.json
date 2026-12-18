@@ -346,7 +346,7 @@
         "tests/delivery/",
         ".github/workflows/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/platform-foundation/tasks/t9.md",
       "dod": "Cutoff, completed coverage, verified policy reconciliation and retirement authorization recorded. Record actual evidence and close after independent review.",
       "agents": [
