@@ -8,10 +8,37 @@ pub struct RolePasswords {
 }
 
 pub async fn ensure_roles(admin: &PgPool, passwords: &RolePasswords) -> Result<(), StorageError> {
+    ensure_roles_inner(admin, passwords, None).await
+}
+
+#[cfg(feature = "testing")]
+pub async fn ensure_fixture_roles(
+    admin: &PgPool,
+    passwords: &RolePasswords,
+    token: &str,
+) -> Result<(), StorageError> {
+    ensure_roles_inner(admin, passwords, Some(token)).await
+}
+
+async fn ensure_roles_inner(
+    admin: &PgPool,
+    passwords: &RolePasswords,
+    token: Option<&str>,
+) -> Result<(), StorageError> {
     let mut tx = admin.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(1330403661)")
         .execute(&mut *tx)
         .await?;
+    let marker = token.map(|t| format!("olympus-test-fixture:{t}"));
+    if let Some(expected) = &marker {
+        let actual: Option<String> = sqlx::query_scalar("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = current_database()")
+            .fetch_one(&mut *tx).await?;
+        if actual.as_deref() != Some(expected) {
+            return Err(StorageError::InvalidInput(
+                "test fixture database marker mismatch".into(),
+            ));
+        }
+    }
     for (name, password, limit, extra) in [
         ("olympus_migrator", &passwords.migrator, 5, "INHERIT"),
         ("olympus_app", &passwords.app, 20, "NOINHERIT"),
@@ -22,6 +49,19 @@ pub async fn ensure_roles(admin: &PgPool, passwords: &RolePasswords) -> Result<(
                 .bind(name)
                 .fetch_one(&mut *tx)
                 .await?;
+        if exists && let Some(expected) = &marker {
+            let actual: Option<String> = sqlx::query_scalar(
+                "SELECT shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname = $1",
+            )
+            .bind(name)
+            .fetch_one(&mut *tx)
+            .await?;
+            if actual.as_deref() != Some(expected) {
+                return Err(StorageError::InvalidInput(format!(
+                    "role {name} is not owned by this test fixture"
+                )));
+            }
+        }
         if !exists {
             sqlx::query(&format!("CREATE ROLE {name}"))
                 .execute(&mut *tx)
@@ -36,6 +76,12 @@ pub async fn ensure_roles(admin: &PgPool, passwords: &RolePasswords) -> Result<(
                     .execute(&mut *tx)
                     .await?;
             }
+        }
+        if let Some(expected) = &marker {
+            let literal = expected.replace('\'', "''");
+            sqlx::query(&format!("COMMENT ON ROLE {name} IS '{literal}'"))
+                .execute(&mut *tx)
+                .await?;
         }
         let literal = password.replace('\'', "''");
         sqlx::query(&format!("ALTER ROLE {name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS {extra} CONNECTION LIMIT {limit} PASSWORD '{literal}'")).execute(&mut *tx).await?;

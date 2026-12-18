@@ -127,13 +127,20 @@ impl TestDb {
         let cluster = sqlx::PgPool::connect(&base)
             .await
             .expect("connect test cluster");
-        roles::ensure_roles(
+        let token = std::env::var("OLYMPUS_TEST_FIXTURE_TOKEN")
+            .expect("OLYMPUS_TEST_FIXTURE_TOKEN is required for a disposable database fixture");
+        assert!(
+            token.len() >= 32 && token.chars().all(|c| c.is_ascii_hexdigit()),
+            "invalid fixture token"
+        );
+        roles::ensure_fixture_roles(
             &cluster,
             &roles::RolePasswords {
                 migrator: TEST_MIGRATOR_PASSWORD.into(),
                 app: TEST_APP_PASSWORD.into(),
                 backup: TEST_BACKUP_PASSWORD.into(),
             },
+            &token,
         )
         .await
         .expect("create test roles");
