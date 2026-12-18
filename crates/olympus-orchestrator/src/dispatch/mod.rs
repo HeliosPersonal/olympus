@@ -54,7 +54,7 @@ impl Dispatcher {
         if matches!(claim.node_kind, NodeKind::Human | NodeKind::Wait) {
             return Ok(DispatchOutcome::Claimed(claim));
         }
-        let _heartbeat = self.queue.start_heartbeat(&claim);
+        let heartbeat = self.queue.start_heartbeat(&claim);
         if claim.node_kind == NodeKind::Operation {
             let row = sqlx::query("SELECT s.attempt_count,s.max_attempts,s.available_at,w.graph FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE s.id=$1").bind(claim.step_id).fetch_one(&self.queue.pool).await?;
             let graph: WorkflowGraph = serde_json::from_value(row.try_get("graph")?)
@@ -102,21 +102,36 @@ impl Dispatcher {
             self.executor.execute(&claim).await
         };
         let actor = Actor::Orchestrator(self.queue.worker_id.clone());
-        let result = receipts::commit_result(
-            &self.queue.pool,
-            self.queue.clock.as_ref(),
-            &actor,
-            receipts::StepReceipt {
-                claim: ClaimRef {
-                    step_id: claim.step_id,
-                    fencing_token: claim.fencing_token,
-                },
-                result: body.result,
-                artifacts: body.artifacts,
-                detail: body.detail,
+        let receipt = receipts::StepReceipt {
+            claim: ClaimRef {
+                step_id: claim.step_id,
+                fencing_token: claim.fencing_token,
             },
-        )
-        .await?;
-        Ok(DispatchOutcome::Completed(result))
+            result: body.result,
+            artifacts: body.artifacts,
+            detail: body.detail,
+        };
+        let lost = heartbeat.lost();
+        const MAX_COMMIT_ATTEMPTS: usize = 100;
+        for attempt in 0..MAX_COMMIT_ATTEMPTS {
+            match receipts::commit_result(
+                &self.queue.pool,
+                self.queue.clock.as_ref(),
+                &actor,
+                receipt.clone(),
+            )
+            .await
+            {
+                Ok(result) => return Ok(DispatchOutcome::Completed(result)),
+                Err(CommitError::LockContended) if attempt + 1 < MAX_COMMIT_ATTEMPTS => {
+                    tokio::select! {
+                        _ = lost.cancelled() => return Ok(DispatchOutcome::Completed(CommitOutcome::Stale)),
+                        _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => {},
+                    }
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(CommitError::LockContended.into())
     }
 }
