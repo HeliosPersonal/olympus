@@ -10,7 +10,8 @@ use olympus_core::{
 };
 
 fn test_now() -> chrono::DateTime<Utc> {
-    chrono::DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap()
+    chrono::DateTime::from_timestamp_micros(Utc::now().timestamp_micros())
+        .expect("current time fits PostgreSQL precision")
 }
 
 #[tokio::test]
@@ -149,7 +150,7 @@ async fn extra_pool(db: &TestDb, max: u32) -> sqlx::PgPool {
         .max_connections(max)
         .connect(&db.url_for("olympus_app", &db.name))
         .await
-        .unwrap()
+        .expect("connect test worker pool")
 }
 
 #[tokio::test]
@@ -903,7 +904,16 @@ async fn finish_claim_rolls_back_step_when_attempt_update_fails() {
         .await
         .is_err()
     );
-    let state: (String, i64, Option<String>, Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>, String, Option<chrono::DateTime<Utc>>) = sqlx::query_as("SELECT s.status::text, s.fencing_token, s.lease_owner, s.lease_expires_at, s.finished_at, a.status::text, a.finished_at FROM olympus.step s JOIN olympus.attempt a ON a.id=$2 WHERE s.id=$1").bind(claim.step_id.0).bind(claim.attempt_id.0).fetch_one(&db.admin).await.unwrap();
+    type FinishState = (
+        String,
+        i64,
+        Option<String>,
+        Option<chrono::DateTime<Utc>>,
+        Option<chrono::DateTime<Utc>>,
+        String,
+        Option<chrono::DateTime<Utc>>,
+    );
+    let state: FinishState = sqlx::query_as("SELECT s.status::text, s.fencing_token, s.lease_owner, s.lease_expires_at, s.finished_at, a.status::text, a.finished_at FROM olympus.step s JOIN olympus.attempt a ON a.id=$2 WHERE s.id=$1").bind(claim.step_id.0).bind(claim.attempt_id.0).fetch_one(&db.admin).await.unwrap();
     assert_eq!(
         state,
         (
