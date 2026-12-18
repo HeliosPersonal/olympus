@@ -155,8 +155,9 @@ async fn failpoint_rolls_back_everything() {
         };
         let before = counts(&db).await;
         let mut original = receipt(reference.clone(), StepResult::Succeeded);
+        let artifact_id = olympus_core::ids::ArtifactId(olympus_core::ids::new_id());
         original.artifacts = vec![ArtifactRef {
-            artifact_id: olympus_core::ids::ArtifactId(olympus_core::ids::new_id()),
+            artifact_id,
             name: "artifact".into(),
         }];
         assert!(
@@ -187,18 +188,20 @@ async fn failpoint_rolls_back_everything() {
             .await
             .unwrap();
         assert_eq!(status(&db, "analysis").await, "pending");
+        let mut retry = receipt(reference, StepResult::Succeeded);
+        retry.artifacts = vec![ArtifactRef {
+            artifact_id,
+            name: "artifact".into(),
+        }];
         assert!(matches!(
-            commit_result(
-                &restarted,
-                &clock,
-                &Actor::System,
-                receipt(reference, StepResult::Succeeded)
-            )
-            .await
-            .unwrap(),
+            commit_result(&restarted, &clock, &Actor::System, retry)
+                .await
+                .unwrap(),
             CommitOutcome::Committed { .. }
         ));
         assert_eq!(status(&db, "analysis").await, "ready");
+        let persisted: (i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM olympus.step_receipt), (SELECT count(*) FROM olympus.step_receipt_artifact WHERE artifact_id=$1 AND name='artifact')").bind(artifact_id.0).fetch_one(&restarted).await.unwrap();
+        assert_eq!(persisted, (1, 1));
         let events: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.execution_history WHERE event_name IN ('workflow.receipt.recorded', 'workflow.step.succeeded')").fetch_one(&db.admin).await.unwrap();
         assert_eq!(events, 2);
         assert_eq!(counts(&db).await.0, before.0);
@@ -211,6 +214,10 @@ async fn counts(db: &TestDb) -> (i64, i64) {
 }
 
 async fn workflow_fixture() -> (TestDb, ManualClock) {
+    workflow_fixture_with_wait(false).await
+}
+
+async fn workflow_fixture_with_wait(wait: bool) -> (TestDb, ManualClock) {
     use olympus_core::{
         ids::{new_id, TaskId},
         workflow::{
@@ -229,6 +236,26 @@ async fn workflow_fixture() -> (TestDb, ManualClock) {
     )
     .await
     .unwrap();
+    if wait {
+        let mut graph = olympus_core::workflow::graph::WorkflowGraph::default_graph();
+        let node = graph
+            .nodes
+            .iter_mut()
+            .find(|n| n.key == "approval")
+            .unwrap();
+        node.kind = olympus_core::domain::status::NodeKind::Wait;
+        node.config = serde_json::json!({});
+        olympus_core::workflow::revisions::publish_revision(
+            &db.app,
+            &clock,
+            project,
+            "default",
+            &graph,
+            &Actor::System,
+        )
+        .await
+        .unwrap();
+    }
     let task = TaskId(new_id());
     sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, title, created_at, updated_at) VALUES ($1,$2,'T-1','Task',now(),now())").bind(task.0).bind(project.0).execute(&db.admin).await.unwrap();
     let command = StartRunCommand {
@@ -718,4 +745,49 @@ async fn dispatcher_marks_failed_operation() {
         .unwrap();
     assert_eq!(state, "failed");
     assert_eq!(status(&db, "approval").await, "pending");
+}
+
+#[tokio::test]
+async fn dispatcher_leaves_wait_claimed() {
+    let (db, clock) = workflow_fixture_with_wait(true).await;
+    advance_to_gate(&db, &clock).await;
+    let c = claim(&db, &clock).await;
+    complete(&db, &clock, c, StepResult::GatePassed).await;
+    let c = claim(&db, &clock).await;
+    complete(&db, &clock, c, StepResult::Succeeded).await;
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    dispatcher(&db, clock, calls.clone(), false)
+        .run_once()
+        .await
+        .unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(status(&db, "approval").await, "claimed");
+    assert_eq!(status(&db, "deploy").await, "pending");
+}
+
+#[tokio::test]
+async fn publish_rejects_invalid_graph_without_writes() {
+    use olympus_core::workflow::{
+        graph::WorkflowGraph,
+        revisions::{publish_revision, RevisionError},
+    };
+    let (db, clock) = workflow_fixture().await;
+    let project: uuid::Uuid = sqlx::query_scalar("SELECT id FROM olympus.project")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    let mut graph = WorkflowGraph::default_graph();
+    graph.nodes.push(graph.nodes[0].clone());
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.workflow_revision")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert!(
+        matches!(publish_revision(&db.app, &clock, olympus_core::ids::ProjectId(project), "invalid", &graph, &Actor::System).await, Err(RevisionError::InvalidGraph(messages)) if !messages.is_empty())
+    );
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.workflow_revision")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(before, after);
 }
