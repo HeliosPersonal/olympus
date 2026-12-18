@@ -1001,3 +1001,46 @@ async fn dispatcher_commits_late_result_after_lease_expiry_without_reexecution()
         .unwrap();
     assert_eq!(count, 1);
 }
+
+#[tokio::test]
+async fn commit_run_lock_contention_is_bounded_and_retryable() {
+    let (db, clock) = workflow_fixture().await;
+    let claim = claim(&db, &clock).await;
+    let before = counts(&db).await;
+    let mut blocker = db.admin.begin().await.unwrap();
+    sqlx::query("SELECT id FROM olympus.run WHERE id=(SELECT run_id FROM olympus.step WHERE id=$1) FOR UPDATE")
+        .bind(claim.step_id.0).fetch_one(&mut *blocker).await.unwrap();
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        commit_result(
+            &db.app,
+            &clock,
+            &Actor::System,
+            receipt(claim.clone(), StepResult::Succeeded),
+        ),
+    )
+    .await
+    .expect("run lock contention must finish within retry bound");
+    assert!(matches!(result, Err(CommitError::LockContended)));
+    assert_eq!(counts(&db).await, before);
+    let receipts: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.step_receipt")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(receipts, 0);
+    assert_eq!(status(&db, "context").await, "claimed");
+    assert_eq!(status(&db, "analysis").await, "pending");
+    blocker.commit().await.unwrap();
+    assert!(matches!(
+        commit_result(
+            &db.app,
+            &clock,
+            &Actor::System,
+            receipt(claim, StepResult::Succeeded)
+        )
+        .await
+        .unwrap(),
+        CommitOutcome::Committed { .. }
+    ));
+    assert_eq!(status(&db, "analysis").await, "ready");
+}
