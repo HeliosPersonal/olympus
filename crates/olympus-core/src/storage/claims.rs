@@ -95,10 +95,10 @@ pub enum ClaimError {
 }
 impl From<sqlx::Error> for ClaimError {
     fn from(e: sqlx::Error) -> Self {
-        if let sqlx::Error::Database(ref d) = e {
-            if matches!(d.code().as_deref(), Some("55P03" | "57014")) {
-                return Self::Timeout;
-            }
+        if let sqlx::Error::Database(ref d) = e
+            && matches!(d.code().as_deref(), Some("55P03" | "57014"))
+        {
+            return Self::Timeout;
         }
         Self::Database(e)
     }
