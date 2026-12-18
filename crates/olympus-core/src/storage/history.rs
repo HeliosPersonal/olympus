@@ -1,7 +1,7 @@
 use super::StorageError;
 use crate::{
     domain::actor::Actor,
-    ids::{new_id, AttemptId, ProjectId, RunId, StepId},
+    ids::{AttemptId, ProjectId, RunId, StepId, new_id},
 };
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Row};

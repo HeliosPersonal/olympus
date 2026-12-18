@@ -2,7 +2,7 @@ use super::{AuditCheckpoint, StorageError};
 use crate::{
     clock::Clock,
     domain::actor::Actor,
-    ids::{new_id, ProjectId},
+    ids::{ProjectId, new_id},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{PgConnection, PgPool, Row};
