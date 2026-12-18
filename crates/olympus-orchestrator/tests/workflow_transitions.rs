@@ -210,7 +210,7 @@ async fn failpoint_rolls_back_everything() {
 }
 
 async fn counts(db: &TestDb) -> (i64, i64) {
-    sqlx::query_as("SELECT (SELECT count(*) FROM olympus.step), (SELECT count(*) FROM olympus.execution_history)").fetch_one(&db.admin).await.unwrap()
+    sqlx::query_as("SELECT (SELECT count(*) FROM olympus.step), (SELECT count(*) FROM olympus.execution_history)").fetch_one(&db.admin).await.expect("workflow fixture operation succeeds")
 }
 
 async fn workflow_fixture() -> (TestDb, ManualClock) {
@@ -235,14 +235,14 @@ async fn workflow_fixture_with_wait(wait: bool) -> (TestDb, ManualClock) {
         &Actor::System,
     )
     .await
-    .unwrap();
+    .expect("workflow fixture operation succeeds");
     if wait {
         let mut graph = olympus_core::workflow::graph::WorkflowGraph::default_graph();
         let node = graph
             .nodes
             .iter_mut()
             .find(|n| n.key == "approval")
-            .unwrap();
+            .expect("workflow fixture operation succeeds");
         node.kind = olympus_core::domain::status::NodeKind::Wait;
         node.config = serde_json::json!({});
         olympus_core::workflow::revisions::publish_revision(
@@ -254,27 +254,29 @@ async fn workflow_fixture_with_wait(wait: bool) -> (TestDb, ManualClock) {
             &Actor::System,
         )
         .await
-        .unwrap();
+        .expect("workflow fixture operation succeeds");
     }
     let task = TaskId(new_id());
-    sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, title, created_at, updated_at) VALUES ($1,$2,'T-1','Task',now(),now())").bind(task.0).bind(project.0).execute(&db.admin).await.unwrap();
+    sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, title, created_at, updated_at) VALUES ($1,$2,'T-1','Task',now(),now())").bind(task.0).bind(project.0).execute(&db.admin).await.expect("workflow fixture operation succeeds");
     let command = StartRunCommand {
-        project_id: project, task_id: task, request_key: RequestKey::try_from("transition-test".to_owned()).unwrap(),
+        project_id: project, task_id: task, request_key: RequestKey::try_from("transition-test".to_owned()).expect("workflow fixture operation succeeds"),
         expected_task_revision: 1, workflow_key: "default".into(), expected_workflow_revision: None,
         source_revision: "a".repeat(40),
-        role_policy: serde_json::from_value(serde_json::json!({"schema_version":1,"roles":{}})).unwrap(),
-        budget: serde_json::from_value(serde_json::json!({"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null})).unwrap(),
-        route: serde_json::from_value(serde_json::json!({"schema_version":1,"kind":"production_only","targets":["production"]})).unwrap(), actor: Actor::System,
+        role_policy: serde_json::from_value(serde_json::json!({"schema_version":1,"roles":{}})).expect("workflow fixture operation succeeds"),
+        budget: serde_json::from_value(serde_json::json!({"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null})).expect("workflow fixture operation succeeds"),
+        route: serde_json::from_value(serde_json::json!({"schema_version":1,"kind":"production_only","targets":["production"]})).expect("workflow fixture operation succeeds"), actor: Actor::System,
     };
-    start_run(&db.app, &clock, command).await.unwrap();
+    start_run(&db.app, &clock, command)
+        .await
+        .expect("workflow fixture operation succeeds");
     (db, clock)
 }
 
 async fn claim(db: &TestDb, clock: &ManualClock) -> ClaimRef {
     let c = claim_next(&db.app, clock, "test", &ClaimConfig::default())
         .await
-        .unwrap()
-        .unwrap();
+        .expect("workflow fixture operation succeeds")
+        .expect("workflow fixture operation succeeds");
     ClaimRef {
         step_id: c.step_id,
         fencing_token: c.fencing_token,
@@ -285,7 +287,7 @@ async fn complete(db: &TestDb, clock: &ManualClock, c: ClaimRef, result: StepRes
     assert!(matches!(
         commit_result(&db.app, clock, &Actor::System, receipt(c, result))
             .await
-            .unwrap(),
+            .expect("workflow fixture operation succeeds"),
         CommitOutcome::Committed { .. }
     ));
 }
@@ -297,7 +299,7 @@ async fn status(db: &TestDb, key: &str) -> String {
     .bind(key)
     .fetch_one(&db.admin)
     .await
-    .unwrap()
+    .expect("workflow fixture operation succeeds")
 }
 
 async fn reach_fork(db: &TestDb, clock: &ManualClock) {
