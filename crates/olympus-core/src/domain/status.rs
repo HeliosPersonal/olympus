@@ -1,3 +1,97 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunStatus {
+    Running,
+    Blocked,
+    Cancelling,
+    Cancelled,
+    Succeeded,
+    Failed,
+}
+const RUN_TRANSITIONS: &[(RunStatus, RunStatus)] = &[
+    (RunStatus::Running, RunStatus::Blocked),
+    (RunStatus::Running, RunStatus::Cancelling),
+    (RunStatus::Running, RunStatus::Succeeded),
+    (RunStatus::Running, RunStatus::Failed),
+    (RunStatus::Blocked, RunStatus::Running),
+    (RunStatus::Blocked, RunStatus::Cancelling),
+    (RunStatus::Blocked, RunStatus::Failed),
+    (RunStatus::Cancelling, RunStatus::Cancelled),
+];
+pub fn can_transition_run(from: RunStatus, to: RunStatus) -> bool {
+    RUN_TRANSITIONS.contains(&(from, to))
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepStatus {
+    Pending,
+    Ready,
+    Claimed,
+    Blocked,
+    Waiting,
+    Succeeded,
+    Failed,
+    Rejected,
+    Cancelled,
+}
+const STEP_TRANSITIONS: &[(StepStatus, StepStatus)] = &[
+    (StepStatus::Pending, StepStatus::Ready),
+    (StepStatus::Pending, StepStatus::Cancelled),
+    (StepStatus::Ready, StepStatus::Claimed),
+    (StepStatus::Ready, StepStatus::Blocked),
+    (StepStatus::Ready, StepStatus::Cancelled),
+    (StepStatus::Claimed, StepStatus::Succeeded),
+    (StepStatus::Claimed, StepStatus::Failed),
+    (StepStatus::Claimed, StepStatus::Rejected),
+    (StepStatus::Claimed, StepStatus::Blocked),
+    (StepStatus::Claimed, StepStatus::Waiting),
+    (StepStatus::Claimed, StepStatus::Ready),
+    (StepStatus::Claimed, StepStatus::Cancelled),
+    (StepStatus::Waiting, StepStatus::Succeeded),
+    (StepStatus::Waiting, StepStatus::Failed),
+    (StepStatus::Waiting, StepStatus::Rejected),
+    (StepStatus::Waiting, StepStatus::Ready),
+    (StepStatus::Waiting, StepStatus::Cancelled),
+    (StepStatus::Blocked, StepStatus::Ready),
+    (StepStatus::Blocked, StepStatus::Cancelled),
+];
+pub fn can_transition_step(from: StepStatus, to: StepStatus) -> bool {
+    STEP_TRANSITIONS.contains(&(from, to))
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttemptStatus {
+    Started,
+    Suspended,
+    Succeeded,
+    Failed,
+    Abandoned,
+    Cancelled,
+}
+const ATTEMPT_TRANSITIONS: &[(AttemptStatus, AttemptStatus)] = &[
+    (AttemptStatus::Started, AttemptStatus::Suspended),
+    (AttemptStatus::Started, AttemptStatus::Succeeded),
+    (AttemptStatus::Started, AttemptStatus::Failed),
+    (AttemptStatus::Started, AttemptStatus::Abandoned),
+    (AttemptStatus::Started, AttemptStatus::Cancelled),
+    (AttemptStatus::Suspended, AttemptStatus::Succeeded),
+    (AttemptStatus::Suspended, AttemptStatus::Failed),
+    (AttemptStatus::Suspended, AttemptStatus::Cancelled),
+];
+pub fn can_transition_attempt(from: AttemptStatus, to: AttemptStatus) -> bool {
+    ATTEMPT_TRANSITIONS.contains(&(from, to))
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeKind {
+    Agent,
+    Llm,
+    Gate,
+    Human,
+    Wait,
+    Join,
+    Operation,
+}
 #[cfg(test)]
 mod tests {
     use super::*;

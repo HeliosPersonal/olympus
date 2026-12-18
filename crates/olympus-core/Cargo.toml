@@ -12,6 +12,9 @@ workspace = true
 testing = []
 
 [dependencies]
+uuid = { workspace = true }
+sqlx = { workspace = true }
+serde = { workspace = true }
 chrono = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
