@@ -1001,3 +1001,43 @@ fn fixture_rejects_nonlocal_database_urls() {
         );
     }
 }
+
+#[tokio::test]
+async fn fixture_guard_rejects_missing_and_wrong_tokens_and_unowned_roles() {
+    use olympus_core::storage::{
+        StorageError,
+        roles::{self, RolePasswords},
+    };
+    let db = TestDb::fresh().await;
+    let passwords = RolePasswords {
+        migrator: "unchanged".into(),
+        app: "unchanged".into(),
+        backup: "unchanged".into(),
+    };
+    let before: Vec<(String, Option<String>)> = sqlx::query_as("SELECT rolname, shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname IN ('olympus_migrator','olympus_app','olympus_backup') ORDER BY rolname").fetch_all(&db.admin).await.unwrap();
+    for token in ["", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] {
+        let err = roles::ensure_fixture_roles(&db.admin, &passwords, token)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, StorageError::InvalidInput(_)), "{err:?}");
+    }
+    let actual_token = std::env::var("OLYMPUS_TEST_FIXTURE_TOKEN").unwrap();
+    let token = if actual_token == "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" {
+        "cccccccccccccccccccccccccccccccc"
+    } else {
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    };
+    sqlx::query(&format!(
+        "COMMENT ON DATABASE \"{}\" IS 'olympus-test-fixture:{token}'",
+        db.name
+    ))
+    .execute(&db.admin)
+    .await
+    .unwrap();
+    let err = roles::ensure_fixture_roles(&db.admin, &passwords, token)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, StorageError::InvalidInput(_)), "{err:?}");
+    let after: Vec<(String, Option<String>)> = sqlx::query_as("SELECT rolname, shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname IN ('olympus_migrator','olympus_app','olympus_backup') ORDER BY rolname").fetch_all(&db.admin).await.unwrap();
+    assert_eq!(before, after);
+}
