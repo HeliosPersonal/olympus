@@ -255,7 +255,7 @@ pub async fn settle_and_unblock(
                 out.ready.push(id);
             }
         }
-        history(&mut *conn,(step, None),actor,clock,"workflow.rework.started",(None,None),serde_json::json!({"schema_version":1,"gate":edge.from,"target":edge.to,"iteration":iteration})).await?;
+        history(&mut *conn,(step, None),actor,clock,"workflow.rework.started",(Some("rejected"),Some("rejected")),serde_json::json!({"schema_version":1,"gate":edge.from,"target":edge.to,"iteration":iteration})).await?;
         return Ok(out);
     }
     let rows = sqlx::query("SELECT DISTINCT ON (node_key) id,node_key,status::text AS status FROM olympus.step WHERE run_id=$1 ORDER BY node_key,iteration DESC").bind(step.run_id).fetch_all(&mut *conn).await?;
