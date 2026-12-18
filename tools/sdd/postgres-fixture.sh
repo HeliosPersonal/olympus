@@ -21,7 +21,7 @@ for ((i=0; i<60; i++)); do
 done
 port=$(docker port "$name" 5432/tcp | head -n 1)
 port=${port##*:}
-docker exec -e PGPASSWORD="$password" "$name" psql -v ON_ERROR_STOP=1 -U postgres -d postgres -c "CREATE TABLE public.olympus_fixture_marker (marker text NOT NULL); INSERT INTO public.olympus_fixture_marker VALUES ('$marker');" >/dev/null
-export OLYMPUS_TEST_FIXTURE_MARKER="$marker"
+docker exec -e PGPASSWORD="$password" "$name" psql -v ON_ERROR_STOP=1 -U postgres -d postgres -c "COMMENT ON DATABASE postgres IS 'olympus-test-fixture:$marker';" >/dev/null
+export OLYMPUS_TEST_FIXTURE_TOKEN="$marker"
 export OLYMPUS_TEST_DATABASE_URL="postgres://postgres:${password}@127.0.0.1:${port}/postgres"
 "$@"
