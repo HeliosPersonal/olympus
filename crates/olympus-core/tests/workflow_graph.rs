@@ -87,3 +87,86 @@ fn validate_rejects_cycle_without_rework_edge() {
         matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::CycleWithoutReworkEdge(_))))
     );
 }
+
+#[test]
+fn validate_rejects_duplicate_and_invalid_keys() {
+    let mut graph = WorkflowGraph::default_graph();
+    graph.nodes[1].key = graph.nodes[0].key.clone();
+    assert!(
+        matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::DuplicateNodeKey(k) if k == "context")))
+    );
+    for key in ["", "Upper", "has-dash", &"a".repeat(64)] {
+        let mut graph = WorkflowGraph::default_graph();
+        graph.nodes[0].key = key.into();
+        assert!(validate(&graph).is_err(), "invalid key {key:?}");
+    }
+}
+
+#[test]
+fn validate_rejects_rework_target_that_is_not_ancestor() {
+    let mut graph = WorkflowGraph::default_graph();
+    rework(&mut graph).to = "deploy".into();
+    // Use an agent outside the gate's ancestry.
+    graph
+        .nodes
+        .iter_mut()
+        .find(|n| n.key == "deploy")
+        .unwrap()
+        .kind = NodeKind::Agent;
+    assert!(
+        matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::ReworkTargetNotAncestor { from, to } if from == "oracle_gate" && to == "deploy")))
+    );
+}
+
+#[test]
+fn validate_rejects_join_with_one_input() {
+    let mut graph = WorkflowGraph::default_graph();
+    graph
+        .edges
+        .retain(|e| !(e.from == "qa" && e.to == "join_dev_qa"));
+    assert!(
+        matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::JoinNeedsTwoInputs(k) if k == "join_dev_qa")))
+    );
+}
+
+#[test]
+fn validate_rejects_graph_without_start_and_unreachable_cycle() {
+    let mut graph = WorkflowGraph::default_graph();
+    graph.edges.push(GraphEdge {
+        from: "deploy".into(),
+        to: "context".into(),
+        kind: EdgeKind::Next,
+        max_iterations: None,
+    });
+    assert!(
+        matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::NoStartNode)))
+    );
+    let mut graph = WorkflowGraph::default_graph();
+    graph.edges.retain(|e| e.to != "developer");
+    graph.edges.push(GraphEdge {
+        from: "developer".into(),
+        to: "developer".into(),
+        kind: EdgeKind::Next,
+        max_iterations: None,
+    });
+    assert!(
+        matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::UnreachableNode(k) if k == "developer")))
+    );
+}
+
+#[test]
+fn validate_requires_object_config_for_wait_and_human() {
+    for (kind, expected_human) in [(NodeKind::Human, true), (NodeKind::Wait, false)] {
+        let mut graph = WorkflowGraph::default_graph();
+        let node = graph
+            .nodes
+            .iter_mut()
+            .find(|n| n.key == "approval")
+            .unwrap();
+        node.kind = kind;
+        node.config = serde_json::json!([]);
+        assert!(
+            matches!(validate(&graph), Err(errors) if errors.iter().any(|e| if expected_human { matches!(e, GraphError::HumanConfigInvalid(k) if k == "approval") } else { matches!(e, GraphError::WaitConfigInvalid(k) if k == "approval") }))
+        );
+    }
+}
