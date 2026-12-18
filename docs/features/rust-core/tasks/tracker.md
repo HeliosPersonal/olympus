@@ -7,7 +7,7 @@
 | T2 | [Create the PostgreSQL execution schema and verify isolated restore](t2.md) | `olympus` | `fixture-only` | done | [PR #38](https://github.com/HeliosPersonal/olympus/pull/38): schema, isolated restore and audit verified; owner approved CDLA and must merge protected CI change. |
 | T3 | [Create and enqueue a pinned run in one transaction](t3.md) | `olympus` | `fixture-only` | done | [PR #41](https://github.com/HeliosPersonal/olympus/pull/41): pinned run creation, replay and rollback verified. |
 | T4 | [Claim ready steps with recoverable fenced leases](t4.md) | `olympus` | `fixture-only` | done | [PR #44](https://github.com/HeliosPersonal/olympus/pull/44): fenced claims, recovery and crash tests verified. |
-| T5 | [Commit results and unblock dependent steps atomically](t5.md) | `olympus` | `fixture-only` | blocked | T16 requires async-trait workspace inheritance; root Cargo.toml is outside T5 files_hint. Owner decision required. |
+| T5 | [Commit results and unblock dependent steps atomically](t5.md) | `olympus` | `fixture-only` | in_progress | Owner approved workspace async-trait dependency. |
 | T6 | [Persist timers, waits, external signals and bounded cancellation](t6.md) | `olympus` | `fixture-only` | todo | |
 | T7 | [Authorize Keycloak sessions and enforce the portal boundary](t7.md) | `olympus` | `fixture-only` | todo | |
 | T8 | [Seal scoped artifact uploads to the Helios PVC](t8.md) | `olympus` | `fixture-only` | todo | |
