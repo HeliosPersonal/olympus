@@ -862,3 +862,48 @@ async fn expired_reclaim_and_commit_do_not_deadlock() {
         other => panic!("unexpected outcome: {other:?}"),
     }
 }
+
+#[tokio::test]
+async fn commit_lock_contention_exhausts_without_writes_then_retries() {
+    let (db, clock) = workflow_fixture().await;
+    let claim = claim(&db, &clock).await;
+    let before = counts(&db).await;
+    let mut blocker = db.admin.begin().await.unwrap();
+    sqlx::query("SELECT id FROM olympus.step WHERE id=$1 FOR UPDATE")
+        .bind(claim.step_id.0)
+        .fetch_one(&mut *blocker)
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        commit_result(
+            &db.app,
+            &clock,
+            &Actor::System,
+            receipt(claim.clone(), StepResult::Succeeded),
+        ),
+    )
+    .await
+    .expect("contended commit must finish within retry bound");
+    assert!(matches!(result, Err(CommitError::LockContended)));
+    assert_eq!(counts(&db).await, before);
+    let receipts: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.step_receipt")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(receipts, 0);
+    assert_eq!(status(&db, "analysis").await, "pending");
+    blocker.commit().await.unwrap();
+    assert!(matches!(
+        commit_result(
+            &db.app,
+            &clock,
+            &Actor::System,
+            receipt(claim, StepResult::Succeeded)
+        )
+        .await
+        .unwrap(),
+        CommitOutcome::Committed { .. }
+    ));
+    assert_eq!(status(&db, "analysis").await, "ready");
+}
