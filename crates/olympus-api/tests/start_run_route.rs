@@ -175,3 +175,21 @@ async fn auth_precedes_validation_and_validation_precedes_lookup() {
             .any(|f| f["field"] == "source_revision")
     );
 }
+
+#[tokio::test]
+async fn auth_precedes_oversized_body_rejection() {
+    let (db, project, _) = setup().await;
+    let oversized = json!({"padding": "x".repeat(3 * 1024 * 1024)});
+    for (actor, expected_status, code) in [
+        (None, StatusCode::UNAUTHORIZED, "unauthenticated"),
+        (
+            Some(Actor::Observer(MemberId(new_id()))),
+            StatusCode::FORBIDDEN,
+            "forbidden",
+        ),
+    ] {
+        let (status, result) = send(&db, project, actor, Some("key"), oversized.clone()).await;
+        assert_eq!(status, expected_status);
+        assert_eq!(result, json!({"error": {"code": code}}));
+    }
+}
