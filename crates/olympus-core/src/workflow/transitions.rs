@@ -1,9 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
+pub use super::receipts::{CommitError, CommitOutcome, commit_result};
+#[cfg(any(test, feature = "testing"))]
+pub use super::receipts::{CommitFailpoint, commit_result_with_failpoint};
 use super::{
     graph::{EdgeKind, WorkflowGraph},
-    receipts::{CommitError, StepResult},
+    receipts::StepResult,
 };
+
 use crate::{
     clock::Clock,
     domain::{
