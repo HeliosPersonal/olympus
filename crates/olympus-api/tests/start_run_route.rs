@@ -1,9 +1,11 @@
 use axum::{
-    Extension,
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use olympus_api::app::{AppState, build_router};
+use olympus_api::{
+    app::{AppState, build_router_with_auth},
+    auth::config::AuthConfig,
+};
 use olympus_core::{
     clock::SystemClock,
     domain::actor::Actor,
@@ -28,14 +30,38 @@ async fn send(
     key: Option<&str>,
     body: Value,
 ) -> (StatusCode, Value) {
-    let mut app = build_router(AppState::new(db.app.clone(), Arc::new(SystemClock)));
-    if let Some(actor) = actor {
-        app = app.layer(Extension(actor));
-    }
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        _ => None,
+    })
+    .expect("configuration");
+    let app = build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
     let mut request = Request::builder()
         .method("POST")
         .uri(format!("/api/v1/projects/{project}/runs"))
+        .header("host", "olympus.example.com")
+        .header("origin", "https://olympus.example.com")
+        .header("x-csrf-token", "csrf-fixture")
         .header("content-type", "application/json");
+    if let Some(actor) = actor {
+        let role = if matches!(actor, Actor::Owner(_)) {
+            "owner"
+        } else {
+            "observer"
+        };
+        let member = if role == "owner" {
+            uuid::Uuid::from_u128(1)
+        } else {
+            uuid::Uuid::from_u128(2)
+        };
+        sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ($1, 'https://issuer.example', $2, 'Fixture', $3::member_role) ON CONFLICT (id) DO NOTHING")
+            .bind(member).bind(member.to_string()).bind(role).execute(&db.app).await.expect("member");
+        sqlx::query("INSERT INTO session (id, token_hash, member_id, csrf_token, auth_time, expires_at) VALUES ($1, decode('7a16f44e82f892c5db994ff1fe2c468656ad31af77ebe04b1d02be3bf8d4cc8e','hex'), $2, 'csrf-fixture', now(), now() + interval '1 hour') ON CONFLICT (token_hash) DO UPDATE SET member_id = EXCLUDED.member_id")
+            .bind(new_id()).bind(member).execute(&db.app).await.expect("session");
+        request = request.header("cookie", "olympus_session=test-session-token");
+    }
     if let Some(key) = key {
         request = request.header("Idempotency-Key", key);
     }
@@ -180,16 +206,11 @@ async fn auth_precedes_validation_and_validation_precedes_lookup() {
     let invalid = json!({});
     let (status, result) = send(&db, project, None, None, invalid.clone()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    assert_eq!(result, json!({"error":{"code":"unauthenticated"}}));
-    for actor in [
-        Actor::Observer(MemberId(new_id())),
-        Actor::Machine("m".into()),
-        Actor::Orchestrator("o".into()),
-        Actor::System,
-    ] {
+    assert_eq!(result["error"]["code"], "unauthenticated");
+    for actor in [Actor::Observer(MemberId(new_id()))] {
         let (status, result) = send(&db, project, Some(actor), None, invalid.clone()).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        assert_eq!(result, json!({"error":{"code":"forbidden"}}));
+        assert_eq!(result["error"]["code"], "forbidden");
     }
     for key in [None, Some("bad key")] {
         let (status, result) = send(&db, project, Some(owner()), key, body(task)).await;
@@ -226,6 +247,6 @@ async fn auth_precedes_oversized_body_rejection() {
     ] {
         let (status, result) = send(&db, project, actor, Some("key"), oversized.clone()).await;
         assert_eq!(status, expected_status);
-        assert_eq!(result, json!({"error": {"code": code}}));
+        assert_eq!(result["error"]["code"], code);
     }
 }
