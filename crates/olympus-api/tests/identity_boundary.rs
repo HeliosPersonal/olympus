@@ -799,7 +799,7 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
     })
     .expect("configuration");
     if case == "member" {
-        sqlx::query("INSERT INTO member (id,issuer,subject,display_name,role) VALUES ('00000000-0000-0000-0000-000000000001',$1,'unknown-subject','Owner','owner')").bind(&issuer).execute(&db.app).await.unwrap();
+        sqlx::query("INSERT INTO member (id,issuer,subject,display_name,role) VALUES ('00000000-0000-0000-0000-000000000001',$1,'unknown-subject','Owner','owner')").bind(&issuer).execute(&db.app).await.expect("insert active member fixture");
     }
     let router =
         build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
@@ -904,7 +904,7 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
         )
         .fetch_one(&db.app)
         .await
-        .unwrap();
+        .expect("load member session auth time");
         assert_eq!(actual.timestamp(), now);
         assert!(response.headers().get("set-cookie").is_some());
     } else if case != "valid" && case != "member" && status == StatusCode::BAD_REQUEST {
