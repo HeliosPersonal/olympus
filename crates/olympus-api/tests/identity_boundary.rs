@@ -518,6 +518,7 @@ async fn missing_access_token_is_rejected() {
     let db = TestDb::fresh().await;
     let config = AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("production".into()),
+        "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.1/32".into()),
         "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
         "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
         "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
@@ -1466,6 +1467,7 @@ async fn access_token_wrong_audience_is_rejected() {
         tokio::spawn(async move { axum::serve(listener, server).await.expect("fake server") });
     let mut config = AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("production".into()),
+        "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.1/32".into()),
         "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
         "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
         "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
