@@ -565,3 +565,42 @@ async fn oversized_body_is_413() {
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE, "{path}");
     }
 }
+
+#[tokio::test]
+async fn member_creation_and_revoke_are_audited() {
+    let (db, router) = session_fixture(false).await;
+    let create = Request::builder().method("POST").uri("/api/v1/members")
+        .header("host", "olympus.example.com").header("origin", "https://olympus.example.com")
+        .header("x-csrf-token", "csrf-fixture").header("cookie", "olympus_session=test-session-token")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"issuer":"https://issuer.example","subject":"observer","display_name":"Observer","role":"observer","project_ids":[]}"#)).unwrap();
+    let response = router.clone().oneshot(create).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let id = value["member"]["id"].as_str().unwrap();
+    let revoke = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/members/{id}/revoke"))
+        .header("host", "olympus.example.com")
+        .header("origin", "https://olympus.example.com")
+        .header("x-csrf-token", "csrf-fixture")
+        .header("cookie", "olympus_session=test-session-token")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        router.oneshot(revoke).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    for event in ["auth.member.created", "auth.member.revoked"] {
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM audit_event WHERE event_name = $1")
+                .bind(event)
+                .fetch_one(&db.app)
+                .await
+                .unwrap();
+        assert_eq!(count, 1, "{event}");
+    }
+}
