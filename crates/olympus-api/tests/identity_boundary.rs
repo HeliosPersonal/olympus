@@ -1501,7 +1501,68 @@ async fn webhook_signature_and_delivery_replay_are_enforced() {
 async fn github_oidc_pins_repository_ref_workflow_and_environment() {
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
-    let (db, _) = session_fixture(false).await;
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        testing::fixtures::insert_task,
+        workflow::seed::create_project_with_default_workflow,
+    };
+    let (db, router) = session_fixture(false).await;
+    let project = create_project_with_default_workflow(
+        &db.app,
+        &SystemClock,
+        "freshness",
+        "Freshness",
+        &Actor::Owner(MemberId(new_id())),
+    )
+    .await
+    .expect("test fixture must be valid");
+    let task = insert_task(&db, project, "FRESH-1", "Task").await;
+    let body = serde_json::json!({"task_id":task.id.to_string(),"expected_task_revision":1,"source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","role_policy":{"schema_version":1,"roles":{}},"budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},"route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/projects/{project}/runs"))
+                .header("host", "olympus.example.com")
+                .header("origin", "https://olympus.example.com")
+                .header("x-csrf-token", "csrf-fixture")
+                .header("cookie", "olympus_session=test-session-token")
+                .header("idempotency-key", "fresh-test")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("test fixture must be valid"),
+        )
+        .await
+        .expect("test fixture must be valid");
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("test fixture must be valid");
+    let result: serde_json::Value =
+        serde_json::from_slice(&bytes).expect("test fixture must be valid");
+    let run = result["run"]["id"]
+        .as_str()
+        .expect("test fixture must be valid");
+    let run_id = run.parse::<uuid::Uuid>().unwrap();
+    let mut graph: serde_json::Value = sqlx::query_scalar("SELECT w.graph FROM olympus.run r JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1").bind(run_id).fetch_one(&db.admin).await.unwrap();
+    let node = graph["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|node| node["key"] == "ci")
+        .unwrap();
+    node["kind"] = serde_json::json!("wait");
+    node["config"] = serde_json::json!({"correlation_id":"ci", "timeout_ms":60000});
+    let revision = uuid::Uuid::now_v7();
+    sqlx::query("INSERT INTO olympus.workflow_revision (id,project_id,workflow_key,revision,schema_version,graph,graph_sha256,published_by,published_at) SELECT $1,project_id,workflow_key,revision+100,schema_version,$2,graph_sha256,published_by,published_at FROM olympus.workflow_revision WHERE id=(SELECT workflow_revision_id FROM olympus.run WHERE id=$3)").bind(revision).bind(graph).bind(run_id).execute(&db.admin).await.unwrap();
+    sqlx::query("UPDATE olympus.run SET workflow_revision_id=$1 WHERE id=$2")
+        .bind(revision)
+        .bind(run_id)
+        .execute(&db.admin)
+        .await
+        .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind fake issuer");
@@ -1516,14 +1577,14 @@ async fn github_oidc_pins_repository_ref_workflow_and_environment() {
     );
     let handle =
         tokio::spawn(async move { axum::serve(listener, server).await.expect("fake server") });
-    let pins = r#"[{"repository":"org/repo","git_ref":"refs/heads/main","workflow":"org/repo/.github/workflows/ci.yml@refs/heads/main","environment":"production","project_id":"00000000-0000-0000-0000-000000000004"}]"#;
+    let pins = serde_json::json!([{"repository":"org/repo","git_ref":"refs/heads/main","workflow":"org/repo/.github/workflows/ci.yml@refs/heads/main","environment":"production","project_id":project.to_string()}]).to_string();
     let config = AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("development".into()),
         "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
         "OLYMPUS_GITHUB_OIDC_ISSUER" => Some(issuer.clone()),
         "OLYMPUS_GITHUB_OIDC_AUDIENCE" => Some("olympus-ci".into()),
         "OLYMPUS_GITHUB_OIDC_JWKS_URL" => Some(format!("{issuer}/jwks")),
-        "OLYMPUS_GITHUB_PINS" => Some(pins.into()),
+        "OLYMPUS_GITHUB_PINS" => Some(pins.clone()),
         _ => None,
     })
     .expect("configuration");
@@ -1556,19 +1617,25 @@ async fn github_oidc_pins_repository_ref_workflow_and_environment() {
         let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/machine/ci-results")
             .header("host", "olympus.example.com").header("authorization", format!("Bearer {token}"))
             .header("content-type", "application/json")
-            .body(Body::from(r#"{"run_id":"00000000-0000-0000-0000-000000000005","node_key":"ci","correlation_id":"ci","payload":{}}"#)).expect("request")).await.expect("response");
+            .body(Body::from(serde_json::json!({"run_id":run,"node_key":"ci","correlation_id":"ci","payload":{}}).to_string())).expect("request")).await.expect("response");
         let status = response.status();
         let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
             .expect("body");
         let value: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON response");
         if case == "valid" {
-            assert_eq!(status, StatusCode::NOT_FOUND);
-            assert_eq!(value["error"]["code"], "unknown_correlation");
+            assert_eq!(status, StatusCode::ACCEPTED);
+            assert!(value["signal_id"].is_string());
         } else {
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{case}");
         }
     }
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM signal WHERE run_id=$1")
+        .bind(run_id)
+        .fetch_one(&db.app)
+        .await
+        .unwrap();
+    assert_eq!(count, 1, "invalid identities must not record signals");
     handle.abort();
 }
 
