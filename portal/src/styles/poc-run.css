@@ -1,0 +1,94 @@
+body:has(.poc-run) {
+  background: inherit;
+}
+.poc-run {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+.poc-run h2,
+.poc-run h3 {
+  margin: 0;
+}
+.poc-run .poc-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  min-width: 0;
+}
+.poc-run .poc-muted {
+  color: var(--muted);
+}
+.poc-run .poc-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.poc-run .poc-tasks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.poc-run .poc-tasks button[aria-pressed="true"] {
+  border-color: var(--purple);
+}
+.poc-run .poc-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.poc-run table {
+  margin: 0;
+  min-width: 420px;
+}
+.poc-run ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+.poc-run [role="alert"],
+.poc-run [role="status"] {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--panel);
+}
+.poc-run [role="alert"] {
+  border-color: var(--purple);
+}
+.poc-run button:focus-visible,
+.poc-run a:focus-visible,
+.poc-run select:focus-visible {
+  outline: 2px solid var(--purple) !important;
+  outline-offset: 2px;
+}
+.poc-run [aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.poc-run .poc-skeleton {
+  height: 14px;
+  margin-top: 8px;
+  border-radius: 6px;
+  background: var(--line);
+  animation: poc-pulse 1.2s ease-in-out infinite;
+}
+@keyframes poc-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .poc-run *,
+  .poc-run *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.shell[data-motion="reduced"] .poc-run *,
+.shell[data-motion="reduced"] .poc-run *::after {
+  animation: none !important;
+  transition: none !important;
+}

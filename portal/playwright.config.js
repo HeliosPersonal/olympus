@@ -3,6 +3,8 @@ import { defineConfig } from "@playwright/test";
 const RUST_SPECS = /(poc-run|task-intake|run-graph)\.spec\.js/;
 const useRust =
   process.env.OLYMPUS_E2E_RUST === "1" || process.argv.some((arg) => /(poc-run|task-intake|run-graph)\.spec/.test(arg));
+// Workers do not see the CLI filter, so pass the decision on through the environment.
+if (useRust) process.env.OLYMPUS_E2E_RUST = "1";
 const viewport = { width: 1440, height: 1000 };
 
 const webServer = [
