@@ -17,6 +17,9 @@ impl AppState {
 }
 
 /// Builds the HTTP router. Paths outside the registered routes answer 404 with an empty body.
+/// Every request passes through [`crate::observe::observe`].
 pub fn build_router(state: AppState) -> Router {
-    routes::router().with_state(state)
+    routes::router()
+        .with_state(state)
+        .layer(axum::middleware::from_fn(crate::observe::observe))
 }
