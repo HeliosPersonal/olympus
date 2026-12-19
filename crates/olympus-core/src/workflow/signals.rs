@@ -318,10 +318,16 @@ pub async fn begin_wait(
     claim: &Claim,
 ) -> Result<BeginWait, SignalError> {
     let mut tx = conn.begin().await?;
-    sqlx::query("SELECT id FROM olympus.run WHERE id=$1 FOR UPDATE")
-        .bind(claim.run_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let run_status: String =
+        sqlx::query_scalar("SELECT status::text FROM olympus.run WHERE id=$1 FOR UPDATE")
+            .bind(claim.run_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if run_status != "running" {
+        return Err(SignalError::Database(sqlx::Error::Protocol(
+            "run is not running".into(),
+        )));
+    }
     let mut step = step_row(&mut tx, claim.step_id).await?;
     require_current(
         &mut tx,

@@ -327,7 +327,7 @@ pub async fn reclaim_expired(
     sqlx::query("SET LOCAL statement_timeout = '2s'")
         .execute(&mut *tx)
         .await?;
-    let candidates: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as("SELECT id,run_id FROM olympus.step WHERE status='claimed' AND lease_expires_at <= $1 ORDER BY lease_expires_at,id LIMIT $2").bind(now).bind(cfg.reclaim_batch).fetch_all(&mut *tx).await?;
+    let candidates: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as("SELECT s.id,s.run_id FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id WHERE s.status='claimed' AND s.lease_expires_at <= $1 AND r.status='running' ORDER BY s.lease_expires_at,s.id LIMIT $2").bind(now).bind(cfg.reclaim_batch).fetch_all(&mut *tx).await?;
     let mut reclaimed = Vec::new();
     for (id, run) in candidates {
         let locked: Option<uuid::Uuid> = sqlx::query_scalar(
