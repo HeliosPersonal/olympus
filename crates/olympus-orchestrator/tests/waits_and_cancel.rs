@@ -914,3 +914,192 @@ async fn cancel_preserves_completed_evidence() {
         }
     }
 }
+
+async fn fail_claim(
+    db: &TestDb,
+    clock: &ManualClock,
+    claim: olympus_core::storage::claims::Claim,
+    class: olympus_core::workflow::receipts::FailureClass,
+) {
+    use olympus_core::{
+        domain::actor::Actor,
+        storage::claims::ClaimRef,
+        workflow::{
+            receipts::{StepReceipt, StepResult},
+            transitions::commit_result,
+        },
+    };
+    commit_result(
+        &db.app,
+        clock,
+        &Actor::System,
+        StepReceipt {
+            claim: ClaimRef {
+                step_id: claim.step_id,
+                fencing_token: claim.fencing_token,
+            },
+            result: StepResult::Failed {
+                class,
+                message: "fixture failure".into(),
+            },
+            artifacts: vec![],
+            detail: serde_json::json!({}),
+        },
+    )
+    .await
+    .expect("record failure");
+}
+
+#[tokio::test]
+async fn transient_failure_retries_then_hits_attempt_ceiling() {
+    use olympus_core::{
+        storage::claims::{ClaimConfig, claim_next},
+        workflow::receipts::FailureClass,
+    };
+    let (db, clock, _, run) = signal_fixture(false, false).await;
+    let cfg = ClaimConfig::default();
+    for (attempt, delay) in [(1, 5_000), (2, 10_000)] {
+        let claim = claim_next(&db.app, &clock, "retry", &cfg)
+            .await
+            .expect("claim")
+            .expect("available step");
+        assert_eq!(claim.attempt_no, attempt);
+        fail_claim(&db, &clock, claim, FailureClass::Transient).await;
+        assert!(
+            claim_next(&db.app, &clock, "retry", &cfg)
+                .await
+                .expect("claim")
+                .is_none()
+        );
+        clock.advance(Duration::milliseconds(delay - 1));
+        assert!(
+            claim_next(&db.app, &clock, "retry", &cfg)
+                .await
+                .expect("claim")
+                .is_none()
+        );
+        clock.advance(Duration::milliseconds(1));
+    }
+    let claim = claim_next(&db.app, &clock, "retry", &cfg)
+        .await
+        .expect("claim")
+        .expect("third attempt");
+    assert_eq!(claim.attempt_no, 3);
+    fail_claim(&db, &clock, claim, FailureClass::Transient).await;
+    let state: (String,String,i64) = sqlx::query_as("SELECT r.status::text,s.status::text,(SELECT count(*) FROM olympus.finding WHERE run_id=r.id AND kind='attempt_ceiling') FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id AND s.node_key='context' WHERE r.id=$1").bind(run.0).fetch_one(&db.admin).await.expect("state");
+    assert_eq!(
+        (state.0.as_str(), state.1.as_str(), state.2),
+        ("failed", "failed", 1)
+    );
+}
+
+#[tokio::test]
+async fn quota_failure_parks_then_timer_resumes_run() {
+    use olympus_core::{
+        storage::claims::{ClaimConfig, claim_next},
+        workflow::receipts::FailureClass,
+    };
+    let (db, clock, _, run) = signal_fixture(false, false).await;
+    let cfg = ClaimConfig::default();
+    let claim = claim_next(&db.app, &clock, "retry", &cfg)
+        .await
+        .expect("claim")
+        .expect("step");
+    fail_claim(&db, &clock, claim, FailureClass::QuotaExhausted).await;
+    let state: (String,String,i64) = sqlx::query_as("SELECT r.status::text,s.status::text,(SELECT count(*) FROM olympus.finding WHERE run_id=r.id AND kind='quota_parked') FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id AND s.node_key='context' WHERE r.id=$1").bind(run.0).fetch_one(&db.admin).await.expect("parked state");
+    assert_eq!(
+        (state.0.as_str(), state.1.as_str(), state.2),
+        ("blocked", "blocked", 1)
+    );
+    clock.advance(Duration::milliseconds(899_999));
+    assert!(
+        fire_due(&db.app, &clock, 100)
+            .await
+            .expect("timer tick")
+            .is_empty()
+    );
+    clock.advance(Duration::milliseconds(1));
+    assert_eq!(
+        fire_due(&db.app, &clock, 100)
+            .await
+            .expect("timer tick")
+            .len(),
+        1
+    );
+    assert!(
+        claim_next(&db.app, &clock, "retry", &cfg)
+            .await
+            .expect("claim")
+            .is_some()
+    );
+    let status: String = sqlx::query_scalar("SELECT status::text FROM olympus.run WHERE id=$1")
+        .bind(run.0)
+        .fetch_one(&db.admin)
+        .await
+        .expect("run");
+    assert_eq!(status, "running");
+}
+
+#[tokio::test]
+async fn auth_expired_resumes_only_by_owner() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        storage::claims::{ClaimConfig, claim_next},
+        workflow::{receipts::FailureClass, retry::resume_parked_run},
+    };
+    let (db, clock, _, run) = signal_fixture(false, false).await;
+    let cfg = ClaimConfig::default();
+    let claim = claim_next(&db.app, &clock, "retry", &cfg)
+        .await
+        .expect("claim")
+        .expect("step");
+    fail_claim(&db, &clock, claim, FailureClass::AuthExpired).await;
+    let timers: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM olympus.timer WHERE run_id=$1 AND state='pending'",
+    )
+    .bind(run.0)
+    .fetch_one(&db.admin)
+    .await
+    .expect("timers");
+    assert_eq!(timers, 0);
+    assert!(
+        resume_parked_run(&db.app, &clock, run, &Actor::System)
+            .await
+            .is_err()
+    );
+    resume_parked_run(&db.app, &clock, run, &Actor::Owner(MemberId(new_id())))
+        .await
+        .expect("owner resumes");
+    assert!(
+        claim_next(&db.app, &clock, "retry", &cfg)
+            .await
+            .expect("claim")
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn reclaim_at_ceiling_fails_step() {
+    use olympus_core::storage::claims::{ClaimConfig, claim_next, reclaim_expired};
+    let (db, clock, _, run) = signal_fixture(false, false).await;
+    sqlx::query("UPDATE olympus.step SET max_attempts=1 WHERE run_id=$1 AND node_key='context'")
+        .bind(run.0)
+        .execute(&db.admin)
+        .await
+        .expect("set ceiling");
+    let cfg = ClaimConfig::default();
+    claim_next(&db.app, &clock, "retry", &cfg)
+        .await
+        .expect("claim")
+        .expect("step");
+    clock.advance(Duration::milliseconds(cfg.lease_ms + 1));
+    reclaim_expired(&db.app, &clock, "reclaimer", &cfg)
+        .await
+        .expect("reclaim");
+    let state: (String,String,i64) = sqlx::query_as("SELECT r.status::text,s.status::text,(SELECT count(*) FROM olympus.finding WHERE run_id=r.id AND kind='attempt_ceiling') FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id AND s.node_key='context' WHERE r.id=$1").bind(run.0).fetch_one(&db.admin).await.expect("state");
+    assert_eq!(
+        (state.0.as_str(), state.1.as_str(), state.2),
+        ("failed", "failed", 1)
+    );
+}
