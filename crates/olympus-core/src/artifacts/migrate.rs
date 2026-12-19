@@ -80,9 +80,15 @@ async fn copy_one(
         Some(_) => destination.delete(&record.key).await?,
         None => {}
     }
+    let max_bytes = u64::try_from(record.size_bytes).map_err(|_| {
+        StoreError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "artifact row has a negative size_bytes",
+        ))
+    })?;
     let object = source.get(&record.key).await?;
     let limits = PutLimits {
-        max_bytes: u64::try_from(record.size_bytes).unwrap_or(0),
+        max_bytes,
         expected_sha256: Some(record.sha256),
     };
     destination.put(&record.key, object.stream, limits).await?;
@@ -190,6 +196,10 @@ const SOURCE: u8 = 0;
 const DESTINATION: u8 = 1;
 
 /// Reads follow the active side; writes and deletes always go to the source.
+///
+/// This is a test fixture for proving parity, not a production cutover design:
+/// an artifact uploaded after the switch, or between `verify_parity` and the
+/// flip, is not readable through the destination until it is copied.
 pub struct ReadRouter {
     source: Arc<dyn ArtifactStore>,
     destination: Arc<dyn ArtifactStore>,

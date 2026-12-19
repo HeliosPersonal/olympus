@@ -45,6 +45,7 @@ impl AzuriteStore {
     pub async fn connect(endpoint: &str, container: &str) -> Result<AzuriteStore, StoreError> {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(http_error)?;
         let store = AzuriteStore {
