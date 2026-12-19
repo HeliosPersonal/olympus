@@ -57,12 +57,12 @@ Additional facts used by later sections:
 | Item | Value | Citation | Status |
 |---|---|---|---|
 | Documented public host (`PUBLIC_HOST`) | `constant-learning.devoverflow.org` | `constant-learning/docs/deployment.md:54` | Documented. The repository variable `PUBLIC_HOST` exists (name observed through read-only `gh api`); its value was not read here. Value: HOLD-05. |
-| Documented tunnel origin | `https://ingress-nginx-controller.ingress.svc.cluster.local:443` | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:69` | Documented in two places. The Helios record is dated 2026-10-28 (`infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:67`). |
-| Documented origin server name | `devoverflow.org`, certificate verification on | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:70-71` | Documented. |
-| Local HTTP ConfigMap | Not an effective route | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:49` | The dashboard overrides the local ConfigMap. |
-| Source conflict | Setup table says the public hostname URL is `ingress-nginx-controller.ingress.svc.cluster.local:80` | `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:21` | The later dated section (`:69`, port 443) is treated as the record. The live dashboard value is HOLD-06. |
+| Documented tunnel origin | `https://ingress-nginx-controller.ingress.svc.cluster.local:443` | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md` (Live configuration) | Documented in two places. The Helios record dated 2026-10-28 (configuration v13) has since been superseded by the live v14 read of 2026-12-15 (HOLD-06). |
+| Documented origin server name | `devoverflow.org`, certificate verification on | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md` (Live configuration) | Documented. |
+| Local HTTP ConfigMap | Not an effective route | `constant-learning/docs/deployment.md:54`; `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md` (ConfigMap is not the effective route) | The dashboard overrides the local ConfigMap. |
+| Source conflict (resolved) | The setup table once said the public hostname URL is `…:80` | `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md` (Setup), merged in PR #7 (`2a5b137`) | Resolved: the setup table now says `…:443`, matching the dashboard (HOLD-06). |
 | Public DNS answer | `dig +short constant-learning.devoverflow.org` returned two IPv4 answers: `104.21.52.253` and `172.67.206.21` | Command run in this card; no repository citation | Public answer only. The DNS record type and target are not proven offline: HOLD-07. |
-| Cloudflare dashboard state (routes, origin, health) | Not readable offline | `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:49` | HOLD-06. |
+| Cloudflare dashboard state (routes, origin, health) | Not readable offline | `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md` (Live configuration) | HOLD-06. |
 
 The public Ingress host is the same value as the documented `PUBLIC_HOST`: `constant-learning/k8s/overlays/production/ingress.yaml:13` is a placeholder replaced by `constant-learning/tools/deployment/deploy.py:121`.
 
@@ -102,7 +102,7 @@ The chain has three links.
 2. Copy (Overflow, `apps-production`). Overflow Terraform reads the source Secret (`overflow/terraform/main.tf:24`, `:27` for namespace `infra-production`) and writes the same-named Secret into `apps-production`: `overflow/terraform/main.tf:49` (resource), `:52` (namespace from `local.namespace_production`). The namespace local comes from Helios remote state (`overflow/terraform/data.tf:41`). The copy is applied by Overflow's Terraform job (section 7).
 3. Consumption (Constant Learning). The production Ingress uses `secretName: cloudflare-origin` (`constant-learning/k8s/overlays/production/ingress.yaml:11`) for the host in `:10`. The deploy script only checks that the Secret exists before any change (`constant-learning/tools/deployment/deploy.py:185`). The repository states the same (`constant-learning/docs/deployment.md:56`).
 
-Documented, not verified: the origin certificate covers the apex and wildcard and expires on 2041-02-15 (`infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:74`). Certificate expiry from the live Secret, and the live Secret presence in `infra-production` and `apps-production`: HOLD-10.
+Documented, not verified: the origin certificate covers the apex and wildcard and expires on 2041-02-15 (`infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md`, section Cloudflare Origin CA certificate). Certificate expiry from the live Secret, and the live Secret presence in `infra-production` and `apps-production`: HOLD-10.
 
 ## 7. Legacy deploy triggers (Q6)
 
@@ -269,4 +269,4 @@ The owner refreshed the `gh` token of the operator account with `read:packages` 
 - **Infisical scope.** The identity behind `INFISICAL_CLIENT_ID` is the shared `ServicesIdentity` (HOLD-08). It has `Admin` on `constant-learning`, `Overflow` and `wisewizard`, accepts logins from any IP address, and uses one client secret that never expires and is copied into three Secrets in `apps-production`. The Constant Learning route is therefore not limited to its own secrets, which adds to the ARCH-13 scope problem in the cluster. The render card should specify a Constant Learning identity with read access to the `constant-learning` project only, with trusted IPs limited to the runner and an expiring client secret, and a plan to rotate the shared secret.
 
 - **ARCH-13.** No identity limited to Constant Learning exists, and the `default` ServiceAccount of `apps-production` is shared. Adopting the production Deployment in place requires a new ServiceAccount, Role and RoleBinding for Constant Learning plus a deploy credential bound to them. That is work for the render card (T2). The choice between the shared namespace and a dedicated namespace stays open until a restricted identity is shown to be denied on neighbors.
-- **Port conflict.** Resolved to 443. The setup table at `infrastructure-helios/docs/CLOUDFLARE_TUNNEL.md:21` is stale; open pull request HeliosPersonal/infrastructure-helios#7 corrects it.
+- **Port conflict.** Resolved to 443. The setup table was corrected by HeliosPersonal/infrastructure-helios#7 (merged, commit `2a5b137`); the tunnel doc was rewritten on 2026-12-19 and its open items are listed in its last section.
