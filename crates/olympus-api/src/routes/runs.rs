@@ -111,3 +111,45 @@ pub async fn start(
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR,"internal","internal error"),
     }
 }
+
+pub async fn read(
+    State(state): State<AppState>,
+    Path((project, run)): Path<(ProjectId, olympus_core::ids::RunId)>,
+    principal: Option<Extension<crate::auth::principal::Principal>>,
+) -> Response {
+    let Some(Extension(principal)) = principal else {
+        return error(
+            StatusCode::UNAUTHORIZED,
+            "unauthenticated",
+            "unauthenticated",
+        );
+    };
+    if !principal.can_read_project(project) {
+        return error(
+            StatusCode::NOT_FOUND,
+            "project_not_found",
+            "project_not_found",
+        );
+    }
+    let result: Result<Option<serde_json::Value>,_> = sqlx::query_scalar("SELECT json_build_object('id',r.id,'project_id',r.project_id,'task_id',r.task_id,'task_revision',r.task_revision,'workflow_key',w.workflow_key,'workflow_revision',w.revision,'workflow_revision_id',r.workflow_revision_id,'source_revision',r.source_revision,'semantics_version',r.semantics_version,'status',r.status,'created_at',r.created_at) FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2").bind(run).bind(project).fetch_optional(&state.pool).await;
+    let run_value = match result {
+        Ok(Some(run)) => run,
+        Ok(None) => return error(StatusCode::NOT_FOUND, "run_not_found", "run_not_found"),
+        Err(_) => {
+            return error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "internal_error",
+            );
+        }
+    };
+    let steps: Result<Vec<serde_json::Value>,_> = sqlx::query_scalar("SELECT json_build_object('id',id,'node_key',node_key,'node_kind',node_kind,'iteration',iteration,'status',status,'status_reason',status_reason) FROM step WHERE run_id=$1 AND project_id=$2 ORDER BY created_at,id").bind(run).bind(project).fetch_all(&state.pool).await;
+    match steps {
+        Ok(steps) => Json(json!({"run":run_value,"steps":steps})).into_response(),
+        Err(_) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "internal_error",
+        ),
+    }
+}

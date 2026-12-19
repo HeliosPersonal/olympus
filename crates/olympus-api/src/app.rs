@@ -18,5 +18,57 @@ impl AppState {
 
 /// Builds the HTTP router. Paths outside the registered routes answer 404 with an empty body.
 pub fn build_router(state: AppState) -> Router {
-    routes::router().with_state(state)
+    use axum::{
+        extract::Request,
+        http::StatusCode,
+        middleware::{self, Next},
+        response::{IntoResponse, Response},
+    };
+    async fn deny_api(request: Request, next: Next) -> Response {
+        if request.uri().path().starts_with("/api/v1/") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        next.run(request).await
+    }
+    routes::router()
+        .with_state(state)
+        .layer(middleware::from_fn(deny_api))
+}
+
+pub fn build_router_with_auth(state: AppState, config: crate::auth::config::AuthConfig) -> Router {
+    use axum::{
+        extract::Request,
+        http::StatusCode,
+        middleware::{self, Next},
+        response::{IntoResponse, Response},
+    };
+    async fn host_check(
+        config: axum::extract::State<crate::auth::config::AuthConfig>,
+        request: Request,
+        next: Next,
+    ) -> Response {
+        let allowed = request
+            .headers()
+            .get(axum::http::header::HOST)
+            .and_then(|host| host.to_str().ok())
+            .is_some_and(|host| config.allowed_hosts.iter().any(|allowed| allowed == host));
+        if !allowed {
+            return (StatusCode::MISDIRECTED_REQUEST, axum::Json(serde_json::json!({"error":{"code":"misdirected_request","message":"Host is not allowed"}}))).into_response();
+        }
+        next.run(request).await
+    }
+    let middleware_state = (state.clone(), config.clone());
+    routes::router()
+        .with_state(state)
+        .layer(middleware::from_fn_with_state(
+            middleware_state,
+            crate::auth::middleware::resolve,
+        ))
+        .layer(axum::Extension(config.clone()))
+        .layer(middleware::from_fn_with_state(
+            config.clone(),
+            crate::auth::access::verify,
+        ))
+        .layer(middleware::from_fn(crate::auth::limits::body_limit))
+        .layer(middleware::from_fn_with_state(config, host_check))
 }

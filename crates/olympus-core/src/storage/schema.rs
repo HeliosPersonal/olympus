@@ -8,6 +8,7 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "step_receipt",
     "step_receipt_artifact",
     "finding",
+    "webhook_delivery",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",
@@ -18,4 +19,8 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "operation",
     "timer",
     "signal",
+    "member",
+    "project_grant",
+    "session",
+    "login_attempt",
 ];

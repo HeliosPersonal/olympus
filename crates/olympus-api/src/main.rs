@@ -1,7 +1,10 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use olympus_api::app::{AppState, build_router};
+use olympus_api::{
+    app::{AppState, build_router_with_auth},
+    auth::config::AuthConfig,
+};
 use olympus_core::clock::SystemClock;
 use olympus_core::config::ApiSettings;
 use olympus_core::{shutdown, telemetry};
@@ -26,6 +29,19 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    let auth = match AuthConfig::from_lookup(env_lookup) {
+        Ok(auth) => auth,
+        Err(err) => {
+            tracing::error!(error = %err, "invalid authentication configuration");
+            return ExitCode::FAILURE;
+        }
+    };
+    // Fail closed until Cloudflare and session middleware are implemented.
+    if env_lookup("OLYMPUS_ENV").as_deref() != Some("development") {
+        tracing::error!("production authentication boundary is not yet available");
+        return ExitCode::FAILURE;
+    }
 
     let listener = match tokio::net::TcpListener::bind(settings.bind).await {
         Ok(listener) => listener,
@@ -73,10 +89,13 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let app = build_router(AppState::new(pool, Arc::new(SystemClock)));
-    match axum::serve(listener, app)
-        .with_graceful_shutdown(stop)
-        .await
+    let app = build_router_with_auth(AppState::new(pool, Arc::new(SystemClock)), auth);
+    match axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(stop)
+    .await
     {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
