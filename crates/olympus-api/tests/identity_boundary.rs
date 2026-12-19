@@ -809,6 +809,35 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
         .await
         .unwrap();
     let status = response.status();
+    if case == "valid" && status == StatusCode::FOUND {
+        let cookie = response
+            .headers()
+            .get("set-cookie")
+            .expect("pending session cookie")
+            .to_str()
+            .unwrap();
+        assert!(
+            cookie.contains("HttpOnly")
+                && cookie.contains("Secure")
+                && cookie.contains("SameSite=Lax")
+        );
+        let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM session WHERE member_id IS NULL AND pending_issuer = $1 AND pending_subject = 'unknown-subject'")
+            .bind(&issuer).fetch_one(&db.app).await.unwrap();
+        assert_eq!(pending, 1);
+    } else if case != "valid" && status == StatusCode::BAD_REQUEST {
+        let rejected: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_event WHERE event_name = 'auth.login.rejected'",
+        )
+        .fetch_one(&db.app)
+        .await
+        .unwrap();
+        assert_eq!(rejected, 1, "{case}");
+        let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM session")
+            .fetch_one(&db.app)
+            .await
+            .unwrap();
+        assert_eq!(sessions, 0, "{case}");
+    }
     let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
