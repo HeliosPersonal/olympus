@@ -444,3 +444,65 @@ async fn observer_cannot_start_run() {
         .get("n");
     assert_eq!(count, 0, "no run may exist after a denied observer write");
 }
+
+async fn assert_list_unauthenticated(w: &World, token: &str, why: &str) {
+    let (status, body) = get(&w.db, "/api/v1/projects", Some(token)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{why}");
+    assert_eq!(body["error"]["code"], "unauthenticated", "{why}");
+}
+
+#[tokio::test]
+async fn project_list_rejects_revoked_session() {
+    let w = setup().await;
+    let (status, _) = get(&w.db, "/api/v1/projects", Some(OBSERVER_TOKEN)).await;
+    assert_eq!(status, StatusCode::OK, "session is valid before revocation");
+    sqlx::query(
+        "UPDATE olympus.session SET revoked_at = now() WHERE token_hash = sha256($1::bytea)",
+    )
+    .bind(OBSERVER_TOKEN.as_bytes())
+    .execute(&w.db.admin)
+    .await
+    .expect("revoke session");
+    assert_list_unauthenticated(&w, OBSERVER_TOKEN, "revoked session").await;
+}
+
+#[tokio::test]
+async fn project_list_rejects_expired_session() {
+    let w = setup().await;
+    sqlx::query("UPDATE olympus.session SET auth_time = now() - interval '2 hours', expires_at = now() - interval '1 minute' WHERE token_hash = sha256($1::bytea)")
+        .bind(OWNER_TOKEN.as_bytes())
+        .execute(&w.db.admin)
+        .await
+        .expect("expire session");
+    assert_list_unauthenticated(&w, OWNER_TOKEN, "expired session").await;
+}
+
+#[tokio::test]
+async fn project_list_rejects_revoked_member() {
+    let w = setup().await;
+    sqlx::query("UPDATE olympus.member SET status = 'revoked' WHERE id = (SELECT member_id FROM olympus.session WHERE token_hash = sha256($1::bytea))")
+        .bind(OBSERVER_TOKEN.as_bytes())
+        .execute(&w.db.admin)
+        .await
+        .expect("revoke member");
+    assert_list_unauthenticated(&w, OBSERVER_TOKEN, "inactive member").await;
+}
+
+#[tokio::test]
+async fn project_list_drops_project_after_grant_revoked() {
+    let w = setup().await;
+    let (_, before) = get(&w.db, "/api/v1/projects", Some(OBSERVER_TOKEN)).await;
+    assert_eq!(before["projects"][0]["id"], w.main.to_string());
+    sqlx::query("UPDATE olympus.project_grant SET revoked_at = now() WHERE project_id = $1")
+        .bind(w.main)
+        .execute(&w.db.admin)
+        .await
+        .expect("revoke grant");
+    let (status, after) = get(&w.db, "/api/v1/projects", Some(OBSERVER_TOKEN)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        after["projects"].as_array().expect("projects array").len(),
+        0,
+        "revoked grant must hide the project"
+    );
+}
