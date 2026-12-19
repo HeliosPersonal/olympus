@@ -506,3 +506,62 @@ async fn project_list_drops_project_after_grant_revoked() {
         "revoked grant must hide the project"
     );
 }
+
+const UNCLAIMED_TOKEN: &str = "unclaimed-session-token";
+
+async fn add_unclaimed_session(db: &TestDb, token: &str) {
+    sqlx::query("INSERT INTO olympus.session (id, token_hash, member_id, pending_issuer, pending_subject, csrf_token, auth_time, expires_at) VALUES ($1, sha256($2::bytea), NULL, 'https://issuer.example', 'pending-subject', 'csrf-fixture', now(), now() + interval '1 hour')")
+        .bind(new_id()).bind(token.as_bytes()).execute(&db.admin).await.expect("unclaimed session");
+}
+
+#[tokio::test]
+async fn project_list_unclaimed_session_gets_no_membership() {
+    let w = setup().await;
+    add_unclaimed_session(&w.db, UNCLAIMED_TOKEN).await;
+    let (status, body) = get(&w.db, "/api/v1/projects", Some(UNCLAIMED_TOKEN)).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "an unclaimed session must be forbidden, not unauthenticated: {body}"
+    );
+    assert_eq!(body["error"]["code"], "no_membership", "{body}");
+}
+
+#[tokio::test]
+async fn owner_task_list_of_missing_project_is_not_found() {
+    let w = setup().await;
+    let missing = new_id();
+    let (status, body) = get(
+        &w.db,
+        &format!("/api/v1/projects/{missing}/tasks"),
+        Some(OWNER_TOKEN),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a missing project must not list as empty: {body}"
+    );
+    assert_eq!(body["error"]["code"], "project_not_found", "{body}");
+}
+
+#[tokio::test]
+async fn owner_task_list_of_existing_empty_project_is_empty() {
+    let w = setup().await;
+    let (status, body) = get(
+        &w.db,
+        &format!("/api/v1/projects/{}/tasks", w.other),
+        Some(OWNER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["tasks"], json!([]));
+}
+
+#[tokio::test]
+async fn project_list_without_session_is_unauthenticated() {
+    let w = setup().await;
+    let (status, body) = get(&w.db, "/api/v1/projects", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(body["error"]["code"], "unauthenticated", "{body}");
+}
