@@ -415,7 +415,9 @@
         "crates/olympus-api/tests/artifacts.rs",
         "crates/olympus-api/src/routes/",
         "migrations/",
-        "crates/olympus-api/src/main.rs"
+        "crates/olympus-api/src/main.rs",
+        "crates/olympus-orchestrator/tests/workflow_transitions.rs",
+        "crates/olympus-orchestrator/tests/waits_and_cancel.rs"
       ],
       "status": "in_progress",
       "file": "docs/features/rust-core/tasks/t8.md",
