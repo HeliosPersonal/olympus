@@ -538,3 +538,30 @@ async fn missing_access_token_is_rejected() {
     let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["error"]["code"], "access_token_required");
 }
+
+#[tokio::test]
+async fn oversized_body_is_413() {
+    let (_db, router) = session_fixture(false).await;
+    for (path, limit) in [
+        ("/api/v1/machine/ci-results", 65_536),
+        ("/api/v1/webhooks/github", 1_048_576),
+        (
+            "/api/v1/agent/attempts/00000000-0000-0000-0000-000000000001/heartbeat",
+            4_096,
+        ),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(path)
+                    .header("host", "olympus.example.com")
+                    .body(Body::from(vec![b'x'; limit + 1]))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE, "{path}");
+    }
+}
