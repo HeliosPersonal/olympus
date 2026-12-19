@@ -1,3 +1,5 @@
+pub mod resource;
+
 use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::VERSION;
