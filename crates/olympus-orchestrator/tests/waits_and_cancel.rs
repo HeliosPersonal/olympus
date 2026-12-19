@@ -839,6 +839,13 @@ async fn cancel_preserves_completed_evidence() {
         .await
         .expect("test operation succeeds")
         .expect("test operation succeeds");
+    let evidence_id = ArtifactId(new_id());
+    sqlx::query("INSERT INTO olympus.artifact (id,project_id,run_id,step_id,name,media_type,size_bytes,sha256,storage_key,created_by,created_at) SELECT $1,project_id,run_id,id,'evidence','text/plain',0,decode(repeat('00',32),'hex'),'projects/'||project_id::text||'/artifacts/'||$1::text,'fixture',now() FROM olympus.step WHERE id=$2")
+        .bind(evidence_id.0)
+        .bind(work.step_id.0)
+        .execute(&db.admin)
+        .await
+        .expect("artifact fixture row inserts");
     let receipt = StepReceipt {
         claim: ClaimRef {
             step_id: work.step_id,
@@ -846,7 +853,7 @@ async fn cancel_preserves_completed_evidence() {
         },
         result: StepResult::Succeeded,
         artifacts: vec![ArtifactRef {
-            artifact_id: ArtifactId(new_id()),
+            artifact_id: evidence_id,
             name: "evidence".into(),
         }],
         detail: serde_json::json!({"value":"kept"}),

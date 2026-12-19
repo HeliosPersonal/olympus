@@ -303,14 +303,17 @@ fn percent_decode(input: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' {
-            out.push(u8::from_str_radix(&input[i + 1..i + 3], 16).unwrap());
+            out.push(
+                u8::from_str_radix(&input[i + 1..i + 3], 16)
+                    .expect("percent escape holds two hex digits"),
+            );
             i += 3;
         } else {
             out.push(bytes[i]);
             i += 1;
         }
     }
-    String::from_utf8(out).unwrap()
+    String::from_utf8(out).expect("decoded bytes are valid UTF-8")
 }
 
 #[tokio::test]
