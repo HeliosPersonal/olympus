@@ -1042,3 +1042,16 @@ async fn fixture_guard_rejects_missing_and_wrong_tokens_and_unowned_roles() {
     let after: Vec<(String, Option<String>)> = sqlx::query_as("SELECT rolname, shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname IN ('olympus_migrator','olympus_app','olympus_backup') ORDER BY rolname").fetch_all(&db.admin).await.unwrap();
     assert_eq!(before, after);
 }
+
+#[tokio::test]
+async fn artifact_table_is_append_only_and_references_receipts() {
+    use olympus_core::storage::schema::APPEND_ONLY_TABLES;
+    assert!(APPEND_ONLY_TABLES.contains(&"artifact"));
+    let db = TestDb::fresh().await;
+    let exists: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'olympus' AND table_name = 'artifact'")
+        .fetch_one(&db.admin).await.unwrap();
+    assert_eq!(exists, 1);
+    let fk: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.table_constraints WHERE table_schema = 'olympus' AND table_name = 'step_receipt_artifact' AND constraint_type = 'FOREIGN KEY' AND constraint_name IN (SELECT constraint_name FROM information_schema.constraint_column_usage WHERE table_schema = 'olympus' AND table_name = 'artifact')")
+        .fetch_one(&db.admin).await.unwrap();
+    assert_eq!(fk, 1);
+}

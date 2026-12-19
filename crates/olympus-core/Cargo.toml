@@ -29,6 +29,11 @@ opentelemetry-otlp = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 
 [dev-dependencies]
+futures = { workspace = true }
+bytes = { workspace = true }
+async-trait = { workspace = true }
+tokio-util = { workspace = true, features = ["io"] }
+hex = { workspace = true }
 tempfile = { workspace = true }
 olympus-core = { path = ".", features = ["testing"] }
 sqlx = { workspace = true }
