@@ -1766,3 +1766,98 @@ async fn normal_login_requests_auth_time_claim() {
         "ID token auth_time must be requested"
     );
 }
+
+#[test]
+fn production_config_rejects_non_https_identity_urls() {
+    use olympus_api::auth::config::AuthConfig;
+    for insecure_key in [
+        "OLYMPUS_PUBLIC_ORIGIN",
+        "OLYMPUS_OIDC_ISSUER",
+        "OLYMPUS_OIDC_AUTHORIZE_URL",
+        "OLYMPUS_OIDC_TOKEN_URL",
+        "OLYMPUS_OIDC_JWKS_URL",
+        "OLYMPUS_CF_ACCESS_ISSUER",
+        "OLYMPUS_CF_ACCESS_JWKS_URL",
+        "OLYMPUS_GITHUB_OIDC_ISSUER",
+        "OLYMPUS_GITHUB_OIDC_JWKS_URL",
+    ] {
+        let config = AuthConfig::from_lookup(|key| {
+            if key == insecure_key {
+                return Some("http://identity.example/path".into());
+            }
+            match key {
+                "OLYMPUS_ENV" => Some("production".into()),
+                "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+                "OLYMPUS_OIDC_CLIENT_ID"
+                | "OLYMPUS_OIDC_CLIENT_SECRET"
+                | "OLYMPUS_CF_ACCESS_AUD" => Some("fixture".into()),
+                "OLYMPUS_PUBLIC_ORIGIN"
+                | "OLYMPUS_OIDC_ISSUER"
+                | "OLYMPUS_OIDC_AUTHORIZE_URL"
+                | "OLYMPUS_OIDC_TOKEN_URL"
+                | "OLYMPUS_OIDC_JWKS_URL"
+                | "OLYMPUS_CF_ACCESS_ISSUER"
+                | "OLYMPUS_CF_ACCESS_JWKS_URL"
+                | "OLYMPUS_GITHUB_OIDC_ISSUER"
+                | "OLYMPUS_GITHUB_OIDC_JWKS_URL" => Some("https://identity.example".into()),
+                _ => None,
+            }
+        });
+        assert!(
+            config.is_err(),
+            "production accepted non-HTTPS {insecure_key}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn machine_routes_rate_limit_unauthenticated_sources_independently() {
+    use axum::extract::ConnectInfo;
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    let db = TestDb::fresh().await;
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    for path in [
+        "/api/v1/machine/ci-results",
+        "/api/v1/agent/attempts/00000000-0000-0000-0000-000000000001/heartbeat",
+    ] {
+        let request = |last| {
+            Request::builder()
+                .method("POST")
+                .uri(path)
+                .header("host", "olympus.example.com")
+                .header("authorization", "Bearer invalid")
+                .extension(ConnectInfo(SocketAddr::new(
+                    IpAddr::V4(Ipv4Addr::new(192, 0, 2, last)),
+                    1234,
+                )))
+                .body(Body::empty())
+                .unwrap()
+        };
+        let mut limited = false;
+        for _ in 0..512 {
+            let response = router.clone().oneshot(request(1)).await.unwrap();
+            if response.status() == StatusCode::TOO_MANY_REQUESTS {
+                limited = true;
+                break;
+            }
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        }
+        assert!(
+            limited,
+            "invalid credentials must be rate limited by source on {path}"
+        );
+        assert_eq!(
+            router.clone().oneshot(request(2)).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED,
+            "another source must remain independent"
+        );
+    }
+}
