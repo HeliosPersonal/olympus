@@ -10,7 +10,7 @@ Every Olympus solution (Olympus core, Constant Learning, and any later project) 
 
 | Project | Logs | Metrics | Traces |
 |---|---|---|---|
-| Helios (Alloy → OpenObserve) | Tails pod stdout; apps only set `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | Scrape plus OTLP push | OTLP push |
+| Helios (Alloy → OpenObserve) | Tails pod logs (stdout and stderr); apps only set `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | Scrape plus OTLP push | OTLP push |
 | Olympus (Rust) | `tracing_subscriber` JSON on stderr (`crates/olympus-core/src/telemetry.rs`); no resource attributes, no `trace_id` | none | no OTLP export; ARCH-22 plans GenAI spans |
 | Constant Learning (.NET) | `AddSimpleConsole` text | Hand-written Prometheus exporter `TrainerMetrics`, `trainer_*_ms` | none |
 | Overflow (.NET, reference) | pino JSON (webapp) | OTel via `Overflow.ServiceDefaults` | OTel via `Overflow.ServiceDefaults` |
@@ -19,7 +19,7 @@ Decision 6(a) in the decision record already routes Constant Learning OTLP signa
 
 ## Decision
 
-Adopt OpenTelemetry semantic conventions as the contract. Publish it as `docs/foundation/observability-standard.md` plus an ADR, and implement it in one shared layer per stack. Delivery transport stays as Helios defines it (OTLP to Alloy, stdout tailed by Alloy).
+Adopt OpenTelemetry semantic conventions as the contract. Publish it as `docs/foundation/observability-standard.md` plus an ADR, and implement it in one shared layer per stack. Delivery transport stays as Helios defines it (OTLP to Alloy, container logs tailed by Alloy).
 
 ## The contract
 

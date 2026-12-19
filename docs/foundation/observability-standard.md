@@ -57,5 +57,5 @@ Set from `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`; code supplies defau
 | `OTEL_RESOURCE_ATTRIBUTES` | `key=value` pairs, override defaults |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Enables OTLP export of traces and metrics; unset means no export |
 | `OTEL_SDK_DISABLED` | `true` disables export |
-| `RUST_LOG` | Rust log filter, default `info` |
+| `RUST_LOG` | Rust log filter, default `info`; it applies to spans too, so `warn` also drops info-level spans and the trace ids of their logs |
 | `OLYMPUS_LOG_FORMAT` | Rust: `json` (default) or `text` for local work |
