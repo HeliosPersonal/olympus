@@ -351,6 +351,7 @@
         "crates/olympus-api/Cargo.toml",
         "crates/olympus-api/src/lib.rs",
         "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/main.rs",
         "crates/olympus-api/src/auth/",
         "crates/olympus-api/src/routes/",
         "crates/olympus-api/tests/identity_boundary.rs",
