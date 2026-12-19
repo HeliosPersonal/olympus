@@ -1149,7 +1149,9 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "bytes",
  "chrono",
+ "futures",
  "hex",
  "hmac",
  "ipnet",
@@ -1166,6 +1168,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "subtle",
+ "tempfile",
  "tokio",
  "tower",
  "tracing",
