@@ -448,3 +448,53 @@ async fn claim_subject_restriction_is_enforced() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["error"]["code"], "claim_not_allowed");
 }
+
+#[tokio::test]
+async fn authorize_redirect_has_pkce_and_state() {
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    let db = TestDb::fresh().await;
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".to_owned()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".to_owned()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".to_owned()),
+        "OLYMPUS_OIDC_ISSUER" => Some("https://id.example/realm".to_owned()),
+        "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".to_owned()),
+        "OLYMPUS_OIDC_AUTHORIZE_URL" => Some("https://id.example/authorize".to_owned()),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/login?return_to=%2Fprojects&reauth=1")
+                .header("host", "olympus.example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FOUND);
+    let location = response
+        .headers()
+        .get("location")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    let params: std::collections::HashMap<_, _> = location
+        .split_once('?')
+        .unwrap()
+        .1
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .collect();
+    assert_eq!(params.get("response_type").copied(), Some("code"));
+    assert_eq!(params.get("client_id").copied(), Some("olympus"));
+    assert_eq!(params.get("code_challenge_method").copied(), Some("S256"));
+    assert_eq!(params.get("prompt").copied(), Some("login"));
+    assert_eq!(params.get("max_age").copied(), Some("0"));
+    for key in ["state", "nonce", "code_challenge"] {
+        assert!(params.get(key).is_some_and(|v| !v.is_empty()), "{key}");
+    }
+}
