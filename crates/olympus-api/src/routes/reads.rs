@@ -70,6 +70,15 @@ pub async fn tasks(
         Ok(v) => v,
         Err(response) => return response,
     };
+    match sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM project WHERE id=$1)")
+        .bind(project)
+        .fetch_one(&state.pool)
+        .await
+    {
+        Ok(true) => {}
+        Ok(false) => return error(StatusCode::NOT_FOUND, "project_not_found"),
+        Err(_) => return internal(),
+    }
     let sql = format!(
         "SELECT {TASK_VIEW} FROM task t WHERE t.project_id=$1 ORDER BY t.task_key LIMIT 100"
     );
