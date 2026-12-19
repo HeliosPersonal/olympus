@@ -18,6 +18,21 @@ pub async fn run(
     shutdown: impl Future<Output = ()>,
 ) -> Result<(), OrchestratorError> {
     tokio::pin!(shutdown);
+    let db = match std::env::var("OLYMPUS_DATABASE_URL") {
+        Ok(url) if !url.is_empty() => {
+            let config = olympus_core::storage::settings::DbSettings::from_lookup(&|key| {
+                std::env::var(key).ok()
+            })
+            .map_err(|error| OrchestratorError::Io(std::io::Error::other(error)))?;
+            Some(
+                olympus_core::storage::pool::connect_lazy(&config)
+                    .map_err(|error| OrchestratorError::Io(std::io::Error::other(error)))?,
+            )
+        }
+        _ => None,
+    };
+    let worker_id = queue::new_worker_id();
+    let claim_cfg = olympus_core::storage::claims::ClaimConfig::default();
     let mut ticker = tokio::time::interval(Duration::from_millis(settings.tick_ms));
     loop {
         tokio::select! {
@@ -26,8 +41,13 @@ pub async fn run(
                 return Ok(());
             }
             _ = ticker.tick() => {
-                tracing::debug!("orchestrator tick");
+                if let Some(pool) = &db
+                    && let Err(error) = scheduler::tick(pool, &olympus_core::clock::SystemClock, &worker_id, &claim_cfg).await {
+                    tracing::warn!(%error, "orchestrator tick failed");
+                }
             }
         }
     }
 }
+
+pub mod scheduler;

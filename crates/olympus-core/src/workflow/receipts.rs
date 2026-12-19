@@ -1,3 +1,4 @@
+use super::retry::{RetryDecision, decide_retry};
 use super::transitions::{Settlement, StepRow, mapped_step_status, settle_and_unblock};
 use crate::{
     clock::Clock,
@@ -248,7 +249,21 @@ async fn execute_once(
     if fail == Some(Failpoint::AfterReceipt) {
         return Err(CommitError::Injected);
     }
-    let step_status = mapped_step_status(&mut tx, &step, &receipt.result).await?;
+    let run_status: String = sqlx::query_scalar("SELECT status::text FROM olympus.run WHERE id=$1")
+        .bind(step.run_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let retry = match &receipt.result {
+        StepResult::Failed { class, .. } if run_status == "running" => {
+            Some(decide_retry(*class, step.attempt_count, step.max_attempts))
+        }
+        _ => None,
+    };
+    let step_status = match retry {
+        Some(RetryDecision::Retry { .. }) => crate::domain::status::StepStatus::Ready,
+        Some(RetryDecision::Park { .. }) => crate::domain::status::StepStatus::Blocked,
+        _ => mapped_step_status(&mut tx, &step, &receipt.result).await?,
+    };
     let attempt_status = if matches!(receipt.result, StepResult::Failed { .. }) {
         AttemptStatus::Failed
     } else {
@@ -268,7 +283,69 @@ async fn execute_once(
             sqlx::query("UPDATE olympus.operation SET state=$2::olympus.operation_state,result=$3,updated_at=$4 WHERE step_id=$1 AND state='reserved'").bind(step.id).bind(state).bind(&receipt.detail).bind(now).execute(&mut *tx).await?;
         }
     }
-    let unblocked = settle_and_unblock(
+    if let Some(decision) = &retry {
+        match decision {
+            RetryDecision::Retry { delay_ms } => {
+                sqlx::query("UPDATE olympus.step SET available_at=$2,finished_at=NULL WHERE id=$1")
+                    .bind(step.id)
+                    .bind(now + chrono::Duration::milliseconds(*delay_ms))
+                    .execute(&mut *tx)
+                    .await?;
+                sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.retry_scheduled',1,'claimed','ready',$6,$7,$8)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(actor.as_history_string()).bind(serde_json::json!({"schema_version":1,"delay_ms":delay_ms})).bind(now).execute(&mut *tx).await?;
+            }
+            RetryDecision::Park { delay_ms, reason } => {
+                sqlx::query(
+                    "UPDATE olympus.step SET status_reason=$2,finished_at=NULL WHERE id=$1",
+                )
+                .bind(step.id)
+                .bind(reason)
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query("UPDATE olympus.run SET status='blocked',status_reason=$2,updated_at=$3 WHERE id=$1").bind(step.run_id).bind(reason).bind(now).execute(&mut *tx).await?;
+                let kind = if *reason == "auth_expired" {
+                    "auth_expired"
+                } else {
+                    "quota_parked"
+                };
+                sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,$6,'warning',$6,$7)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(kind).bind(now).execute(&mut *tx).await?;
+                if let Some(delay_ms) = delay_ms {
+                    sqlx::query("INSERT INTO olympus.timer (id,project_id,run_id,step_id,kind,due_at,created_at) VALUES ($1,$2,$3,$4,'retry',$5,$6)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(now + chrono::Duration::milliseconds(*delay_ms)).bind(now).execute(&mut *tx).await?;
+                }
+            }
+            RetryDecision::Fail => {
+                if matches!(
+                    receipt.result,
+                    StepResult::Failed {
+                        class: FailureClass::Transient,
+                        ..
+                    }
+                ) && step.attempt_count >= step.max_attempts
+                {
+                    sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,'attempt_ceiling','blocking','attempt_ceiling',$6)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(now).execute(&mut *tx).await?;
+                }
+            }
+        }
+        if !matches!(decision, RetryDecision::Fail) {
+            if matches!(
+                fail,
+                Some(Failpoint::AfterDependents | Failpoint::BeforeCommit)
+            ) {
+                return Err(CommitError::Injected);
+            }
+            let status = if matches!(decision, RetryDecision::Park { .. }) {
+                crate::domain::status::RunStatus::Blocked
+            } else {
+                crate::domain::status::RunStatus::Running
+            };
+            tx.commit().await?;
+            return Ok(CommitOutcome::Committed {
+                receipt_id: id,
+                unblocked: vec![],
+                run_status: status,
+            });
+        }
+    }
+    let mut unblocked = settle_and_unblock(
         &mut tx,
         clock,
         actor,
@@ -280,6 +357,19 @@ async fn execute_once(
         },
     )
     .await?;
+    if run_status == "cancelling" {
+        let remaining: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM olympus.step WHERE run_id=$1 AND status='claimed')",
+        )
+        .bind(step.run_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !remaining {
+            unblocked.run_status = crate::domain::status::RunStatus::Cancelled;
+            sqlx::query("UPDATE olympus.run SET status='cancelled',finished_at=$2,updated_at=$2 WHERE id=$1").bind(step.run_id).bind(now).execute(&mut *tx).await?;
+            sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,'workflow.run.cancelled',1,'cancelling','cancelled',$4,'{}',$5)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(actor.as_history_string()).bind(now).execute(&mut *tx).await?;
+        }
+    }
     if matches!(
         fail,
         Some(Failpoint::AfterDependents | Failpoint::BeforeCommit)

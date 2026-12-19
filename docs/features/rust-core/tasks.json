@@ -310,7 +310,7 @@
         "crates/olympus-core/",
         "migrations/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t6.md",
       "dod": "Run PostgreSQL restart and race cases for timer replay, duplicate signals, a signal that arrives before its wait, unknown correlation, cancel-vs-claim, expired retries and wait-slot release. Record actual evidence and close after independent review.",
       "agents": [
