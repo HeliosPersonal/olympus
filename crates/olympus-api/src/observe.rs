@@ -28,7 +28,7 @@ fn duration_histogram() -> &'static Histogram<f64> {
 /// Labels are method, matched route template (`unmatched` when no route matched) and status
 /// code, never the raw path.
 pub async fn observe(request: Request, next: Next) -> Response {
-    let method = request.method().as_str().to_owned();
+    let method = normalize_method(request.method().as_str());
     let route = request
         .extensions()
         .get::<MatchedPath>()
@@ -60,4 +60,30 @@ pub async fn observe(request: Request, next: Next) -> Response {
         ],
     );
     response
+}
+
+/// Known HTTP methods pass through; anything else becomes `_OTHER` so a client cannot create
+/// unbounded metric label values (observability standard: bounded labels).
+fn normalize_method(method: &str) -> String {
+    const KNOWN: [&str; 9] = [
+        "GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE", "CONNECT",
+    ];
+    if KNOWN.contains(&method) {
+        method.to_owned()
+    } else {
+        "_OTHER".to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_method;
+
+    #[test]
+    fn unknown_methods_collapse_to_other() {
+        assert_eq!(normalize_method("GET"), "GET");
+        assert_eq!(normalize_method("PATCH"), "PATCH");
+        assert_eq!(normalize_method("FOO"), "_OTHER");
+        assert_eq!(normalize_method("get"), "_OTHER");
+    }
 }
