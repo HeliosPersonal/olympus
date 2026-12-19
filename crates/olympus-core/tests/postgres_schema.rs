@@ -105,7 +105,18 @@ async fn execution_tables_carry_project_id() {
     use olympus_core::storage::schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES};
     let db = TestDb::fresh().await;
     for table in MUTABLE_TABLES.iter().chain(APPEND_ONLY_TABLES) {
-        if ["project", "audit_checkpoint", "audit_event"].contains(table) {
+        // Installation-wide identity and delivery records are not project-scoped.
+        if [
+            "project",
+            "audit_checkpoint",
+            "audit_event",
+            "member",
+            "session",
+            "login_attempt",
+            "webhook_delivery",
+        ]
+        .contains(table)
+        {
             continue;
         }
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'olympus' AND table_name = $1 AND column_name = 'project_id' AND data_type = 'uuid' AND is_nullable = 'NO'")
