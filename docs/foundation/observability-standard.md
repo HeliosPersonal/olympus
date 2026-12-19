@@ -1,6 +1,6 @@
 # Observability standard
 
-Normative for every Olympus solution: Olympus core, Constant Learning and later projects. Decision: [ARCH-37](../architecture-decisions.md). Transport and routing are owned by Helios: [Helios telemetry guide](../../../infrastructure-helios/docs/OBSERVABILITY.md). The contract follows OpenTelemetry semantic conventions; where this document is silent, the OpenTelemetry convention applies.
+Normative for every Olympus solution: Olympus core, Constant Learning and later projects. Decision: [ARCH-38](../architecture-decisions.md). Transport and routing are owned by Helios: [Helios telemetry guide](../../../infrastructure-helios/docs/OBSERVABILITY.md). The contract follows OpenTelemetry semantic conventions; where this document is silent, the OpenTelemetry convention applies.
 
 A solution complies when its services satisfy every rule below and pass the contract tests of their stack layer.
 

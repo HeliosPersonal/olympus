@@ -26,7 +26,7 @@ Spec: [2026-12-19-observability-standard-design.md](../specs/2026-12-19-observab
 | Path | Responsibility |
 |---|---|
 | `docs/foundation/observability-standard.md` (create) | The contract, normative |
-| `docs/architecture-decisions.md` (modify) | ARCH-37 row |
+| `docs/architecture-decisions.md` (modify) | ARCH-38 row |
 | `docs/foundation/README.md` (modify) | Link to the standard |
 | `Cargo.toml` (modify) | Workspace dependency versions |
 | `crates/olympus-core/Cargo.toml` (modify) | Core dependencies |
@@ -76,7 +76,7 @@ Start with this exact header, then copy the spec sections `### Resource attribut
 ```markdown
 # Observability standard
 
-Normative for every Olympus solution: Olympus core, Constant Learning and later projects. Decision: [ARCH-37](../architecture-decisions.md). Transport and routing are owned by Helios: [Helios telemetry guide](../../../infrastructure-helios/docs/OBSERVABILITY.md). The contract follows OpenTelemetry semantic conventions; where this document is silent, the OpenTelemetry convention applies.
+Normative for every Olympus solution: Olympus core, Constant Learning and later projects. Decision: [ARCH-38](../architecture-decisions.md). Transport and routing are owned by Helios: [Helios telemetry guide](../../../infrastructure-helios/docs/OBSERVABILITY.md). The contract follows OpenTelemetry semantic conventions; where this document is silent, the OpenTelemetry convention applies.
 
 A solution complies when its services satisfy every rule below and pass the contract tests of their stack layer.
 ```
@@ -103,12 +103,12 @@ Append after the Metrics section:
 | `OLYMPUS_LOG_FORMAT` | Rust: `json` (default) or `text` for local work |
 ```
 
-- [ ] **Step 3: Add the ARCH-37 row**
+- [ ] **Step 3: Add the ARCH-38 row**
 
 Insert after the ARCH-36 row in the table of `docs/architecture-decisions.md`:
 
 ```markdown
-| ARCH-37 | Every Olympus solution follows one [observability standard](foundation/observability-standard.md) based on OpenTelemetry semantic conventions, implemented once per stack in a shared layer. | Resource attributes `service.name`, `service.namespace`, `service.version`, `deployment.environment.name`; JSON logs with `trace_id` and `span_id`; span names `<domain>.<operation>`; metrics in seconds with bounded labels. Constant Learning renames its `*_ms` metrics to `*_seconds`. Helios routing is unchanged. |
+| ARCH-38 | Every Olympus solution follows one [observability standard](foundation/observability-standard.md) based on OpenTelemetry semantic conventions, implemented once per stack in a shared layer. | Resource attributes `service.name`, `service.namespace`, `service.version`, `deployment.environment.name`; JSON logs with `trace_id` and `span_id`; span names `<domain>.<operation>`; metrics in seconds with bounded labels. Constant Learning renames its `*_ms` metrics to `*_seconds`. Helios routing is unchanged. |
 ```
 
 - [ ] **Step 4: Link from `docs/foundation/README.md`**
