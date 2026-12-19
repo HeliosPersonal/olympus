@@ -444,3 +444,58 @@ async fn timer_due_state_is_rechecked_after_run_lock() {
         .unwrap();
     assert_eq!(state, "pending");
 }
+
+#[tokio::test]
+async fn cancel_versus_claim_never_loses_work() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::RunId,
+        storage::claims::{ClaimConfig, ClaimRef, claim_next, heartbeat},
+        workflow::cancel::cancel_run,
+    };
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(Utc::now());
+    let cfg = ClaimConfig::default();
+    for _ in 0..200 {
+        let step = insert_ready_steps(&db, 1, clock.now()).await[0];
+        let run: Uuid = sqlx::query_scalar("SELECT run_id FROM olympus.step WHERE id=$1")
+            .bind(step.0)
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+        let (cancel, claimed) = tokio::join!(
+            cancel_run(&db.app, &clock, RunId(run), &Actor::System, "race"),
+            claim_next(&db.app, &clock, "race-worker", &cfg)
+        );
+        cancel.unwrap();
+        let claimed = claimed.unwrap();
+        let states: (String, String) = sqlx::query_as("SELECT r.status::text,s.status::text FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id WHERE s.id=$1").bind(step.0).fetch_one(&db.admin).await.unwrap();
+        match claimed {
+            None => assert_eq!(
+                (states.0.as_str(), states.1.as_str()),
+                ("cancelled", "cancelled")
+            ),
+            Some(claim) => {
+                assert_eq!(claim.step_id, step);
+                assert_eq!(
+                    (states.0.as_str(), states.1.as_str()),
+                    ("cancelling", "claimed")
+                );
+                let reference = ClaimRef {
+                    step_id: claim.step_id,
+                    fencing_token: claim.fencing_token,
+                };
+                assert!(
+                    heartbeat(&db.app, &clock, &reference, &cfg)
+                        .await
+                        .unwrap()
+                        .cancel_requested
+                );
+                clock.advance(Duration::milliseconds(60_000));
+                olympus_core::workflow::cancel::enforce_deadlines(&db.app, &clock)
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+}
