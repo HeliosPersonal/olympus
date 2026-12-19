@@ -129,6 +129,11 @@ const control = createServer(async (req, res) => {
     res.end(JSON.stringify(value));
   };
   try {
+    const origin = req.headers.origin;
+    if (origin !== undefined && origin !== "http://127.0.0.1:4173") return send(403, { error: "forbidden_origin" });
+    if (req.method === "POST" && !/^application\/json\s*(;|$)/i.test(req.headers["content-type"] ?? "")) {
+      return send(415, { error: "json_required" });
+    }
     const path = new URL(req.url, "http://127.0.0.1").pathname;
     const input = req.method === "POST" ? await body(req) : {};
     if (req.method === "GET" && path === "/ready") return (await healthy()) ? send(200, { ready: true }) : send(503, { ready: false });
