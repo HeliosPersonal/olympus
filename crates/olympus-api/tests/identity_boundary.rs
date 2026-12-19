@@ -1546,3 +1546,44 @@ async fn public_router_rejects_unauthenticated_project_run_read() {
         .body(Body::empty()).expect("request")).await.expect("response");
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn public_router_rejects_injected_actor_on_run_mutation() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        testing::fixtures::insert_task,
+        workflow::seed::create_project_with_default_workflow,
+    };
+    let db = TestDb::fresh().await;
+    let actor = Actor::Owner(MemberId(new_id()));
+    let project = create_project_with_default_workflow(
+        &db.app,
+        &SystemClock,
+        "injection",
+        "Injection",
+        &actor,
+    )
+    .await
+    .expect("project");
+    let task = insert_task(&db, project, "INJECT-1", "Task").await;
+    let body = serde_json::json!({"task_id":task.id.to_string(),"expected_task_revision":1,"source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","role_policy":{"schema_version":1,"roles":{}},"budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},"route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
+    let router =
+        olympus_api::app::build_router(AppState::new(db.app.clone(), Arc::new(SystemClock)));
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/projects/{project}/runs"))
+        .header("host", "olympus.example.com")
+        .header("idempotency-key", "injected-actor")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .expect("request");
+    request.extensions_mut().insert(actor);
+    let response = router.oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM run")
+        .fetch_one(&db.app)
+        .await
+        .expect("run count");
+    assert_eq!(runs, 0);
+}
