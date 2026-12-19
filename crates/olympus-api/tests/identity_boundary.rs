@@ -1439,6 +1439,115 @@ async fn rollback_approval_rejects_future_auth_time() {
 }
 
 #[tokio::test]
+async fn non_production_approval_allows_stale_auth() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        testing::fixtures::insert_task,
+        workflow::seed::create_project_with_default_workflow,
+    };
+    let (db, router) = session_fixture(false).await;
+    let project = create_project_with_default_workflow(
+        &db.app,
+        &SystemClock,
+        "freshness",
+        "Freshness",
+        &Actor::Owner(MemberId(new_id())),
+    )
+    .await
+    .expect("test fixture must be valid");
+    let task = insert_task(&db, project, "FRESH-1", "Task").await;
+    let body = serde_json::json!({"task_id":task.id.to_string(),"expected_task_revision":1,"source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","role_policy":{"schema_version":1,"roles":{}},"budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},"route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/projects/{project}/runs"))
+                .header("host", "olympus.example.com")
+                .header("origin", "https://olympus.example.com")
+                .header("x-csrf-token", "csrf-fixture")
+                .header("cookie", "olympus_session=test-session-token")
+                .header("idempotency-key", "fresh-test")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("test fixture must be valid"),
+        )
+        .await
+        .expect("test fixture must be valid");
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("test fixture must be valid");
+    let result: serde_json::Value =
+        serde_json::from_slice(&bytes).expect("test fixture must be valid");
+    let run = result["run"]["id"]
+        .as_str()
+        .expect("test fixture must be valid");
+    let run_id = run.parse::<uuid::Uuid>().unwrap();
+    let mut graph: serde_json::Value = sqlx::query_scalar("SELECT w.graph FROM olympus.run r JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1").bind(run_id).fetch_one(&db.admin).await.unwrap();
+    let nodes = graph["nodes"].as_array_mut().unwrap();
+    let node = nodes
+        .iter_mut()
+        .find(|node| node["key"] == "approval")
+        .unwrap();
+    node["config"]["approval_scope"] = serde_json::json!("staging");
+    let revision = uuid::Uuid::now_v7();
+    sqlx::query("INSERT INTO olympus.workflow_revision (id, project_id, workflow_key, revision, schema_version, graph, graph_sha256, published_by, published_at) SELECT $1, project_id, workflow_key, revision + 100, schema_version, $2, graph_sha256, published_by, published_at FROM olympus.workflow_revision WHERE id=(SELECT workflow_revision_id FROM olympus.run WHERE id=$3)").bind(revision).bind(graph).bind(run_id).execute(&db.admin).await.unwrap();
+    sqlx::query("UPDATE olympus.run SET workflow_revision_id=$1 WHERE id=$2")
+        .bind(revision)
+        .bind(run_id)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    for (age, expected) in [(601, StatusCode::OK)] {
+        sqlx::query("UPDATE session SET auth_time = now() - ($1 * interval '1 second')")
+            .bind(age)
+            .execute(&db.app)
+            .await
+            .expect("test fixture must be valid");
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!(
+                        "/api/v1/projects/{project}/runs/{run}/steps/approval/decision"
+                    ))
+                    .header("host", "olympus.example.com")
+                    .header("origin", "https://olympus.example.com")
+                    .header("x-csrf-token", "csrf-fixture")
+                    .header("cookie", "olympus_session=test-session-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"decision":"approved","subject":{},"comment":"ok"}"#,
+                    ))
+                    .expect("test fixture must be valid"),
+            )
+            .await
+            .expect("test fixture must be valid");
+        assert_eq!(response.status(), expected, "age {age}");
+        if expected == StatusCode::UNAUTHORIZED {
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("test fixture must be valid");
+            let result: serde_json::Value =
+                serde_json::from_slice(&bytes).expect("test fixture must be valid");
+            assert_eq!(result["error"]["code"], "reauth_required");
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM signal WHERE run_id=$1")
+                .bind(
+                    run.parse::<uuid::Uuid>()
+                        .expect("test fixture must be valid"),
+                )
+                .fetch_one(&db.app)
+                .await
+                .expect("test fixture must be valid");
+            assert_eq!(count, 0);
+        }
+    }
+}
+
+#[tokio::test]
 async fn webhook_signature_and_delivery_replay_are_enforced() {
     use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
     let db = TestDb::fresh().await;
