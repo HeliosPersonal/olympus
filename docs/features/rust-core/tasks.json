@@ -421,7 +421,7 @@
         "crates/olympus-api/tests/process.rs",
         "crates/olympus-api/tests/identity_boundary.rs"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t8.md",
       "dod": "Run artifacts against a temp volume and real fixture PostgreSQL for upload, interrupted upload, stable-ID download, path traversal denial, cross-project denial, checksum mismatch and restore consistency. Record the volume recovery procedure used. Record actual evidence and close after independent review.",
       "agents": [
