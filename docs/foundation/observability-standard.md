@@ -35,7 +35,7 @@ Set from `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`; code supplies defau
 
 ## Metrics
 
-- OTel instrument names, dot-separated, with units in metadata: `trainer.answer.duration` with unit `s` (Prometheus form `trainer_answer_duration_seconds`).
+- OTel instrument names, dot-separated, with units in metadata: `trainer.answer.duration` with unit `s` (Prometheus form `trainer_answer_duration_seconds`). OpenObserve stores OTLP series without the unit suffix (`trainer_answer_duration_bucket`, `_count`, `_sum`); the unit is in the metric metadata, so write queries against the names without `_seconds`.
 - Durations are in **seconds**. Millisecond names (`*_ms`) are not allowed.
 - Counters carry no `total` in the OTel name; the Prometheus exporter adds `_total`.
 - Label cardinality is bounded: `outcome`, `operation`, `status_code`; never user, run or request ids.
