@@ -1,0 +1,115 @@
+// Shapes of the Rust API (`/api/v1/**`) that the Rust run screen reads. Types only the
+// first task start, status, attempt and artifact reads (ARCH-04).
+
+/** Placeholder source revision; resolving a real one belongs to agent-delivery. */
+export const FIXTURE_SOURCE_REVISION = "0123456789abcdef0123456789abcdef01234567";
+
+export type RunStatusName = "running" | "blocked" | "cancelling" | "succeeded" | "failed" | "cancelled";
+
+export type ProjectSummary = { id: string; slug: string; name: string };
+
+export type LatestRun = {
+  id: string;
+  status: RunStatusName;
+  status_reason: string | null;
+  workflow_revision: number;
+};
+
+export type TaskReadView = {
+  id: string;
+  project_id: string;
+  task_key: string;
+  revision: number;
+  title: string;
+  brief: unknown;
+  latest_run: LatestRun | null;
+};
+
+export type RunView = {
+  id: string;
+  project_id: string;
+  task_id: string;
+  task_revision: number;
+  workflow_key: string;
+  workflow_revision: number;
+  workflow_revision_id: string;
+  source_revision: string;
+  semantics_version: number;
+  status: RunStatusName;
+  status_reason: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StepView = {
+  id: string;
+  node_key: string;
+  node_kind: string;
+  iteration: number;
+  status: string;
+  status_reason: string | null;
+};
+
+export type AttemptView = {
+  id: string;
+  step_id: string;
+  node_key: string;
+  attempt_no: number;
+  iteration: number;
+  status: string;
+  failure_class: string | null;
+  worker_id: string;
+  started_at: string;
+  finished_at: string | null;
+};
+
+export type ArtifactView = {
+  id: string;
+  project_id: string;
+  run_id: string;
+  step_id: string | null;
+  attempt_id: string | null;
+  name: string;
+  media_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+};
+
+export type SessionState =
+  | {
+      state: "member";
+      member: { id: string; display_name: string; role: "owner" | "observer" };
+      csrf_token: string;
+      auth_time: string;
+      expires_at: string;
+    }
+  | { state: "unclaimed"; csrf_token: string };
+
+export type StartRunBody = {
+  task_id: string;
+  expected_task_revision: number;
+  workflow_key?: string;
+  expected_workflow_revision?: number;
+  source_revision: string;
+  role_policy: { schema_version: number; roles: Record<string, unknown> };
+  budget: {
+    schema_version: number;
+    max_wall_clock_ms: number;
+    max_attempts_per_step: number;
+    max_cost_usd_micros: number | null;
+  };
+  route: { schema_version: number; kind: string; targets: string[] };
+};
+
+export type StartRunResult = {
+  run: Omit<RunView, "status_reason" | "updated_at">;
+  steps: Omit<StepView, "status_reason">[];
+  replayed: boolean;
+};
+
+export type RunDetail = { run: RunView; steps: StepView[] };
+
+export type ApiErrorBody = {
+  error: { code: string; message: string; current_revision?: number; reauth_url?: string };
+};

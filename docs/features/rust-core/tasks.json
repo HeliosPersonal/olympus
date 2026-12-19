@@ -524,7 +524,7 @@
         "crates/olympus-api/Cargo.toml",
         "crates/olympus-api/tests/portal_reads.rs"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t10.md",
       "dod": "Run npm run build, the TypeScript checks introduced with the client, npm test and the focused Playwright poc-run specification against the Rust fixture. Test a reconnect and an observer denied write. Add Playwright viewport, keyboard and reduced-motion checks for the touched screens. Record actual evidence and close after independent review.",
       "agents": [

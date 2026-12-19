@@ -1,0 +1,185 @@
+// Starts the Rust API fixture beside Vite (T10): seed database, fake OIDC, olympus-api and a
+// JSON control server on 127.0.0.1:4181. Needs OLYMPUS_TEST_DATABASE_URL (disposable PostgreSQL).
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import { mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { startFakeOidc } from "./fake-oidc.mjs";
+
+if (!process.env.OLYMPUS_TEST_DATABASE_URL?.trim()) {
+  console.error(
+    "OLYMPUS_TEST_DATABASE_URL is not set. Integration tests need a disposable PostgreSQL: run 'docker compose up -d postgres' and export OLYMPUS_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres.",
+  );
+  process.exit(1);
+}
+
+if (!process.env.OLYMPUS_TEST_FIXTURE_TOKEN?.trim()) {
+  console.error(
+    "OLYMPUS_TEST_FIXTURE_TOKEN is not set. The Rust API fixture only runs against a disposable database: run it through tools/sdd/postgres-fixture.sh.",
+  );
+  process.exit(1);
+}
+
+const root = resolve(import.meta.dirname, "../../..");
+const targetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(root, "target");
+const apiBinary = join(targetDir, "debug", "olympus-api");
+const fixtureBinary = join(targetDir, "debug", "examples", "poc_fixture");
+const workDir = join(tmpdir(), "olympus-poc-fixture");
+const artifactRoot = join(workDir, "artifacts");
+const API = "http://127.0.0.1:4180";
+const DATABASE = "olympus_poc_fixture";
+
+const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--bin", "olympus-api", "--example", "poc_fixture"], {
+  cwd: root,
+  stdio: "inherit",
+});
+if (build.status !== 0) process.exit(build.status ?? 1);
+
+const secrets = {
+  OLYMPUS_OIDC_CLIENT_SECRET: randomBytes(24).toString("hex"),
+  OLYMPUS_AGENT_TOKEN_KEY: randomBytes(32).toString("base64"),
+  OLYMPUS_GITHUB_WEBHOOK_SECRET: randomBytes(24).toString("hex"),
+};
+
+function fixture(args) {
+  const result = spawnSync(fixtureBinary, args, { cwd: root, encoding: "utf8", env: process.env });
+  if (result.status !== 0) throw new Error(`poc_fixture ${args[0]} failed: ${result.stderr || result.stdout}`);
+  return result.stdout.trim();
+}
+
+let seed = null;
+function seedDatabase() {
+  rmSync(workDir, { recursive: true, force: true });
+  mkdirSync(artifactRoot, { recursive: true });
+  seed = JSON.parse(fixture(["seed", "--database", DATABASE, "--artifact-root", artifactRoot]));
+}
+
+let api = null;
+function apiEnv() {
+  return {
+    ...process.env,
+    ...secrets,
+    OLYMPUS_ENV: "development",
+    OLYMPUS_DATABASE_URL: seed.database_url_app,
+    OLYMPUS_API_BIND: "127.0.0.1:4180",
+    OLYMPUS_PUBLIC_ORIGIN: "http://127.0.0.1:4173",
+    OLYMPUS_ALLOWED_HOSTS: "127.0.0.1:4173,127.0.0.1:4180",
+    OLYMPUS_OIDC_ISSUER: "http://127.0.0.1:4182",
+    OLYMPUS_OIDC_CLIENT_ID: "olympus-portal",
+    OLYMPUS_OIDC_AUTHORIZE_URL: "http://127.0.0.1:4182/authorize",
+    OLYMPUS_OIDC_TOKEN_URL: "http://127.0.0.1:4182/token",
+    OLYMPUS_OIDC_JWKS_URL: "http://127.0.0.1:4182/jwks",
+    OLYMPUS_ARTIFACT_ROOT: artifactRoot,
+    OLYMPUS_GITHUB_PINS: "[]",
+  };
+}
+
+const healthy = async () => {
+  try {
+    return (await fetch(`${API}/healthz`, { signal: AbortSignal.timeout(1000) })).status === 200;
+  } catch {
+    return false;
+  }
+};
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function startApi() {
+  if (api) return;
+  const child = spawn(apiBinary, [], { cwd: root, env: apiEnv(), stdio: "ignore" });
+  api = child;
+  child.once("exit", () => {
+    if (api === child) api = null;
+  });
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (!api) throw new Error("olympus-api exited during start");
+    if (await healthy()) return;
+    await sleep(100);
+  }
+  throw new Error("olympus-api did not become healthy within 15 s");
+}
+
+async function stopApi() {
+  const child = api;
+  if (!child) return;
+  const exited = new Promise((done) => child.once("exit", done));
+  child.kill("SIGTERM");
+  const timer = setTimeout(() => child.kill("SIGKILL"), 10000);
+  await exited;
+  clearTimeout(timer);
+  api = null;
+}
+
+const oidc = await startFakeOidc({ port: 4182, audience: "olympus-portal" });
+seedDatabase();
+await startApi();
+
+const body = (req) =>
+  new Promise((done) => {
+    let raw = "";
+    req.on("data", (chunk) => (raw += chunk));
+    req.on("end", () => done(raw ? JSON.parse(raw) : {}));
+  });
+
+const control = createServer(async (req, res) => {
+  const send = (status, value) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(value));
+  };
+  try {
+    const path = new URL(req.url, "http://127.0.0.1").pathname;
+    const input = req.method === "POST" ? await body(req) : {};
+    if (req.method === "GET" && path === "/ready") return (await healthy()) ? send(200, { ready: true }) : send(503, { ready: false });
+    if (req.method === "GET" && path === "/seed") return send(200, seed);
+    if (req.method !== "POST") return send(404, { error: "not_found" });
+    if (path === "/identity") {
+      if (!["owner-sub", "observer-sub"].includes(input.subject)) return send(400, { error: "unknown subject" });
+      oidc.setSubject(input.subject);
+      return send(200, { subject: input.subject });
+    }
+    if (path === "/stop-api") {
+      await stopApi();
+      return send(200, { stopped: true });
+    }
+    if (path === "/start-api") {
+      await startApi();
+      return send(200, { started: true });
+    }
+    if (path === "/restart-api") {
+      await stopApi();
+      await startApi();
+      return send(200, { restarted: true });
+    }
+    if (path === "/reset") {
+      await stopApi();
+      seedDatabase();
+      await startApi();
+      return send(200, seed);
+    }
+    if (path === "/advance") {
+      const out = fixture(["advance", "--run", input.run_id, "--node", input.node_key, "--result", input.result]);
+      return send(200, JSON.parse(out));
+    }
+    if (path === "/edit-task") {
+      return send(200, JSON.parse(fixture(["edit-task", "--task", input.task_id])));
+    }
+    return send(404, { error: "not_found" });
+  } catch (error) {
+    return send(500, { error: String(error?.message ?? error) });
+  }
+});
+await new Promise((done) => control.listen(4181, "127.0.0.1", done));
+
+let closing = false;
+async function shutdown() {
+  if (closing) return;
+  closing = true;
+  control.close();
+  await stopApi().catch(() => {});
+  await oidc.close();
+  process.exit(0);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

@@ -19,6 +19,16 @@ export default defineConfig(({ mode }) => {
         configurePreviewServer: setup,
       },
     ],
-    server: { host: "127.0.0.1", port: 4173, strictPort: true },
+    server: {
+      host: "127.0.0.1",
+      port: 4173,
+      strictPort: true,
+      proxy: {
+        "/api/v1": {
+          target: process.env.OLYMPUS_RUST_API ?? "http://127.0.0.1:4180",
+          changeOrigin: false,
+        },
+      },
+    },
   };
 });

@@ -14,6 +14,7 @@ import {
   Switcher,
   TaskForm,
 } from "./ui/panels.jsx";
+import { PocRun } from "./ui/poc-run.tsx";
 import { Cluster, Environments, Monitoring, Provision } from "./ui/operations.jsx";
 import { environmentsFor } from "./operations/operations-data.js";
 import React, { useEffect, useState, useRef } from "react";
@@ -100,6 +101,7 @@ const nav = [
   ["projects", "Проєкти", Layers3],
   ["cluster", "Cluster settings", Server],
   ["access", "Доступ", ShieldCheck],
+  ["poc", "Rust run", Orbit],
 ];
 const money = (x) => "$" + x.toFixed(3),
   time = (x) =>
@@ -226,6 +228,7 @@ function App() {
     [msg, E] = useState(""),
     [mobile, Mobile] = useState(false),
     [logged, L] = useState(null),
+    [booted, Booted] = useState(false),
     [node, N] = useState(""),
     [query, Q] = useState(""),
     [filter, F] = useState("all");
@@ -298,7 +301,8 @@ function App() {
         Config(c);
         if (c.account) await enter(c.account);
       })
-      .catch((e) => E(e.message));
+      .catch((e) => E(e.message))
+      .finally(() => Booted(true));
   }, []);
   useEffect(() => {
     const f = (e) => {
@@ -569,6 +573,7 @@ function App() {
       </div>
     );
   }
+  if (!logged && !booted) return null;
   if (!logged)
     return (
       <main className="login">
@@ -1193,6 +1198,7 @@ function App() {
               }
             />
           )}
+          {page === "poc" && <PocRun />}
           {page === "metrics" && <Metrics tasks={tasks} cards={cards} />}
           {page === "env" && (
             <Environments

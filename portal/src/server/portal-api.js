@@ -106,7 +106,7 @@ export function portalApi(env, onClose = () => {}) {
     age +
     (env.PUBLIC_ORIGIN?.startsWith("https://") ? "; Secure" : "");
   return async (req, res, next) => {
-    if (!req.url.startsWith("/api/")) return next();
+    if (!req.url.startsWith("/api/") || req.url.startsWith("/api/v1/")) return next();
     const send = (code, data) => {
       res.statusCode = code;
       res.setHeader("content-type", "application/json");

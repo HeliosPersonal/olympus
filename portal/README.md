@@ -30,6 +30,8 @@ npm test
 npm run e2e
 ~~~
 
+`npm run e2e:rust` runs the Rust run screen against the Rust API fixture (`tests/fixtures/rust-api/launch.mjs`); it needs `OLYMPUS_TEST_DATABASE_URL`, a disposable PostgreSQL.
+
 Playwright uses installed Chrome. Live Google sign-in needs configured credentials. Live cluster integrations are not exercised.
 
 Automatic triage is enabled per project by default. Repeated simulated samples advance an incident through hypothesis, corroboration and creation of a single fix. The API keeps collecting and processing while the local server is running. Disable auto-triage from Monitoring to step through the same review manually.

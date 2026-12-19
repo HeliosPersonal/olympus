@@ -8,6 +8,7 @@ pub mod decisions;
 mod health;
 pub(crate) mod machine;
 mod members;
+mod reads;
 mod runs;
 
 /// Authentication boundary applied to each API route.
@@ -34,6 +35,10 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/members"
         | "/api/v1/members/{member_id}/revoke"
         | "/api/v1/members/{member_id}/role"
+        | "/api/v1/projects"
+        | "/api/v1/projects/{project_id}/tasks"
+        | "/api/v1/projects/{project_id}/tasks/{task_id}"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/attempts"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
         | "/api/v1/projects/{project_id}/artifacts/{artifact_id}"
@@ -87,6 +92,16 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/members/{member_id}/role",
             axum::routing::post(members::change_role),
+        )
+        .route("/api/v1/projects", get(reads::projects))
+        .route("/api/v1/projects/{project_id}/tasks", get(reads::tasks))
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}",
+            get(reads::task),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/attempts",
+            get(reads::attempts),
         )
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}",
