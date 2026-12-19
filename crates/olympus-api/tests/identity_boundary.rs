@@ -798,6 +798,9 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
         _ => None,
     })
     .expect("configuration");
+    if case == "member" {
+        sqlx::query("INSERT INTO member (id,issuer,subject,display_name,role) VALUES ('00000000-0000-0000-0000-000000000001',$1,'unknown-subject','Owner','owner')").bind(&issuer).execute(&db.app).await.unwrap();
+    }
     let router =
         build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
     let login = router
@@ -895,7 +898,16 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
         let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM session WHERE member_id IS NULL AND pending_issuer = $1 AND pending_subject = 'unknown-subject'")
             .bind(&issuer).fetch_one(&db.app).await.expect("test fixture must be valid");
         assert_eq!(pending, 1);
-    } else if case != "valid" && status == StatusCode::BAD_REQUEST {
+    } else if case == "member" && status == StatusCode::FOUND {
+        let actual: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+            "SELECT auth_time FROM session WHERE member_id='00000000-0000-0000-0000-000000000001'",
+        )
+        .fetch_one(&db.app)
+        .await
+        .unwrap();
+        assert_eq!(actual.timestamp(), now);
+        assert!(response.headers().get("set-cookie").is_some());
+    } else if case != "valid" && case != "member" && status == StatusCode::BAD_REQUEST {
         let rejected: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM audit_event WHERE event_name = 'auth.login.rejected'",
         )
@@ -936,11 +948,13 @@ async fn login_rejects_wrong_issuer_audience_expiry_and_nonce() {
     );
     for case in ["issuer", "audience", "expired", "nonce", "signature"] {
         let (status, _) = callback_fixture(case).await;
-        assert!(
-            !status.is_success() && !status.is_redirection(),
-            "{case}: {status}"
-        );
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{case}");
     }
+}
+
+#[tokio::test]
+async fn active_member_login_records_verified_auth_time() {
+    assert_eq!(callback_fixture("member").await.0, StatusCode::FOUND);
 }
 
 #[tokio::test]
@@ -2230,4 +2244,35 @@ fn production_process_starts_with_attested_configuration() {
         serde_json::from_str(&line).expect("production process must start");
     assert_eq!(started["event"], "started");
     assert_eq!(started["service"], "olympus-api");
+}
+
+#[tokio::test]
+async fn exact_machine_body_limits_are_not_rejected_as_oversize() {
+    let (_db, router) = session_fixture(false).await;
+    for (path, limit) in [
+        ("/api/v1/machine/ci-results", 65_536),
+        ("/api/v1/webhooks/github", 1_048_576),
+        (
+            "/api/v1/agent/attempts/00000000-0000-0000-0000-000000000001/heartbeat",
+            4_096,
+        ),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(path)
+                    .header("host", "olympus.example.com")
+                    .body(Body::from(vec![b'x'; limit]))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_ne!(
+            response.status(),
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{path} at its limit"
+        );
+    }
 }
