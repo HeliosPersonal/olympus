@@ -417,7 +417,7 @@
         "migrations/",
         "crates/olympus-api/src/main.rs"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/rust-core/tasks/t8.md",
       "dod": "Run artifacts against a temp volume and real fixture PostgreSQL for upload, interrupted upload, stable-ID download, path traversal denial, cross-project denial, checksum mismatch and restore consistency. Record the volume recovery procedure used. Record actual evidence and close after independent review.",
       "agents": [
