@@ -761,6 +761,13 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
         &EncodingKey::from_rsa_pem(FAKE_RSA_PRIVATE_KEY.as_bytes()).unwrap(),
     )
     .unwrap();
+    let token = if case == "signature" {
+        let (prefix, signature) = token.rsplit_once('.').unwrap();
+        let replacement = if signature.starts_with('A') { "B" } else { "A" };
+        format!("{prefix}.{replacement}{}", &signature[1..])
+    } else {
+        token
+    };
     let jwks = serde_json::json!({"keys":[{"kty":"RSA","kid":"fixture-key","use":"sig","alg":"RS256","n":FAKE_RSA_MODULUS,"e":"AQAB"}]});
     let server =
         axum::Router::new()
@@ -853,7 +860,7 @@ async fn login_rejects_wrong_issuer_audience_expiry_and_nonce() {
         StatusCode::FOUND,
         "valid control"
     );
-    for case in ["issuer", "audience", "expired", "nonce"] {
+    for case in ["issuer", "audience", "expired", "nonce", "signature"] {
         let (status, _) = callback_fixture(case).await;
         assert!(
             !status.is_success() && !status.is_redirection(),
