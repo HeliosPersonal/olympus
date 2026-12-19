@@ -1,4 +1,5 @@
 pub mod resource;
+pub mod logfmt;
 
 use tracing_subscriber::{EnvFilter, fmt};
 
