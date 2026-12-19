@@ -1,14 +1,15 @@
-use crate::{app::AppState, auth::principal::Principal};
+use crate::{
+    app::AppState,
+    auth::principal::{MemberRole, Principal},
+};
 use axum::{
     Extension, Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
 };
 use olympus_core::ids::{ProjectId, RunId, TaskId};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use sqlx::Row;
 
 fn error(status: StatusCode, code: &str) -> Response {
     (status, Json(json!({"error":{"code":code,"message":code}}))).into_response()
@@ -18,7 +19,8 @@ fn internal() -> Response {
     error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error")
 }
 
-/// Returns the human or machine principal when the caller may read the project.
+/// Returns the principal when the caller may read the project. Bearer-only callers never reach
+/// these Human routes: the middleware answers 401 first.
 fn authorize(
     principal: Option<Extension<Principal>>,
     project: Option<ProjectId>,
@@ -26,9 +28,6 @@ fn authorize(
 ) -> Result<(Principal, ProjectId), Response> {
     let Some(Extension(principal)) = principal else {
         return Err(error(StatusCode::UNAUTHORIZED, "unauthenticated"));
-    };
-    let Principal::Human(_) = &principal else {
-        return Err(error(StatusCode::FORBIDDEN, "forbidden"));
     };
     let Some(project) = project else {
         return Err(error(StatusCode::NOT_FOUND, not_found));
@@ -39,55 +38,19 @@ fn authorize(
     Ok((principal, project))
 }
 
-/// `/api/v1/projects` has no project id, so the principal middleware (which resolves
-/// sessions for `/api/v1/projects/...` only) does not run. Resolve the human session here.
-async fn list_visible_ids(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<(bool, Vec<uuid::Uuid>), Response> {
-    let token = headers
-        .get(axum::http::header::COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| {
-            v.split(';')
-                .filter_map(|s| s.trim().split_once('='))
-                .find(|(k, _)| *k == "olympus_session")
-                .map(|(_, v)| v)
-        })
-        .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))?;
-    let hash = Sha256::digest(token.as_bytes()).to_vec();
-    let row = sqlx::query("SELECT m.id AS member_id, m.role::text AS role FROM session s JOIN member m ON m.id=s.member_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>$2 AND m.status='active'")
-        .bind(hash)
-        .bind(state.clock.now())
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(|_| internal())?
-        .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))?;
-    let role: String = row.get("role");
-    if role == "owner" {
-        return Ok((true, Vec::new()));
-    }
-    let member: uuid::Uuid = row.get("member_id");
-    let ids = sqlx::query_scalar(
-        "SELECT project_id FROM project_grant WHERE member_id=$1 AND revoked_at IS NULL",
-    )
-    .bind(member)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(|_| internal())?;
-    Ok((false, ids))
-}
-
-pub async fn projects(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let (all, ids) = match list_visible_ids(&state, &headers).await {
-        Ok(v) => v,
-        Err(response) => return response,
+pub async fn projects(
+    State(state): State<AppState>,
+    principal: Option<Extension<Principal>>,
+) -> Response {
+    let Some(Extension(Principal::Human(human))) = principal else {
+        return error(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
+    let all = human.role == MemberRole::Owner;
     let rows: Result<Vec<Value>, _> = sqlx::query_scalar(
         "SELECT json_build_object('id',id,'slug',slug,'name',name) FROM project WHERE ($1 OR id = ANY($2)) ORDER BY slug",
     )
     .bind(all)
-    .bind(&ids)
+    .bind(&human.project_ids)
     .fetch_all(&state.pool)
     .await;
     match rows {

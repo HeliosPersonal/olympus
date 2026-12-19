@@ -55,7 +55,7 @@ pub async fn resolve(
         }
         return next.run(request).await;
     }
-    if !path.starts_with("/api/v1/projects/") {
+    if path != "/api/v1/projects" && !path.starts_with("/api/v1/projects/") {
         return next.run(request).await;
     }
     request
