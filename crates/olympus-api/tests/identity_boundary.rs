@@ -101,7 +101,7 @@ async fn expired_session_is_rejected() {
 
 #[tokio::test]
 async fn logged_out_session_is_dead() {
-    let (_db, router) = session_fixture(false).await;
+    let (db, router) = session_fixture(false).await;
     let response = router
         .clone()
         .oneshot(
@@ -118,6 +118,13 @@ async fn logged_out_session_is_dead() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_event WHERE event_name = 'auth.session.revoked'",
+    )
+    .fetch_one(&db.app)
+    .await
+    .unwrap();
+    assert_eq!(audits, 1);
     let response = router
         .oneshot(
             Request::builder()
@@ -361,4 +368,83 @@ fn production_process_rejects_missing_auth_config_before_starting() {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[tokio::test]
+async fn revoked_member_loses_access_on_next_request() {
+    let (db, router) = session_fixture(false).await;
+    let request = || {
+        Request::builder()
+            .uri("/api/v1/auth/session")
+            .header("host", "olympus.example.com")
+            .header("cookie", "olympus_session=test-session-token")
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(
+        router.clone().oneshot(request()).await.unwrap().status(),
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE member SET status = 'revoked', revoked_at = now() WHERE id = '00000000-0000-0000-0000-000000000001'")
+        .execute(&db.app).await.unwrap();
+    let status = router.oneshot(request()).await.unwrap().status();
+    assert!(
+        status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN,
+        "{status}"
+    );
+}
+
+#[tokio::test]
+async fn observer_cannot_manage_members() {
+    let (db, router) = session_fixture(false).await;
+    sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ('00000000-0000-0000-0000-000000000003', 'https://issuer.example', 'observer', 'Observer', 'observer')")
+        .execute(&db.app).await.unwrap();
+    sqlx::query("UPDATE session SET member_id = '00000000-0000-0000-0000-000000000003'")
+        .execute(&db.app)
+        .await
+        .unwrap();
+    let response = router.oneshot(Request::builder().method("POST").uri("/api/v1/members")
+        .header("host", "olympus.example.com").header("origin", "https://olympus.example.com")
+        .header("x-csrf-token", "csrf-fixture").header("cookie", "olympus_session=test-session-token")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"issuer":"https://issuer.example","subject":"other","display_name":"Other","role":"observer","project_ids":[]}"#)).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn claim_subject_restriction_is_enforced() {
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    let (db, _) = session_fixture(false).await;
+    sqlx::query("UPDATE session SET member_id = NULL, pending_issuer = 'https://issuer.example', pending_subject = 'other'")
+        .execute(&db.app).await.unwrap();
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".to_owned()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".to_owned()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".to_owned()),
+        "OLYMPUS_OWNER_CLAIM_SUBJECT" => Some("allowed-subject".to_owned()),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/claim-owner")
+                .header("host", "olympus.example.com")
+                .header("origin", "https://olympus.example.com")
+                .header("x-csrf-token", "csrf-fixture")
+                .header("cookie", "olympus_session=test-session-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["error"]["code"], "claim_not_allowed");
 }
