@@ -952,3 +952,39 @@ fn requires_fresh_auth_table() {
         assert_eq!(requires_fresh_auth(scope), expected, "{scope:?}");
     }
 }
+
+#[tokio::test]
+async fn session_cookie_is_rejected_on_machine_routes() {
+    let (_db, router) = session_fixture(false).await;
+    for path in [
+        "/api/v1/machine/ci-results",
+        "/api/v1/webhooks/github",
+        "/api/v1/agent/attempts/00000000-0000-0000-0000-000000000001/heartbeat",
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(path)
+                    .header("host", "olympus.example.com")
+                    .header("origin", "https://olympus.example.com")
+                    .header("x-csrf-token", "csrf-fixture")
+                    .header("cookie", "olympus_session=test-session-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            body["error"]["code"], "machine_credential_required",
+            "{path}"
+        );
+    }
+}
