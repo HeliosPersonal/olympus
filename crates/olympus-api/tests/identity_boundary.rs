@@ -1516,3 +1516,33 @@ async fn access_token_wrong_audience_is_rejected() {
     }
     handle.abort();
 }
+
+#[tokio::test]
+async fn pending_identity_cannot_read_project_run() {
+    let (db, router) = session_fixture(false).await;
+    sqlx::query("UPDATE session SET member_id = NULL, pending_issuer = 'https://issuer.example', pending_subject = 'pending'")
+        .execute(&db.app).await.expect("pending identity");
+    let response = router.oneshot(Request::builder()
+        .uri("/api/v1/projects/00000000-0000-0000-0000-000000000004/runs/00000000-0000-0000-0000-000000000005")
+        .header("host", "olympus.example.com")
+        .header("cookie", "olympus_session=test-session-token")
+        .body(Body::empty()).expect("request")).await.expect("response");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let json: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+    assert_eq!(json["error"]["code"], "no_membership");
+}
+
+#[tokio::test]
+async fn public_router_rejects_unauthenticated_project_run_read() {
+    let db = TestDb::fresh().await;
+    let router =
+        olympus_api::app::build_router(AppState::new(db.app.clone(), Arc::new(SystemClock)));
+    let response = router.oneshot(Request::builder()
+        .uri("/api/v1/projects/00000000-0000-0000-0000-000000000004/runs/00000000-0000-0000-0000-000000000005")
+        .header("host", "olympus.example.com")
+        .body(Body::empty()).expect("request")).await.expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
