@@ -1411,3 +1411,76 @@ async fn expired_agent_token_and_other_attempt_are_rejected() {
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 }
+
+#[tokio::test]
+async fn access_token_wrong_audience_is_rejected() {
+    use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    let (db, _) = session_fixture(false).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind fake issuer");
+    let issuer = format!("http://{}", listener.local_addr().expect("address"));
+    let jwks = serde_json::json!({"keys":[{"kty":"RSA","kid":"fixture-key","use":"sig","alg":"RS256","n":FAKE_RSA_MODULUS,"e":"AQAB"}]});
+    let server = axum::Router::new().route(
+        "/jwks",
+        axum::routing::get(move || {
+            let jwks = jwks.clone();
+            async move { axum::Json(jwks) }
+        }),
+    );
+    let handle =
+        tokio::spawn(async move { axum::serve(listener, server).await.expect("fake server") });
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("production".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+        "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
+        "OLYMPUS_OIDC_CLIENT_SECRET" => Some("fake-secret".into()),
+        "OLYMPUS_CF_ACCESS_AUD" => Some("expected".into()),
+        "OLYMPUS_CF_ACCESS_ISSUER" => Some(issuer.clone()),
+        "OLYMPUS_CF_ACCESS_JWKS_URL" => Some(format!("{issuer}/jwks")),
+        "OLYMPUS_OIDC_ISSUER"
+        | "OLYMPUS_OIDC_AUTHORIZE_URL"
+        | "OLYMPUS_OIDC_TOKEN_URL"
+        | "OLYMPUS_OIDC_JWKS_URL" => Some("https://identity.example/test".into()),
+        _ => None,
+    })
+    .expect("configuration");
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    for (audience, expected) in [
+        ("expected", "unauthenticated"),
+        ("other", "access_token_required"),
+    ] {
+        let now = chrono::Utc::now().timestamp();
+        let claims = serde_json::json!({"iss":issuer,"aud":[audience],"sub":"person", "iat":now,"exp":now+300});
+        let mut header = Header::new(Algorithm::RS256);
+        header.kid = Some("fixture-key".into());
+        let token = encode(
+            &header,
+            &claims,
+            &EncodingKey::from_rsa_pem(FAKE_RSA_PRIVATE_KEY.as_bytes()).expect("fake key"),
+        )
+        .expect("signed token");
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/auth/session")
+                    .header("host", "olympus.example.com")
+                    .header("cf-access-jwt-assertion", token)
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        let value: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON response");
+        assert_eq!(value["error"]["code"], expected, "audience {audience}");
+    }
+    handle.abort();
+}
