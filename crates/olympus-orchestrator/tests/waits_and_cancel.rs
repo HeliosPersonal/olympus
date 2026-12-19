@@ -303,3 +303,90 @@ async fn early_callback_is_consumed_when_wait_begins() {
         matches!(record_signal(&db.app, &clock, make_signal()).await.unwrap(), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
     );
 }
+
+#[tokio::test]
+async fn rejected_callbacks_are_audited_without_inbox_rows() {
+    use olympus_core::{
+        domain::actor::Actor,
+        testing::fixtures::insert_project,
+        workflow::signals::{NewSignal, RejectReason, SignalError, SignalKind, record_signal},
+    };
+    let (db, clock, project, run) = signal_fixture().await;
+    let foreign = insert_project(&db, "foreign").await;
+    let cases = [
+        (
+            project,
+            "approval",
+            "wrong",
+            Actor::Machine("github".into()),
+            "unknown_correlation",
+        ),
+        (
+            foreign,
+            "approval",
+            "ci-result",
+            Actor::Machine("github".into()),
+            "foreign_project",
+        ),
+        (
+            project,
+            "missing",
+            "ci-result",
+            Actor::Machine("github".into()),
+            "unknown_node",
+        ),
+        (
+            project,
+            "context",
+            "ci-result",
+            Actor::Machine("github".into()),
+            "wrong_node_kind",
+        ),
+        (
+            project,
+            "approval",
+            "ci-result",
+            Actor::System,
+            "source_not_permitted",
+        ),
+    ];
+    for (project_id, node, correlation, source, expected) in cases {
+        let result = record_signal(
+            &db.app,
+            &clock,
+            NewSignal {
+                project_id,
+                run_id: run,
+                node_key: node.into(),
+                iteration: None,
+                correlation_id: correlation.into(),
+                kind: SignalKind::Callback,
+                source,
+                payload: serde_json::json!({}),
+            },
+        )
+        .await;
+        let matches_reason = match (expected, result) {
+            (
+                "unknown_correlation",
+                Err(SignalError::Rejected(RejectReason::UnknownCorrelation)),
+            )
+            | ("foreign_project", Err(SignalError::Rejected(RejectReason::ForeignProject)))
+            | ("unknown_node", Err(SignalError::Rejected(RejectReason::UnknownNode)))
+            | ("wrong_node_kind", Err(SignalError::Rejected(RejectReason::WrongNodeKind)))
+            | (
+                "source_not_permitted",
+                Err(SignalError::Rejected(RejectReason::SourceNotPermitted)),
+            ) => true,
+            _ => false,
+        };
+        assert!(matches_reason, "wrong rejection for {expected}");
+        let audit_count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.audit_event WHERE event_name='signal.signal.rejected' AND payload->>'reason'=$1").bind(expected).fetch_one(&db.admin).await.unwrap();
+        assert_eq!(audit_count, 1, "audit for {expected}");
+    }
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.signal")
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
