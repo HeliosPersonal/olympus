@@ -909,3 +909,26 @@ async fn project_grant_replacement_revokes_and_restores_without_delete() {
         assert!(active && revoked);
     }
 }
+
+#[tokio::test]
+async fn callback_rejects_replayed_state() {
+    let (db, router) = session_fixture(false).await;
+    sqlx::query("INSERT INTO login_attempt (state, nonce, code_verifier, return_to, reauth, created_at, expires_at, consumed_at) VALUES ('used-state', 'nonce', 'verifier', '/', false, now(), now() + interval '10 minutes', now())")
+        .execute(&db.app).await.unwrap();
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/callback?code=fake&state=used-state")
+                .header("host", "olympus.example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["error"]["code"], "invalid_state");
+}
