@@ -33,6 +33,7 @@ pub fn build_router(state: AppState) -> Router {
     routes::router()
         .with_state(state)
         .layer(middleware::from_fn(deny_api))
+        .layer(middleware::from_fn(crate::observe::observe))
 }
 
 pub fn build_router_with_auth(state: AppState, config: crate::auth::config::AuthConfig) -> Router {
@@ -71,4 +72,5 @@ pub fn build_router_with_auth(state: AppState, config: crate::auth::config::Auth
         ))
         .layer(middleware::from_fn(crate::auth::limits::body_limit))
         .layer(middleware::from_fn_with_state(config, host_check))
+        .layer(middleware::from_fn(crate::observe::observe))
 }

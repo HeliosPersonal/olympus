@@ -48,4 +48,4 @@ A standard authorized task has one human action to start it from the backlog. Fr
 
 Owner approval is a production boundary, not a staging step. After an approved production deployment, observation and incident linking run automatically under policy. An incident write may create one backlog item. A fresh production mutation or rollback still needs its own authority.
 
-[Rust core](../features/rust-core/spec.md) · [Agent delivery](../features/agent-delivery/spec.md) · [Constant Learning PoC](../features/constant-learning-poc/spec.md)
+[Rust core](../features/rust-core/spec.md) · [Agent delivery](../features/agent-delivery/spec.md) · [Constant Learning PoC](../features/constant-learning-poc/spec.md) · [Observability standard](observability-standard.md)
