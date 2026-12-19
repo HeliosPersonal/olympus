@@ -1599,11 +1599,34 @@ async fn webhook_signature_and_delivery_replay_are_enforced() {
             .status(),
         StatusCode::UNAUTHORIZED
     );
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    let mut payload = br#"{"action":"opened"}"#.to_vec();
+    payload.resize(1_048_576, b' ');
+    let mut mac = Hmac::<Sha256>::new_from_slice(b"test-webhook-secret").expect("valid HMAC key");
+    mac.update(&payload);
+    let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/webhooks/github")
+                .header("host", "olympus.example.com")
+                .header("x-github-delivery", "at-limit")
+                .header("x-github-event", "pull_request")
+                .header("x-hub-signature-256", signature)
+                .body(Body::from(payload))
+                .expect("webhook request"),
+        )
+        .await
+        .expect("webhook response");
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM webhook_delivery")
         .fetch_one(&db.app)
         .await
         .expect("test fixture must be valid");
-    assert_eq!(count, 1);
+    assert_eq!(count, 2);
 }
 
 #[tokio::test]
@@ -1723,10 +1746,27 @@ async fn github_oidc_pins_repository_ref_workflow_and_environment() {
             &EncodingKey::from_rsa_pem(FAKE_RSA_PRIVATE_KEY.as_bytes()).expect("fake key"),
         )
         .expect("signed token");
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/machine/ci-results")
-            .header("host", "olympus.example.com").header("authorization", format!("Bearer {token}"))
-            .header("content-type", "application/json")
-            .body(Body::from(serde_json::json!({"run_id":run,"node_key":"ci","correlation_id":"ci","payload":{}}).to_string())).expect("request")).await.expect("response");
+        let mut request_body =
+            serde_json::json!({"run_id":run,"node_key":"ci","correlation_id":"ci","payload":{}})
+                .to_string()
+                .into_bytes();
+        if case == "valid" {
+            request_body.resize(65_536, b' ');
+        }
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/machine/ci-results")
+                    .header("host", "olympus.example.com")
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(request_body))
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
         let status = response.status();
         let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
@@ -2709,7 +2749,11 @@ async fn agent_heartbeat_succeeds_then_reclaimed_fence_is_stale() {
                 ))
                 .header("host", "olympus.example.com")
                 .header("authorization", format!("Bearer {token}"))
-                .body(Body::empty())
+                .body(Body::from({
+                    let mut body = b"{}".to_vec();
+                    body.resize(4_096, b' ');
+                    body
+                }))
                 .unwrap(),
         )
     };
