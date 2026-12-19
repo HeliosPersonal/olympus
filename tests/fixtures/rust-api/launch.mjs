@@ -15,6 +15,13 @@ if (!process.env.OLYMPUS_TEST_DATABASE_URL?.trim()) {
   process.exit(1);
 }
 
+if (!process.env.OLYMPUS_TEST_FIXTURE_TOKEN?.trim()) {
+  console.error(
+    "OLYMPUS_TEST_FIXTURE_TOKEN is not set. The Rust API fixture only runs against a disposable database: run it through tools/sdd/postgres-fixture.sh.",
+  );
+  process.exit(1);
+}
+
 const root = resolve(import.meta.dirname, "../../..");
 const targetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(root, "target");
 const apiBinary = join(targetDir, "debug", "olympus-api");

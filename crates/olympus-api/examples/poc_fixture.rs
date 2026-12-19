@@ -77,13 +77,16 @@ async fn main() -> ExitCode {
 
 async fn seed(args: &[String]) -> Result<(), Failure> {
     let database = flag(args, "--database").unwrap_or_else(|| DEFAULT_DATABASE.to_owned());
-    if !database.starts_with("olympus_")
+    if !(database == DEFAULT_DATABASE || database.starts_with("olympus_poc_"))
         || !database
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_')
     {
-        return Err("refusing a database name that does not start with olympus_".into());
+        return Err("refusing a database name that is not olympus_poc_fixture or does not start with olympus_poc_".into());
     }
+    let token = std::env::var("OLYMPUS_TEST_FIXTURE_TOKEN").map_err(|_| {
+        "OLYMPUS_TEST_FIXTURE_TOKEN is required for a disposable database fixture; run through tools/sdd/postgres-fixture.sh"
+    })?;
     let artifact_root =
         PathBuf::from(flag(args, "--artifact-root").ok_or("--artifact-root is required")?);
     let cluster = PgPool::connect(&url_for(None, "postgres")?).await?;
@@ -92,10 +95,7 @@ async fn seed(args: &[String]) -> Result<(), Failure> {
         app: TEST_APP_PASSWORD.into(),
         backup: TEST_BACKUP_PASSWORD.into(),
     };
-    match std::env::var("OLYMPUS_TEST_FIXTURE_TOKEN") {
-        Ok(token) => roles::ensure_fixture_roles(&cluster, &passwords, &token).await?,
-        Err(_) => roles::ensure_roles(&cluster, &passwords).await?,
-    }
+    roles::ensure_fixture_roles(&cluster, &passwords, &token).await?;
     sqlx::query(&format!(
         "DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)"
     ))
