@@ -15,7 +15,7 @@ fn env_lookup(key: &str) -> Option<String> {
 // The startup line is part of the process contract.
 #[allow(clippy::print_stdout)]
 async fn main() -> ExitCode {
-    telemetry::init_tracing(SERVICE);
+    let _telemetry = telemetry::init_tracing(SERVICE);
 
     let settings = match OrchestratorSettings::from_lookup(&env_lookup) {
         Ok(settings) => settings,
