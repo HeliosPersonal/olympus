@@ -48,11 +48,39 @@ pub async fn fire_due(
     clock: &dyn Clock,
     limit: i64,
 ) -> Result<Vec<FiredTimer>, TimerError> {
+    fire_due_inner(pool, clock, limit, || async {}).await
+}
+
+#[cfg(any(test, feature = "testing"))]
+pub async fn fire_due_with_scan_hook<F, Fut>(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    limit: i64,
+    hook: F,
+) -> Result<Vec<FiredTimer>, TimerError>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    fire_due_inner(pool, clock, limit, hook).await
+}
+
+async fn fire_due_inner<F, Fut>(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    limit: i64,
+    hook: F,
+) -> Result<Vec<FiredTimer>, TimerError>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
     if !(1..=500).contains(&limit) {
         return Err(TimerError::InvalidLimit);
     }
     let candidates = sqlx::query("SELECT id,run_id,step_id FROM olympus.timer WHERE state='pending' AND due_at <= $1 ORDER BY due_at,id LIMIT $2")
         .bind(clock.now()).bind(limit).fetch_all(pool).await?;
+    hook().await;
     let mut fired = Vec::new();
     for candidate in candidates {
         let timer_id: Uuid = candidate.try_get("id")?;
