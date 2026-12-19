@@ -142,7 +142,7 @@ async fn same_key_round_trip_on_both_stores() {
     let db = TestDb::fresh().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let source = open_pvc(&dir).await;
-    let seeded = seed(&db, &*source).await;
+    let seeded = seed(&db, &source).await;
     let destination = azurite().await;
 
     let records = list_records(&db.app).await.expect("list records");
@@ -200,7 +200,7 @@ async fn copy_missing_reaches_parity() {
     let db = TestDb::fresh().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let source = open_pvc(&dir).await;
-    seed(&db, &*source).await;
+    seed(&db, &source).await;
     let destination = azurite().await;
 
     let first = copy_missing(&db.app, &*source, &*destination)
@@ -237,7 +237,7 @@ async fn corrupted_source_is_not_copied() {
     let db = TestDb::fresh().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let source = open_pvc(&dir).await;
-    let seeded = seed(&db, &*source).await;
+    let seeded = seed(&db, &source).await;
     let destination = azurite().await;
     let target = &seeded[TARGET];
 
@@ -276,7 +276,7 @@ async fn switch_to_destination_after_parity() {
     let db = TestDb::fresh().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let source = open_pvc(&dir).await;
-    let seeded = seed(&db, &*source).await;
+    let seeded = seed(&db, &source).await;
     let destination = azurite().await;
     copy_missing(&db.app, &*source, &*destination)
         .await
@@ -313,7 +313,7 @@ async fn partial_copy_keeps_source_missing_object() {
     let db = TestDb::fresh().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let source = open_pvc(&dir).await;
-    let seeded = seed(&db, &*source).await;
+    let seeded = seed(&db, &source).await;
     let destination = azurite().await;
     copy_missing(&db.app, &*source, &*destination)
         .await
@@ -349,7 +349,7 @@ async fn partial_copy_keeps_source_corrupted_object() {
     let db = TestDb::fresh().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let source = open_pvc(&dir).await;
-    let seeded = seed(&db, &*source).await;
+    let seeded = seed(&db, &source).await;
     let destination = azurite().await;
     copy_missing(&db.app, &*source, &*destination)
         .await
@@ -435,7 +435,7 @@ async fn interrupted_copy_keeps_source() {
     let db = TestDb::fresh().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let source = open_pvc(&dir).await;
-    let seeded = seed(&db, &*source).await;
+    let seeded = seed(&db, &source).await;
     let destination = azurite().await;
 
     let failing = FailFromThirdPut {
