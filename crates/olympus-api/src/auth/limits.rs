@@ -26,26 +26,77 @@ pub async fn body_limit(request: Request, next: Next) -> Response {
     match to_bytes(body,limit).await {Ok(bytes)=>next.run(Request::from_parts(parts,Body::from(bytes))).await,Err(_)=>(StatusCode::PAYLOAD_TOO_LARGE,Json(serde_json::json!({"error":{"code":"payload_too_large","message":"payload_too_large"}}))).into_response()}
 }
 
-#[derive(Default)]
-pub struct TokenBucket(
-    std::sync::Mutex<std::collections::HashMap<String, (f64, std::time::Instant)>>,
-);
+struct Bucket {
+    tokens: f64,
+    updated: std::time::Instant,
+    per_minute: f64,
+    burst: f64,
+}
+pub struct TokenBucket {
+    buckets: std::sync::Mutex<std::collections::HashMap<String, Bucket>>,
+    capacity: usize,
+}
+impl Default for TokenBucket {
+    fn default() -> Self {
+        Self::with_capacity(16_384)
+    }
+}
 impl TokenBucket {
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            buckets: std::sync::Mutex::new(std::collections::HashMap::new()),
+            capacity,
+        }
+    }
     pub fn consume(&self, key: &str, per_minute: f64, burst: f64) -> Result<(), u64> {
         let mut buckets = self
-            .0
+            .buckets
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = std::time::Instant::now();
-        let entry = buckets.entry(key.to_owned()).or_insert((burst, now));
-        entry.0 =
-            (entry.0 + now.duration_since(entry.1).as_secs_f64() * per_minute / 60.0).min(burst);
-        entry.1 = now;
-        if entry.0 >= 1.0 {
-            entry.0 -= 1.0;
+        let class = |key: &str| {
+            if key.starts_with("webhook:") {
+                1
+            } else if key.starts_with("ci:") {
+                2
+            } else if key.starts_with("attempt:") {
+                3
+            } else {
+                0
+            }
+        };
+        let count = |buckets: &std::collections::HashMap<String, Bucket>| {
+            buckets.keys().filter(|k| class(k) == class(key)).count()
+        };
+        if !buckets.contains_key(key) && count(&buckets) >= self.capacity {
+            buckets.retain(|_, entry| {
+                entry.tokens
+                    + now.duration_since(entry.updated).as_secs_f64() * entry.per_minute / 60.0
+                    < entry.burst
+            });
+            if count(&buckets) >= self.capacity {
+                return Err(60);
+            }
+        }
+        let entry = buckets.entry(key.to_owned()).or_insert(Bucket {
+            tokens: burst,
+            updated: now,
+            per_minute,
+            burst,
+        });
+        entry.tokens = (entry.tokens
+            + now.duration_since(entry.updated).as_secs_f64() * entry.per_minute / 60.0)
+            .min(burst);
+        entry.updated = now;
+        entry.per_minute = per_minute;
+        entry.burst = burst;
+        if entry.tokens >= 1.0 {
+            entry.tokens -= 1.0;
             Ok(())
+        } else if per_minute <= 0.0 {
+            Err(60)
         } else {
-            Err(((1.0 - entry.0) * 60.0 / per_minute).ceil().max(1.0) as u64)
+            Err(((1.0 - entry.tokens) * 60.0 / per_minute).ceil().max(1.0) as u64)
         }
     }
 }

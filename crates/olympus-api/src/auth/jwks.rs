@@ -1,62 +1,89 @@
 use jsonwebtoken::jwk::JwkSet;
 use std::{
     collections::HashMap,
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 use tokio::sync::Mutex;
-struct Cached {
-    keys: JwkSet,
-    fetched: Instant,
-    unknown_refresh: Option<Instant>,
+
+#[derive(Default)]
+struct State {
+    keys: Option<JwkSet>,
+    fetched: Option<Instant>,
+    last_attempt: Option<Instant>,
 }
-static CACHE: OnceLock<Mutex<HashMap<String, Cached>>> = OnceLock::new();
+#[derive(Default)]
+struct Entry {
+    state: Mutex<State>,
+    refresh: Mutex<()>,
+}
+static CACHE: OnceLock<Mutex<HashMap<String, Arc<Entry>>>> = OnceLock::new();
+
 pub async fn key(url: &str, kid: &str) -> Result<jsonwebtoken::DecodingKey, ()> {
-    let mut cache = CACHE
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .await;
-    let now = Instant::now();
-    let fetch = match cache.get(url) {
-        None => true,
-        Some(entry) if now.duration_since(entry.fetched) >= Duration::from_secs(300) => true,
-        Some(entry) if entry.keys.find(kid).is_none() => entry
-            .unknown_refresh
-            .is_none_or(|t| now.duration_since(t) >= Duration::from_secs(60)),
-        Some(_) => false,
+    let entry = {
+        let mut map = CACHE
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .await;
+        map.entry(url.to_owned()).or_default().clone()
     };
-    if fetch {
-        let unknown = cache
-            .get(url)
-            .is_some_and(|entry| entry.keys.find(kid).is_none());
-        let response = reqwest::Client::builder()
-            .timeout(Duration::from_secs(5))
-            .build()
-            .map_err(|_| ())?
-            .get(url)
-            .send()
-            .await
-            .map_err(|_| ())?
-            .error_for_status()
-            .map_err(|_| ())?;
-        let keys = response.json::<JwkSet>().await.map_err(|_| ())?;
-        let last = if unknown {
-            Some(now)
-        } else {
-            cache.get(url).and_then(|entry| entry.unknown_refresh)
-        };
-        cache.insert(
-            url.to_owned(),
-            Cached {
-                keys,
-                fetched: now,
-                unknown_refresh: last,
-            },
-        );
+    {
+        let state = entry.state.lock().await;
+        if state
+            .fetched
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(300))
+            && let Some(key) = state.keys.as_ref().and_then(|keys| keys.find(kid))
+        {
+            return jsonwebtoken::DecodingKey::from_jwk(key).map_err(|_| ());
+        }
+        if state
+            .last_attempt
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
+        {
+            return Err(());
+        }
     }
-    let key = cache
+    let _refresh = entry.refresh.lock().await;
+    {
+        let mut state = entry.state.lock().await;
+        if state
+            .fetched
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(300))
+            && let Some(key) = state.keys.as_ref().and_then(|keys| keys.find(kid))
+        {
+            return jsonwebtoken::DecodingKey::from_jwk(key).map_err(|_| ());
+        }
+        if state
+            .last_attempt
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
+        {
+            return Err(());
+        }
+        state.last_attempt = Some(Instant::now());
+    }
+    let keys = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|_| ())?
         .get(url)
-        .and_then(|entry| entry.keys.find(kid))
+        .send()
+        .await
+        .map_err(|_| ())?
+        .error_for_status()
+        .map_err(|_| ())?
+        .json::<JwkSet>()
+        .await
+        .map_err(|_| ())?;
+    let mut state = entry.state.lock().await;
+    if keys.find(kid).is_some() {
+        state.last_attempt = None;
+    }
+    state.keys = Some(keys);
+    state.fetched = Some(Instant::now());
+    let key = state
+        .keys
+        .as_ref()
+        .and_then(|keys| keys.find(kid))
         .ok_or(())?;
     jsonwebtoken::DecodingKey::from_jwk(key).map_err(|_| ())
 }
