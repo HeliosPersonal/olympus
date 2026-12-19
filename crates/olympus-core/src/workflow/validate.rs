@@ -53,12 +53,48 @@ pub fn validate(graph: &WorkflowGraph) -> Result<(), Vec<GraphError>> {
         if nodes.insert(key, node.kind).is_some() {
             errors.push(GraphError::DuplicateNodeKey(key.into()));
         }
-        if !node.config.is_object() {
-            match node.kind {
-                NodeKind::Human => errors.push(GraphError::HumanConfigInvalid(key.into())),
-                NodeKind::Wait => errors.push(GraphError::WaitConfigInvalid(key.into())),
-                _ => {}
+        let config = node.config.as_object();
+        match node.kind {
+            NodeKind::Human => {
+                let valid = config.is_some_and(|c| {
+                    c.keys().all(|k| k == "approval_scope")
+                        && c.get("approval_scope")
+                            .is_none_or(|v| matches!(v.as_str(), Some("production" | "rollback")))
+                });
+                if !valid {
+                    errors.push(GraphError::HumanConfigInvalid(key.into()));
+                }
             }
+            NodeKind::Wait => {
+                let valid = config.is_some_and(|c| {
+                    if c.len() == 1 {
+                        c.get("delay_ms")
+                            .and_then(|v| v.as_i64())
+                            .is_some_and(|n| (1_000..=86_400_000).contains(&n))
+                    } else if c.len() == 2 {
+                        c.get("timeout_ms")
+                            .and_then(|v| v.as_i64())
+                            .is_some_and(|n| (60_000..=86_400_000).contains(&n))
+                            && c.get("correlation_id")
+                                .and_then(|v| v.as_str())
+                                .is_some_and(|id| {
+                                    !id.is_empty()
+                                        && id.len() <= 64
+                                        && id.bytes().all(|b| {
+                                            b.is_ascii_lowercase()
+                                                || b.is_ascii_digit()
+                                                || b"_.:-".contains(&b)
+                                        })
+                                })
+                    } else {
+                        false
+                    }
+                });
+                if !valid {
+                    errors.push(GraphError::WaitConfigInvalid(key.into()));
+                }
+            }
+            _ => {}
         }
     }
     let mut incoming: HashMap<&str, usize> = nodes.keys().map(|&k| (k, 0)).collect();

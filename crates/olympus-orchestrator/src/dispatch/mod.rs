@@ -9,6 +9,7 @@ use olympus_core::{
         graph::WorkflowGraph,
         operations::{self, OperationError},
         receipts::{self, ArtifactRef, CommitError, CommitOutcome, StepResult},
+        signals::{self, SignalError},
         transitions::StepRow,
     },
 };
@@ -35,6 +36,8 @@ pub enum DispatchError {
     Operation(#[from] OperationError),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    Signal(#[from] SignalError),
 }
 #[derive(Debug)]
 pub enum DispatchOutcome {
@@ -52,6 +55,8 @@ impl Dispatcher {
             return Ok(DispatchOutcome::Idle);
         };
         if matches!(claim.node_kind, NodeKind::Human | NodeKind::Wait) {
+            let mut conn = self.queue.pool.acquire().await?;
+            signals::begin_wait(&mut conn, self.queue.clock.as_ref(), &claim).await?;
             return Ok(DispatchOutcome::Claimed(claim));
         }
         let _heartbeat = self.queue.start_heartbeat(&claim);
