@@ -1865,3 +1865,93 @@ async fn machine_routes_rate_limit_unauthenticated_sources_independently() {
         );
     }
 }
+
+fn production_webhook_fixture_config(
+    proxy_cidrs: Option<&str>,
+) -> Result<olympus_api::auth::config::AuthConfig, String> {
+    olympus_api::auth::config::AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("production".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+        "OLYMPUS_OIDC_CLIENT_ID" | "OLYMPUS_OIDC_CLIENT_SECRET" | "OLYMPUS_CF_ACCESS_AUD" => {
+            Some("fixture".into())
+        }
+        "OLYMPUS_OIDC_ISSUER"
+        | "OLYMPUS_OIDC_AUTHORIZE_URL"
+        | "OLYMPUS_OIDC_TOKEN_URL"
+        | "OLYMPUS_OIDC_JWKS_URL"
+        | "OLYMPUS_CF_ACCESS_ISSUER"
+        | "OLYMPUS_CF_ACCESS_JWKS_URL" => Some("https://identity.example/test".into()),
+        "OLYMPUS_GITHUB_WEBHOOK_SECRET" => Some("test-webhook-secret".into()),
+        "OLYMPUS_TRUSTED_PROXY_CIDRS" => proxy_cidrs.map(str::to_owned),
+        _ => None,
+    })
+}
+
+#[test]
+fn production_requires_explicit_nonempty_trusted_ingress() {
+    for proxy in [None, Some(""), Some("  ")] {
+        assert!(
+            production_webhook_fixture_config(proxy).is_err(),
+            "missing or empty trusted proxy CIDRs must fail closed"
+        );
+    }
+    assert!(production_webhook_fixture_config(Some("10.0.0.0/8")).is_ok());
+}
+
+#[tokio::test]
+async fn production_webhook_requires_trusted_tcp_peer_despite_spoofed_headers() {
+    use axum::extract::ConnectInfo;
+    use olympus_api::app::build_router_with_auth;
+    use std::net::SocketAddr;
+    let db = TestDb::fresh().await;
+    let config = production_webhook_fixture_config(Some("10.0.0.0/8")).expect("production fixture");
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let send = |peer: Option<SocketAddr>, delivery: &str| {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri("/api/v1/webhooks/github")
+            .header("host", "olympus.example.com")
+            .header("cf-connecting-ip", "10.1.2.3")
+            .header("x-forwarded-for", "10.1.2.3")
+            .header("x-github-delivery", delivery)
+            .header("x-github-event", "pull_request")
+            .header(
+                "x-hub-signature-256",
+                "sha256=805905938d918257d9a85bbcd78cc5dd600f6c706ebbc24f87e8c913585d6ea7",
+            );
+        if let Some(peer) = peer {
+            builder = builder.extension(ConnectInfo(peer));
+        }
+        router
+            .clone()
+            .oneshot(builder.body(Body::from(r#"{"action":"opened"}"#)).unwrap())
+    };
+    let trusted = send(Some("10.1.2.3:1234".parse().unwrap()), "trusted")
+        .await
+        .unwrap();
+    assert_eq!(
+        trusted.status(),
+        StatusCode::ACCEPTED,
+        "valid trusted webhook"
+    );
+    for (peer, delivery) in [
+        (Some("192.0.2.1:1234".parse().unwrap()), "untrusted"),
+        (None, "missing-peer"),
+    ] {
+        let response = send(peer, delivery).await.unwrap();
+        assert!(
+            response.status().is_client_error(),
+            "untrusted or absent TCP peer must be rejected, got {}",
+            response.status()
+        );
+    }
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM webhook_delivery WHERE delivery_id IN ('untrusted', 'missing-peer')",
+    )
+    .fetch_one(&db.app)
+    .await
+    .unwrap();
+    assert_eq!(count, 0, "rejected deliveries must not be stored");
+}
