@@ -1103,3 +1103,138 @@ async fn reclaim_at_ceiling_fails_step() {
         ("failed", "failed", 1)
     );
 }
+
+#[tokio::test]
+async fn early_approval_before_human_step() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        workflow::signals::{
+            BeginWait, NewSignal, SignalKind, SignalOutcome, begin_wait, record_signal,
+        },
+    };
+    let (db, clock, project, run) = signal_fixture(false, false).await;
+    let signal = NewSignal {
+        project_id: project,
+        run_id: run,
+        node_key: "approval".into(),
+        iteration: None,
+        correlation_id: "decision".into(),
+        kind: SignalKind::Approval,
+        source: Actor::Owner(MemberId(new_id())),
+        payload: serde_json::json!({"decision":"approved"}),
+    };
+    let id = match record_signal(&db.app, &clock, signal)
+        .await
+        .expect("record early approval")
+    {
+        SignalOutcome::Recorded {
+            signal_id,
+            consumed: false,
+        } => signal_id,
+        other => panic!("expected early approval, got {other:?}"),
+    };
+    let claim = claim_approval(&db, &clock, run).await;
+    let mut conn = db.app.acquire().await.expect("connection");
+    assert!(
+        matches!(begin_wait(&mut conn, &clock, &claim).await.expect("begin wait"), BeginWait::Consumed { signal_id, .. } if signal_id == id)
+    );
+    let state: (String, i64, i64) = sqlx::query_as("SELECT s.status::text,(SELECT count(*) FROM olympus.approval WHERE step_id=s.id AND signal_id=$2),(SELECT count(*) FROM olympus.timer WHERE step_id=s.id AND state='pending') FROM olympus.step s WHERE id=$1").bind(claim.step_id.0).bind(id.0).fetch_one(&db.admin).await.expect("approval state");
+    assert_eq!((state.0.as_str(), state.1, state.2), ("succeeded", 1, 0));
+}
+
+#[tokio::test]
+async fn rejected_approval_blocks_run_and_callback_failure_fails_step() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        workflow::signals::{NewSignal, SignalKind, begin_wait, record_signal},
+    };
+    for is_wait in [false, true] {
+        let (db, clock, project, run) = signal_fixture(is_wait, false).await;
+        let claim = claim_approval(&db, &clock, run).await;
+        let mut conn = db.app.acquire().await.expect("connection");
+        begin_wait(&mut conn, &clock, &claim)
+            .await
+            .expect("begin wait");
+        drop(conn);
+        let signal = NewSignal {
+            project_id: project,
+            run_id: run,
+            node_key: "approval".into(),
+            iteration: None,
+            correlation_id: if is_wait { "ci-result" } else { "decision" }.into(),
+            kind: if is_wait {
+                SignalKind::Callback
+            } else {
+                SignalKind::Approval
+            },
+            source: if is_wait {
+                Actor::Machine("github".into())
+            } else {
+                Actor::Owner(MemberId(new_id()))
+            },
+            payload: if is_wait {
+                serde_json::json!({"status":"failure"})
+            } else {
+                serde_json::json!({"decision":"rejected"})
+            },
+        };
+        record_signal(&db.app, &clock, signal)
+            .await
+            .expect("record signal");
+        let state: (String,String,String) = sqlx::query_as("SELECT r.status::text,s.status::text,d.status::text FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id AND s.node_key='approval' JOIN olympus.step d ON d.run_id=r.id AND d.node_key='deploy' WHERE r.id=$1").bind(run.0).fetch_one(&db.admin).await.expect("run state");
+        let expected = if is_wait {
+            ("failed", "failed", "pending")
+        } else {
+            ("blocked", "rejected", "pending")
+        };
+        assert_eq!(
+            (state.0.as_str(), state.1.as_str(), state.2.as_str()),
+            expected
+        );
+        if !is_wait {
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM olympus.approval WHERE step_id=$1 AND decision='rejected'",
+            )
+            .bind(claim.step_id.0)
+            .fetch_one(&db.admin)
+            .await
+            .expect("approval count");
+            assert_eq!(count, 1);
+        }
+    }
+}
+
+#[tokio::test]
+async fn oversized_payload_is_rejected_without_signal_row() {
+    use olympus_core::{
+        domain::actor::Actor,
+        workflow::signals::{NewSignal, SignalError, SignalKind, record_signal},
+    };
+    let (db, clock, project, run) = signal_fixture(true, false).await;
+    let payload = serde_json::Value::String("x".repeat(65_535));
+    assert_eq!(
+        serde_json::to_vec(&payload).expect("serialize").len(),
+        65_537
+    );
+    let signal = NewSignal {
+        project_id: project,
+        run_id: run,
+        node_key: "approval".into(),
+        iteration: None,
+        correlation_id: "ci-result".into(),
+        kind: SignalKind::Callback,
+        source: Actor::Machine("github".into()),
+        payload,
+    };
+    assert!(matches!(
+        record_signal(&db.app, &clock, signal).await,
+        Err(SignalError::PayloadTooLarge)
+    ));
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.signal")
+        .fetch_one(&db.admin)
+        .await
+        .expect("signal count");
+    assert_eq!(count, 0);
+}
