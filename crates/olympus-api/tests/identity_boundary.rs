@@ -2307,3 +2307,76 @@ async fn exact_machine_body_limits_are_not_rejected_as_oversize() {
         );
     }
 }
+
+#[tokio::test]
+async fn webhook_rate_limit_uses_trusted_proxy_source_and_ignores_spoofing() {
+    use axum::extract::ConnectInfo;
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    use std::net::SocketAddr;
+    let db = TestDb::fresh().await;
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("10.0.0.0/8".into()),
+        "OLYMPUS_GITHUB_WEBHOOK_SECRET" => Some("test-webhook-secret".into()),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let send = |peer: &str, forwarded: &str| {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/webhooks/github")
+            .header("host", "olympus.example.com")
+            .header("cf-connecting-ip", forwarded)
+            .header("x-github-delivery", "same-delivery")
+            .header("x-github-event", "pull_request")
+            .header(
+                "x-hub-signature-256",
+                "sha256=805905938d918257d9a85bbcd78cc5dd600f6c706ebbc24f87e8c913585d6ea7",
+            )
+            .extension(ConnectInfo(peer.parse::<SocketAddr>().unwrap()))
+            .body(Body::from(r#"{"action":"opened"}"#))
+            .unwrap();
+        router.clone().oneshot(req)
+    };
+    for i in 0..30 {
+        let response = send("10.0.0.1:1234", "192.0.2.1").await.unwrap();
+        assert_ne!(
+            response.status(),
+            StatusCode::TOO_MANY_REQUESTS,
+            "request {i}"
+        );
+    }
+    let limited = send("10.0.0.1:1234", "192.0.2.1").await.unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(limited.headers().get("retry-after").is_some());
+    assert_ne!(
+        send("10.0.0.1:1234", "192.0.2.2").await.unwrap().status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    for i in 0..30 {
+        assert_ne!(
+            send("198.51.100.1:1234", &format!("203.0.113.{}", i + 1))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+    assert_eq!(
+        send("198.51.100.1:1234", "203.0.113.99")
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_ne!(
+        send("198.51.100.2:1234", "203.0.113.99")
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
