@@ -187,3 +187,35 @@ fn validate_rejects_join_with_duplicate_edges_from_one_source() {
         matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::JoinNeedsTwoInputs(k) if k == "join_dev_qa")))
     );
 }
+
+#[test]
+fn validate_wait_and_human_config() {
+    use serde_json::json;
+    for config in [
+        json!({"delay_ms": 999}),
+        json!({"timeout_ms": 59999, "correlation_id": "ci"}),
+        json!({"delay_ms": 1000, "timeout_ms": 60000, "correlation_id": "ci"}),
+    ] {
+        let mut graph = WorkflowGraph::default_graph();
+        let node = graph
+            .nodes
+            .iter_mut()
+            .find(|node| node.key == "approval")
+            .unwrap();
+        node.kind = NodeKind::Wait;
+        node.config = config;
+        assert!(
+            matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::WaitConfigInvalid(_))))
+        );
+    }
+    let mut graph = WorkflowGraph::default_graph();
+    graph
+        .nodes
+        .iter_mut()
+        .find(|node| node.key == "approval")
+        .unwrap()
+        .config = json!({"unexpected": true});
+    assert!(
+        matches!(validate(&graph), Err(errors) if errors.iter().any(|e| matches!(e, GraphError::HumanConfigInvalid(_))))
+    );
+}
