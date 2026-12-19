@@ -990,3 +990,77 @@ async fn session_cookie_is_rejected_on_machine_routes() {
         );
     }
 }
+
+#[tokio::test]
+async fn cross_project_run_read_is_denied() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        testing::fixtures::insert_task,
+        workflow::seed::create_project_with_default_workflow,
+    };
+    let (db, router) = session_fixture(false).await;
+    let actor = Actor::Owner(MemberId(new_id()));
+    let a = create_project_with_default_workflow(&db.app, &SystemClock, "cross-a", "A", &actor)
+        .await
+        .unwrap();
+    let b = create_project_with_default_workflow(&db.app, &SystemClock, "cross-b", "B", &actor)
+        .await
+        .unwrap();
+    let task = insert_task(&db, b, "CROSS-1", "Task").await;
+    let body = serde_json::json!({"task_id":task.id.to_string(),"expected_task_revision":1,"source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","role_policy":{"schema_version":1,"roles":{}},"budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},"route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/projects/{b}/runs"))
+                .header("host", "olympus.example.com")
+                .header("origin", "https://olympus.example.com")
+                .header("x-csrf-token", "csrf-fixture")
+                .header("cookie", "olympus_session=test-session-token")
+                .header("idempotency-key", "cross-test")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::CREATED,
+        "owner start control"
+    );
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let run = result["run"]["id"].as_str().unwrap();
+    sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ('00000000-0000-0000-0000-000000000003', 'https://issuer.example', 'observer', 'Observer', 'observer')")
+        .execute(&db.app).await.unwrap();
+    sqlx::query("INSERT INTO project_grant (member_id, project_id) VALUES ('00000000-0000-0000-0000-000000000003', $1)").bind(a).execute(&db.app).await.unwrap();
+    sqlx::query("UPDATE session SET member_id = '00000000-0000-0000-0000-000000000003'")
+        .execute(&db.app)
+        .await
+        .unwrap();
+    for (project, code) in [(b, "project_not_found"), (a, "run_not_found")] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/projects/{project}/runs/{run}"))
+                    .header("host", "olympus.example.com")
+                    .header("cookie", "olympus_session=test-session-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(result["error"]["code"], code);
+    }
+}
