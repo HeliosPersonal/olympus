@@ -37,12 +37,6 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // Fail closed until Cloudflare and session middleware are implemented.
-    if env_lookup("OLYMPUS_ENV").as_deref() != Some("development") {
-        tracing::error!("production authentication boundary is not yet available");
-        return ExitCode::FAILURE;
-    }
-
     let listener = match tokio::net::TcpListener::bind(settings.bind).await {
         Ok(listener) => listener,
         Err(err) => {

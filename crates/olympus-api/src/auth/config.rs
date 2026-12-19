@@ -42,6 +42,11 @@ impl AuthConfig {
             return Err("invalid OLYMPUS_ENV".into());
         }
         if env == "production" {
+            if lookup("OLYMPUS_WEBHOOK_INGRESS_ATTESTATION").as_deref()
+                != Some("authenticated-source-and-protected-headers")
+            {
+                return Err("missing or invalid OLYMPUS_WEBHOOK_INGRESS_ATTESTATION".into());
+            }
             for key in [
                 "OLYMPUS_PUBLIC_ORIGIN",
                 "OLYMPUS_ALLOWED_HOSTS",
