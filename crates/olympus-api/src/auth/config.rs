@@ -54,6 +54,7 @@ impl AuthConfig {
                 "OLYMPUS_CF_ACCESS_ISSUER",
                 "OLYMPUS_CF_ACCESS_AUD",
                 "OLYMPUS_CF_ACCESS_JWKS_URL",
+                "OLYMPUS_TRUSTED_PROXY_CIDRS",
             ] {
                 if lookup(key).is_none_or(|value| value.trim().is_empty()) {
                     return Err(format!("missing {key}"));

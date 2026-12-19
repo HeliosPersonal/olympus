@@ -71,6 +71,17 @@ pub async fn webhook(
     let Some(config) = config else {
         return error(StatusCode::UNAUTHORIZED, "invalid_signature");
     };
+    if config.production
+        && !peer.as_ref().is_some_and(|peer| {
+            let ip = peer.0.0.ip();
+            config
+                .trusted_proxy_cidrs
+                .iter()
+                .any(|net| net.contains(&ip))
+        })
+    {
+        return error(StatusCode::FORBIDDEN, "untrusted_ingress");
+    }
     let ip = peer.map(|p| p.0.0.ip());
     let source = match ip {
         Some(ip)
