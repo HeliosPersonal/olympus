@@ -328,6 +328,7 @@ pub async fn callback(
     let nonce: String = attempt.get("nonce");
     let return_to: String = attempt.get("return_to");
     let client = match reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(5))
         .build()
     {

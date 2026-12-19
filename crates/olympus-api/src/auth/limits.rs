@@ -61,6 +61,10 @@ impl TokenBucket {
                 2
             } else if key.starts_with("attempt:") {
                 3
+            } else if key.starts_with("ci-source:") {
+                4
+            } else if key.starts_with("attempt-source:") {
+                5
             } else {
                 0
             }

@@ -62,6 +62,7 @@ pub async fn key(url: &str, kid: &str) -> Result<jsonwebtoken::DecodingKey, ()> 
         state.last_attempt = Some(Instant::now());
     }
     let keys = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5))
         .build()
         .map_err(|_| ())?

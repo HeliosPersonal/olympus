@@ -59,6 +59,29 @@ impl AuthConfig {
                     return Err(format!("missing {key}"));
                 }
             }
+            for key in [
+                "OLYMPUS_PUBLIC_ORIGIN",
+                "OLYMPUS_OIDC_ISSUER",
+                "OLYMPUS_OIDC_AUTHORIZE_URL",
+                "OLYMPUS_OIDC_TOKEN_URL",
+                "OLYMPUS_OIDC_JWKS_URL",
+                "OLYMPUS_CF_ACCESS_ISSUER",
+                "OLYMPUS_CF_ACCESS_JWKS_URL",
+                "OLYMPUS_GITHUB_OIDC_ISSUER",
+                "OLYMPUS_GITHUB_OIDC_JWKS_URL",
+            ] {
+                if let Some(value) = lookup(key) {
+                    let valid = url::Url::parse(&value).is_ok_and(|url| {
+                        url.scheme() == "https"
+                            && url.host_str().is_some()
+                            && url.username().is_empty()
+                            && url.password().is_none()
+                    });
+                    if !valid {
+                        return Err(format!("invalid HTTPS URL for {key}"));
+                    }
+                }
+            }
         }
         let allowed_hosts = lookup("OLYMPUS_ALLOWED_HOSTS")
             .unwrap_or_default()
