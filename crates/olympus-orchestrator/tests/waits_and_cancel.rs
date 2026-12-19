@@ -204,6 +204,7 @@ async fn cancel_deadline_forces_cancelled() {
 
 async fn signal_fixture(
     is_wait: bool,
+    timer_wait: bool,
 ) -> (
     TestDb,
     ManualClock,
@@ -239,7 +240,11 @@ async fn signal_fixture(
             .find(|node| node.key == "approval")
             .unwrap();
         node.kind = NodeKind::Wait;
-        node.config = serde_json::json!({"correlation_id":"ci-result","timeout_ms":900000});
+        node.config = if timer_wait {
+            serde_json::json!({"delay_ms":1000})
+        } else {
+            serde_json::json!({"correlation_id":"ci-result","timeout_ms":900000})
+        };
     }
     publish_revision(&db.app, &clock, project, "default", &graph, &Actor::System)
         .await
@@ -265,7 +270,7 @@ async fn early_callback_is_consumed_when_wait_begins() {
             BeginWait, NewSignal, SignalKind, SignalOutcome, begin_wait, record_signal,
         },
     };
-    let (db, clock, project, run) = signal_fixture(true).await;
+    let (db, clock, project, run) = signal_fixture(true, false).await;
     let make_signal = || NewSignal {
         project_id: project,
         run_id: run,
@@ -315,7 +320,7 @@ async fn rejected_callbacks_are_audited_without_inbox_rows() {
         testing::fixtures::insert_project,
         workflow::signals::{NewSignal, RejectReason, SignalError, SignalKind, record_signal},
     };
-    let (db, clock, project, run) = signal_fixture(true).await;
+    let (db, clock, project, run) = signal_fixture(true, false).await;
     let foreign = insert_project(&db, "foreign").await;
     let cases = [
         (
@@ -512,7 +517,7 @@ async fn approval_resumes_run_once_and_clears_pending_decision() {
             record_signal,
         },
     };
-    let (db, clock, project, run) = signal_fixture(false).await;
+    let (db, clock, project, run) = signal_fixture(false, false).await;
     let revision: (Uuid, i32) = sqlx::query_as(
         "SELECT workflow_revision_id,semantics_version FROM olympus.run WHERE id=$1",
     )
@@ -580,7 +585,7 @@ async fn callback_resumes_run_and_cancels_timeout() {
             BeginWait, NewSignal, SignalKind, SignalOutcome, begin_wait, record_signal,
         },
     };
-    let (db, clock, project, run) = signal_fixture(true).await;
+    let (db, clock, project, run) = signal_fixture(true, false).await;
     let claim = claim_approval(&db, &clock, run).await;
     let mut conn = db.app.acquire().await.unwrap();
     assert!(matches!(
@@ -612,7 +617,7 @@ async fn callback_resumes_run_and_cancels_timeout() {
 #[tokio::test]
 async fn wait_timeout_fails_step_and_attempt() {
     use olympus_core::workflow::signals::{BeginWait, begin_wait};
-    let (db, clock, _, run) = signal_fixture(true).await;
+    let (db, clock, _, run) = signal_fixture(true, false).await;
     let claim = claim_approval(&db, &clock, run).await;
     let mut conn = db.app.acquire().await.unwrap();
     assert!(matches!(
@@ -639,7 +644,7 @@ async fn waiting_step_releases_agent_slot() {
         storage::claims::{ClaimConfig, active_agent_slots, claim_next},
         workflow::signals::{BeginWait, begin_wait},
     };
-    let (db, clock, _, run) = signal_fixture(false).await;
+    let (db, clock, _, run) = signal_fixture(false, false).await;
     let work = claim_next(&db.app, &clock, "agent", &ClaimConfig::default())
         .await
         .unwrap()
@@ -671,4 +676,47 @@ async fn waiting_step_releases_agent_slot() {
             .await
             .unwrap();
     assert!(lease_cleared);
+}
+
+#[tokio::test]
+async fn timer_survives_restart_and_fires_once() {
+    use olympus_core::workflow::signals::{BeginWait, begin_wait};
+    let (db, clock, _, run) = signal_fixture(true, true).await;
+    let pinned: (Uuid, i32) = sqlx::query_as(
+        "SELECT workflow_revision_id,semantics_version FROM olympus.run WHERE id=$1",
+    )
+    .bind(run.0)
+    .fetch_one(&db.admin)
+    .await
+    .unwrap();
+    let claim = claim_approval(&db, &clock, run).await;
+    let mut conn = db.app.acquire().await.unwrap();
+    assert!(matches!(
+        begin_wait(&mut conn, &clock, &claim).await.unwrap(),
+        BeginWait::Waiting
+    ));
+    drop(conn);
+    let app_url = db.url_for("olympus_app", &db.name);
+    db.app.close().await;
+    db.migrator.close().await;
+    db.admin.close().await;
+    let app = sqlx::PgPool::connect(&app_url).await.unwrap();
+    clock.advance(Duration::milliseconds(999));
+    assert!(fire_due(&app, &clock, 100).await.unwrap().is_empty());
+    clock.advance(Duration::milliseconds(1));
+    let fired = fire_due(&app, &clock, 100).await.unwrap();
+    assert_eq!(fired.len(), 1);
+    assert!(matches!(fired[0].outcome, TimerOutcome::Settled));
+    assert!(fire_due(&app, &clock, 100).await.unwrap().is_empty());
+    let state: (String,String) = sqlx::query_as("SELECT s.status::text,d.status::text FROM olympus.step s JOIN olympus.step d ON d.run_id=s.run_id AND d.node_key='deploy' WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&app).await.unwrap();
+    assert_eq!((state.0.as_str(), state.1.as_str()), ("succeeded", "ready"));
+    let actual: (Uuid, i32) = sqlx::query_as(
+        "SELECT workflow_revision_id,semantics_version FROM olympus.run WHERE id=$1",
+    )
+    .bind(run.0)
+    .fetch_one(&app)
+    .await
+    .unwrap();
+    assert_eq!(actual, pinned);
+    app.close().await;
 }
