@@ -334,3 +334,31 @@ fn principal_enforces_owner_and_observer_project_permissions() {
     assert!(!observer.can_read_project(other));
     assert!(!observer.can_write_project(other));
 }
+
+#[test]
+fn production_process_rejects_missing_auth_config_before_starting() {
+    use std::{
+        process::{Command, Stdio},
+        time::{Duration, Instant},
+    };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_olympus-api"))
+        .env_clear()
+        .env("OLYMPUS_ENV", "production")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(!status.success(), "startup must fail without auth settings");
+            break;
+        }
+        if Instant::now() >= deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("process started without required production auth settings");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
