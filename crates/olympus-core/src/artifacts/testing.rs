@@ -73,3 +73,34 @@ pub async fn contract_suite(store: &dyn ArtifactStore) {
     assert!(store.head(&key).await.expect("head").is_none());
     assert!(matches!(store.get(&key).await, Err(StoreError::NotFound)));
 }
+
+const AZURITE_UP: &str = "docker compose -f tests/fixtures/azurite/compose.yaml up -d --wait";
+const AZURITE_LOCAL_URL: &str = "http://127.0.0.1:55100/devstoreaccount1";
+
+/// Validates the Azurite endpoint: it must be set and point to a local emulator.
+pub fn azurite_url_from(value: Option<&str>) -> Result<String, String> {
+    let value = value.map(str::trim).filter(|v| !v.is_empty()).ok_or_else(|| {
+        format!(
+            "OLYMPUS_TEST_AZURITE_URL is not set. Blob compatibility tests need Azurite: run '{AZURITE_UP}' and export OLYMPUS_TEST_AZURITE_URL={AZURITE_LOCAL_URL}"
+        )
+    })?;
+    let host = url::Url::parse(value)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default();
+    if matches!(host.as_str(), "127.0.0.1" | "localhost" | "azurite") {
+        Ok(value.to_string())
+    } else {
+        Err(format!(
+            "OLYMPUS_TEST_AZURITE_URL must point to a local Azurite; refusing '{host}'"
+        ))
+    }
+}
+
+/// Reads `OLYMPUS_TEST_AZURITE_URL` and panics with an actionable message when it is unusable.
+pub fn require_azurite_url() -> String {
+    match azurite_url_from(std::env::var("OLYMPUS_TEST_AZURITE_URL").ok().as_deref()) {
+        Ok(url) => url,
+        Err(message) => panic!("{message}"),
+    }
+}
