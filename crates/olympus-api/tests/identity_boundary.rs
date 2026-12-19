@@ -1634,7 +1634,8 @@ mod auth_resilience_regressions {
         tokio::time::timeout(Duration::from_secs(2), started.notified())
             .await
             .unwrap();
-        let cached = tokio::time::timeout(Duration::from_millis(500), jwks::key(&url, "known")).await;
+        let cached =
+            tokio::time::timeout(Duration::from_millis(500), jwks::key(&url, "known")).await;
         release.notify_one();
         assert!(
             cached
@@ -1676,4 +1677,92 @@ mod token_bucket_capacity_regressions {
         assert!(bucket.consume("second", 0.0, 2.0).is_err());
         assert!(bucket.consume("third", 0.0, 1.0).is_err());
     }
+}
+
+#[tokio::test]
+async fn blank_webhook_secret_fails_closed() {
+    use hmac::{Hmac, Mac};
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    use sha2::Sha256;
+
+    let db = TestDb::fresh().await;
+    for secret in ["", "   "] {
+        let config = AuthConfig::from_lookup(|key| match key {
+            "OLYMPUS_ENV" => Some("development".into()),
+            "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+            "OLYMPUS_GITHUB_WEBHOOK_SECRET" => Some(secret.into()),
+            _ => None,
+        });
+        let Ok(config) = config else { continue };
+        let router =
+            build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+        let payload = b"{}";
+        let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
+        mac.update(payload);
+        let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/webhooks/github")
+                    .header("host", "olympus.example.com")
+                    .header("x-github-delivery", format!("blank-{}", secret.len()))
+                    .header("x-github-event", "push")
+                    .header("x-hub-signature-256", signature)
+                    .body(Body::from(payload.as_slice()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "blank secret must fail closed"
+        );
+    }
+}
+
+#[tokio::test]
+async fn normal_login_requests_auth_time_claim() {
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    let db = TestDb::fresh().await;
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
+        "OLYMPUS_OIDC_AUTHORIZE_URL" => Some("https://id.example/authorize".into()),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/login")
+                .header("host", "olympus.example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FOUND);
+    let location = response
+        .headers()
+        .get("location")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    let url = url::Url::parse(location).unwrap();
+    let claims = url
+        .query_pairs()
+        .find(|(key, _)| key == "claims")
+        .map(|(_, value)| value.into_owned())
+        .expect("authorization request must include claims parameter");
+    let claims: serde_json::Value = serde_json::from_str(&claims).unwrap();
+    assert!(
+        claims["id_token"].get("auth_time").is_some(),
+        "ID token auth_time must be requested"
+    );
 }
