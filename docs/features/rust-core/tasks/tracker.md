@@ -8,7 +8,7 @@
 | T3 | [Create and enqueue a pinned run in one transaction](t3.md) | `olympus` | `fixture-only` | done | [PR #41](https://github.com/HeliosPersonal/olympus/pull/41): pinned run creation, replay and rollback verified. |
 | T4 | [Claim ready steps with recoverable fenced leases](t4.md) | `olympus` | `fixture-only` | done | [PR #44](https://github.com/HeliosPersonal/olympus/pull/44): fenced claims, recovery and crash tests verified. |
 | T5 | [Commit results and unblock dependent steps atomically](t5.md) | `olympus` | `fixture-only` | done | [PR #45](https://github.com/HeliosPersonal/olympus/pull/45): atomic settlement, rework and dispatcher verified. |
-| T6 | [Persist timers, waits, external signals and bounded cancellation](t6.md) | `olympus` | `fixture-only` | in_progress | Owner approved candidate scan then run → step → timer with recheck. |
+| T6 | [Persist timers, waits, external signals and bounded cancellation](t6.md) | `olympus` | `fixture-only` | done | [#46](https://github.com/HeliosPersonal/olympus/pull/46): durable waits, signals, timers and bounded cancellation; PostgreSQL acceptance 32/32 × 3, independent review clean. |
 | T7 | [Authorize Keycloak sessions and enforce the portal boundary](t7.md) | `olympus` | `fixture-only` | todo | |
 | T8 | [Seal scoped artifact uploads to the Helios PVC](t8.md) | `olympus` | `fixture-only` | todo | |
 | T9 | [Prove Azure Blob compatibility without storing PoC artifacts in Azurite](t9.md) | `olympus` | `fixture-only` | todo | |
