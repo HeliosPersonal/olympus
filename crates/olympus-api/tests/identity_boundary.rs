@@ -604,3 +604,31 @@ async fn member_creation_and_revoke_are_audited() {
         assert_eq!(count, 1, "{event}");
     }
 }
+
+#[tokio::test]
+async fn callback_rejects_unknown_state() {
+    let (db, router) = session_fixture(false).await;
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/callback?code=fake&state=unknown")
+                .header("host", "olympus.example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["error"]["code"], "invalid_state");
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_event WHERE event_name = 'auth.login.rejected'",
+    )
+    .fetch_one(&db.app)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+}
