@@ -2,7 +2,7 @@
 //!
 //! Fields: `timestamp` (RFC 3339 UTC, milliseconds), `level` (lower case), `message`,
 //! `service.name`, `trace_id` and `span_id` (only inside a valid span), plus the event
-//! fields. An event field named `error` is written as `error.message`.
+//! fields (a field named like a reserved key is written as `fields.<name>`). An event field named `error` is written as `error.message`.
 //! `trace_id` needs the global subscriber (`Span::current()` is empty inside formatter
 //! callbacks of a scoped subscriber); the binaries install the global one.
 
@@ -120,7 +120,9 @@ where
             );
         }
         for (key, value) in fields.0 {
-            if !RESERVED.contains(&key.as_str()) {
+            if RESERVED.contains(&key.as_str()) {
+                out.insert(format!("fields.{key}"), value);
+            } else {
                 out.insert(key, value);
             }
         }

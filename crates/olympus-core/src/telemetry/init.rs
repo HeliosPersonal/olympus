@@ -93,9 +93,12 @@ pub fn init_tracing(service: &'static str) -> TelemetryGuard {
             .with_writer(std::io::stderr)
             .boxed(),
     };
-    let otel_layer = tracer
-        .as_ref()
-        .map(|provider| tracing_opentelemetry::layer().with_tracer(provider.tracer(service)));
+    // Without export a provider with no exporter still assigns trace and span ids, so logs
+    // carry them locally too.
+    let id_provider = tracer
+        .clone()
+        .unwrap_or_else(|| SdkTracerProvider::builder().build());
+    let otel_layer = tracing_opentelemetry::layer().with_tracer(id_provider.tracer(service));
     let installed = tracing_subscriber::registry()
         .with(fmt_layer)
         .with(otel_layer)

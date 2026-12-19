@@ -57,3 +57,22 @@ fn event_has_the_contract_fields() {
         "no span, no trace id: {text}"
     );
 }
+
+#[test]
+fn event_fields_named_like_reserved_keys_are_kept_under_a_prefix() {
+    let buf = Buf::default();
+    let subscriber = tracing_subscriber::registry().with(
+        tracing_subscriber::fmt::layer()
+            .event_format(ContractJson::new("olympus-api"))
+            .with_writer(buf.clone()),
+    );
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::info!(level = "custom", trace_id = "abc", "hello");
+    });
+    let text = String::from_utf8(buf.0.lock().expect("buffer lock").clone()).expect("utf-8");
+    let line: serde_json::Value = serde_json::from_str(text.trim()).expect("valid JSON");
+    assert_eq!(line["level"], "info");
+    assert_eq!(line["fields.level"], "custom");
+    assert_eq!(line["fields.trace_id"], "abc");
+    assert!(line.get("trace_id").is_none());
+}
