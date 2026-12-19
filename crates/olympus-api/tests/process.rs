@@ -37,6 +37,8 @@ impl Drop for Server {
 fn spawn_api(bind: &str) -> Server {
     let child = Command::new(env!("CARGO_BIN_EXE_olympus-api"))
         .env("OLYMPUS_API_BIND", bind)
+        .env("OLYMPUS_ENV", "development")
+        .env("OLYMPUS_ALLOWED_HOSTS", "localhost")
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
@@ -89,7 +91,7 @@ fn http_get(addr: SocketAddr, path: &str) -> String {
         .expect("read timeout must be set");
     write!(
         stream,
-        "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+        "GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
     )
     .expect("request must be written");
     let mut response = String::new();
