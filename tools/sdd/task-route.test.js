@@ -49,7 +49,9 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
   assert.equal(active.size, queue.packages.length);
   // Rust core needs only the fixture part of Phase 0. The live Phase 0 cards must finish before the PoC.
   const declared = {
-    "rust-core": "platform-foundation/T6",
+    "rust-architecture": "platform-foundation/T6",
+    "ci-pipeline": "rust-architecture/T6",
+    "rust-core": "rust-architecture/T21",
     "constant-learning-poc": ["owner-channel/T7", "platform-foundation/T9"],
     // agent-delivery/T11 depends on constant-learning-poc/T5 (cross-package dep), so owner-channel cannot wait for it.
     "owner-channel": "agent-delivery/T10",
@@ -261,8 +263,24 @@ test("next selects the first ready agent card, resumes started work and leaves o
   for (const task of manifest.tasks.slice(0, 6)) task.status = "done";
   writeFileSync(file, JSON.stringify(manifest));
   const afterPhaseZeroFixtures = nextTasks({ catalog });
-  assert.equal(`${afterPhaseZeroFixtures.next.feature}/${afterPhaseZeroFixtures.next.id}`, "rust-core/T1");
+  // Rust architecture (ARCH-39) runs before the remaining Rust core cards, which wait for its last card.
+  assert.equal(`${afterPhaseZeroFixtures.next.feature}/${afterPhaseZeroFixtures.next.id}`, "rust-architecture/T1");
   assert.deepEqual(afterPhaseZeroFixtures.waitingForOwner.map(({ id }) => id), ["T7"]);
+
+  const architectureFile = path.join(catalog, "docs/features/rust-architecture/tasks.json");
+  const architecture = JSON.parse(readFileSync(architectureFile, "utf8"));
+  for (const task of architecture.tasks.slice(0, -1)) task.status = "done";
+  writeFileSync(architectureFile, JSON.stringify(architecture));
+  const lastCard = nextTasks({ catalog });
+  assert.equal(`${lastCard.next.feature}/${lastCard.next.id}`, `rust-architecture/${architecture.tasks.at(-1).id}`);
+  for (const task of architecture.tasks) task.status = "done";
+  writeFileSync(architectureFile, JSON.stringify(architecture));
+  const ciFile = path.join(catalog, "docs/features/ci-pipeline/tasks.json");
+  const ci = JSON.parse(readFileSync(ciFile, "utf8"));
+  for (const task of ci.tasks) task.status = "done";
+  writeFileSync(ciFile, JSON.stringify(ci));
+  const afterArchitecture = nextTasks({ catalog });
+  assert.equal(`${afterArchitecture.next.feature}/${afterArchitecture.next.id}`, "rust-core/T1");
 
   const record = path.join(catalog, "docs/architecture-decisions.md");
   writeFileSync(record, `${readFileSync(record, "utf8")}\n| ARCH-99 | Fixture question | rust-core/T1 |\n`);

@@ -48,8 +48,128 @@
       }
     },
     {
-      "slug": "rust-core",
+      "slug": "rust-architecture",
       "requires": "platform-foundation/T6",
+      "routes": {
+        "T1": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T2": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T3": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T4": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T5": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T6": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T7": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T8": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T9": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T10": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T11": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T12": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T13": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T14": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T15": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T16": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T17": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T18": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T19": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T20": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T21": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        }
+      }
+    },
+    {
+      "slug": "ci-pipeline",
+      "requires": "rust-architecture/T6",
+      "routes": {
+        "T1": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T2": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T3": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T4": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T5": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T6": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        }
+      }
+    },
+    {
+      "slug": "rust-core",
+      "requires": "rust-architecture/T21",
       "routes": {
         "T1": {
           "repository": "olympus",

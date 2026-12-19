@@ -63,3 +63,17 @@ These came from card completion. They need no decision now.
 - constant-learning-poc: T11 renders everything disabled (`olympus_enabled=false`), so T12 includes a reviewed pull request that enables it (`terraform/olympus.auto.tfvars.json` with digests). T8 provides the API only; T15 mentions a portal observation panel that no card builds, and T8 assumes kube-state-metrics and error-ratio streams exist in OpenObserve. Portal static hosting by olympus-api is undefined in rust-core/T13, and the ValidatingAdmissionPolicy needs K3s 1.30 or newer. T7 deletes `deploy.py` (rust-core T13 R1 allows it) and owns the `docs/deployment.md` text. constant-learning-poc/T14 was marked ready after one added check (`workflow_last_run_guard_failed`) and not re-audited.
 - agent-delivery: the agent Job node is separate, so branches move as git bundles and the Job-side credential-refresh route stores refreshed credentials AES-256-GCM encrypted. T8 publishes revision 2 of workflow `default` (13 nodes); `olympus-admin publish-agent-workflow` runs after `register-project`, and the owner is asked before publishing to a live project. A token overshoot inside one attempt cannot be stopped mid-flight and is recorded afterwards. Client CLI event shapes are written from memory of the documented interfaces, and live calibration is separately gated. T8 `ci` uses the fixed workflow `candidate-build.yml` (Constant Learning only); other projects need configuration later. Target repository per project lives in T8's `project_repository` table, so the owner runbook runs `olympus-admin set-repository --slug constant-learning --repo <owner>/constant-learning` after `register-project` and `publish-agent-workflow`, and T10's seed calls `set_project_repository`.
 - owner-channel/T7 was marked ready after a one-line mechanical fix (Cargo.lock added to `files_hint`), not re-audited.
+
+## rust-architecture and ci-pipeline (2026-12-20)
+
+Four rounds of fresh fast-tier audits (`haiku`) against the [Definition of Ready](definition-of-ready.md) covered the six guardrail cards of rust-architecture (T1 to T6) and the six cards of ci-pipeline. Each round's findings were applied before the next.
+
+| Card | Result of the last audit |
+|---|---|
+| rust-architecture/T1, T6 | ready |
+| ci-pipeline/T1, T3, T5, T6 | ready |
+| rust-architecture/T2, T3, T4, T5 | not ready after round 4; the round 4 findings were applied afterwards and not re-audited |
+| ci-pipeline/T2, T4 | not ready after round 4; the round 4 findings were applied afterwards and not re-audited |
+| rust-architecture/T7 to T21 | not audited; `ready: false` on purpose, because the code moves between cards. The dispatching session completes each against the code at that moment and a fresh fast-tier agent audits it |
+
+The cards that are not ready stay `ready: false`, so `node tools/sdd/task-route.js next` reports `prepare: true` and the session re-audits before starting.
