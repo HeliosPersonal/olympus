@@ -37,7 +37,7 @@ Set from `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`; code supplies defau
 
 ### Logs
 
-- JSON, one object per line, on stdout (Alloy tails stdout). Local development may use a text format through an environment switch.
+- JSON, one object per line, on the container log (stdout or stderr; Alloy tails both). The Rust services write logs to stderr because their stdout carries only the `started` line. Local development may use a text format through an environment switch.
 - Required fields: `timestamp` (RFC 3339 UTC), `level`, `message`, `service.name`, `trace_id` and `span_id` (when inside a span), `error.type` and `error.message` (on errors).
 - Levels: `trace`, `debug`, `info`, `warn`, `error`; the same lower-case names in Rust and .NET.
 - No secrets, tokens, personal data or full payloads. Identifiers are opaque ids.
@@ -63,7 +63,7 @@ Set from `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`; code supplies defau
 
 ## Shared layers
 
-- **Rust:** extend `olympus-core::telemetry` with `tracing-opentelemetry` and an OTLP exporter, add resource attributes, put `trace_id` and `span_id` in the JSON log, write logs to stdout, keep `OLYMPUS_LOG_FORMAT` and `RUST_LOG`. Entry point stays `init_tracing(service)`; its signature may gain the component name.
+- **Rust:** extend `olympus-core::telemetry` with `tracing-opentelemetry` and an OTLP exporter, add resource attributes, put `trace_id` and `span_id` in the JSON log, keep logs on stderr, keep `OLYMPUS_LOG_FORMAT` and `RUST_LOG`. Entry point stays `init_tracing(service)`; its signature may gain the component name.
 - **.NET:** a `ServiceDefaults`-style project (modelled on `Overflow.ServiceDefaults/OpenTelemetryExtensions.cs`): JSON console logs, `AddOpenTelemetry` with `UseOtlpExporter()` for all three signals, ASP.NET Core, HttpClient and Runtime instrumentation, resource attributes. One extension call from `Program.cs`.
 - A new solution adds the layer for its stack and the contract applies unchanged.
 
