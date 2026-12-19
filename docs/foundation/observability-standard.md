@@ -8,7 +8,7 @@ A solution complies when its services satisfy every rule below and pass the cont
 
 | Attribute | Rule |
 |---|---|
-| `service.name` | `<solution>-<component>`, lower-case kebab: `olympus-api`, `olympus-orchestrator`, `constant-learning-api` |
+| `service.name` | `<solution>-<component>`, lower-case kebab: `olympus-api`, `olympus-orchestrator`. A solution with a single deployable uses the solution name alone (`constant-learning`), so the name stays stable if a second component is added later under a new, explicit name |
 | `service.namespace` | `olympus` or `constant-learning` (the solution) |
 | `service.version` | Build version or git SHA |
 | `deployment.environment.name` | `staging`, `production`, `local` |
