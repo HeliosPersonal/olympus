@@ -832,3 +832,51 @@ async fn login_rejects_wrong_issuer_audience_expiry_and_nonce() {
         );
     }
 }
+
+#[tokio::test]
+async fn project_grant_replacement_revokes_and_restores_without_delete() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        workflow::seed::create_project_with_default_workflow,
+    };
+    let (db, router) = session_fixture(false).await;
+    let actor = Actor::Owner(MemberId(new_id()));
+    let a = create_project_with_default_workflow(&db.app, &SystemClock, "grant-a", "A", &actor)
+        .await
+        .unwrap();
+    let b = create_project_with_default_workflow(&db.app, &SystemClock, "grant-b", "B", &actor)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ('00000000-0000-0000-0000-000000000003', 'https://issuer.example', 'observer', 'Observer', 'observer')")
+        .execute(&db.app).await.unwrap();
+    sqlx::query("INSERT INTO project_grant (member_id, project_id) VALUES ('00000000-0000-0000-0000-000000000003', $1)")
+        .bind(a).execute(&db.app).await.unwrap();
+    for (selected, removed) in [(b, a), (a, b)] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/members/00000000-0000-0000-0000-000000000003/role")
+                    .header("host", "olympus.example.com")
+                    .header("origin", "https://olympus.example.com")
+                    .header("x-csrf-token", "csrf-fixture")
+                    .header("cookie", "olympus_session=test-session-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"role":"observer","project_ids":[selected.to_string()]})
+                            .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(response.status().is_success(), "{}", response.status());
+        let active: bool = sqlx::query_scalar("SELECT revoked_at IS NULL FROM project_grant WHERE member_id = '00000000-0000-0000-0000-000000000003' AND project_id = $1")
+            .bind(selected).fetch_one(&db.app).await.unwrap();
+        let revoked: bool = sqlx::query_scalar("SELECT revoked_at IS NOT NULL FROM project_grant WHERE member_id = '00000000-0000-0000-0000-000000000003' AND project_id = $1")
+            .bind(removed).fetch_one(&db.app).await.unwrap();
+        assert!(active && revoked);
+    }
+}
