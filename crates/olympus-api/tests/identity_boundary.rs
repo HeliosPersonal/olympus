@@ -498,3 +498,43 @@ async fn authorize_redirect_has_pkce_and_state() {
         assert!(params.get(key).is_some_and(|v| !v.is_empty()), "{key}");
     }
 }
+
+#[tokio::test]
+async fn missing_access_token_is_rejected() {
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    let db = TestDb::fresh().await;
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("production".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+        "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
+        "OLYMPUS_OIDC_CLIENT_SECRET" => Some("fake-secret".into()),
+        "OLYMPUS_CF_ACCESS_AUD" => Some("fake-audience".into()),
+        "OLYMPUS_OIDC_ISSUER"
+        | "OLYMPUS_OIDC_AUTHORIZE_URL"
+        | "OLYMPUS_OIDC_TOKEN_URL"
+        | "OLYMPUS_OIDC_JWKS_URL"
+        | "OLYMPUS_CF_ACCESS_ISSUER"
+        | "OLYMPUS_CF_ACCESS_JWKS_URL" => Some("https://identity.example/test".into()),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/session")
+                .header("host", "olympus.example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["error"]["code"], "access_token_required");
+}
