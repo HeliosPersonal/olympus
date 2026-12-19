@@ -632,3 +632,34 @@ async fn callback_rejects_unknown_state() {
     .unwrap();
     assert_eq!(count, 1);
 }
+
+#[tokio::test]
+async fn role_change_is_audited() {
+    let (db, router) = session_fixture(false).await;
+    sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ('00000000-0000-0000-0000-000000000003', 'https://issuer.example', 'observer', 'Observer', 'observer')")
+        .execute(&db.app).await.unwrap();
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/members/00000000-0000-0000-0000-000000000003/role")
+                .header("host", "olympus.example.com")
+                .header("origin", "https://olympus.example.com")
+                .header("x-csrf-token", "csrf-fixture")
+                .header("cookie", "olympus_session=test-session-token")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"role":"observer","project_ids":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(response.status().is_success(), "{}", response.status());
+    let payload: serde_json::Value = sqlx::query_scalar(
+        "SELECT payload FROM audit_event WHERE event_name = 'auth.member.role_changed'",
+    )
+    .fetch_one(&db.app)
+    .await
+    .unwrap();
+    assert!(payload.get("old").is_some(), "{payload}");
+    assert!(payload.get("new").is_some(), "{payload}");
+}
