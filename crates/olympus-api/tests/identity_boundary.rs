@@ -1243,6 +1243,37 @@ async fn production_approval_requires_fresh_auth() {
     let run = result["run"]["id"]
         .as_str()
         .expect("test fixture must be valid");
+    for subject in [
+        serde_json::json!(null),
+        serde_json::json!("bad"),
+        serde_json::json!([]),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!(
+                        "/api/v1/projects/{project}/runs/{run}/steps/approval/decision"
+                    ))
+                    .header("host", "olympus.example.com")
+                    .header("origin", "https://olympus.example.com")
+                    .header("x-csrf-token", "csrf-fixture")
+                    .header("cookie", "olympus_session=test-session-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"decision":"approved", "subject":subject}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "subject must be an object"
+        );
+    }
     for (age, expected) in [
         (-120, StatusCode::UNAUTHORIZED),
         (601, StatusCode::UNAUTHORIZED),
