@@ -7,6 +7,7 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "request_key",
     "step_receipt",
     "step_receipt_artifact",
+    "artifact",
     "finding",
     "webhook_delivery",
 ];

@@ -10,7 +10,7 @@
 | T5 | [Commit results and unblock dependent steps atomically](t5.md) | `olympus` | `fixture-only` | done | [PR #45](https://github.com/HeliosPersonal/olympus/pull/45): atomic settlement, rework and dispatcher verified. |
 | T6 | [Persist timers, waits, external signals and bounded cancellation](t6.md) | `olympus` | `fixture-only` | done | [#46](https://github.com/HeliosPersonal/olympus/pull/46): durable waits, signals, timers and bounded cancellation; PostgreSQL acceptance 32/32 × 3, independent review clean. |
 | T7 | [Authorize Keycloak sessions and enforce the portal boundary](t7.md) | `olympus` | `fixture-only` | done | [PR #52](https://github.com/HeliosPersonal/olympus/pull/52): identity boundary verified with 256 workspace tests; live rollout held for owner verification. |
-| T8 | [Seal scoped artifact uploads to the Helios PVC](t8.md) | `olympus` | `fixture-only` | todo | |
+| T8 | [Seal scoped artifact uploads to the Helios PVC](t8.md) | `olympus` | `fixture-only` | done | [PR #53](https://github.com/HeliosPersonal/olympus/pull/53): artifact uploads sealed on the PVC store; 310 workspace tests pass, backup and restore proven (5 rows, 0 mismatches). |
 | T9 | [Prove Azure Blob compatibility without storing PoC artifacts in Azurite](t9.md) | `olympus` | `fixture-only` | todo | |
 | T10 | [Connect the existing portal task flow to a typed Rust API client](t10.md) | `olympus` | `fixture-only` | todo | |
 | T11 | [Measure 20 active tasks, the shared Job cap and an in-flight upgrade](t11.md) | `olympus` | `fixture-only` | todo | |

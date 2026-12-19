@@ -156,6 +156,7 @@ async fn failpoint_rolls_back_everything() {
         let before = counts(&db).await;
         let mut original = receipt(reference.clone(), StepResult::Succeeded);
         let artifact_id = olympus_core::ids::ArtifactId(olympus_core::ids::new_id());
+        seed_artifact(&db, c.step_id.0, artifact_id.0, "artifact").await;
         original.artifacts = vec![ArtifactRef {
             artifact_id,
             name: "artifact".into(),
@@ -314,14 +315,18 @@ async fn commit_writes_receipt_history_and_dependents() {
     use olympus_core::ids::{ArtifactId, new_id};
     let (db, clock) = workflow_fixture().await;
     let c = claim(&db, &clock).await;
+    let step_id = c.step_id.0;
     let mut r = receipt(c, StepResult::Succeeded);
+    let (one, two) = (ArtifactId(new_id()), ArtifactId(new_id()));
+    seed_artifact(&db, step_id, one.0, "one").await;
+    seed_artifact(&db, step_id, two.0, "two").await;
     r.artifacts = vec![
         ArtifactRef {
-            artifact_id: ArtifactId(new_id()),
+            artifact_id: one,
             name: "one".into(),
         },
         ArtifactRef {
-            artifact_id: ArtifactId(new_id()),
+            artifact_id: two,
             name: "two".into(),
         },
     ];
@@ -1062,4 +1067,14 @@ async fn commit_run_lock_contention_is_bounded_and_retryable() {
         CommitOutcome::Committed { .. }
     ));
     assert_eq!(status(&db, "analysis").await, "ready");
+}
+
+async fn seed_artifact(db: &TestDb, step_id: uuid::Uuid, artifact_id: uuid::Uuid, name: &str) {
+    sqlx::query("INSERT INTO olympus.artifact (id,project_id,run_id,step_id,name,media_type,size_bytes,sha256,storage_key,created_by,created_at) SELECT $1,project_id,run_id,id,$3,'text/plain',0,decode(repeat('00',32),'hex'),'projects/'||project_id::text||'/artifacts/'||$1::text,'fixture',now() FROM olympus.step WHERE id=$2")
+        .bind(artifact_id)
+        .bind(step_id)
+        .bind(name)
+        .execute(&db.admin)
+        .await
+        .expect("artifact fixture row inserts");
 }

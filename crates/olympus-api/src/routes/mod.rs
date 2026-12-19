@@ -20,6 +20,7 @@ pub enum RouteClass {
 
 pub fn route_class(path: &str) -> RouteClass {
     match path {
+        "/api/v1/projects/{project_id}/artifacts" => RouteClass::HumanOrAgentToken,
         "/api/v1/webhooks/github"
         | "/api/v1/machine/ci-results"
         | "/api/v1/agent/attempts/{attempt_id}/heartbeat" => RouteClass::Machine,
@@ -35,6 +36,8 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/members/{member_id}/role"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
+        | "/api/v1/projects/{project_id}/artifacts/{artifact_id}"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/artifacts"
         | "/api/v1/projects/{project_id}/runs/{run_id}/steps/{node_key}/decision" => {
             RouteClass::Human
         }
@@ -67,6 +70,7 @@ pub fn request_class(request: &axum::extract::Request) -> RouteClass {
 /// Routes owned by this crate. Every path must stay under `/healthz`, `/readyz` or `/api/v1/`.
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(crate::artifacts::router())
         .route("/api/v1/auth/session", get(auth::session))
         .route("/api/v1/auth/login", get(auth::login))
         .route("/api/v1/auth/callback", get(auth::callback))
