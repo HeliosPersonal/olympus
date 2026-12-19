@@ -160,9 +160,10 @@ export function PocRun() {
   }, [client, projectId, runId, status === null || shouldPoll(status), fail]);
 
   useEffect(() => {
+    if (lastOkAt === null) return;
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
-  }, []);
+  }, [lastOkAt === null]);
 
   const observer = session?.state === "member" && session.member.role === "observer";
 
