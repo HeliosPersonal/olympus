@@ -52,6 +52,7 @@ pub async fn decide(
         Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
     };
     if !matches!(body.decision.as_str(), "approved" | "rejected")
+        || !body.subject.is_object()
         || body
             .comment
             .as_ref()
