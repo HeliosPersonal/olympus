@@ -518,6 +518,9 @@ async fn missing_access_token_is_rejected() {
     let db = TestDb::fresh().await;
     let config = AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("production".into()),
+        "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION" => {
+            Some("authenticated-source-and-protected-headers".into())
+        }
         "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.1/32".into()),
         "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
         "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
@@ -1590,6 +1593,9 @@ async fn access_token_wrong_audience_is_rejected() {
         tokio::spawn(async move { axum::serve(listener, server).await.expect("fake server") });
     let mut config = AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("production".into()),
+        "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION" => {
+            Some("authenticated-source-and-protected-headers".into())
+        }
         "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.1/32".into()),
         "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
         "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
@@ -1916,7 +1922,11 @@ fn production_config_rejects_non_https_identity_urls() {
             }
             match key {
                 "OLYMPUS_ENV" => Some("production".into()),
+                "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION" => {
+                    Some("authenticated-source-and-protected-headers".into())
+                }
                 "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+                "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.1/32".into()),
                 "OLYMPUS_OIDC_CLIENT_ID"
                 | "OLYMPUS_OIDC_CLIENT_SECRET"
                 | "OLYMPUS_CF_ACCESS_AUD" => Some("fixture".into()),
@@ -1996,6 +2006,9 @@ fn production_webhook_fixture_config(
 ) -> Result<olympus_api::auth::config::AuthConfig, String> {
     olympus_api::auth::config::AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("production".into()),
+        "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION" => {
+            Some("authenticated-source-and-protected-headers".into())
+        }
         "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
         "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
         "OLYMPUS_OIDC_CLIENT_ID" | "OLYMPUS_OIDC_CLIENT_SECRET" | "OLYMPUS_CF_ACCESS_AUD" => {
@@ -2131,4 +2144,90 @@ async fn saturated_source_is_rate_limited_before_reading_machine_body() {
         StatusCode::TOO_MANY_REQUESTS,
         "rate limit must run before body collection"
     );
+}
+
+#[test]
+fn production_requires_exact_webhook_ingress_attestation() {
+    use olympus_api::auth::config::AuthConfig;
+    for (attestation, expected) in [
+        (None, false),
+        (Some(""), false),
+        (Some("wrong"), false),
+        (Some("authenticated-source-and-protected-headers "), false),
+        (Some("authenticated-source-and-protected-headers"), true),
+    ] {
+        let config = AuthConfig::from_lookup(|key| match key {
+            "OLYMPUS_ENV" => Some("production".into()),
+            "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION" => attestation.map(str::to_owned),
+            "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.1/32".into()),
+            "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+            "OLYMPUS_OIDC_CLIENT_ID" | "OLYMPUS_OIDC_CLIENT_SECRET" | "OLYMPUS_CF_ACCESS_AUD" => {
+                Some("fixture".into())
+            }
+            "OLYMPUS_PUBLIC_ORIGIN"
+            | "OLYMPUS_OIDC_ISSUER"
+            | "OLYMPUS_OIDC_AUTHORIZE_URL"
+            | "OLYMPUS_OIDC_TOKEN_URL"
+            | "OLYMPUS_OIDC_JWKS_URL"
+            | "OLYMPUS_CF_ACCESS_ISSUER"
+            | "OLYMPUS_CF_ACCESS_JWKS_URL" => Some("https://identity.example".into()),
+            _ => None,
+        });
+        assert_eq!(config.is_ok(), expected, "attestation {attestation:?}");
+    }
+}
+
+#[test]
+fn production_process_starts_with_attested_configuration() {
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+        sync::mpsc,
+        time::Duration,
+    };
+    let mut command = Command::new(env!("CARGO_BIN_EXE_olympus-api"));
+    command
+        .env_clear()
+        .env("OLYMPUS_ENV", "production")
+        .env("OLYMPUS_API_BIND", "127.0.0.1:0")
+        .env(
+            "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION",
+            "authenticated-source-and-protected-headers",
+        )
+        .env("OLYMPUS_TRUSTED_PROXY_CIDRS", "127.0.0.1/32")
+        .env("OLYMPUS_ALLOWED_HOSTS", "olympus.example.com")
+        .env("OLYMPUS_OIDC_CLIENT_ID", "fixture")
+        .env("OLYMPUS_OIDC_CLIENT_SECRET", "fixture")
+        .env("OLYMPUS_CF_ACCESS_AUD", "fixture");
+    for key in [
+        "OLYMPUS_PUBLIC_ORIGIN",
+        "OLYMPUS_OIDC_ISSUER",
+        "OLYMPUS_OIDC_AUTHORIZE_URL",
+        "OLYMPUS_OIDC_TOKEN_URL",
+        "OLYMPUS_OIDC_JWKS_URL",
+        "OLYMPUS_CF_ACCESS_ISSUER",
+        "OLYMPUS_CF_ACCESS_JWKS_URL",
+    ] {
+        command.env(key, "https://identity.example");
+    }
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = BufReader::new(stdout).read_line(&mut line);
+        let _ = sender.send(line);
+    });
+    let line = receiver.recv_timeout(Duration::from_secs(5));
+    let _ = child.kill();
+    let _ = child.wait();
+    let line = line.expect("production process must emit startup line");
+    let started: serde_json::Value =
+        serde_json::from_str(&line).expect("production process must start");
+    assert_eq!(started["event"], "started");
+    assert_eq!(started["service"], "olympus-api");
 }
