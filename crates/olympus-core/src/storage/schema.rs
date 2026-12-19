@@ -9,4 +9,13 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "step_receipt_artifact",
     "finding",
 ];
-pub const MUTABLE_TABLES: &[&str] = &["project", "task", "run", "step", "attempt", "operation"];
+pub const MUTABLE_TABLES: &[&str] = &[
+    "project",
+    "task",
+    "run",
+    "step",
+    "attempt",
+    "operation",
+    "timer",
+    "signal",
+];
