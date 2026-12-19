@@ -1753,3 +1753,210 @@ async fn response_never_contains_storage_location() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Coordinated backup and restore of metadata and files (T8, AC-08, ARCH-31).
+//
+// Recorded volume recovery procedure (the order this test runs it):
+//   1. Stop writes (the test performs no uploads between steps 2 and 3, except one deliberate
+//      "late" upload that models a write racing the backup).
+//   2. `pg_dump --format=custom` the database (after `storage::audit::write_checkpoint`).
+//   3. Copy `objects/` to the backup directory. The dump is taken FIRST and the files SECOND, so
+//      the backed-up files are a superset of the dumped rows: a file without a row is harmless
+//      (unreadable, sweepable), a row without a file would be data loss.
+//   4. Restore the dump with `pg_restore` into a fresh, prepared database.
+//   5. Copy `objects/` from the backup directory into a fresh volume.
+//   6. Run `verify` for every artifact row and report counts of rows, files and mismatches.
+// Tests use temporary directories, never a real PVC.
+// ---------------------------------------------------------------------------------------------
+
+fn pg_bin(name: &str) -> PathBuf {
+    std::env::var_os("OLYMPUS_TEST_PG_BIN_DIR")
+        .map_or_else(|| PathBuf::from(name), |dir| PathBuf::from(dir).join(name))
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("create backup dir");
+    for entry in std::fs::read_dir(from).expect("read dir").flatten() {
+        let dest = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_tree(&entry.path(), &dest);
+        } else {
+            std::fs::copy(entry.path(), &dest).expect("copy file");
+        }
+    }
+}
+
+#[tokio::test]
+async fn backup_and_restore_artifacts() {
+    use olympus_core::storage::{
+        audit::{self, AuditVerification},
+        roles,
+    };
+    let db = TestDb::fresh().await;
+    let s = scope(&db).await;
+    let (source_dir, source) = store().await;
+    let clock = clock();
+
+    let kib = 1024_usize;
+    let sizes = [0, 1, kib, 1024 * kib, 5 * 1024 * kib];
+    let mut expected: Vec<(ArtifactId, Vec<u8>)> = Vec::new();
+    for (i, size) in sizes.iter().enumerate() {
+        let data: Vec<u8> = (0..*size)
+            .map(|b| u8::try_from((b * 31 + i * 7) % 251).unwrap())
+            .collect();
+        let view = upload(
+            &db.app,
+            &source,
+            &clock,
+            meta(&s, &format!("a{i}.bin")),
+            body(&data),
+            PutLimits {
+                max_bytes: 8 << 20,
+                expected_sha256: None,
+            },
+        )
+        .await
+        .expect("upload");
+        expected.push((view.id, data));
+    }
+
+    let checkpoint = audit::write_checkpoint(&db.app, &clock)
+        .await
+        .expect("checkpoint");
+
+    // Step 2: dump FIRST.
+    let work = TempDir::new().expect("work dir");
+    let dump = work.path().join("backup.dump");
+    let output = std::process::Command::new(pg_bin("pg_dump"))
+        .arg("--format=custom")
+        .arg("--file")
+        .arg(&dump)
+        .arg(db.url_for("postgres", &db.name))
+        .output()
+        .expect("pg_dump 18 not found: install PostgreSQL 18 client tools or set OLYMPUS_TEST_PG_BIN_DIR");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let dump_finished = std::time::SystemTime::now();
+
+    // A write racing the backup: lands after the dump, before the file copy.
+    let late = upload(
+        &db.app,
+        &source,
+        &clock,
+        meta(&s, "late.bin"),
+        body(b"written after the dump"),
+        limits(),
+    )
+    .await
+    .expect("late upload");
+
+    // Step 3: copy files SECOND, so files are a superset of the dumped rows.
+    let backup_objects = work.path().join("objects-backup");
+    copy_tree(&source_dir.path().join("objects"), &backup_objects);
+    let copy_finished = std::time::SystemTime::now();
+    assert!(
+        dump_finished <= copy_finished,
+        "dump must be taken before the files are copied"
+    );
+    let backed_up = files_under(&backup_objects);
+    assert!(
+        backed_up
+            .iter()
+            .any(|p| p.ends_with(StorageKey::new(s.project, late.id).as_str())),
+        "files copied after the dump must include writes that raced it (superset of rows)"
+    );
+
+    // Disaster: delete the database and the volume.
+    let source_name = db.name.clone();
+    db.app.close().await;
+    let cluster = sqlx::PgPool::connect(&db.url_for("postgres", "postgres"))
+        .await
+        .expect("connect cluster database");
+    sqlx::query(&format!("DROP DATABASE {source_name} WITH (FORCE)"))
+        .execute(&cluster)
+        .await
+        .expect("drop source database");
+    drop(source_dir);
+
+    // Step 4: restore into a fresh prepared database.
+    let target = format!("restore_{source_name}");
+    sqlx::query(&format!("CREATE DATABASE {target}"))
+        .execute(&cluster)
+        .await
+        .expect("create restore database");
+    let url = db.url_for("postgres", &target);
+    let output = std::process::Command::new(pg_bin("pg_restore"))
+        .arg("--exit-on-error")
+        .arg(format!("--dbname={url}"))
+        .arg(&dump)
+        .output()
+        .expect("pg_restore 18 not found: install PostgreSQL 18 client tools or set OLYMPUS_TEST_PG_BIN_DIR");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let restored = sqlx::PgPool::connect(&url).await.expect("connect restored");
+    roles::bootstrap_database(&restored, &target)
+        .await
+        .expect("prepare restored database");
+
+    // Step 5: copy files into a fresh volume.
+    let fresh_dir = TempDir::new().expect("fresh volume");
+    copy_tree(&backup_objects, &fresh_dir.path().join("objects"));
+    let fresh = PvcStore::open(fresh_dir.path().to_path_buf())
+        .await
+        .expect("open fresh volume");
+
+    // Step 6: verify every row.
+    let rows: Vec<(uuid::Uuid, uuid::Uuid)> =
+        sqlx::query_as("SELECT id, project_id FROM olympus.artifact ORDER BY id")
+            .fetch_all(&restored)
+            .await
+            .expect("restored rows");
+    let files = files_under(&fresh_dir.path().join("objects")).len();
+    let mut mismatches = 0_usize;
+    let mut missing = 0_usize;
+    for (id, project) in &rows {
+        let (id, project) = (ArtifactId(*id), ProjectId(*project));
+        match verify(&restored, &fresh, project, id).await {
+            Ok(()) => {}
+            Err(ArtifactError::Gone) => missing += 1,
+            Err(_) => mismatches += 1,
+        }
+        if let Some((_, data)) = expected.iter().find(|(e, _)| *e == id) {
+            let (_, stream) = open(&restored, &fresh, project, id)
+                .await
+                .expect("open restored artifact");
+            assert_eq!(&read_all(stream).await, data, "bytes of {id:?}");
+        }
+    }
+    println!(
+        "backup_and_restore_artifacts: rows={} files={} mismatches={mismatches} rows_without_file={missing}",
+        rows.len(),
+        files
+    );
+    assert_eq!(rows.len(), expected.len(), "late row is not in the dump");
+    assert!(
+        rows.iter().all(|(id, _)| *id != late.id.0),
+        "late artifact must not be in the dump"
+    );
+    assert_eq!(missing, 0, "rows without a file");
+    assert_eq!(mismatches, 0, "checksum mismatches");
+    assert!(files >= rows.len(), "files must be a superset of rows");
+    assert!(matches!(
+        audit::verify(&restored, checkpoint.checkpoint_date)
+            .await
+            .expect("audit verify"),
+        AuditVerification::Ok { .. }
+    ));
+    restored.close().await;
+    sqlx::query(&format!("DROP DATABASE {target} WITH (FORCE)"))
+        .execute(&cluster)
+        .await
+        .expect("drop restore database");
+}
