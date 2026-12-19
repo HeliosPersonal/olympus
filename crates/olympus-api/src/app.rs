@@ -8,11 +8,30 @@ use crate::routes;
 pub struct AppState {
     pub clock: SharedClock,
     pub pool: sqlx::PgPool,
+    pub artifacts: std::sync::Arc<dyn olympus_core::artifacts::store::ArtifactStore>,
+    pub artifact_max_bytes: u64,
 }
 
 impl AppState {
     pub fn new(pool: sqlx::PgPool, clock: SharedClock) -> Self {
-        Self { pool, clock }
+        Self {
+            pool,
+            clock,
+            artifacts: std::sync::Arc::new(crate::artifacts::UnconfiguredStore),
+            artifact_max_bytes: 268_435_456,
+        }
+    }
+
+    /// Installs the artifact store and the upload size limit.
+    #[must_use]
+    pub fn with_artifacts(
+        mut self,
+        store: std::sync::Arc<dyn olympus_core::artifacts::store::ArtifactStore>,
+        max_bytes: u64,
+    ) -> Self {
+        self.artifacts = store;
+        self.artifact_max_bytes = max_bytes;
+        self
     }
 }
 

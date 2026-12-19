@@ -5,6 +5,7 @@ use olympus_api::{
     app::{AppState, build_router_with_auth},
     auth::config::AuthConfig,
 };
+use olympus_core::artifacts::{config::ArtifactSettings, pvc::PvcStore};
 use olympus_core::clock::SystemClock;
 use olympus_core::config::ApiSettings;
 use olympus_core::{shutdown, telemetry};
@@ -34,6 +35,20 @@ async fn main() -> ExitCode {
         Ok(auth) => auth,
         Err(err) => {
             tracing::error!(error = %err, "invalid authentication configuration");
+            return ExitCode::FAILURE;
+        }
+    };
+    let artifact_settings = match ArtifactSettings::from_lookup(&env_lookup) {
+        Ok(settings) => settings,
+        Err(err) => {
+            tracing::error!(error = %err, "invalid artifact configuration");
+            return ExitCode::FAILURE;
+        }
+    };
+    let artifact_store = match PvcStore::open(artifact_settings.root.clone()).await {
+        Ok(store) => store,
+        Err(err) => {
+            tracing::error!(error = %err, "cannot open the artifact store");
             return ExitCode::FAILURE;
         }
     };
@@ -83,7 +98,11 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let app = build_router_with_auth(AppState::new(pool, Arc::new(SystemClock)), auth);
+    let app = build_router_with_auth(
+        AppState::new(pool, Arc::new(SystemClock))
+            .with_artifacts(Arc::new(artifact_store), artifact_settings.max_bytes),
+        auth,
+    );
     match axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
