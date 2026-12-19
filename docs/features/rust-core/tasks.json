@@ -466,7 +466,7 @@
         "Cargo.lock",
         ".github/workflows/ci.yml"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t9.md",
       "dod": "Run blob_compatibility using pinned test containers. Exercise round-trip download and a migration rehearsal with missing and corrupted destination objects. Confirm the deployment fixture does not select Azurite. Record actual evidence and close after independent review.",
       "agents": [
