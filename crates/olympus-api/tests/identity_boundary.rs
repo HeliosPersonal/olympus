@@ -1098,3 +1098,89 @@ async fn observer_cannot_start_run_or_decide() {
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
     }
 }
+
+#[tokio::test]
+async fn production_approval_requires_fresh_auth() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        testing::fixtures::insert_task,
+        workflow::seed::create_project_with_default_workflow,
+    };
+    let (db, router) = session_fixture(false).await;
+    let project = create_project_with_default_workflow(
+        &db.app,
+        &SystemClock,
+        "freshness",
+        "Freshness",
+        &Actor::Owner(MemberId(new_id())),
+    )
+    .await
+    .unwrap();
+    let task = insert_task(&db, project, "FRESH-1", "Task").await;
+    let body = serde_json::json!({"task_id":task.id.to_string(),"expected_task_revision":1,"source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","role_policy":{"schema_version":1,"roles":{}},"budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},"route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/projects/{project}/runs"))
+                .header("host", "olympus.example.com")
+                .header("origin", "https://olympus.example.com")
+                .header("x-csrf-token", "csrf-fixture")
+                .header("cookie", "olympus_session=test-session-token")
+                .header("idempotency-key", "fresh-test")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let run = result["run"]["id"].as_str().unwrap();
+    for (age, expected) in [(601, StatusCode::UNAUTHORIZED), (599, StatusCode::OK)] {
+        sqlx::query("UPDATE session SET auth_time = now() - ($1 * interval '1 second')")
+            .bind(age)
+            .execute(&db.app)
+            .await
+            .unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!(
+                        "/api/v1/projects/{project}/runs/{run}/steps/approval/decision"
+                    ))
+                    .header("host", "olympus.example.com")
+                    .header("origin", "https://olympus.example.com")
+                    .header("x-csrf-token", "csrf-fixture")
+                    .header("cookie", "olympus_session=test-session-token")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"decision":"approved","subject":{},"comment":"ok"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected, "age {age}");
+        if age == 601 {
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(result["error"]["code"], "reauth_required");
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM signal WHERE run_id=$1")
+                .bind(run.parse::<uuid::Uuid>().unwrap())
+                .fetch_one(&db.app)
+                .await
+                .unwrap();
+            assert_eq!(count, 0);
+        }
+    }
+}
