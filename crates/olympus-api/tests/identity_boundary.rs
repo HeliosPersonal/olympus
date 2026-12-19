@@ -1452,7 +1452,8 @@ async fn access_token_wrong_audience_is_rejected() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind fake issuer");
-    let issuer = format!("http://{}", listener.local_addr().expect("address"));
+    let issuer = "https://access.example";
+    let fixture_jwks = format!("http://{}/jwks", listener.local_addr().expect("address"));
     let jwks = serde_json::json!({"keys":[{"kty":"RSA","kid":"fixture-key","use":"sig","alg":"RS256","n":FAKE_RSA_MODULUS,"e":"AQAB"}]});
     let server = axum::Router::new().route(
         "/jwks",
@@ -1463,15 +1464,15 @@ async fn access_token_wrong_audience_is_rejected() {
     );
     let handle =
         tokio::spawn(async move { axum::serve(listener, server).await.expect("fake server") });
-    let config = AuthConfig::from_lookup(|key| match key {
+    let mut config = AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("production".into()),
         "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
         "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
         "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
         "OLYMPUS_OIDC_CLIENT_SECRET" => Some("fake-secret".into()),
         "OLYMPUS_CF_ACCESS_AUD" => Some("expected".into()),
-        "OLYMPUS_CF_ACCESS_ISSUER" => Some(issuer.clone()),
-        "OLYMPUS_CF_ACCESS_JWKS_URL" => Some(format!("{issuer}/jwks")),
+        "OLYMPUS_CF_ACCESS_ISSUER" => Some(issuer.into()),
+        "OLYMPUS_CF_ACCESS_JWKS_URL" => Some("https://access.example/jwks".into()),
         "OLYMPUS_OIDC_ISSUER"
         | "OLYMPUS_OIDC_AUTHORIZE_URL"
         | "OLYMPUS_OIDC_TOKEN_URL"
@@ -1479,6 +1480,9 @@ async fn access_token_wrong_audience_is_rejected() {
         _ => None,
     })
     .expect("configuration");
+    // Replace only the endpoint after production configuration validation so the
+    // signed-token fixture can use its in-process HTTP server.
+    config.cf_access_jwks_url = Some(fixture_jwks);
     let router =
         build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
     for (audience, expected) in [
