@@ -294,3 +294,43 @@ async fn concurrent_owner_claims_yield_one_owner() {
     .unwrap();
     assert_eq!(owners, 1);
 }
+
+#[test]
+fn production_config_rejects_missing_identity_settings() {
+    use olympus_api::auth::config::AuthConfig;
+    assert!(AuthConfig::from_lookup(|_| None).is_err());
+    assert!(
+        AuthConfig::from_lookup(|key| match key {
+            "OLYMPUS_ENV" => Some("production".to_owned()),
+            "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".to_owned()),
+            "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".to_owned()),
+            _ => None,
+        })
+        .is_err()
+    );
+}
+
+#[test]
+fn principal_enforces_owner_and_observer_project_permissions() {
+    use olympus_api::auth::principal::{HumanPrincipal, MemberRole, Principal};
+    use olympus_core::ids::{MemberId, ProjectId, new_id};
+    let allowed = ProjectId(new_id());
+    let other = ProjectId(new_id());
+    let make = |role, project_ids| {
+        Principal::Human(HumanPrincipal {
+            member_id: MemberId(new_id()),
+            role,
+            project_ids,
+            session_id: new_id(),
+            auth_time: chrono::Utc::now(),
+        })
+    };
+    let owner = make(MemberRole::Owner, vec![]);
+    assert!(owner.can_read_project(allowed));
+    assert!(owner.can_write_project(other));
+    let observer = make(MemberRole::Observer, vec![allowed]);
+    assert!(observer.can_read_project(allowed));
+    assert!(!observer.can_write_project(allowed));
+    assert!(!observer.can_read_project(other));
+    assert!(!observer.can_write_project(other));
+}
