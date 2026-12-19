@@ -233,3 +233,64 @@ async fn member_mapping_requires_issuer_and_subject() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn concurrent_owner_claims_yield_one_owner() {
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    use sha2::{Digest, Sha256};
+    let db = TestDb::fresh().await;
+    for i in 0..10_u128 {
+        let token = format!("pending-token-{i}");
+        sqlx::query("INSERT INTO session (id, token_hash, pending_issuer, pending_subject, csrf_token, auth_time, expires_at) VALUES ($1, $2, 'https://issuer.example', $3, 'csrf-fixture', now(), now() + interval '1 hour')")
+            .bind(olympus_core::ids::new_id())
+            .bind(Sha256::digest(token.as_bytes()).to_vec()).bind(format!("subject-{i}"))
+            .execute(&db.app).await.unwrap();
+    }
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".to_owned()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".to_owned()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".to_owned()),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let mut tasks = tokio::task::JoinSet::new();
+    for i in 0..10 {
+        let router = router.clone();
+        tasks.spawn(async move {
+            router
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/auth/claim-owner")
+                        .header("host", "olympus.example.com")
+                        .header("origin", "https://olympus.example.com")
+                        .header("x-csrf-token", "csrf-fixture")
+                        .header("cookie", format!("olympus_session=pending-token-{i}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+        });
+    }
+    let mut created = 0;
+    let mut conflict = 0;
+    while let Some(result) = tasks.join_next().await {
+        match result.unwrap() {
+            StatusCode::CREATED => created += 1,
+            StatusCode::CONFLICT => conflict += 1,
+            other => panic!("unexpected claim status: {other}"),
+        }
+    }
+    assert_eq!((created, conflict), (1, 9));
+    let owners: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM member WHERE role = 'owner' AND status = 'active'",
+    )
+    .fetch_one(&db.app)
+    .await
+    .unwrap();
+    assert_eq!(owners, 1);
+}
