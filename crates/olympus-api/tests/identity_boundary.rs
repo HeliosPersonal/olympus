@@ -939,3 +939,16 @@ async fn callback_rejects_replayed_state() {
     let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["error"]["code"], "invalid_state");
 }
+
+#[test]
+fn requires_fresh_auth_table() {
+    use olympus_api::routes::decisions::requires_fresh_auth;
+    for (scope, expected) in [
+        (None, false),
+        (Some("production"), true),
+        (Some("rollback"), true),
+        (Some("other"), false),
+    ] {
+        assert_eq!(requires_fresh_auth(scope), expected, "{scope:?}");
+    }
+}
