@@ -257,6 +257,7 @@ pub async fn login(
             .append_pair("client_id", client_id)
             .append_pair("redirect_uri", &format!("{origin}/api/v1/auth/callback"))
             .append_pair("scope", "openid")
+            .append_pair("claims", r#"{"id_token":{"auth_time":{"essential":true}}}"#)
             .append_pair("state", &state_value)
             .append_pair("nonce", &nonce)
             .append_pair("code_challenge", &challenge)

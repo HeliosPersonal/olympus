@@ -91,7 +91,8 @@ impl AuthConfig {
         };
         Ok(Self {
             allowed_hosts,
-            github_webhook_secret: lookup("OLYMPUS_GITHUB_WEBHOOK_SECRET"),
+            github_webhook_secret: lookup("OLYMPUS_GITHUB_WEBHOOK_SECRET")
+                .filter(|secret| !secret.trim().is_empty()),
             agent_token_key,
             github_issuer: lookup("OLYMPUS_GITHUB_OIDC_ISSUER")
                 .unwrap_or_else(|| "https://token.actions.githubusercontent.com".into()),
