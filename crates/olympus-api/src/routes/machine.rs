@@ -43,13 +43,14 @@ fn source_limit(
     class: &str,
     peer: Option<axum::Extension<ConnectInfo<std::net::SocketAddr>>>,
     headers: &HeaderMap,
+    burst: f64,
 ) -> Option<Response> {
     config
         .rate_limits
         .consume(
             &format!("{class}:{}", source_key(config, peer, headers)),
             120.0,
-            100.0,
+            burst,
         )
         .err()
         .map(|retry| {
@@ -61,56 +62,51 @@ fn source_limit(
                 .into_response()
         })
 }
+pub async fn ingress_limit(
+    State(config): State<AuthConfig>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let path = request.uri().path();
+    let (class, burst) = if path == "/api/v1/webhooks/github" {
+        ("webhook", 30.0)
+    } else if path == "/api/v1/machine/ci-results" {
+        ("ci-source", 100.0)
+    } else if path.starts_with("/api/v1/agent/attempts/") && path.ends_with("/heartbeat") {
+        ("attempt-source", 100.0)
+    } else {
+        return next.run(request).await;
+    };
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<std::net::SocketAddr>>()
+        .cloned()
+        .map(axum::Extension);
+    if class == "webhook"
+        && config.production
+        && !peer.as_ref().is_some_and(|p| {
+            config
+                .trusted_proxy_cidrs
+                .iter()
+                .any(|net| net.contains(&p.0.0.ip()))
+        })
+    {
+        return error(StatusCode::FORBIDDEN, "untrusted_ingress");
+    }
+    if let Some(response) = source_limit(&config, class, peer, request.headers(), burst) {
+        return response;
+    }
+    next.run(request).await
+}
 pub async fn webhook(
     State(state): State<AppState>,
     config: Option<axum::Extension<AuthConfig>>,
-    peer: Option<axum::Extension<ConnectInfo<std::net::SocketAddr>>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
     let Some(config) = config else {
         return error(StatusCode::UNAUTHORIZED, "invalid_signature");
     };
-    if config.production
-        && !peer.as_ref().is_some_and(|peer| {
-            let ip = peer.0.0.ip();
-            config
-                .trusted_proxy_cidrs
-                .iter()
-                .any(|net| net.contains(&ip))
-        })
-    {
-        return error(StatusCode::FORBIDDEN, "untrusted_ingress");
-    }
-    let ip = peer.map(|p| p.0.0.ip());
-    let source = match ip {
-        Some(ip)
-            if config
-                .trusted_proxy_cidrs
-                .iter()
-                .any(|net| net.contains(&ip)) =>
-        {
-            headers
-                .get("cf-connecting-ip")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.parse::<std::net::IpAddr>().ok())
-                .unwrap_or(ip)
-                .to_string()
-        }
-        Some(ip) => ip.to_string(),
-        None => "unknown".into(),
-    };
-    if let Err(retry) = config
-        .rate_limits
-        .consume(&format!("webhook:{source}"), 120.0, 30.0)
-    {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            [(axum::http::header::RETRY_AFTER, retry.to_string())],
-            Json(serde_json::json!({"error":{"code":"rate_limited","message":"rate_limited"}})),
-        )
-            .into_response();
-    }
     let Some(secret) = config.github_webhook_secret.as_deref() else {
         return error(StatusCode::UNAUTHORIZED, "invalid_signature");
     };
@@ -174,16 +170,12 @@ struct GithubClaims {
 pub async fn ci_results(
     State(state): State<AppState>,
     config: Option<axum::Extension<AuthConfig>>,
-    peer: Option<axum::Extension<ConnectInfo<std::net::SocketAddr>>>,
     headers: HeaderMap,
     request: axum::extract::Request,
 ) -> Response {
     let Some(config) = config else {
         return error(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
-    if let Some(response) = source_limit(&config, "ci-source", peer, &headers) {
-        return response;
-    }
     let Some(token) = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
@@ -287,16 +279,12 @@ pub async fn ci_results(
 pub async fn heartbeat(
     State(state): State<AppState>,
     config: Option<axum::Extension<AuthConfig>>,
-    peer: Option<axum::Extension<ConnectInfo<std::net::SocketAddr>>>,
     axum::extract::Path(attempt): axum::extract::Path<olympus_core::ids::AttemptId>,
     headers: HeaderMap,
 ) -> Response {
     let Some(config) = config else {
         return error(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
-    if let Some(response) = source_limit(&config, "attempt-source", peer, &headers) {
-        return response;
-    }
     let (Some(key), Some(token)) = (
         config.agent_token_key.as_deref(),
         headers

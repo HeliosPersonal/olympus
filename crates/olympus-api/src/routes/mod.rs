@@ -6,7 +6,7 @@ use crate::app::AppState;
 mod auth;
 pub mod decisions;
 mod health;
-mod machine;
+pub(crate) mod machine;
 mod members;
 mod runs;
 

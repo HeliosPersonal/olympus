@@ -71,6 +71,10 @@ pub fn build_router_with_auth(state: AppState, config: crate::auth::config::Auth
             crate::auth::access::verify,
         ))
         .layer(middleware::from_fn(crate::auth::limits::body_limit))
+        .layer(middleware::from_fn_with_state(
+            config.clone(),
+            crate::routes::machine::ingress_limit,
+        ))
         .layer(middleware::from_fn_with_state(config, host_check))
         .layer(middleware::from_fn(crate::observe::observe))
 }

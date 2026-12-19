@@ -402,6 +402,9 @@ pub async fn callback(
     let Some(auth_time) = chrono::DateTime::from_timestamp(auth_time, 0) else {
         return reject_login(&state, "invalid_token").await;
     };
+    if auth_time > state.clock.now() + chrono::Duration::seconds(60) {
+        return reject_login(&state, "invalid_token").await;
+    }
     let member: Result<Option<(olympus_core::ids::MemberId, String)>, _> =
         sqlx::query_as("SELECT id,status::text FROM member WHERE issuer=$1 AND subject=$2")
             .bind(issuer)

@@ -75,7 +75,8 @@ pub async fn decide(
         .and_then(|n| n.config.get("approval_scope"))
         .and_then(|v| v.as_str());
     if requires_fresh_auth(scope)
-        && human.auth_time < state.clock.now() - chrono::Duration::seconds(600)
+        && (human.auth_time < state.clock.now() - chrono::Duration::seconds(600)
+            || human.auth_time > state.clock.now() + chrono::Duration::seconds(60))
     {
         return (StatusCode::UNAUTHORIZED,Json(serde_json::json!({"error":{"code":"reauth_required","message":"reauth_required","reauth_url":"/api/v1/auth/login?reauth=1"}}))).into_response();
     }
