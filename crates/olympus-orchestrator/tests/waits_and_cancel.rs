@@ -1238,3 +1238,104 @@ async fn oversized_payload_is_rejected_without_signal_row() {
         .expect("signal count");
     assert_eq!(count, 0);
 }
+
+#[tokio::test]
+async fn signal_row_is_keyed_by_run_node_iteration_correlation() {
+    use olympus_core::{
+        domain::actor::Actor,
+        workflow::signals::{NewSignal, SignalKind, record_signal},
+    };
+    let (db, clock, project, run) = signal_fixture(true, false).await;
+    record_signal(
+        &db.app,
+        &clock,
+        NewSignal {
+            project_id: project,
+            run_id: run,
+            node_key: "approval".into(),
+            iteration: None,
+            correlation_id: "ci-result".into(),
+            kind: SignalKind::Callback,
+            source: Actor::Machine("github".into()),
+            payload: serde_json::json!({}),
+        },
+    )
+    .await
+    .expect("record signal");
+    let err = sqlx::query("INSERT INTO olympus.signal (id, project_id, run_id, node_key, iteration, correlation_id, kind, source, payload, payload_sha256, received_at) SELECT $1, project_id, run_id, node_key, iteration, correlation_id, kind, source, payload, payload_sha256, received_at FROM olympus.signal WHERE run_id=$2").bind(new_id()).bind(run.0).execute(&db.admin).await.expect_err("duplicate key must fail");
+    assert_eq!(
+        err.as_database_error().and_then(|e| e.code()).as_deref(),
+        Some("23505")
+    );
+}
+
+#[tokio::test]
+async fn callback_and_approval_sources_are_authorized() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        workflow::signals::{
+            NewSignal, RejectReason, SignalError, SignalKind, SignalOutcome, record_signal,
+        },
+    };
+    let (db, clock, project, run) = signal_fixture(true, false).await;
+    for source in [Actor::Owner(MemberId(new_id())), Actor::System] {
+        let signal = NewSignal {
+            project_id: project,
+            run_id: run,
+            node_key: "approval".into(),
+            iteration: None,
+            correlation_id: "ci-result".into(),
+            kind: SignalKind::Callback,
+            source,
+            payload: serde_json::json!({}),
+        };
+        assert!(matches!(
+            record_signal(&db.app, &clock, signal).await,
+            Err(SignalError::Rejected(RejectReason::SourceNotPermitted))
+        ));
+    }
+    let accepted = NewSignal {
+        project_id: project,
+        run_id: run,
+        node_key: "approval".into(),
+        iteration: None,
+        correlation_id: "ci-result".into(),
+        kind: SignalKind::Callback,
+        source: Actor::Machine("github-oidc:org/repo".into()),
+        payload: serde_json::json!({}),
+    };
+    assert!(matches!(
+        record_signal(&db.app, &clock, accepted)
+            .await
+            .expect("machine callback"),
+        SignalOutcome::Recorded {
+            consumed: false,
+            ..
+        }
+    ));
+    let (db2, clock2, project2, run2) = signal_fixture(false, false).await;
+    let signal = NewSignal {
+        project_id: project2,
+        run_id: run2,
+        node_key: "approval".into(),
+        iteration: None,
+        correlation_id: "decision".into(),
+        kind: SignalKind::Approval,
+        source: Actor::Machine("github".into()),
+        payload: serde_json::json!({"decision":"approved"}),
+    };
+    assert!(matches!(
+        record_signal(&db2.app, &clock2, signal).await,
+        Err(SignalError::Rejected(RejectReason::SourceNotPermitted))
+    ));
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.audit_event WHERE event_name='signal.signal.rejected' AND payload->>'reason'='source_not_permitted'").fetch_one(&db.admin).await.expect("audit count");
+    assert_eq!(count, 2);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.audit_event WHERE event_name='signal.signal.rejected' AND payload->>'reason'='source_not_permitted'").fetch_one(&db2.admin).await.expect("audit count");
+    assert_eq!(count, 1);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.signal")
+        .fetch_one(&db2.admin)
+        .await
+        .expect("signal count");
+    assert_eq!(count, 0);
+}
