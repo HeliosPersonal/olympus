@@ -201,3 +201,105 @@ async fn cancel_deadline_forces_cancelled() {
         Err(ClaimError::Stale { .. })
     ));
 }
+
+async fn signal_fixture() -> (
+    TestDb,
+    ManualClock,
+    olympus_core::ids::ProjectId,
+    olympus_core::ids::RunId,
+) {
+    use olympus_core::{
+        domain::{actor::Actor, status::NodeKind},
+        ids::{TaskId, new_id},
+        workflow::{
+            graph::WorkflowGraph,
+            revisions::publish_revision,
+            seed::create_project_with_default_workflow,
+            start_run::{RequestKey, StartRunCommand, start_run},
+        },
+    };
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(Utc::now());
+    let project = create_project_with_default_workflow(
+        &db.app,
+        &clock,
+        "signal-test",
+        "Test",
+        &Actor::System,
+    )
+    .await
+    .unwrap();
+    let mut graph = WorkflowGraph::default_graph();
+    let node = graph
+        .nodes
+        .iter_mut()
+        .find(|node| node.key == "approval")
+        .unwrap();
+    node.kind = NodeKind::Wait;
+    node.config = serde_json::json!({"correlation_id":"ci-result","timeout_ms":900000});
+    publish_revision(&db.app, &clock, project, "default", &graph, &Actor::System)
+        .await
+        .unwrap();
+    let task = TaskId(new_id());
+    sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, title, created_at, updated_at) VALUES ($1,$2,'T-1','Task',now(),now())").bind(task.0).bind(project.0).execute(&db.admin).await.unwrap();
+    let output = start_run(&db.app, &clock, StartRunCommand {
+        project_id: project, task_id: task, request_key: RequestKey::try_from("signal-test").unwrap(), expected_task_revision: 1,
+        workflow_key: "default".into(), expected_workflow_revision: None, source_revision: "a".repeat(40),
+        role_policy: serde_json::from_value(serde_json::json!({"schema_version":1,"roles":{}})).unwrap(),
+        budget: serde_json::from_value(serde_json::json!({"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null})).unwrap(),
+        route: serde_json::from_value(serde_json::json!({"schema_version":1,"kind":"production_only","targets":["production"]})).unwrap(), actor: Actor::System,
+    }).await.unwrap();
+    (db, clock, project, output.run.id)
+}
+
+#[tokio::test]
+async fn early_callback_is_consumed_when_wait_begins() {
+    use olympus_core::{
+        domain::actor::Actor,
+        storage::claims::{ClaimConfig, claim_next},
+        workflow::signals::{
+            BeginWait, NewSignal, SignalKind, SignalOutcome, begin_wait, record_signal,
+        },
+    };
+    let (db, clock, project, run) = signal_fixture().await;
+    let make_signal = || NewSignal {
+        project_id: project,
+        run_id: run,
+        node_key: "approval".into(),
+        iteration: None,
+        correlation_id: "ci-result".into(),
+        kind: SignalKind::Callback,
+        source: Actor::Machine("github-oidc:org/repo".into()),
+        payload: serde_json::json!({"status":"success"}),
+    };
+    let signal_id = match record_signal(&db.app, &clock, make_signal()).await.unwrap() {
+        SignalOutcome::Recorded {
+            signal_id,
+            consumed: false,
+        } => signal_id,
+        other => panic!("expected unconsumed signal, got {other:?}"),
+    };
+    let row: (String, String) = sqlx::query_as("SELECT i.state::text,s.status::text FROM olympus.signal i JOIN olympus.step s ON s.run_id=i.run_id AND s.node_key=i.node_key WHERE i.id=$1").bind(signal_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!((row.0.as_str(), row.1.as_str()), ("received", "pending"));
+    assert!(
+        matches!(record_signal(&db.app, &clock, make_signal()).await.unwrap(), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
+    );
+    sqlx::query("UPDATE olympus.step SET status=CASE WHEN node_key='approval' THEN 'ready'::olympus.step_status ELSE 'pending'::olympus.step_status END WHERE run_id=$1").bind(run.0).execute(&db.admin).await.unwrap();
+    let claim = claim_next(&db.app, &clock, "wait-test", &ClaimConfig::default())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(claim.node_key, "approval");
+    let mut conn = db.app.acquire().await.unwrap();
+    assert!(
+        matches!(begin_wait(&mut conn, &clock, &claim).await.unwrap(), BeginWait::Consumed { signal_id: id, .. } if id == signal_id)
+    );
+    let (signal, step, timers): (String, String, i64) = sqlx::query_as("SELECT i.state::text,s.status::text,(SELECT count(*) FROM olympus.timer WHERE step_id=s.id AND state='pending') FROM olympus.signal i JOIN olympus.step s ON s.run_id=i.run_id AND s.node_key=i.node_key WHERE i.id=$1").bind(signal_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(
+        (signal.as_str(), step.as_str(), timers),
+        ("consumed", "succeeded", 0)
+    );
+    assert!(
+        matches!(record_signal(&db.app, &clock, make_signal()).await.unwrap(), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
+    );
+}
