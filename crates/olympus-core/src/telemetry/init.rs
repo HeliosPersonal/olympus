@@ -36,7 +36,8 @@ impl Drop for TelemetryGuard {
 
 /// True when OTLP export is configured: an endpoint is set and the SDK is not disabled.
 pub fn export_enabled(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
-    let endpoint = lookup("OTEL_EXPORTER_OTLP_ENDPOINT").is_some_and(|value| !value.trim().is_empty());
+    let endpoint =
+        lookup("OTEL_EXPORTER_OTLP_ENDPOINT").is_some_and(|value| !value.trim().is_empty());
     endpoint && lookup("OTEL_SDK_DISABLED").as_deref() != Some("true")
 }
 
@@ -48,14 +49,21 @@ pub fn export_enabled(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
 pub fn init_tracing(service: &'static str) -> TelemetryGuard {
     let lookup = |key: &str| std::env::var(key).ok();
     let attrs = resource_attributes(service, VERSION, &lookup);
-    let service_name = attrs.get("service.name").cloned().unwrap_or_else(|| service.to_owned());
+    let service_name = attrs
+        .get("service.name")
+        .cloned()
+        .unwrap_or_else(|| service.to_owned());
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
 
     let mut tracer = None;
     let mut meter = None;
     if export_enabled(&lookup) {
         let resource = Resource::builder_empty()
-            .with_attributes(attrs.iter().map(|(key, value)| KeyValue::new(key.clone(), value.clone())))
+            .with_attributes(
+                attrs
+                    .iter()
+                    .map(|(key, value)| KeyValue::new(key.clone(), value.clone())),
+            )
             .build();
         if let Ok(exporter) = SpanExporter::builder().with_http().build() {
             tracer = Some(
@@ -77,7 +85,9 @@ pub fn init_tracing(service: &'static str) -> TelemetryGuard {
     global::set_text_map_propagator(TraceContextPropagator::new());
 
     let fmt_layer = match std::env::var("OLYMPUS_LOG_FORMAT").as_deref() {
-        Ok("text") => tracing_subscriber::fmt::layer().with_writer(std::io::stderr).boxed(),
+        Ok("text") => tracing_subscriber::fmt::layer()
+            .with_writer(std::io::stderr)
+            .boxed(),
         _ => tracing_subscriber::fmt::layer()
             .event_format(ContractJson::new(service_name))
             .with_writer(std::io::stderr)
