@@ -131,7 +131,7 @@ pub async fn read(
             "project_not_found",
         );
     }
-    let result: Result<Option<serde_json::Value>,_> = sqlx::query_scalar("SELECT json_build_object('id',r.id,'project_id',r.project_id,'task_id',r.task_id,'task_revision',r.task_revision,'workflow_key',w.workflow_key,'workflow_revision',w.revision,'workflow_revision_id',r.workflow_revision_id,'source_revision',r.source_revision,'semantics_version',r.semantics_version,'status',r.status,'created_at',r.created_at) FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2").bind(run).bind(project).fetch_optional(&state.pool).await;
+    let result: Result<Option<serde_json::Value>,_> = sqlx::query_scalar("SELECT json_build_object('id',r.id,'project_id',r.project_id,'task_id',r.task_id,'task_revision',r.task_revision,'workflow_key',w.workflow_key,'workflow_revision',w.revision,'workflow_revision_id',r.workflow_revision_id,'source_revision',r.source_revision,'semantics_version',r.semantics_version,'status',r.status,'status_reason',r.status_reason,'created_at',r.created_at,'updated_at',r.updated_at) FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2").bind(run).bind(project).fetch_optional(&state.pool).await;
     let run_value = match result {
         Ok(Some(run)) => run,
         Ok(None) => return error(StatusCode::NOT_FOUND, "run_not_found", "run_not_found"),
