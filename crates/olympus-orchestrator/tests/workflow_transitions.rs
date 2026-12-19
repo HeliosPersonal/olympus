@@ -244,7 +244,7 @@ async fn workflow_fixture_with_wait(wait: bool) -> (TestDb, ManualClock) {
             .find(|n| n.key == "approval")
             .expect("workflow fixture operation succeeds");
         node.kind = olympus_core::domain::status::NodeKind::Wait;
-        node.config = serde_json::json!({});
+        node.config = serde_json::json!({"delay_ms":1000});
         olympus_core::workflow::revisions::publish_revision(
             &db.app,
             &clock,
@@ -718,7 +718,7 @@ async fn dispatcher_completes_join_without_executor() {
 }
 
 #[tokio::test]
-async fn dispatcher_leaves_human_claimed() {
+async fn dispatcher_suspends_human_wait() {
     let (db, clock) = workflow_fixture().await;
     advance_to_gate(&db, &clock).await;
     let c = claim(&db, &clock).await;
@@ -731,7 +731,10 @@ async fn dispatcher_leaves_human_claimed() {
         .await
         .unwrap();
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
-    assert_eq!(status(&db, "approval").await, "claimed");
+    assert_eq!(status(&db, "approval").await, "waiting");
+    let (attempt, lease_cleared): (String, bool) = sqlx::query_as("SELECT a.status::text,s.lease_expires_at IS NULL FROM olympus.step s JOIN olympus.attempt a ON a.step_id=s.id WHERE s.node_key='approval'").fetch_one(&db.admin).await.unwrap();
+    assert_eq!(attempt, "suspended");
+    assert!(lease_cleared);
     assert_eq!(status(&db, "deploy").await, "pending");
 }
 
@@ -756,7 +759,7 @@ async fn dispatcher_marks_failed_operation() {
 }
 
 #[tokio::test]
-async fn dispatcher_leaves_wait_claimed() {
+async fn dispatcher_suspends_timer_wait() {
     let (db, clock) = workflow_fixture_with_wait(true).await;
     advance_to_gate(&db, &clock).await;
     let c = claim(&db, &clock).await;
@@ -769,8 +772,18 @@ async fn dispatcher_leaves_wait_claimed() {
         .await
         .unwrap();
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
-    assert_eq!(status(&db, "approval").await, "claimed");
+    assert_eq!(status(&db, "approval").await, "waiting");
+    let (attempt, lease_cleared): (String, bool) = sqlx::query_as("SELECT a.status::text,s.lease_expires_at IS NULL FROM olympus.step s JOIN olympus.attempt a ON a.step_id=s.id WHERE s.node_key='approval'").fetch_one(&db.admin).await.unwrap();
+    assert_eq!(attempt, "suspended");
+    assert!(lease_cleared);
     assert_eq!(status(&db, "deploy").await, "pending");
+    let timers: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM olympus.timer WHERE kind='wake' AND state='pending'",
+    )
+    .fetch_one(&db.admin)
+    .await
+    .unwrap();
+    assert_eq!(timers, 1);
 }
 
 #[tokio::test]

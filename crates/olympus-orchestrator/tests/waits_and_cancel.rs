@@ -18,11 +18,11 @@ async fn retry_fixture(count: usize) -> (TestDb, ManualClock, Vec<Uuid>) {
             .bind(step.0)
             .execute(&db.admin)
             .await
-            .unwrap();
+            .expect("test operation succeeds");
         let id = new_id();
         sqlx::query("INSERT INTO olympus.timer (id, project_id, run_id, step_id, kind, due_at, created_at) SELECT $1, project_id, run_id, id, 'retry', $2, $3 FROM olympus.step WHERE id=$4")
             .bind(id).bind(clock.now() + Duration::milliseconds(index as i64)).bind(clock.now()).bind(step.0)
-            .execute(&db.admin).await.unwrap();
+            .execute(&db.admin).await.expect("test operation succeeds");
         ids.push(id);
     }
     (db, clock, ids)
@@ -32,10 +32,26 @@ async fn retry_fixture(count: usize) -> (TestDb, ManualClock, Vec<Uuid>) {
 async fn timer_not_due_does_not_fire() {
     let (db, clock, _) = retry_fixture(1).await;
     clock.advance(Duration::milliseconds(-1));
-    assert!(fire_due(&db.app, &clock, 100).await.unwrap().is_empty());
+    assert!(
+        fire_due(&db.app, &clock, 100)
+            .await
+            .expect("test operation succeeds")
+            .is_empty()
+    );
     clock.advance(Duration::milliseconds(1));
-    assert_eq!(fire_due(&db.app, &clock, 100).await.unwrap().len(), 1);
-    assert!(fire_due(&db.app, &clock, 100).await.unwrap().is_empty());
+    assert_eq!(
+        fire_due(&db.app, &clock, 100)
+            .await
+            .expect("test operation succeeds")
+            .len(),
+        1
+    );
+    assert!(
+        fire_due(&db.app, &clock, 100)
+            .await
+            .expect("test operation succeeds")
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -45,7 +61,11 @@ async fn concurrent_fire_due_fires_once() {
         fire_due(&db.app, &clock, 100),
         fire_due(&db.app, &clock, 100)
     );
-    let results: Vec<_> = a.unwrap().into_iter().chain(b.unwrap()).collect();
+    let results: Vec<_> = a
+        .expect("test operation succeeds")
+        .into_iter()
+        .chain(b.expect("test operation succeeds"))
+        .collect();
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].timer_id, ids[0]);
     assert!(matches!(results[0].outcome, TimerOutcome::Resumed));
@@ -54,7 +74,7 @@ async fn concurrent_fire_due_fires_once() {
             .bind(ids[0])
             .fetch_one(&db.admin)
             .await
-            .unwrap();
+            .expect("test operation succeeds");
     assert_eq!((state.as_str(), fired), ("fired", true));
 }
 
@@ -62,28 +82,32 @@ async fn concurrent_fire_due_fires_once() {
 async fn locked_timer_is_skipped_and_limit_bounds_candidates() {
     let (db, clock, ids) = retry_fixture(2).await;
     clock.advance(Duration::milliseconds(2));
-    let mut lock = db.admin.begin().await.unwrap();
+    let mut lock = db.admin.begin().await.expect("test operation succeeds");
     sqlx::query("SELECT id FROM olympus.timer WHERE id=$1 FOR UPDATE")
         .bind(ids[0])
         .fetch_one(&mut *lock)
         .await
-        .unwrap();
+        .expect("test operation succeeds");
     let first = tokio::time::timeout(
         std::time::Duration::from_secs(3),
         fire_due(&db.app, &clock, 1),
     )
     .await
     .expect("locked timer must be skipped")
-    .unwrap();
+    .expect("test operation succeeds");
     assert!(
         first.is_empty(),
         "limit applies to candidates, not successful fires"
     );
-    lock.commit().await.unwrap();
-    let next = fire_due(&db.app, &clock, 1).await.unwrap();
+    lock.commit().await.expect("test operation succeeds");
+    let next = fire_due(&db.app, &clock, 1)
+        .await
+        .expect("test operation succeeds");
     assert_eq!(next.len(), 1);
     assert_eq!(next[0].timer_id, ids[0]);
-    let last = fire_due(&db.app, &clock, 1).await.unwrap();
+    let last = fire_due(&db.app, &clock, 1)
+        .await
+        .expect("test operation succeeds");
     assert_eq!(last.len(), 1);
     assert_eq!(last[0].timer_id, ids[1]);
 }
@@ -92,8 +116,10 @@ async fn locked_timer_is_skipped_and_limit_bounds_candidates() {
 async fn stale_timer_is_cancelled() {
     let (db, clock, ids) = retry_fixture(1).await;
     sqlx::query("UPDATE olympus.step SET status='ready' WHERE id=(SELECT step_id FROM olympus.timer WHERE id=$1)")
-        .bind(ids[0]).execute(&db.admin).await.unwrap();
-    let result = fire_due(&db.app, &clock, 100).await.unwrap();
+        .bind(ids[0]).execute(&db.admin).await.expect("test operation succeeds");
+    let result = fire_due(&db.app, &clock, 100)
+        .await
+        .expect("test operation succeeds");
     assert_eq!(result.len(), 1);
     assert!(matches!(result[0].outcome, TimerOutcome::Cancelled));
     let (state, fired): (String, bool) =
@@ -101,7 +127,7 @@ async fn stale_timer_is_cancelled() {
             .bind(ids[0])
             .fetch_one(&db.admin)
             .await
-            .unwrap();
+            .expect("test operation succeeds");
     assert_eq!((state.as_str(), fired), ("cancelled", false));
 }
 
@@ -128,10 +154,10 @@ async fn cancel_with_no_claimed_step_finishes_immediately() {
         .bind(ids[0])
         .fetch_one(&db.admin)
         .await
-        .unwrap();
+        .expect("test operation succeeds");
     let outcome = cancel_run(&db.app, &clock, RunId(run), &Actor::System, "requested")
         .await
-        .unwrap();
+        .expect("test operation succeeds");
     assert!(matches!(
         outcome,
         CancelOutcome::Requested { cancelling: false }
@@ -141,14 +167,14 @@ async fn cancel_with_no_claimed_step_finishes_immediately() {
             .bind(run)
             .fetch_one(&db.admin)
             .await
-            .unwrap();
+            .expect("test operation succeeds");
     assert_eq!((state.0.as_str(), state.1), ("cancelled", true));
-    let (step, timer): (String, String) = sqlx::query_as("SELECT s.status::text,t.state::text FROM olympus.timer t JOIN olympus.step s ON s.id=t.step_id WHERE t.id=$1").bind(ids[0]).fetch_one(&db.admin).await.unwrap();
+    let (step, timer): (String, String) = sqlx::query_as("SELECT s.status::text,t.state::text FROM olympus.timer t JOIN olympus.step s ON s.id=t.step_id WHERE t.id=$1").bind(ids[0]).fetch_one(&db.admin).await.expect("test operation succeeds");
     assert_eq!((step.as_str(), timer.as_str()), ("cancelled", "cancelled"));
     assert!(matches!(
         cancel_run(&db.app, &clock, RunId(run), &Actor::System, "requested")
             .await
-            .unwrap(),
+            .expect("test operation succeeds"),
         CancelOutcome::AlreadyTerminal
     ));
 }
@@ -166,8 +192,8 @@ async fn cancel_deadline_forces_cancelled() {
     let cfg = ClaimConfig::default();
     let claim = claim_next(&db.app, &clock, "cancel-test", &cfg)
         .await
-        .unwrap()
-        .unwrap();
+        .expect("test operation succeeds")
+        .expect("test operation succeeds");
     let reference = ClaimRef {
         step_id: claim.step_id,
         fencing_token: claim.fencing_token,
@@ -175,23 +201,30 @@ async fn cancel_deadline_forces_cancelled() {
     assert!(matches!(
         cancel_run(&db.app, &clock, claim.run_id, &Actor::System, "stop")
             .await
-            .unwrap(),
+            .expect("test operation succeeds"),
         CancelOutcome::Requested { cancelling: true }
     ));
     assert!(
         heartbeat(&db.app, &clock, &reference, &cfg)
             .await
-            .unwrap()
+            .expect("test operation succeeds")
             .cancel_requested
     );
     clock.advance(Duration::milliseconds(59_999));
-    assert!(enforce_deadlines(&db.app, &clock).await.unwrap().is_empty());
+    assert!(
+        enforce_deadlines(&db.app, &clock)
+            .await
+            .expect("test operation succeeds")
+            .is_empty()
+    );
     clock.advance(Duration::milliseconds(1));
     assert_eq!(
-        enforce_deadlines(&db.app, &clock).await.unwrap(),
+        enforce_deadlines(&db.app, &clock)
+            .await
+            .expect("test operation succeeds"),
         vec![claim.run_id]
     );
-    let state: (String, String, String) = sqlx::query_as("SELECT r.status::text,s.status::text,a.status::text FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id JOIN olympus.attempt a ON a.step_id=s.id WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.unwrap();
+    let state: (String, String, String) = sqlx::query_as("SELECT r.status::text,s.status::text,a.status::text FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id JOIN olympus.attempt a ON a.step_id=s.id WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.expect("test operation succeeds");
     assert_eq!(
         (state.0.as_str(), state.1.as_str(), state.2.as_str()),
         ("cancelled", "cancelled", "cancelled")
@@ -231,14 +264,14 @@ async fn signal_fixture(
         &Actor::System,
     )
     .await
-    .unwrap();
+    .expect("test operation succeeds");
     let mut graph = WorkflowGraph::default_graph();
     if is_wait {
         let node = graph
             .nodes
             .iter_mut()
             .find(|node| node.key == "approval")
-            .unwrap();
+            .expect("test operation succeeds");
         node.kind = NodeKind::Wait;
         node.config = if timer_wait {
             serde_json::json!({"delay_ms":1000})
@@ -248,16 +281,16 @@ async fn signal_fixture(
     }
     publish_revision(&db.app, &clock, project, "default", &graph, &Actor::System)
         .await
-        .unwrap();
+        .expect("test operation succeeds");
     let task = TaskId(new_id());
-    sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, title, created_at, updated_at) VALUES ($1,$2,'T-1','Task',now(),now())").bind(task.0).bind(project.0).execute(&db.admin).await.unwrap();
+    sqlx::query("INSERT INTO olympus.task (id, project_id, task_key, title, created_at, updated_at) VALUES ($1,$2,'T-1','Task',now(),now())").bind(task.0).bind(project.0).execute(&db.admin).await.expect("test operation succeeds");
     let output = start_run(&db.app, &clock, StartRunCommand {
-        project_id: project, task_id: task, request_key: RequestKey::try_from("signal-test").unwrap(), expected_task_revision: 1,
+        project_id: project, task_id: task, request_key: RequestKey::try_from("signal-test").expect("test operation succeeds"), expected_task_revision: 1,
         workflow_key: "default".into(), expected_workflow_revision: None, source_revision: "a".repeat(40),
-        role_policy: serde_json::from_value(serde_json::json!({"schema_version":1,"roles":{}})).unwrap(),
-        budget: serde_json::from_value(serde_json::json!({"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null})).unwrap(),
-        route: serde_json::from_value(serde_json::json!({"schema_version":1,"kind":"production_only","targets":["production"]})).unwrap(), actor: Actor::System,
-    }).await.unwrap();
+        role_policy: serde_json::from_value(serde_json::json!({"schema_version":1,"roles":{}})).expect("test operation succeeds"),
+        budget: serde_json::from_value(serde_json::json!({"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null})).expect("test operation succeeds"),
+        route: serde_json::from_value(serde_json::json!({"schema_version":1,"kind":"production_only","targets":["production"]})).expect("test operation succeeds"), actor: Actor::System,
+    }).await.expect("test operation succeeds");
     (db, clock, project, output.run.id)
 }
 
@@ -281,35 +314,38 @@ async fn early_callback_is_consumed_when_wait_begins() {
         source: Actor::Machine("github-oidc:org/repo".into()),
         payload: serde_json::json!({"status":"success"}),
     };
-    let signal_id = match record_signal(&db.app, &clock, make_signal()).await.unwrap() {
+    let signal_id = match record_signal(&db.app, &clock, make_signal())
+        .await
+        .expect("test operation succeeds")
+    {
         SignalOutcome::Recorded {
             signal_id,
             consumed: false,
         } => signal_id,
         other => panic!("expected unconsumed signal, got {other:?}"),
     };
-    let row: (String, String) = sqlx::query_as("SELECT i.state::text,s.status::text FROM olympus.signal i JOIN olympus.step s ON s.run_id=i.run_id AND s.node_key=i.node_key WHERE i.id=$1").bind(signal_id.0).fetch_one(&db.admin).await.unwrap();
+    let row: (String, String) = sqlx::query_as("SELECT i.state::text,s.status::text FROM olympus.signal i JOIN olympus.step s ON s.run_id=i.run_id AND s.node_key=i.node_key WHERE i.id=$1").bind(signal_id.0).fetch_one(&db.admin).await.expect("test operation succeeds");
     assert_eq!((row.0.as_str(), row.1.as_str()), ("received", "pending"));
     assert!(
-        matches!(record_signal(&db.app, &clock, make_signal()).await.unwrap(), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
+        matches!(record_signal(&db.app, &clock, make_signal()).await.expect("test operation succeeds"), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
     );
-    sqlx::query("UPDATE olympus.step SET status=CASE WHEN node_key='approval' THEN 'ready'::olympus.step_status ELSE 'pending'::olympus.step_status END WHERE run_id=$1").bind(run.0).execute(&db.admin).await.unwrap();
+    sqlx::query("UPDATE olympus.step SET status=CASE WHEN node_key='approval' THEN 'ready'::olympus.step_status ELSE 'pending'::olympus.step_status END WHERE run_id=$1").bind(run.0).execute(&db.admin).await.expect("test operation succeeds");
     let claim = claim_next(&db.app, &clock, "wait-test", &ClaimConfig::default())
         .await
-        .unwrap()
-        .unwrap();
+        .expect("test operation succeeds")
+        .expect("test operation succeeds");
     assert_eq!(claim.node_key, "approval");
-    let mut conn = db.app.acquire().await.unwrap();
+    let mut conn = db.app.acquire().await.expect("test operation succeeds");
     assert!(
-        matches!(begin_wait(&mut conn, &clock, &claim).await.unwrap(), BeginWait::Consumed { signal_id: id, .. } if id == signal_id)
+        matches!(begin_wait(&mut conn, &clock, &claim).await.expect("test operation succeeds"), BeginWait::Consumed { signal_id: id, .. } if id == signal_id)
     );
-    let (signal, step, timers): (String, String, i64) = sqlx::query_as("SELECT i.state::text,s.status::text,(SELECT count(*) FROM olympus.timer WHERE step_id=s.id AND state='pending') FROM olympus.signal i JOIN olympus.step s ON s.run_id=i.run_id AND s.node_key=i.node_key WHERE i.id=$1").bind(signal_id.0).fetch_one(&db.admin).await.unwrap();
+    let (signal, step, timers): (String, String, i64) = sqlx::query_as("SELECT i.state::text,s.status::text,(SELECT count(*) FROM olympus.timer WHERE step_id=s.id AND state='pending') FROM olympus.signal i JOIN olympus.step s ON s.run_id=i.run_id AND s.node_key=i.node_key WHERE i.id=$1").bind(signal_id.0).fetch_one(&db.admin).await.expect("test operation succeeds");
     assert_eq!(
         (signal.as_str(), step.as_str(), timers),
         ("consumed", "succeeded", 0)
     );
     assert!(
-        matches!(record_signal(&db.app, &clock, make_signal()).await.unwrap(), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
+        matches!(record_signal(&db.app, &clock, make_signal()).await.expect("test operation succeeds"), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
     );
 }
 
@@ -375,28 +411,33 @@ async fn rejected_callbacks_are_audited_without_inbox_rows() {
             },
         )
         .await;
-        let matches_reason = match (expected, result) {
+        let matches_reason = matches!(
+            (expected, result),
             (
                 "unknown_correlation",
                 Err(SignalError::Rejected(RejectReason::UnknownCorrelation)),
-            )
-            | ("foreign_project", Err(SignalError::Rejected(RejectReason::ForeignProject)))
-            | ("unknown_node", Err(SignalError::Rejected(RejectReason::UnknownNode)))
-            | ("wrong_node_kind", Err(SignalError::Rejected(RejectReason::WrongNodeKind)))
-            | (
+            ) | (
+                "foreign_project",
+                Err(SignalError::Rejected(RejectReason::ForeignProject))
+            ) | (
+                "unknown_node",
+                Err(SignalError::Rejected(RejectReason::UnknownNode))
+            ) | (
+                "wrong_node_kind",
+                Err(SignalError::Rejected(RejectReason::WrongNodeKind))
+            ) | (
                 "source_not_permitted",
                 Err(SignalError::Rejected(RejectReason::SourceNotPermitted)),
-            ) => true,
-            _ => false,
-        };
+            )
+        );
         assert!(matches_reason, "wrong rejection for {expected}");
-        let audit_count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.audit_event WHERE event_name='signal.signal.rejected' AND payload->>'reason'=$1").bind(expected).fetch_one(&db.admin).await.unwrap();
+        let audit_count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.audit_event WHERE event_name='signal.signal.rejected' AND payload->>'reason'=$1").bind(expected).fetch_one(&db.admin).await.expect("test operation succeeds");
         assert_eq!(audit_count, 1, "audit for {expected}");
     }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.signal")
         .fetch_one(&db.admin)
         .await
-        .unwrap();
+        .expect("test operation succeeds");
     assert_eq!(count, 0);
 }
 
@@ -407,32 +448,43 @@ async fn retry_timer_survives_reopening_all_pools() {
     db.app.close().await;
     db.migrator.close().await;
     db.admin.close().await;
-    let app = sqlx::PgPool::connect(&app_url).await.unwrap();
+    let app = sqlx::PgPool::connect(&app_url)
+        .await
+        .expect("test operation succeeds");
     clock.advance(Duration::milliseconds(1));
-    let fired = fire_due(&app, &clock, 100).await.unwrap();
+    let fired = fire_due(&app, &clock, 100)
+        .await
+        .expect("test operation succeeds");
     assert_eq!(fired.len(), 1);
     assert_eq!(fired[0].timer_id, ids[0]);
     assert!(matches!(fired[0].outcome, TimerOutcome::Resumed));
-    assert!(fire_due(&app, &clock, 100).await.unwrap().is_empty());
+    assert!(
+        fire_due(&app, &clock, 100)
+            .await
+            .expect("test operation succeeds")
+            .is_empty()
+    );
     app.close().await;
 }
 
 #[tokio::test]
 async fn locked_run_is_skipped_then_timer_revisited() {
     let (db, clock, ids) = retry_fixture(1).await;
-    let mut blocker = db.admin.begin().await.unwrap();
+    let mut blocker = db.admin.begin().await.expect("test operation succeeds");
     sqlx::query("SELECT r.id FROM olympus.run r JOIN olympus.timer t ON t.run_id=r.id WHERE t.id=$1 FOR UPDATE OF r")
-        .bind(ids[0]).fetch_one(&mut *blocker).await.unwrap();
+        .bind(ids[0]).fetch_one(&mut *blocker).await.expect("test operation succeeds");
     let skipped = tokio::time::timeout(
         std::time::Duration::from_secs(3),
         fire_due(&db.app, &clock, 100),
     )
     .await
     .expect("busy run should not hold the scheduler")
-    .unwrap();
+    .expect("test operation succeeds");
     assert!(skipped.is_empty());
-    blocker.commit().await.unwrap();
-    let fired = fire_due(&db.app, &clock, 100).await.unwrap();
+    blocker.commit().await.expect("test operation succeeds");
+    let fired = fire_due(&db.app, &clock, 100)
+        .await
+        .expect("test operation succeeds");
     assert_eq!(fired.len(), 1);
     assert_eq!(fired[0].timer_id, ids[0]);
 }
@@ -454,14 +506,14 @@ async fn cancel_versus_claim_never_loses_work() {
             .bind(step.0)
             .fetch_one(&db.admin)
             .await
-            .unwrap();
+            .expect("test operation succeeds");
         let (cancel, claimed) = tokio::join!(
             cancel_run(&db.app, &clock, RunId(run), &Actor::System, "race"),
             claim_next(&db.app, &clock, "race-worker", &cfg)
         );
-        cancel.unwrap();
-        let claimed = claimed.unwrap();
-        let states: (String, String) = sqlx::query_as("SELECT r.status::text,s.status::text FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id WHERE s.id=$1").bind(step.0).fetch_one(&db.admin).await.unwrap();
+        cancel.expect("test operation succeeds");
+        let claimed = claimed.expect("test operation succeeds");
+        let states: (String, String) = sqlx::query_as("SELECT r.status::text,s.status::text FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id WHERE s.id=$1").bind(step.0).fetch_one(&db.admin).await.expect("test operation succeeds");
         match claimed {
             None => assert_eq!(
                 (states.0.as_str(), states.1.as_str()),
@@ -480,13 +532,13 @@ async fn cancel_versus_claim_never_loses_work() {
                 assert!(
                     heartbeat(&db.app, &clock, &reference, &cfg)
                         .await
-                        .unwrap()
+                        .expect("test operation succeeds")
                         .cancel_requested
                 );
                 clock.advance(Duration::milliseconds(60_000));
                 olympus_core::workflow::cancel::enforce_deadlines(&db.app, &clock)
                     .await
-                    .unwrap();
+                    .expect("test operation succeeds");
             }
         }
     }
@@ -498,11 +550,11 @@ async fn claim_approval(
     run: olympus_core::ids::RunId,
 ) -> olympus_core::storage::claims::Claim {
     use olympus_core::storage::claims::{ClaimConfig, claim_next};
-    sqlx::query("UPDATE olympus.step SET status=CASE WHEN node_key='approval' THEN 'ready'::olympus.step_status ELSE 'pending'::olympus.step_status END WHERE run_id=$1").bind(run.0).execute(&db.admin).await.unwrap();
+    sqlx::query("UPDATE olympus.step SET status=CASE WHEN node_key='approval' THEN 'ready'::olympus.step_status ELSE 'pending'::olympus.step_status END WHERE run_id=$1").bind(run.0).execute(&db.admin).await.expect("test operation succeeds");
     let claim = claim_next(&db.app, clock, "wait-test", &ClaimConfig::default())
         .await
-        .unwrap()
-        .unwrap();
+        .expect("test operation succeeds")
+        .expect("test operation succeeds");
     assert_eq!(claim.node_key, "approval");
     claim
 }
@@ -524,15 +576,19 @@ async fn approval_resumes_run_once_and_clears_pending_decision() {
     .bind(run.0)
     .fetch_one(&db.admin)
     .await
-    .unwrap();
+    .expect("test operation succeeds");
     let claim = claim_approval(&db, &clock, run).await;
-    let mut conn = db.app.acquire().await.unwrap();
+    let mut conn = db.app.acquire().await.expect("test operation succeeds");
     assert!(matches!(
-        begin_wait(&mut conn, &clock, &claim).await.unwrap(),
+        begin_wait(&mut conn, &clock, &claim)
+            .await
+            .expect("test operation succeeds"),
         BeginWait::Waiting
     ));
     drop(conn);
-    let decisions = pending_decisions(&db.app, project).await.unwrap();
+    let decisions = pending_decisions(&db.app, project)
+        .await
+        .expect("test operation succeeds");
     assert_eq!(decisions.len(), 1);
     assert_eq!(decisions[0].step_id, claim.step_id);
     assert_eq!(decisions[0].approval_scope.as_deref(), Some("production"));
@@ -547,25 +603,28 @@ async fn approval_resumes_run_once_and_clears_pending_decision() {
         source: owner.clone(),
         payload: serde_json::json!({"decision":"approved"}),
     };
-    let signal_id = match record_signal(&db.app, &clock, make_signal()).await.unwrap() {
+    let signal_id = match record_signal(&db.app, &clock, make_signal())
+        .await
+        .expect("test operation succeeds")
+    {
         SignalOutcome::Recorded {
             signal_id,
             consumed: true,
         } => signal_id,
         other => panic!("expected consumed approval: {other:?}"),
     };
-    let counts: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT count(*) FROM olympus.approval WHERE run_id=$1),(SELECT count(*) FROM olympus.step WHERE run_id=$1 AND node_key='deploy' AND status='ready'),(SELECT count(*) FROM olympus.execution_history WHERE run_id=$1)").bind(run.0).fetch_one(&db.admin).await.unwrap();
+    let counts: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT count(*) FROM olympus.approval WHERE run_id=$1),(SELECT count(*) FROM olympus.step WHERE run_id=$1 AND node_key='deploy' AND status='ready'),(SELECT count(*) FROM olympus.execution_history WHERE run_id=$1)").bind(run.0).fetch_one(&db.admin).await.expect("test operation succeeds");
     assert_eq!((counts.0, counts.1), (1, 1));
     assert!(
         pending_decisions(&db.app, project)
             .await
-            .unwrap()
+            .expect("test operation succeeds")
             .is_empty()
     );
     assert!(
-        matches!(record_signal(&db.app, &clock, make_signal()).await.unwrap(), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
+        matches!(record_signal(&db.app, &clock, make_signal()).await.expect("test operation succeeds"), SignalOutcome::Duplicate { signal_id: id } if id == signal_id)
     );
-    let after: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT count(*) FROM olympus.approval WHERE run_id=$1),(SELECT count(*) FROM olympus.step WHERE run_id=$1 AND node_key='deploy' AND status='ready'),(SELECT count(*) FROM olympus.execution_history WHERE run_id=$1)").bind(run.0).fetch_one(&db.admin).await.unwrap();
+    let after: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT count(*) FROM olympus.approval WHERE run_id=$1),(SELECT count(*) FROM olympus.step WHERE run_id=$1 AND node_key='deploy' AND status='ready'),(SELECT count(*) FROM olympus.execution_history WHERE run_id=$1)").bind(run.0).fetch_one(&db.admin).await.expect("test operation succeeds");
     assert_eq!(after, counts);
     let actual: (Uuid, i32) = sqlx::query_as(
         "SELECT workflow_revision_id,semantics_version FROM olympus.run WHERE id=$1",
@@ -573,7 +632,7 @@ async fn approval_resumes_run_once_and_clears_pending_decision() {
     .bind(run.0)
     .fetch_one(&db.admin)
     .await
-    .unwrap();
+    .expect("test operation succeeds");
     assert_eq!(actual, revision);
 }
 
@@ -587,9 +646,11 @@ async fn callback_resumes_run_and_cancels_timeout() {
     };
     let (db, clock, project, run) = signal_fixture(true, false).await;
     let claim = claim_approval(&db, &clock, run).await;
-    let mut conn = db.app.acquire().await.unwrap();
+    let mut conn = db.app.acquire().await.expect("test operation succeeds");
     assert!(matches!(
-        begin_wait(&mut conn, &clock, &claim).await.unwrap(),
+        begin_wait(&mut conn, &clock, &claim)
+            .await
+            .expect("test operation succeeds"),
         BeginWait::Waiting
     ));
     drop(conn);
@@ -604,10 +665,12 @@ async fn callback_resumes_run_and_cancels_timeout() {
         payload: serde_json::json!({}),
     };
     assert!(matches!(
-        record_signal(&db.app, &clock, signal).await.unwrap(),
+        record_signal(&db.app, &clock, signal)
+            .await
+            .expect("test operation succeeds"),
         SignalOutcome::Recorded { consumed: true, .. }
     ));
-    let states: (String,String,String) = sqlx::query_as("SELECT s.status::text,t.state::text,d.status::text FROM olympus.step s JOIN olympus.timer t ON t.step_id=s.id JOIN olympus.step d ON d.run_id=s.run_id AND d.node_key='deploy' WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.unwrap();
+    let states: (String,String,String) = sqlx::query_as("SELECT s.status::text,t.state::text,d.status::text FROM olympus.step s JOIN olympus.timer t ON t.step_id=s.id JOIN olympus.step d ON d.run_id=s.run_id AND d.node_key='deploy' WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.expect("test operation succeeds");
     assert_eq!(
         (states.0.as_str(), states.1.as_str(), states.2.as_str()),
         ("succeeded", "cancelled", "ready")
@@ -619,19 +682,28 @@ async fn wait_timeout_fails_step_and_attempt() {
     use olympus_core::workflow::signals::{BeginWait, begin_wait};
     let (db, clock, _, run) = signal_fixture(true, false).await;
     let claim = claim_approval(&db, &clock, run).await;
-    let mut conn = db.app.acquire().await.unwrap();
+    let mut conn = db.app.acquire().await.expect("test operation succeeds");
     assert!(matches!(
-        begin_wait(&mut conn, &clock, &claim).await.unwrap(),
+        begin_wait(&mut conn, &clock, &claim)
+            .await
+            .expect("test operation succeeds"),
         BeginWait::Waiting
     ));
     drop(conn);
     clock.advance(Duration::milliseconds(899_999));
-    assert!(fire_due(&db.app, &clock, 100).await.unwrap().is_empty());
+    assert!(
+        fire_due(&db.app, &clock, 100)
+            .await
+            .expect("test operation succeeds")
+            .is_empty()
+    );
     clock.advance(Duration::milliseconds(1));
-    let fired = fire_due(&db.app, &clock, 100).await.unwrap();
+    let fired = fire_due(&db.app, &clock, 100)
+        .await
+        .expect("test operation succeeds");
     assert_eq!(fired.len(), 1);
     assert!(matches!(fired[0].outcome, TimerOutcome::Settled));
-    let state: (String,String,i64) = sqlx::query_as("SELECT s.status::text,a.status::text,(SELECT count(*) FROM olympus.finding f WHERE f.step_id=s.id AND f.kind='wait_timeout') FROM olympus.step s JOIN olympus.attempt a ON a.step_id=s.id WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.unwrap();
+    let state: (String,String,i64) = sqlx::query_as("SELECT s.status::text,a.status::text,(SELECT count(*) FROM olympus.finding f WHERE f.step_id=s.id AND f.kind='wait_timeout') FROM olympus.step s JOIN olympus.attempt a ON a.step_id=s.id WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.expect("test operation succeeds");
     assert_eq!(
         (state.0.as_str(), state.1.as_str(), state.2),
         ("failed", "failed", 1)
@@ -647,34 +719,46 @@ async fn waiting_step_releases_agent_slot() {
     let (db, clock, _, run) = signal_fixture(false, false).await;
     let work = claim_next(&db.app, &clock, "agent", &ClaimConfig::default())
         .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(active_agent_slots(&db.app).await.unwrap(), 1);
+        .expect("test operation succeeds")
+        .expect("test operation succeeds");
+    assert_eq!(
+        active_agent_slots(&db.app)
+            .await
+            .expect("test operation succeeds"),
+        1
+    );
     sqlx::query("UPDATE olympus.attempt SET status='succeeded', finished_at=$2 WHERE id=$1")
         .bind(work.attempt_id.0)
         .bind(clock.now())
         .execute(&db.admin)
         .await
-        .unwrap();
+        .expect("test operation succeeds");
     sqlx::query("UPDATE olympus.step SET status='succeeded',lease_expires_at=NULL WHERE id=$1")
         .bind(work.step_id.0)
         .execute(&db.admin)
         .await
-        .unwrap();
+        .expect("test operation succeeds");
     let claim = claim_approval(&db, &clock, run).await;
-    let mut conn = db.app.acquire().await.unwrap();
+    let mut conn = db.app.acquire().await.expect("test operation succeeds");
     assert!(matches!(
-        begin_wait(&mut conn, &clock, &claim).await.unwrap(),
+        begin_wait(&mut conn, &clock, &claim)
+            .await
+            .expect("test operation succeeds"),
         BeginWait::Waiting
     ));
     drop(conn);
-    assert_eq!(active_agent_slots(&db.app).await.unwrap(), 0);
+    assert_eq!(
+        active_agent_slots(&db.app)
+            .await
+            .expect("test operation succeeds"),
+        0
+    );
     let lease_cleared: bool =
         sqlx::query_scalar("SELECT lease_expires_at IS NULL FROM olympus.step WHERE id=$1")
             .bind(claim.step_id.0)
             .fetch_one(&db.admin)
             .await
-            .unwrap();
+            .expect("test operation succeeds");
     assert!(lease_cleared);
 }
 
@@ -688,11 +772,13 @@ async fn timer_survives_restart_and_fires_once() {
     .bind(run.0)
     .fetch_one(&db.admin)
     .await
-    .unwrap();
+    .expect("test operation succeeds");
     let claim = claim_approval(&db, &clock, run).await;
-    let mut conn = db.app.acquire().await.unwrap();
+    let mut conn = db.app.acquire().await.expect("test operation succeeds");
     assert!(matches!(
-        begin_wait(&mut conn, &clock, &claim).await.unwrap(),
+        begin_wait(&mut conn, &clock, &claim)
+            .await
+            .expect("test operation succeeds"),
         BeginWait::Waiting
     ));
     drop(conn);
@@ -700,15 +786,29 @@ async fn timer_survives_restart_and_fires_once() {
     db.app.close().await;
     db.migrator.close().await;
     db.admin.close().await;
-    let app = sqlx::PgPool::connect(&app_url).await.unwrap();
+    let app = sqlx::PgPool::connect(&app_url)
+        .await
+        .expect("test operation succeeds");
     clock.advance(Duration::milliseconds(999));
-    assert!(fire_due(&app, &clock, 100).await.unwrap().is_empty());
+    assert!(
+        fire_due(&app, &clock, 100)
+            .await
+            .expect("test operation succeeds")
+            .is_empty()
+    );
     clock.advance(Duration::milliseconds(1));
-    let fired = fire_due(&app, &clock, 100).await.unwrap();
+    let fired = fire_due(&app, &clock, 100)
+        .await
+        .expect("test operation succeeds");
     assert_eq!(fired.len(), 1);
     assert!(matches!(fired[0].outcome, TimerOutcome::Settled));
-    assert!(fire_due(&app, &clock, 100).await.unwrap().is_empty());
-    let state: (String,String) = sqlx::query_as("SELECT s.status::text,d.status::text FROM olympus.step s JOIN olympus.step d ON d.run_id=s.run_id AND d.node_key='deploy' WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&app).await.unwrap();
+    assert!(
+        fire_due(&app, &clock, 100)
+            .await
+            .expect("test operation succeeds")
+            .is_empty()
+    );
+    let state: (String,String) = sqlx::query_as("SELECT s.status::text,d.status::text FROM olympus.step s JOIN olympus.step d ON d.run_id=s.run_id AND d.node_key='deploy' WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&app).await.expect("test operation succeeds");
     assert_eq!((state.0.as_str(), state.1.as_str()), ("succeeded", "ready"));
     let actual: (Uuid, i32) = sqlx::query_as(
         "SELECT workflow_revision_id,semantics_version FROM olympus.run WHERE id=$1",
@@ -716,7 +816,7 @@ async fn timer_survives_restart_and_fires_once() {
     .bind(run.0)
     .fetch_one(&app)
     .await
-    .unwrap();
+    .expect("test operation succeeds");
     assert_eq!(actual, pinned);
     app.close().await;
 }
@@ -737,8 +837,8 @@ async fn cancel_preserves_completed_evidence() {
     let (db, clock, project, run) = signal_fixture(false, false).await;
     let work = claim_next(&db.app, &clock, "agent", &ClaimConfig::default())
         .await
-        .unwrap()
-        .unwrap();
+        .expect("test operation succeeds")
+        .expect("test operation succeeds");
     let receipt = StepReceipt {
         claim: ClaimRef {
             step_id: work.step_id,
@@ -753,11 +853,13 @@ async fn cancel_preserves_completed_evidence() {
     };
     commit_result(&db.app, &clock, &Actor::System, receipt)
         .await
-        .unwrap();
-    sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,'fixture','info','keep',$5)").bind(new_id()).bind(project.0).bind(run.0).bind(work.step_id.0).bind(clock.now()).execute(&db.admin).await.unwrap();
+        .expect("test operation succeeds");
+    sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,'fixture','info','keep',$5)").bind(new_id()).bind(project.0).bind(run.0).bind(work.step_id.0).bind(clock.now()).execute(&db.admin).await.expect("test operation succeeds");
     let claim = claim_approval(&db, &clock, run).await;
-    let mut conn = db.app.acquire().await.unwrap();
-    begin_wait(&mut conn, &clock, &claim).await.unwrap();
+    let mut conn = db.app.acquire().await.expect("test operation succeeds");
+    begin_wait(&mut conn, &clock, &claim)
+        .await
+        .expect("test operation succeeds");
     drop(conn);
     record_signal(
         &db.app,
@@ -774,7 +876,7 @@ async fn cancel_preserves_completed_evidence() {
         },
     )
     .await
-    .unwrap();
+    .expect("test operation succeeds");
     let queries = [
         "SELECT to_jsonb(t) FROM olympus.step_receipt t WHERE run_id=$1",
         "SELECT to_jsonb(t) FROM olympus.step_receipt_artifact t WHERE receipt_id IN (SELECT id FROM olympus.step_receipt WHERE run_id=$1)",
@@ -788,7 +890,7 @@ async fn cancel_preserves_completed_evidence() {
             .bind(run.0)
             .fetch_all(&db.admin)
             .await
-            .unwrap();
+            .expect("test operation succeeds");
         assert!(
             !rows.is_empty(),
             "fixture must include evidence for {query}"
@@ -797,13 +899,13 @@ async fn cancel_preserves_completed_evidence() {
     }
     cancel_run(&db.app, &clock, run, &Actor::System, "stop")
         .await
-        .unwrap();
+        .expect("test operation succeeds");
     for (query, expected) in queries.into_iter().zip(before) {
         let after: Vec<serde_json::Value> = sqlx::query_scalar(query)
             .bind(run.0)
             .fetch_all(&db.admin)
             .await
-            .unwrap();
+            .expect("test operation succeeds");
         for row in expected {
             assert!(
                 after.contains(&row),
