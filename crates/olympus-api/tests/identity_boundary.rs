@@ -1184,3 +1184,61 @@ async fn production_approval_requires_fresh_auth() {
         }
     }
 }
+
+#[tokio::test]
+async fn webhook_signature_and_delivery_replay_are_enforced() {
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    let db = TestDb::fresh().await;
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+        "OLYMPUS_GITHUB_WEBHOOK_SECRET" => Some("test-webhook-secret".into()),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let send = |signature: &'static str, delivery: &'static str, payload: &'static str| {
+        let router = router.clone();
+        async move {
+            router
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/webhooks/github")
+                        .header("host", "olympus.example.com")
+                        .header("x-github-delivery", delivery)
+                        .header("x-github-event", "pull_request")
+                        .header("x-hub-signature-256", signature)
+                        .body(Body::from(payload))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+        }
+    };
+    const SIG: &str = "sha256=805905938d918257d9a85bbcd78cc5dd600f6c706ebbc24f87e8c913585d6ea7";
+    assert_eq!(
+        send(SIG, "one", r#"{"action":"opened"}"#).await.status(),
+        StatusCode::ACCEPTED
+    );
+    let duplicate = send(SIG, "one", r#"{"action":"opened"}"#).await;
+    assert_eq!(duplicate.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(duplicate.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["status"], "duplicate");
+    assert_eq!(
+        send(SIG, "two", "{ \"action\": \"opened\" }")
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM webhook_delivery")
+        .fetch_one(&db.app)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
