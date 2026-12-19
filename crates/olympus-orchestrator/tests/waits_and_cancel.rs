@@ -1524,3 +1524,59 @@ async fn reclaim_skips_blocked_run_before_applying_batch_limit() {
     let states: (String,String) = sqlx::query_as("SELECT (SELECT status::text FROM olympus.step WHERE id=$1),(SELECT status::text FROM olympus.step WHERE id=$2)").bind(blocked.step_id.0).bind(eligible.step_id.0).fetch_one(&db.admin).await.expect("states");
     assert_eq!((states.0.as_str(), states.1.as_str()), ("claimed", "ready"));
 }
+
+#[tokio::test]
+async fn timer_rechecks_due_and_state_after_candidate_scan() {
+    use olympus_core::workflow::timers::fire_due_with_scan_hook;
+    use std::{sync::Arc, time::Duration as StdDuration};
+    use tokio::sync::Notify;
+    for change_due in [true, false] {
+        let (db, clock, ids) = retry_fixture(1).await;
+        let scanned = Arc::new(Notify::new());
+        let resume = Arc::new(Notify::new());
+        let task_scanned = scanned.clone();
+        let task_resume = resume.clone();
+        let pool = db.app.clone();
+        let clock = Arc::new(clock);
+        let task_clock = clock.clone();
+        let task = tokio::spawn(async move {
+            fire_due_with_scan_hook(&pool, task_clock.as_ref(), 100, || async move {
+                task_scanned.notify_one();
+                task_resume.notified().await;
+            })
+            .await
+        });
+        tokio::time::timeout(StdDuration::from_secs(3), scanned.notified())
+            .await
+            .expect("candidate scan reached hook");
+        if change_due {
+            sqlx::query("UPDATE olympus.timer SET due_at=$2 WHERE id=$1")
+                .bind(ids[0])
+                .bind(clock.now() + Duration::seconds(60))
+                .execute(&db.admin)
+                .await
+                .expect("postpone timer");
+        } else {
+            sqlx::query("UPDATE olympus.timer SET state='cancelled' WHERE id=$1")
+                .bind(ids[0])
+                .execute(&db.admin)
+                .await
+                .expect("cancel timer");
+        }
+        resume.notify_one();
+        let fired = tokio::time::timeout(StdDuration::from_secs(3), task)
+            .await
+            .expect("worker finishes")
+            .expect("worker task")
+            .expect("fire due");
+        assert!(
+            fired.is_empty(),
+            "candidate changed after scan must be skipped"
+        );
+        let state: (String,String) = sqlx::query_as("SELECT t.state::text,s.status::text FROM olympus.timer t JOIN olympus.step s ON s.id=t.step_id WHERE t.id=$1").bind(ids[0]).fetch_one(&db.admin).await.expect("state");
+        assert_eq!(
+            (state.0.as_str(), state.1.as_str()),
+            (if change_due { "pending" } else { "cancelled" }, "blocked")
+        );
+    }
+}
