@@ -1577,7 +1577,7 @@ async fn github_oidc_pins_repository_ref_workflow_and_environment() {
     );
     let handle =
         tokio::spawn(async move { axum::serve(listener, server).await.expect("fake server") });
-    let pins = serde_json::json!([{"repository":"org/repo","git_ref":"refs/heads/main","workflow":"org/repo/.github/workflows/ci.yml@refs/heads/main","environment":"production","project_id":project.to_string()}]).to_string();
+    let pins = serde_json::json!([{"repository":"org/repo","git_ref":"refs/heads/main","workflow":"org/repo/.github/workflows/ci.yml@refs/heads/main","environment":"production","project_id":project.to_string()}, {"repository":"org/other","git_ref":"refs/heads/main","workflow":"org/repo/.github/workflows/ci.yml@refs/heads/main","environment":"production","project_id":project.to_string()}]).to_string();
     let config = AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("development".into()),
         "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
@@ -1626,6 +1626,24 @@ async fn github_oidc_pins_repository_ref_workflow_and_environment() {
         if case == "valid" {
             assert_eq!(status, StatusCode::ACCEPTED);
             assert!(value["signal_id"].is_string());
+            let send = |bearer: String| {
+                router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/machine/ci-results").header("host", "olympus.example.com").header("authorization", format!("Bearer {bearer}")).body(Body::from(serde_json::json!({"run_id":run,"node_key":"ci","correlation_id":"ci","payload":{}}).to_string())).unwrap())
+            };
+            for _ in 0..9 {
+                assert_eq!(send(token.clone()).await.unwrap().status(), StatusCode::OK);
+            }
+            let limited = send(token.clone()).await.unwrap();
+            assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+            assert!(limited.headers().get("retry-after").is_some());
+            let mut other_claims = claims.clone();
+            other_claims["repository"] = serde_json::json!("org/other");
+            let other = encode(
+                &header,
+                &other_claims,
+                &EncodingKey::from_rsa_pem(FAKE_RSA_PRIVATE_KEY.as_bytes()).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(send(other).await.unwrap().status(), StatusCode::OK);
         } else {
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{case}");
         }
