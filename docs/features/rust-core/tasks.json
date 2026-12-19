@@ -417,7 +417,9 @@
         "migrations/",
         "crates/olympus-api/src/main.rs",
         "crates/olympus-orchestrator/tests/workflow_transitions.rs",
-        "crates/olympus-orchestrator/tests/waits_and_cancel.rs"
+        "crates/olympus-orchestrator/tests/waits_and_cancel.rs",
+        "crates/olympus-api/tests/process.rs",
+        "crates/olympus-api/tests/identity_boundary.rs"
       ],
       "status": "in_progress",
       "file": "docs/features/rust-core/tasks/t8.md",
