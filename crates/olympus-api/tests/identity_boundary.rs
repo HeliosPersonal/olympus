@@ -2380,3 +2380,54 @@ async fn webhook_rate_limit_uses_trusted_proxy_source_and_ignores_spoofing() {
         StatusCode::TOO_MANY_REQUESTS
     );
 }
+
+#[tokio::test]
+async fn heartbeat_rate_limit_is_per_attempt() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use olympus_api::{
+        app::build_router_with_auth,
+        auth::{config::AuthConfig, machine::agent_token::mint_agent_token},
+    };
+    use olympus_core::ids::{AttemptId, new_id};
+    let db = TestDb::fresh().await;
+    let key = [42_u8; 32];
+    let config = AuthConfig::from_lookup(|name| match name {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_AGENT_TOKEN_KEY" => Some(STANDARD.encode(key)),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let attempt = AttemptId(new_id());
+    let other = AttemptId(new_id());
+    let send = |id| {
+        let token = mint_agent_token(
+            &key,
+            id,
+            1,
+            chrono::Utc::now() + chrono::Duration::minutes(5),
+        );
+        router.clone().oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/agent/attempts/{id}/heartbeat"))
+                .header("host", "olympus.example.com")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    for i in 0..20 {
+        assert_eq!(
+            send(attempt).await.unwrap().status(),
+            StatusCode::CONFLICT,
+            "{i}"
+        );
+    }
+    let limited = send(attempt).await.unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(limited.headers().get("retry-after").is_some());
+    assert_eq!(send(other).await.unwrap().status(), StatusCode::CONFLICT);
+}
