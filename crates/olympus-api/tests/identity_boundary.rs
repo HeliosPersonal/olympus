@@ -131,3 +131,105 @@ async fn logged_out_session_is_dead() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn post_without_csrf_is_403() {
+    let (_db, router) = session_fixture(false).await;
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/logout")
+                .header("host", "olympus.example.com")
+                .header("origin", "https://olympus.example.com")
+                .header("cookie", "olympus_session=test-session-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn post_with_foreign_origin_is_403() {
+    let (_db, router) = session_fixture(false).await;
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/logout")
+                .header("host", "olympus.example.com")
+                .header("origin", "https://attacker.example")
+                .header("x-csrf-token", "csrf-fixture")
+                .header("cookie", "olympus_session=test-session-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn get_on_state_changing_path_is_405() {
+    let (_db, router) = session_fixture(false).await;
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/logout")
+                .header("host", "olympus.example.com")
+                .header("cookie", "olympus_session=test-session-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
+async fn active_session_returns_member() {
+    let (_db, router) = session_fixture(false).await;
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/session")
+                .header("host", "olympus.example.com")
+                .header("cookie", "olympus_session=test-session-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["state"], "member");
+    assert_eq!(json["member"]["id"], "00000000-0000-0000-0000-000000000001");
+    assert_eq!(json["csrf_token"], "csrf-fixture");
+}
+
+#[tokio::test]
+async fn member_mapping_requires_issuer_and_subject() {
+    use olympus_api::auth::session::lookup_member;
+    let (db, _router) = session_fixture(false).await;
+    let found = lookup_member(&db.app, "https://issuer.example", "subject")
+        .await
+        .unwrap();
+    assert!(found.is_some());
+    assert!(
+        lookup_member(&db.app, "https://other.example", "subject")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        lookup_member(&db.app, "https://issuer.example", "other")
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
