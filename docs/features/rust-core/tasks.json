@@ -351,13 +351,18 @@
         "crates/olympus-api/Cargo.toml",
         "crates/olympus-api/src/lib.rs",
         "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/main.rs",
         "crates/olympus-api/src/auth/",
         "crates/olympus-api/src/routes/",
         "crates/olympus-api/tests/identity_boundary.rs",
         "crates/olympus-core/src/storage/",
-        "migrations/"
+        "migrations/",
+        "Cargo.toml",
+        "crates/olympus-api/tests/process.rs",
+        "crates/olympus-api/tests/start_run_route.rs",
+        "crates/olympus-core/tests/postgres_schema.rs"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t7.md",
       "dod": "Run identity_boundary with fake Keycloak or OIDC fixtures for wrong issuer, audience and subject, observer mutation, cross-project read, stale session, spoofed headers and human-to-machine route calls. Live Cloudflare and Keycloak checks remain rollout work. Add stale `auth_time`, cross-site POST, missing Access token, OIDC claims for another repository or ref, a replayed webhook delivery, an oversized body, concurrent first-owner claims and revoked role cases. Record actual evidence and close after independent review.",
       "agents": [

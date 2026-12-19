@@ -3,13 +3,110 @@ use axum::routing::get;
 
 use crate::app::AppState;
 
+mod auth;
+pub mod decisions;
 mod health;
+pub(crate) mod machine;
+mod members;
 mod runs;
+
+/// Authentication boundary applied to each API route.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RouteClass {
+    Human,
+    Machine,
+    HumanOrAgentToken,
+}
+
+pub fn route_class(path: &str) -> RouteClass {
+    match path {
+        "/api/v1/webhooks/github"
+        | "/api/v1/machine/ci-results"
+        | "/api/v1/agent/attempts/{attempt_id}/heartbeat" => RouteClass::Machine,
+        "/healthz"
+        | "/readyz"
+        | "/api/v1/auth/session"
+        | "/api/v1/auth/login"
+        | "/api/v1/auth/callback"
+        | "/api/v1/auth/logout"
+        | "/api/v1/auth/claim-owner"
+        | "/api/v1/members"
+        | "/api/v1/members/{member_id}/revoke"
+        | "/api/v1/members/{member_id}/role"
+        | "/api/v1/projects/{project_id}/runs"
+        | "/api/v1/projects/{project_id}/runs/{run_id}"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/steps/{node_key}/decision" => {
+            RouteClass::Human
+        }
+        // Unknown routes fail closed under the human boundary.
+        _ => RouteClass::Human,
+    }
+}
+
+pub fn request_class(request: &axum::extract::Request) -> RouteClass {
+    let path = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .map(axum::extract::MatchedPath::as_str)
+        .unwrap_or(request.uri().path());
+    let class = route_class(path);
+    if class == RouteClass::HumanOrAgentToken {
+        let bearer = request
+            .headers()
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("Bearer v1."));
+        if bearer {
+            return RouteClass::Machine;
+        }
+        return RouteClass::Human;
+    }
+    class
+}
 
 /// Routes owned by this crate. Every path must stay under `/healthz`, `/readyz` or `/api/v1/`.
 pub fn router() -> Router<AppState> {
-    Router::new().route("/healthz", get(health::healthz)).route(
-        "/api/v1/projects/{project_id}/runs",
-        axum::routing::post(runs::start),
-    )
+    Router::new()
+        .route("/api/v1/auth/session", get(auth::session))
+        .route("/api/v1/auth/login", get(auth::login))
+        .route("/api/v1/auth/callback", get(auth::callback))
+        .route("/api/v1/auth/logout", axum::routing::post(auth::logout))
+        .route(
+            "/api/v1/auth/claim-owner",
+            axum::routing::post(auth::claim_owner),
+        )
+        .route("/api/v1/members", axum::routing::post(members::create))
+        .route(
+            "/api/v1/members/{member_id}/revoke",
+            axum::routing::post(members::revoke),
+        )
+        .route(
+            "/api/v1/members/{member_id}/role",
+            axum::routing::post(members::change_role),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}",
+            get(runs::read),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/steps/{node_key}/decision",
+            axum::routing::post(decisions::decide),
+        )
+        .route(
+            "/api/v1/webhooks/github",
+            axum::routing::post(machine::webhook),
+        )
+        .route(
+            "/api/v1/machine/ci-results",
+            axum::routing::post(machine::ci_results),
+        )
+        .route(
+            "/api/v1/agent/attempts/{attempt_id}/heartbeat",
+            axum::routing::post(machine::heartbeat),
+        )
+        .route("/healthz", get(health::healthz))
+        .route(
+            "/api/v1/projects/{project_id}/runs",
+            axum::routing::post(runs::start),
+        )
 }
