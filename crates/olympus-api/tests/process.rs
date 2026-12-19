@@ -23,6 +23,7 @@ const POLL: Duration = Duration::from_millis(50);
 /// shutdown is always tested through SIGTERM.
 struct Server {
     child: Child,
+    _artifact_root: tempfile::TempDir,
 }
 
 impl Drop for Server {
@@ -35,15 +36,20 @@ impl Drop for Server {
 }
 
 fn spawn_api(bind: &str) -> Server {
+    let artifact_root = tempfile::TempDir::new().expect("artifact root");
     let child = Command::new(env!("CARGO_BIN_EXE_olympus-api"))
         .env("OLYMPUS_API_BIND", bind)
         .env("OLYMPUS_ENV", "development")
         .env("OLYMPUS_ALLOWED_HOSTS", "localhost")
+        .env("OLYMPUS_ARTIFACT_ROOT", artifact_root.path())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
         .expect("olympus-api must spawn");
-    Server { child }
+    Server {
+        child,
+        _artifact_root: artifact_root,
+    }
 }
 
 /// Reads the first stdout line within 5 s. The reader keeps draining stdout
@@ -144,5 +150,30 @@ fn api_exits_zero_on_sigterm() {
         status.code(),
         Some(0),
         "olympus-api must exit 0 after SIGTERM, got {status:?}"
+    );
+}
+
+#[test]
+fn api_exits_nonzero_when_artifact_root_is_missing() {
+    let output = Command::new(env!("CARGO_BIN_EXE_olympus-api"))
+        .env("OLYMPUS_API_BIND", "127.0.0.1:0")
+        .env("OLYMPUS_ENV", "development")
+        .env("OLYMPUS_ALLOWED_HOSTS", "localhost")
+        .env_remove("OLYMPUS_ARTIFACT_ROOT")
+        .stdin(Stdio::null())
+        .output()
+        .expect("olympus-api must run");
+    assert!(
+        !output.status.success(),
+        "startup must fail without an artifact root"
+    );
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        text.contains("OLYMPUS_ARTIFACT_ROOT"),
+        "message was: {text}"
     );
 }

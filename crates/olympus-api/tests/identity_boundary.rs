@@ -2464,10 +2464,12 @@ fn production_process_starts_with_attested_configuration() {
         sync::mpsc,
         time::Duration,
     };
+    let artifact_root = tempfile::TempDir::new().expect("artifact root");
     let mut command = Command::new(env!("CARGO_BIN_EXE_olympus-api"));
     command
         .env_clear()
         .env("OLYMPUS_ENV", "production")
+        .env("OLYMPUS_ARTIFACT_ROOT", artifact_root.path())
         .env("OLYMPUS_API_BIND", "127.0.0.1:0")
         .env(
             "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION",

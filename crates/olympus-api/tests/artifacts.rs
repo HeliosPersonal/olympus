@@ -1475,15 +1475,26 @@ async fn agent_upload_with_stale_fence_is_409() {
         .expect("reclaim")
         .is_empty()
     );
-    let second = claim_next(
-        &w.db.app,
-        &SystemClock,
-        "new-worker",
-        &ClaimConfig::default(),
-    )
-    .await
-    .expect("claim")
-    .expect("re-claim");
+    // The other project's ready step may be claimed first; keep claiming until
+    // the reclaimed step of this project comes back.
+    let mut second = None;
+    for _ in 0..3 {
+        let claim = claim_next(
+            &w.db.app,
+            &SystemClock,
+            "new-worker",
+            &ClaimConfig::default(),
+        )
+        .await
+        .expect("claim")
+        .expect("re-claim");
+        if claim.step_id == w.claim.step_id {
+            second = Some(claim);
+            break;
+        }
+    }
+    let second = second.expect("the reclaimed step must be claimed again");
+    assert_eq!(second.step_id, w.claim.step_id);
     let resp = w
         .max_upload(&Who::Agent(old_token), w.base_headers("x.txt"), b"data")
         .await;
