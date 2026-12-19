@@ -390,3 +390,57 @@ async fn rejected_callbacks_are_audited_without_inbox_rows() {
         .unwrap();
     assert_eq!(count, 0);
 }
+
+#[tokio::test]
+async fn retry_timer_survives_reopening_all_pools() {
+    let (db, clock, ids) = retry_fixture(1).await;
+    let app_url = db.url_for("olympus_app", &db.name);
+    db.app.close().await;
+    db.migrator.close().await;
+    db.admin.close().await;
+    let app = sqlx::PgPool::connect(&app_url).await.unwrap();
+    clock.advance(Duration::milliseconds(1));
+    let fired = fire_due(&app, &clock, 100).await.unwrap();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].timer_id, ids[0]);
+    assert!(matches!(fired[0].outcome, TimerOutcome::Resumed));
+    assert!(fire_due(&app, &clock, 100).await.unwrap().is_empty());
+    app.close().await;
+}
+
+#[tokio::test]
+async fn timer_due_state_is_rechecked_after_run_lock() {
+    use std::sync::Arc;
+    let (db, clock, ids) = retry_fixture(1).await;
+    let mut blocker = db.admin.begin().await.unwrap();
+    sqlx::query("SELECT r.id FROM olympus.run r JOIN olympus.timer t ON t.run_id=r.id WHERE t.id=$1 FOR UPDATE OF r")
+        .bind(ids[0]).fetch_one(&mut *blocker).await.unwrap();
+    let pool = db.app.clone();
+    let clock = Arc::new(clock);
+    let worker_clock = clock.clone();
+    let worker = tokio::spawn(async move { fire_due(&pool, worker_clock.as_ref(), 100).await });
+    let waiting = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM pg_stat_activity WHERE datname=$1 AND wait_event_type='Lock' AND query ILIKE '%olympus.run%'")
+                .bind(&db.name).fetch_one(&db.admin).await.unwrap();
+            if count > 0 { break; }
+            tokio::task::yield_now().await;
+        }
+    }).await;
+    assert!(waiting.is_ok(), "timer worker never waited for run lock");
+    sqlx::query("UPDATE olympus.timer SET due_at=$2 WHERE id=$1")
+        .bind(ids[0])
+        .bind(clock.now() + Duration::seconds(60))
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    blocker.commit().await.unwrap();
+    let result = worker.await.unwrap().unwrap();
+    assert!(result.is_empty(), "candidate no longer due must be skipped");
+    let state: String = sqlx::query_scalar("SELECT state::text FROM olympus.timer WHERE id=$1")
+        .bind(ids[0])
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    assert_eq!(state, "pending");
+}
