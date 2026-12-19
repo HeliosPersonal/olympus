@@ -663,3 +663,50 @@ async fn role_change_is_audited() {
     assert!(payload.get("old").is_some(), "{payload}");
     assert!(payload.get("new").is_some(), "{payload}");
 }
+
+#[tokio::test]
+async fn login_rejects_external_return_to() {
+    let (_db, router) = session_fixture(false).await;
+    for value in ["%2F%2Fevil.example", "https%3A%2F%2Fevil.example"] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/auth/login?return_to={value}"))
+                    .header("host", "olympus.example.com")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"]["code"], "invalid_return_to");
+    }
+}
+
+#[tokio::test]
+async fn login_attempt_expires_after_600_seconds() {
+    let (db, router) = session_fixture(false).await;
+    sqlx::query("INSERT INTO login_attempt (state, nonce, code_verifier, return_to, reauth, created_at, expires_at) VALUES ('old-state', 'nonce', 'verifier', '/', false, now() - interval '601 seconds', now() - interval '1 second')")
+        .execute(&db.app).await.unwrap();
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/callback?code=fake&state=old-state")
+                .header("host", "olympus.example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["error"]["code"], "invalid_state");
+}
