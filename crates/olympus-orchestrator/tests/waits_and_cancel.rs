@@ -720,3 +720,95 @@ async fn timer_survives_restart_and_fires_once() {
     assert_eq!(actual, pinned);
     app.close().await;
 }
+
+#[tokio::test]
+async fn cancel_preserves_completed_evidence() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{ArtifactId, MemberId, new_id},
+        storage::claims::{ClaimConfig, ClaimRef, claim_next},
+        workflow::{
+            cancel::cancel_run,
+            receipts::{ArtifactRef, StepReceipt, StepResult},
+            signals::{NewSignal, SignalKind, begin_wait, record_signal},
+            transitions::commit_result,
+        },
+    };
+    let (db, clock, project, run) = signal_fixture(false, false).await;
+    let work = claim_next(&db.app, &clock, "agent", &ClaimConfig::default())
+        .await
+        .unwrap()
+        .unwrap();
+    let receipt = StepReceipt {
+        claim: ClaimRef {
+            step_id: work.step_id,
+            fencing_token: work.fencing_token,
+        },
+        result: StepResult::Succeeded,
+        artifacts: vec![ArtifactRef {
+            artifact_id: ArtifactId(new_id()),
+            name: "evidence".into(),
+        }],
+        detail: serde_json::json!({"value":"kept"}),
+    };
+    commit_result(&db.app, &clock, &Actor::System, receipt)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,'fixture','info','keep',$5)").bind(new_id()).bind(project.0).bind(run.0).bind(work.step_id.0).bind(clock.now()).execute(&db.admin).await.unwrap();
+    let claim = claim_approval(&db, &clock, run).await;
+    let mut conn = db.app.acquire().await.unwrap();
+    begin_wait(&mut conn, &clock, &claim).await.unwrap();
+    drop(conn);
+    record_signal(
+        &db.app,
+        &clock,
+        NewSignal {
+            project_id: project,
+            run_id: run,
+            node_key: "approval".into(),
+            iteration: None,
+            correlation_id: "decision".into(),
+            kind: SignalKind::Approval,
+            source: Actor::Owner(MemberId(new_id())),
+            payload: serde_json::json!({"decision":"approved"}),
+        },
+    )
+    .await
+    .unwrap();
+    let queries = [
+        "SELECT to_jsonb(t) FROM olympus.step_receipt t WHERE run_id=$1",
+        "SELECT to_jsonb(t) FROM olympus.step_receipt_artifact t WHERE receipt_id IN (SELECT id FROM olympus.step_receipt WHERE run_id=$1)",
+        "SELECT to_jsonb(t) FROM olympus.finding t WHERE run_id=$1",
+        "SELECT to_jsonb(t) FROM olympus.approval t WHERE run_id=$1",
+        "SELECT to_jsonb(t) FROM olympus.execution_history t WHERE run_id=$1",
+    ];
+    let mut before = Vec::new();
+    for query in queries {
+        let rows: Vec<serde_json::Value> = sqlx::query_scalar(query)
+            .bind(run.0)
+            .fetch_all(&db.admin)
+            .await
+            .unwrap();
+        assert!(
+            !rows.is_empty(),
+            "fixture must include evidence for {query}"
+        );
+        before.push(rows);
+    }
+    cancel_run(&db.app, &clock, run, &Actor::System, "stop")
+        .await
+        .unwrap();
+    for (query, expected) in queries.into_iter().zip(before) {
+        let after: Vec<serde_json::Value> = sqlx::query_scalar(query)
+            .bind(run.0)
+            .fetch_all(&db.admin)
+            .await
+            .unwrap();
+        for row in expected {
+            assert!(
+                after.contains(&row),
+                "existing evidence changed or disappeared: {query}"
+            );
+        }
+    }
+}
