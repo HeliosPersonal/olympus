@@ -1064,3 +1064,37 @@ async fn cross_project_run_read_is_denied() {
         assert_eq!(result["error"]["code"], code);
     }
 }
+
+#[tokio::test]
+async fn observer_cannot_start_run_or_decide() {
+    let (db, router) = session_fixture(false).await;
+    sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ('00000000-0000-0000-0000-000000000003', 'https://issuer.example', 'observer', 'Observer', 'observer')")
+        .execute(&db.app).await.unwrap();
+    sqlx::query("UPDATE session SET member_id = '00000000-0000-0000-0000-000000000003'")
+        .execute(&db.app)
+        .await
+        .unwrap();
+    for path in [
+        "/api/v1/projects/00000000-0000-0000-0000-000000000004/runs",
+        "/api/v1/projects/00000000-0000-0000-0000-000000000004/runs/00000000-0000-0000-0000-000000000005/steps/approval/decision",
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(path)
+                    .header("host", "olympus.example.com")
+                    .header("origin", "https://olympus.example.com")
+                    .header("x-csrf-token", "csrf-fixture")
+                    .header("cookie", "olympus_session=test-session-token")
+                    .header("content-type", "application/json")
+                    .header("idempotency-key", "observer-test")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+    }
+}
