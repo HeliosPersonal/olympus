@@ -1292,3 +1292,78 @@ async fn webhook_signature_and_delivery_replay_are_enforced() {
         .expect("test fixture must be valid");
     assert_eq!(count, 1);
 }
+
+#[tokio::test]
+async fn github_oidc_pins_repository_ref_workflow_and_environment() {
+    use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    let (db, _) = session_fixture(false).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind fake issuer");
+    let issuer = format!("http://{}", listener.local_addr().expect("address"));
+    let jwks = serde_json::json!({"keys":[{"kty":"RSA","kid":"fixture-key","use":"sig","alg":"RS256","n":FAKE_RSA_MODULUS,"e":"AQAB"}]});
+    let server = axum::Router::new().route(
+        "/jwks",
+        axum::routing::get(move || {
+            let jwks = jwks.clone();
+            async move { axum::Json(jwks) }
+        }),
+    );
+    let handle =
+        tokio::spawn(async move { axum::serve(listener, server).await.expect("fake server") });
+    let pins = r#"[{"repository":"org/repo","git_ref":"refs/heads/main","workflow":"org/repo/.github/workflows/ci.yml@refs/heads/main","environment":"production","project_id":"00000000-0000-0000-0000-000000000004"}]"#;
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_GITHUB_OIDC_ISSUER" => Some(issuer.clone()),
+        "OLYMPUS_GITHUB_OIDC_AUDIENCE" => Some("olympus-ci".into()),
+        "OLYMPUS_GITHUB_OIDC_JWKS_URL" => Some(format!("{issuer}/jwks")),
+        "OLYMPUS_GITHUB_PINS" => Some(pins.into()),
+        _ => None,
+    })
+    .expect("configuration");
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    for case in [
+        "valid",
+        "repository",
+        "ref",
+        "workflow",
+        "environment",
+        "audience",
+        "expired",
+    ] {
+        let now = chrono::Utc::now().timestamp();
+        let claims = serde_json::json!({"iss":issuer,"aud":if case=="audience" {"wrong"} else {"olympus-ci"},
+            "exp":if case=="expired" {now-120} else {now+300},"iat":now,"sub":"job",
+            "repository":if case=="repository" {"other/repo"} else {"org/repo"},
+            "ref":if case=="ref" {"refs/heads/other"} else {"refs/heads/main"},
+            "job_workflow_ref":if case=="workflow" {"other/workflow"} else {"org/repo/.github/workflows/ci.yml@refs/heads/main"},
+            "environment":if case=="environment" {"staging"} else {"production"}});
+        let mut header = Header::new(Algorithm::RS256);
+        header.kid = Some("fixture-key".into());
+        let token = encode(
+            &header,
+            &claims,
+            &EncodingKey::from_rsa_pem(FAKE_RSA_PRIVATE_KEY.as_bytes()).expect("fake key"),
+        )
+        .expect("signed token");
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/machine/ci-results")
+            .header("host", "olympus.example.com").header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"run_id":"00000000-0000-0000-0000-000000000005","node_key":"ci","correlation_id":"ci","payload":{}}"#)).expect("request")).await.expect("response");
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        let value: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON response");
+        if case == "valid" {
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            assert_eq!(value["error"]["code"], "unknown_correlation");
+        } else {
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{case}");
+        }
+    }
+    handle.abort();
+}
