@@ -115,3 +115,89 @@ async fn fire_due_rejects_invalid_limits() {
         ));
     }
 }
+
+#[tokio::test]
+async fn cancel_with_no_claimed_step_finishes_immediately() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::RunId,
+        workflow::cancel::{CancelOutcome, cancel_run},
+    };
+    let (db, clock, ids) = retry_fixture(1).await;
+    let run: Uuid = sqlx::query_scalar("SELECT run_id FROM olympus.timer WHERE id=$1")
+        .bind(ids[0])
+        .fetch_one(&db.admin)
+        .await
+        .unwrap();
+    let outcome = cancel_run(&db.app, &clock, RunId(run), &Actor::System, "requested")
+        .await
+        .unwrap();
+    assert!(matches!(
+        outcome,
+        CancelOutcome::Requested { cancelling: false }
+    ));
+    let state: (String, bool) =
+        sqlx::query_as("SELECT status::text, finished_at IS NOT NULL FROM olympus.run WHERE id=$1")
+            .bind(run)
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert_eq!((state.0.as_str(), state.1), ("cancelled", true));
+    let (step, timer): (String, String) = sqlx::query_as("SELECT s.status::text,t.state::text FROM olympus.timer t JOIN olympus.step s ON s.id=t.step_id WHERE t.id=$1").bind(ids[0]).fetch_one(&db.admin).await.unwrap();
+    assert_eq!((step.as_str(), timer.as_str()), ("cancelled", "cancelled"));
+    assert!(matches!(
+        cancel_run(&db.app, &clock, RunId(run), &Actor::System, "requested")
+            .await
+            .unwrap(),
+        CancelOutcome::AlreadyTerminal
+    ));
+}
+
+#[tokio::test]
+async fn cancel_deadline_forces_cancelled() {
+    use olympus_core::{
+        domain::actor::Actor,
+        storage::claims::{ClaimConfig, ClaimError, ClaimRef, claim_next, heartbeat},
+        workflow::cancel::{CancelOutcome, cancel_run, enforce_deadlines},
+    };
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(Utc::now());
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let cfg = ClaimConfig::default();
+    let claim = claim_next(&db.app, &clock, "cancel-test", &cfg)
+        .await
+        .unwrap()
+        .unwrap();
+    let reference = ClaimRef {
+        step_id: claim.step_id,
+        fencing_token: claim.fencing_token,
+    };
+    assert!(matches!(
+        cancel_run(&db.app, &clock, claim.run_id, &Actor::System, "stop")
+            .await
+            .unwrap(),
+        CancelOutcome::Requested { cancelling: true }
+    ));
+    assert!(
+        heartbeat(&db.app, &clock, &reference, &cfg)
+            .await
+            .unwrap()
+            .cancel_requested
+    );
+    clock.advance(Duration::milliseconds(59_999));
+    assert!(enforce_deadlines(&db.app, &clock).await.unwrap().is_empty());
+    clock.advance(Duration::milliseconds(1));
+    assert_eq!(
+        enforce_deadlines(&db.app, &clock).await.unwrap(),
+        vec![claim.run_id]
+    );
+    let state: (String, String, String) = sqlx::query_as("SELECT r.status::text,s.status::text,a.status::text FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id JOIN olympus.attempt a ON a.step_id=s.id WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(
+        (state.0.as_str(), state.1.as_str(), state.2.as_str()),
+        ("cancelled", "cancelled", "cancelled")
+    );
+    assert!(matches!(
+        heartbeat(&db.app, &clock, &reference, &cfg).await,
+        Err(ClaimError::Stale { .. })
+    ));
+}
