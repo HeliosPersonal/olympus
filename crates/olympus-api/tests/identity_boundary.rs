@@ -2431,3 +2431,120 @@ async fn heartbeat_rate_limit_is_per_attempt() {
     assert!(limited.headers().get("retry-after").is_some());
     assert_eq!(send(other).await.unwrap().status(), StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn agent_heartbeat_succeeds_then_reclaimed_fence_is_stale() {
+    use olympus_core::{
+        domain::actor::Actor,
+        ids::{MemberId, new_id},
+        testing::fixtures::insert_task,
+        workflow::seed::create_project_with_default_workflow,
+    };
+    let (db, router) = session_fixture(false).await;
+    let project = create_project_with_default_workflow(
+        &db.app,
+        &SystemClock,
+        "freshness",
+        "Freshness",
+        &Actor::Owner(MemberId(new_id())),
+    )
+    .await
+    .expect("test fixture must be valid");
+    let task = insert_task(&db, project, "FRESH-1", "Task").await;
+    let body = serde_json::json!({"task_id":task.id.to_string(),"expected_task_revision":1,"source_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","role_policy":{"schema_version":1,"roles":{}},"budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},"route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/projects/{project}/runs"))
+                .header("host", "olympus.example.com")
+                .header("origin", "https://olympus.example.com")
+                .header("x-csrf-token", "csrf-fixture")
+                .header("cookie", "olympus_session=test-session-token")
+                .header("idempotency-key", "fresh-test")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("test fixture must be valid"),
+        )
+        .await
+        .expect("test fixture must be valid");
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("test fixture must be valid");
+    let result: serde_json::Value =
+        serde_json::from_slice(&bytes).expect("test fixture must be valid");
+    let _run = result["run"]["id"]
+        .as_str()
+        .expect("test fixture must be valid");
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use olympus_api::{
+        app::build_router_with_auth,
+        auth::{config::AuthConfig, machine::agent_token::mint_agent_token},
+    };
+    use olympus_core::storage::claims::{ClaimConfig, claim_next, reclaim_expired};
+    let claim_config = ClaimConfig::default();
+    let claim = claim_next(&db.app, &SystemClock, "test-worker", &claim_config)
+        .await
+        .unwrap()
+        .expect("ready step");
+    let key = [42_u8; 32];
+    let config = AuthConfig::from_lookup(|name| match name {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_AGENT_TOKEN_KEY" => Some(STANDARD.encode(key)),
+        _ => None,
+    })
+    .unwrap();
+    let machine =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let token = mint_agent_token(
+        &key,
+        claim.attempt_id,
+        claim.fencing_token,
+        chrono::Utc::now() + chrono::Duration::minutes(5),
+    );
+    let send = || {
+        machine.clone().oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!(
+                    "/api/v1/agent/attempts/{}/heartbeat",
+                    claim.attempt_id
+                ))
+                .header("host", "olympus.example.com")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    let response = send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(body["lease_expires_at"].is_string());
+    assert_eq!(body["cancel_requested"], false);
+    sqlx::query("UPDATE olympus.step SET lease_expires_at=now()-interval '1 second' WHERE id=$1")
+        .bind(claim.step_id)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    assert!(
+        !reclaim_expired(&db.app, &SystemClock, "reclaimer", &claim_config)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        claim_next(&db.app, &SystemClock, "new-worker", &claim_config)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(send().await.unwrap().status(), StatusCode::CONFLICT);
+}
