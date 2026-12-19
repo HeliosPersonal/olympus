@@ -608,3 +608,67 @@ async fn callback_resumes_run_and_cancels_timeout() {
         ("succeeded", "cancelled", "ready")
     );
 }
+
+#[tokio::test]
+async fn wait_timeout_fails_step_and_attempt() {
+    use olympus_core::workflow::signals::{BeginWait, begin_wait};
+    let (db, clock, _, run) = signal_fixture(true).await;
+    let claim = claim_approval(&db, &clock, run).await;
+    let mut conn = db.app.acquire().await.unwrap();
+    assert!(matches!(
+        begin_wait(&mut conn, &clock, &claim).await.unwrap(),
+        BeginWait::Waiting
+    ));
+    drop(conn);
+    clock.advance(Duration::milliseconds(899_999));
+    assert!(fire_due(&db.app, &clock, 100).await.unwrap().is_empty());
+    clock.advance(Duration::milliseconds(1));
+    let fired = fire_due(&db.app, &clock, 100).await.unwrap();
+    assert_eq!(fired.len(), 1);
+    assert!(matches!(fired[0].outcome, TimerOutcome::Settled));
+    let state: (String,String,i64) = sqlx::query_as("SELECT s.status::text,a.status::text,(SELECT count(*) FROM olympus.finding f WHERE f.step_id=s.id AND f.kind='wait_timeout') FROM olympus.step s JOIN olympus.attempt a ON a.step_id=s.id WHERE s.id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.unwrap();
+    assert_eq!(
+        (state.0.as_str(), state.1.as_str(), state.2),
+        ("failed", "failed", 1)
+    );
+}
+
+#[tokio::test]
+async fn waiting_step_releases_agent_slot() {
+    use olympus_core::{
+        storage::claims::{ClaimConfig, active_agent_slots, claim_next},
+        workflow::signals::{BeginWait, begin_wait},
+    };
+    let (db, clock, _, run) = signal_fixture(false).await;
+    let work = claim_next(&db.app, &clock, "agent", &ClaimConfig::default())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(active_agent_slots(&db.app).await.unwrap(), 1);
+    sqlx::query("UPDATE olympus.attempt SET status='succeeded', finished_at=$2 WHERE id=$1")
+        .bind(work.attempt_id.0)
+        .bind(clock.now())
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE olympus.step SET status='succeeded',lease_expires_at=NULL WHERE id=$1")
+        .bind(work.step_id.0)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    let claim = claim_approval(&db, &clock, run).await;
+    let mut conn = db.app.acquire().await.unwrap();
+    assert!(matches!(
+        begin_wait(&mut conn, &clock, &claim).await.unwrap(),
+        BeginWait::Waiting
+    ));
+    drop(conn);
+    assert_eq!(active_agent_slots(&db.app).await.unwrap(), 0);
+    let lease_cleared: bool =
+        sqlx::query_scalar("SELECT lease_expires_at IS NULL FROM olympus.step WHERE id=$1")
+            .bind(claim.step_id.0)
+            .fetch_one(&db.admin)
+            .await
+            .unwrap();
+    assert!(lease_cleared);
+}
