@@ -1367,3 +1367,47 @@ async fn github_oidc_pins_repository_ref_workflow_and_environment() {
     }
     handle.abort();
 }
+
+#[tokio::test]
+async fn expired_agent_token_and_other_attempt_are_rejected() {
+    use olympus_api::{
+        app::build_router_with_auth,
+        auth::{config::AuthConfig, machine::agent_token::mint_agent_token},
+    };
+    use olympus_core::ids::{AttemptId, new_id};
+    let (db, _) = session_fixture(false).await;
+    let key = [42_u8; 32];
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let encoded = STANDARD.encode(key);
+    let config = AuthConfig::from_lookup(|name| match name {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_AGENT_TOKEN_KEY" => Some(encoded.clone()),
+        _ => None,
+    })
+    .expect("configuration");
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let attempt = AttemptId(new_id());
+    let other = AttemptId(new_id());
+    for (path_attempt, expires) in [
+        (attempt, chrono::Utc::now() - chrono::Duration::minutes(2)),
+        (other, chrono::Utc::now() + chrono::Duration::minutes(5)),
+    ] {
+        let token = mint_agent_token(&key, attempt, 1, expires);
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/agent/attempts/{path_attempt}/heartbeat"))
+                    .header("host", "olympus.example.com")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+}
