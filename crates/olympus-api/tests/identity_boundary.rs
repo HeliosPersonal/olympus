@@ -781,11 +781,49 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
         "http://{}",
         listener.local_addr().expect("test fixture must be valid")
     );
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_OIDC_ISSUER" => Some(issuer.clone()),
+        "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
+        "OLYMPUS_OIDC_CLIENT_SECRET" => Some("fake-secret".into()),
+        "OLYMPUS_OIDC_TOKEN_URL" => Some(format!("{issuer}/token")),
+        "OLYMPUS_OIDC_JWKS_URL" => Some(format!("{issuer}/jwks")),
+        "OLYMPUS_OIDC_AUTHORIZE_URL" => Some(format!("{issuer}/authorize")),
+        _ => None,
+    })
+    .expect("configuration");
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let login = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/login")
+                .header("host", "olympus.example.com")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("login");
+    assert_eq!(login.status(), StatusCode::FOUND);
+    let cookie = login
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .unwrap_or("")
+        .to_owned();
+    let (state, nonce): (String, String) = sqlx::query_as("SELECT state, nonce FROM login_attempt")
+        .fetch_one(&db.app)
+        .await
+        .expect("login attempt");
     let now = chrono::Utc::now().timestamp();
     let claims = serde_json::json!({"iss":if case == "issuer" { "https://wrong.example" } else { &issuer },
         "sub":"unknown-subject", "aud":if case == "audience" {"wrong"} else {"olympus"},
         "exp":if case == "expired" {now-120} else {now+300}, "iat":now,
-        "auth_time":now, "nonce":if case == "nonce" {"wrong"} else {"expected-nonce"}});
+        "auth_time":now, "nonce":if case == "nonce" {"wrong"} else {&nonce}});
     let mut header = Header::new(Algorithm::RS256);
     header.kid = Some("fixture-key".into());
     let token = encode(
@@ -826,28 +864,12 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
             .await
             .expect("test fixture must be valid")
     });
-    sqlx::query("INSERT INTO login_attempt (state, nonce, code_verifier, return_to, reauth, created_at, expires_at) VALUES ('test-state', 'expected-nonce', 'test-verifier', '/', false, now(), now() + interval '10 minutes')")
-        .execute(&db.app).await.expect("test fixture must be valid");
-    let config = AuthConfig::from_lookup(|key| match key {
-        "OLYMPUS_ENV" => Some("development".into()),
-        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
-        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
-        "OLYMPUS_OIDC_ISSUER" => Some(issuer.clone()),
-        "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
-        "OLYMPUS_OIDC_CLIENT_SECRET" => Some("fake-secret".into()),
-        "OLYMPUS_OIDC_TOKEN_URL" => Some(format!("{issuer}/token")),
-        "OLYMPUS_OIDC_JWKS_URL" => Some(format!("{issuer}/jwks")),
-        "OLYMPUS_OIDC_AUTHORIZE_URL" => Some(format!("{issuer}/authorize")),
-        _ => None,
-    })
-    .expect("test fixture must be valid");
-    let router =
-        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
     let response = router
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/callback?code=fake&state=test-state")
+                .uri(format!("/api/v1/auth/callback?code=fake&state={state}"))
                 .header("host", "olympus.example.com")
+                .header("cookie", if case == "no_cookie" { "" } else { &cookie })
                 .body(Body::empty())
                 .expect("test fixture must be valid"),
         )
@@ -889,6 +911,16 @@ async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
     let body = serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
     handle.abort();
     (status, body)
+}
+
+#[tokio::test]
+async fn callback_rejects_valid_state_without_initiating_browser_cookie() {
+    let (status, _) = callback_fixture("no_cookie").await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a valid state alone must not authenticate another browser"
+    );
 }
 
 #[tokio::test]
