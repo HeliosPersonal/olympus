@@ -1453,3 +1453,74 @@ async fn cancel_deadline_makes_late_receipt_stale() {
             .expect("receipt count");
     assert_eq!(count, 0);
 }
+
+#[tokio::test]
+async fn cancel_before_begin_wait_never_suspends_or_schedules_timer() {
+    use olympus_core::{
+        domain::actor::Actor,
+        workflow::{
+            cancel::{cancel_run, enforce_deadlines},
+            signals::begin_wait,
+        },
+    };
+    for is_wait in [false, true] {
+        let (db, clock, _, run) = signal_fixture(is_wait, false).await;
+        let claim = claim_approval(&db, &clock, run).await;
+        cancel_run(&db.app, &clock, run, &Actor::System, "stop")
+            .await
+            .expect("cancel");
+        let mut conn = db.app.acquire().await.expect("connection");
+        let _ = begin_wait(&mut conn, &clock, &claim).await;
+        drop(conn);
+        let state: (String,i64) = sqlx::query_as("SELECT s.status::text,(SELECT count(*) FROM olympus.timer WHERE step_id=s.id AND state='pending') FROM olympus.step s WHERE id=$1").bind(claim.step_id.0).fetch_one(&db.admin).await.expect("state");
+        assert_ne!(
+            state.0, "waiting",
+            "cancelling run must not gain a waiting step"
+        );
+        assert_eq!(state.1, 0, "cancelling run must not schedule a timer");
+        clock.advance(Duration::milliseconds(60_000));
+        enforce_deadlines(&db.app, &clock)
+            .await
+            .expect("enforce deadline");
+        let state: String = sqlx::query_scalar("SELECT status::text FROM olympus.run WHERE id=$1")
+            .bind(run.0)
+            .fetch_one(&db.admin)
+            .await
+            .expect("run");
+        assert_eq!(state, "cancelled");
+    }
+}
+
+#[tokio::test]
+async fn reclaim_skips_blocked_run_before_applying_batch_limit() {
+    use olympus_core::storage::claims::{ClaimConfig, claim_next, reclaim_expired};
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(Utc::now());
+    let cfg = ClaimConfig {
+        reclaim_batch: 1,
+        ..ClaimConfig::default()
+    };
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let blocked = claim_next(&db.app, &clock, "first", &cfg)
+        .await
+        .expect("claim")
+        .expect("first");
+    sqlx::query("UPDATE olympus.run SET status='blocked' WHERE id=$1")
+        .bind(blocked.run_id.0)
+        .execute(&db.admin)
+        .await
+        .expect("block run");
+    clock.advance(Duration::milliseconds(1));
+    insert_ready_steps(&db, 1, clock.now()).await;
+    let eligible = claim_next(&db.app, &clock, "second", &cfg)
+        .await
+        .expect("claim")
+        .expect("second");
+    clock.advance(Duration::milliseconds(cfg.lease_ms + 1));
+    let reclaimed = reclaim_expired(&db.app, &clock, "reclaimer", &cfg)
+        .await
+        .expect("reclaim");
+    assert_eq!(reclaimed, vec![eligible.step_id]);
+    let states: (String,String) = sqlx::query_as("SELECT (SELECT status::text FROM olympus.step WHERE id=$1),(SELECT status::text FROM olympus.step WHERE id=$2)").bind(blocked.step_id.0).bind(eligible.step_id.0).fetch_one(&db.admin).await.expect("states");
+    assert_eq!((states.0.as_str(), states.1.as_str()), ("claimed", "ready"));
+}
