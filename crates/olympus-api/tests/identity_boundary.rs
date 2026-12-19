@@ -710,3 +710,125 @@ async fn login_attempt_expires_after_600_seconds() {
     let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["error"]["code"], "invalid_state");
 }
+
+const FAKE_RSA_PRIVATE_KEY: &str = r#"-----BEGIN PRIVATE KEY-----
+MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQC2XYeuF8RxbyRn
+m0U0IeV8yXmiMKBd93Vy0F3cX3d76KXyAmCn9+ugvscFvmUCgfCw5+gvEiAO1Ah9
+IjZfoyOyAe3VL1tAwOKrXzSNlcEBghma0WFMIKsiEkvMGCAyN84LEjigTV8QIv2y
+7KnlxR81+/X1Ktctg1sT1ITuawcs6XzOxHh14O+djy2XiyiUYyAh+F1v/tHP+9oc
+7Bz2ifYAepeEqlDr5PF7jdooKQVKuwx0YZjXDfcKeLuq7NMmrj1P1e4/ih3sSAhX
+vmVn8WOhPxGh68VJ34LamaiJ69Xie9LHPyUR2TAqFEp1P8ezC/5Wx3RE7y7BzMd3
+/rM8YhgpAgMBAAECggEALZihDfQ/V6VUUttNqEU5XcP6N4U084mlwfk7Hph4BXEb
+3LCffh/MuDo7BMKf+sqGZZT2Rp6fiVWWccMWGT9u81jsIDtg84XGptZ9C1GAGmJv
+CHiFfUVFxJUSgosdsbCmQbpikiIGPMCi8hOePybUMOk4i/4UIvsO0Jx4SCxWdPHX
+ltoblwCGwiT2qcEE5NUmPT1wMeAjoQayaxqnZQluJ9Z/FeiOVZnd4OsSIVARvMbq
+VlM09yg5AaFCCkN7FN6LnOaqGrtHjCHsI5tuVxixBAFD6JOvhqOylLxH1Wnu+3Ba
+5HyzB9pRiWRlDeku3miQMnlg0mJgkixchBC4szYJAQKBgQDslO2a9YE+RJg/J/dz
+itZ9dIMnMkBkc1iQtZhcK8CO+1jN0vIJu9txXwezmyXiU7lbmKkEabp+S2eRJwz9
+QEQJToyxrvaQRkIISxmkwDazdzTgLkUQwcPdq6H0cvbnVcdB0G8s4TbLUPazZHVp
+FlGZY1I0BHzDm8vrHAFk7uE7uQKBgQDFVWc3OSF0QDDRZZ1KJXuW7ESKBd7WVLI7
+KJFs3qV7X2xbq4nnqmTfVmiLSFR8ONUFzBrkMWCXrrCe2icOS0CLYMUkq70rO3Nz
+iuqGr25SGjGQkU9m2Tw3SKt0Mi0DNpHouLOLAdZ1qb9YOYglkCUPMfz+03EHXuta
+RlkIX/VX8QKBgHldXRblYsvivIeJpTOswaPSJYXyDX56fbCet+5ws3OmFURhNrEv
+ob9jFLxalvCoKqqGgg41fupTHGomMk+orD5qAVsVen9Ay5cdj6YoxOcD/CgVFHEo
+NaZ96bNRVsAODQ4CM0Y+srFSc3xLyL+EJ5Acl4r/0lE2l0GhOEXjFcBhAoGAXzDJ
+b4wxpSBp7Dj2XRQjwDQNA/+89Os6Zus0662jahYn8TiYd5ZsvoeyOq4TgzDvIbLJ
+rhZboA/2x0o42N5YLmPp9byarkYpdS0n4PyzXQuhqTlPci+MqqZ1fsHNkOU8EWU3
+xvCGAZB26xoloOkd12ynvE1HEuUo5w1UWYPgmCECgYBqBJDeorn19sKQOaWBD974
+LUv+6oIwxjKlqLl/shdBOWw9452wkP7OJozFe2FlVy+ZiOmCGoxT7aU6C9J92yH0
+OzkCQYlMAUPx++a3TilUSPlzkKaPm064tWKojyDngnJ+41S46ZPWbFJJKrwmuzfy
++Ro1b2jGN/haHW4ZA7DPKQ==
+-----END PRIVATE KEY-----
+"#;
+const FAKE_RSA_MODULUS: &str = "tl2HrhfEcW8kZ5tFNCHlfMl5ojCgXfd1ctBd3F93e-il8gJgp_froL7HBb5lAoHwsOfoLxIgDtQIfSI2X6MjsgHt1S9bQMDiq180jZXBAYIZmtFhTCCrIhJLzBggMjfOCxI4oE1fECL9suyp5cUfNfv19SrXLYNbE9SE7msHLOl8zsR4deDvnY8tl4solGMgIfhdb_7Rz_vaHOwc9on2AHqXhKpQ6-Txe43aKCkFSrsMdGGY1w33Cni7quzTJq49T9XuP4od7EgIV75lZ_FjoT8RoevFSd-C2pmoievV4nvSxz8lEdkwKhRKdT_Hswv-Vsd0RO8uwczHd_6zPGIYKQ";
+
+async fn callback_fixture(case: &str) -> (StatusCode, serde_json::Value) {
+    use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
+    use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
+    let db = TestDb::fresh().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let issuer = format!("http://{}", listener.local_addr().unwrap());
+    let now = chrono::Utc::now().timestamp();
+    let claims = serde_json::json!({"iss":if case == "issuer" { "https://wrong.example" } else { &issuer },
+        "sub":"unknown-subject", "aud":if case == "audience" {"wrong"} else {"olympus"},
+        "exp":if case == "expired" {now-120} else {now+300}, "iat":now,
+        "auth_time":now, "nonce":if case == "nonce" {"wrong"} else {"expected-nonce"}});
+    let mut header = Header::new(Algorithm::RS256);
+    header.kid = Some("fixture-key".into());
+    let token = encode(
+        &header,
+        &claims,
+        &EncodingKey::from_rsa_pem(FAKE_RSA_PRIVATE_KEY.as_bytes()).unwrap(),
+    )
+    .unwrap();
+    let jwks = serde_json::json!({"keys":[{"kty":"RSA","kid":"fixture-key","use":"sig","alg":"RS256","n":FAKE_RSA_MODULUS,"e":"AQAB"}]});
+    let server =
+        axum::Router::new()
+            .route(
+                "/token",
+                axum::routing::post(move || {
+                    let token = token.clone();
+                    async move {
+                        axum::Json(serde_json::json!({"id_token":token,"token_type":"Bearer"}))
+                    }
+                }),
+            )
+            .route(
+                "/jwks",
+                axum::routing::get(move || {
+                    let jwks = jwks.clone();
+                    async move { axum::Json(jwks) }
+                }),
+            );
+    let handle = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    sqlx::query("INSERT INTO login_attempt (state, nonce, code_verifier, return_to, reauth, created_at, expires_at) VALUES ('test-state', 'expected-nonce', 'test-verifier', '/', false, now(), now() + interval '10 minutes')")
+        .execute(&db.app).await.unwrap();
+    let config = AuthConfig::from_lookup(|key| match key {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some("olympus.example.com".into()),
+        "OLYMPUS_OIDC_ISSUER" => Some(issuer.clone()),
+        "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
+        "OLYMPUS_OIDC_CLIENT_SECRET" => Some("fake-secret".into()),
+        "OLYMPUS_OIDC_TOKEN_URL" => Some(format!("{issuer}/token")),
+        "OLYMPUS_OIDC_JWKS_URL" => Some(format!("{issuer}/jwks")),
+        "OLYMPUS_OIDC_AUTHORIZE_URL" => Some(format!("{issuer}/authorize")),
+        _ => None,
+    })
+    .unwrap();
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/callback?code=fake&state=test-state")
+                .header("host", "olympus.example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body = serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
+    handle.abort();
+    (status, body)
+}
+
+#[tokio::test]
+async fn login_rejects_wrong_issuer_audience_expiry_and_nonce() {
+    assert_eq!(
+        callback_fixture("valid").await.0,
+        StatusCode::FOUND,
+        "valid control"
+    );
+    for case in ["issuer", "audience", "expired", "nonce"] {
+        let (status, _) = callback_fixture(case).await;
+        assert!(
+            !status.is_success() && !status.is_redirection(),
+            "{case}: {status}"
+        );
+    }
+}
