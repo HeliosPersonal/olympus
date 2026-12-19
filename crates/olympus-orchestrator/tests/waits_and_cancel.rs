@@ -1339,3 +1339,117 @@ async fn callback_and_approval_sources_are_authorized() {
         .expect("signal count");
     assert_eq!(count, 0);
 }
+
+#[tokio::test]
+async fn cancellation_covers_unstarted_steps_and_finishes_after_claimed_result() {
+    use olympus_core::{
+        domain::{actor::Actor, status::RunStatus},
+        storage::claims::{ClaimConfig, ClaimRef, claim_next},
+        workflow::{
+            cancel::{CancelOutcome, cancel_run},
+            receipts::{CommitOutcome, StepReceipt, StepResult},
+            transitions::commit_result,
+        },
+    };
+    let (db, clock, _, run) = signal_fixture(false, false).await;
+    let claim = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
+        .await
+        .expect("claim")
+        .expect("step");
+    sqlx::query("UPDATE olympus.step SET status=CASE node_key WHEN 'analysis' THEN 'ready'::olympus.step_status WHEN 'developer' THEN 'waiting'::olympus.step_status WHEN 'qa' THEN 'blocked'::olympus.step_status ELSE status END WHERE run_id=$1").bind(run.0).execute(&db.admin).await.expect("set statuses");
+    assert!(matches!(
+        cancel_run(&db.app, &clock, run, &Actor::System, "stop")
+            .await
+            .expect("cancel"),
+        CancelOutcome::Requested { cancelling: true }
+    ));
+    assert!(matches!(
+        cancel_run(&db.app, &clock, run, &Actor::System, "again")
+            .await
+            .expect("repeat cancel"),
+        CancelOutcome::AlreadyRequested
+    ));
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM olympus.step WHERE run_id=$1 AND id<>$2 AND status<>'cancelled'",
+    )
+    .bind(run.0)
+    .bind(claim.step_id.0)
+    .fetch_one(&db.admin)
+    .await
+    .expect("remaining status");
+    assert_eq!(left, 0);
+    let receipt = StepReceipt {
+        claim: ClaimRef {
+            step_id: claim.step_id,
+            fencing_token: claim.fencing_token,
+        },
+        result: StepResult::Succeeded,
+        artifacts: vec![],
+        detail: serde_json::json!({}),
+    };
+    assert!(matches!(
+        commit_result(&db.app, &clock, &Actor::System, receipt)
+            .await
+            .expect("complete claimed work"),
+        CommitOutcome::Committed {
+            run_status: RunStatus::Cancelled,
+            ..
+        }
+    ));
+    let state: (String,String,i64) = sqlx::query_as("SELECT r.status::text,s.status::text,(SELECT count(*) FROM olympus.step_receipt WHERE step_id=s.id) FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id AND s.id=$2 WHERE r.id=$1").bind(run.0).bind(claim.step_id.0).fetch_one(&db.admin).await.expect("final state");
+    assert_eq!(
+        (state.0.as_str(), state.1.as_str(), state.2),
+        ("cancelled", "succeeded", 1)
+    );
+    assert!(matches!(
+        cancel_run(&db.app, &clock, run, &Actor::System, "again")
+            .await
+            .expect("terminal cancel"),
+        CancelOutcome::AlreadyTerminal
+    ));
+}
+
+#[tokio::test]
+async fn cancel_deadline_makes_late_receipt_stale() {
+    use olympus_core::{
+        domain::actor::Actor,
+        storage::claims::{ClaimConfig, ClaimRef, claim_next},
+        workflow::{
+            cancel::{cancel_run, enforce_deadlines},
+            receipts::{CommitOutcome, StepReceipt, StepResult},
+            transitions::commit_result,
+        },
+    };
+    let (db, clock, _, run) = signal_fixture(false, false).await;
+    let claim = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
+        .await
+        .expect("claim")
+        .expect("step");
+    cancel_run(&db.app, &clock, run, &Actor::System, "stop")
+        .await
+        .expect("cancel");
+    clock.advance(Duration::milliseconds(60_000));
+    enforce_deadlines(&db.app, &clock).await.expect("deadline");
+    let receipt = StepReceipt {
+        claim: ClaimRef {
+            step_id: claim.step_id,
+            fencing_token: claim.fencing_token,
+        },
+        result: StepResult::Succeeded,
+        artifacts: vec![],
+        detail: serde_json::json!({}),
+    };
+    assert!(matches!(
+        commit_result(&db.app, &clock, &Actor::System, receipt)
+            .await
+            .expect("late result"),
+        CommitOutcome::Stale
+    ));
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM olympus.step_receipt WHERE step_id=$1")
+            .bind(claim.step_id.0)
+            .fetch_one(&db.admin)
+            .await
+            .expect("receipt count");
+    assert_eq!(count, 0);
+}
