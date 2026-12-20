@@ -1289,3 +1289,31 @@ fn testing_api_any_with_reordered_arguments_is_reported() {
         1
     );
 }
+
+#[test]
+fn detached_spawn_function_path_is_reported() {
+    let source = "fn f() { let spawn = tokio::spawn; }";
+    let violations = Fixture::new("domain", "lib.rs", source).scan(T4_RULES);
+    assert!(!violations.iter().any(|v| v.rule == "src-parse"));
+    assert_eq!(
+        violations
+            .iter()
+            .filter(|v| v.rule == "src-detached-spawn")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn detached_spawn_use_path_is_reported() {
+    let source = "use tokio::spawn;";
+    let violations = Fixture::new("domain", "lib.rs", source).scan(T4_RULES);
+    assert!(!violations.iter().any(|v| v.rule == "src-parse"));
+    assert_eq!(
+        violations
+            .iter()
+            .filter(|v| v.rule == "src-detached-spawn")
+            .count(),
+        1
+    );
+}
