@@ -202,7 +202,8 @@ rc_mutex = "warn"
 #[test]
 fn clippy_toml_disallows_the_listed_calls() {
     let c: Value = toml::from_str(&read_text("clippy.toml")).expect("clippy TOML");
-    let expected: Value = toml::from_str(r#"
+    let expected: Value = toml::from_str(
+        r#"
 [[disallowed-methods]]
 path = "chrono::Utc::now"
 reason = "inject a Clock; see docs/rust-architecture.md"
@@ -221,18 +222,29 @@ reason = "return ExitCode from main"
 [[disallowed-methods]]
 path = "tokio::spawn"
 reason = "spawn only where an owner cancels the task"
-"#).expect("expected disallowed methods");
-    assert_eq!(c.get("disallowed-methods"), expected.get("disallowed-methods"));
+"#,
+    )
+    .expect("expected disallowed methods");
+    assert_eq!(
+        c.get("disallowed-methods"),
+        expected.get("disallowed-methods")
+    );
 }
 #[test]
 fn await_holding_lock_is_denied() {
     let root: Value = toml::from_str(&read_text("Cargo.toml")).expect("root TOML");
-    assert_eq!(root["workspace"]["lints"]["clippy"]["await_holding_lock"].as_str(), Some("deny"));
+    assert_eq!(
+        root["workspace"]["lints"]["clippy"]["await_holding_lock"].as_str(),
+        Some("deny")
+    );
 }
 #[test]
 fn await_holding_refcell_ref_is_denied() {
     let root: Value = toml::from_str(&read_text("Cargo.toml")).expect("root TOML");
-    assert_eq!(root["workspace"]["lints"]["clippy"]["await_holding_refcell_ref"].as_str(), Some("deny"));
+    assert_eq!(
+        root["workspace"]["lints"]["clippy"]["await_holding_refcell_ref"].as_str(),
+        Some("deny")
+    );
 }
 #[test]
 fn clippy_toml_allows_tests() {

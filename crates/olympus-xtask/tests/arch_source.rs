@@ -1323,7 +1323,10 @@ fn unpermitted_disallowed_methods_allow_is_reported() {
     let source = "#[allow(clippy::disallowed_methods)]\nfn f() {}";
     let violations = Fixture::new("domain", "lib.rs", source).scan("");
     assert_eq!(
-        violations.iter().filter(|v| v.rule == "src-lint-escape").count(),
+        violations
+            .iter()
+            .filter(|v| v.rule == "src-lint-escape")
+            .count(),
         1
     );
 }
