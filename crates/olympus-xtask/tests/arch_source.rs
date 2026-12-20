@@ -1241,3 +1241,21 @@ fn quote_character_literal_does_not_hide_following_code() {
         "following code must count"
     );
 }
+
+#[test]
+fn multiline_raw_c_string_comment_markers_do_not_hide_following_code() {
+    let source = format!(
+        "const TEXT: &core::ffi::CStr = cr#\"\nquote \" and /*\n\"#;\n{}",
+        "fn f() {}\n".repeat(401)
+    );
+    let fixture = Fixture::new("domain", "lib.rs", &source);
+    let violations = fixture.scan(T4_RULES);
+    assert!(
+        !violations.iter().any(|v| v.rule == "src-parse"),
+        "fixture must parse"
+    );
+    assert!(
+        violations.iter().any(|v| v.rule == "src-file-size"),
+        "following code must count"
+    );
+}
