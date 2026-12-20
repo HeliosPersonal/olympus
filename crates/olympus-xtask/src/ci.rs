@@ -188,7 +188,25 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
                     let found = text
                         .lines()
                         .enumerate()
-                        .filter(|(_, line)| line.contains(action))
+                        .filter(|(_, line)| {
+                            let line = line.trim_start();
+                            let line = line.strip_prefix('-').map_or(line, str::trim_start);
+                            line.strip_prefix("uses:").is_some_and(|value| {
+                                let value = value.trim_start();
+                                value.strip_prefix(action).is_some_and(|rest| {
+                                    rest.is_empty()
+                                        || rest.starts_with(char::is_whitespace)
+                                        || rest.starts_with('#')
+                                }) || value
+                                    .strip_prefix('"')
+                                    .and_then(|v| v.strip_prefix(action))
+                                    .is_some_and(|v| v.starts_with('"'))
+                                    || value
+                                        .strip_prefix('\'')
+                                        .and_then(|v| v.strip_prefix(action))
+                                        .is_some_and(|v| v.starts_with('\''))
+                            })
+                        })
                         .nth(*occurrence);
                     *occurrence += 1;
                     let (n, source) = found.map_or((1, ""), |(n, line)| {
