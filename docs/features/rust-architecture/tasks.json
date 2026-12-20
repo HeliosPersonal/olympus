@@ -262,7 +262,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/rust-architecture/tasks/t6.md",
       "dod": "The agent instructions name the placement table, the single command and the protected paths; the SDD resolver lists the architecture check; the editor hook reports violations without blocking; the SDD node tests pass. Record actual evidence. The owner merges this pull request because it changes protected files.",
       "agents": [
