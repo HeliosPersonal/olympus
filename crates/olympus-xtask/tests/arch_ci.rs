@@ -180,3 +180,16 @@ fn mixed_case_checkout_with_credentials_is_reported() {
         "ci-checkout-credentials",
     );
 }
+
+#[test]
+fn comment_before_action_does_not_count() {
+    has("comment_before_action_does_not_count", "ci-pinned-action");
+}
+
+#[test]
+fn action_comment_follows_textual_job_order() {
+    has(
+        "action_comment_follows_textual_job_order",
+        "ci-pinned-action",
+    );
+}
