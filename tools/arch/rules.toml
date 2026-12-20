@@ -1,5 +1,8 @@
 [meta]
-rules = ["dep-allowlist", "dep-unlisted-crate", "src-no-sqlx", "src-no-axum-outside-api", "src-inline-sql", "src-wall-clock", "src-env-read", "src-weak-error", "src-lint-escape", "src-file-size", "src-domain-purity", "src-handmade-error-body", "src-detached-spawn", "src-test-api-in-prod", "src-adapter-use"]   # active rule ids; later cards append theirs
+rules = ["ci-workflow-name", "ci-job-name", "ci-step-name", "ci-timeout", "ci-permissions", "ci-pinned-action", "ci-concurrency", "ci-checkout-credentials", "dep-allowlist", "dep-unlisted-crate", "src-no-sqlx", "src-no-axum-outside-api", "src-inline-sql", "src-wall-clock", "src-env-read", "src-weak-error", "src-lint-escape", "src-file-size", "src-domain-purity", "src-handmade-error-body", "src-detached-spawn", "src-test-api-in-prod", "src-adapter-use"]   # active rule ids; later cards append theirs
+
+[ci]
+max_timeout_minutes = 60
 
 [crate.olympus-core]
 legacy = true     # transitional: no external allow-list; its current external dependencies are baselined, a new one fails
@@ -56,7 +59,7 @@ dev_external = ["chrono", "nix", "serde_json"]
 
 [crate.olympus-xtask]
 workspace = []
-external = ["proc-macro2", "serde", "serde_json", "serde_yaml_ng", "syn", "thiserror", "toml"]
+external = ["proc-macro2", "serde", "serde_json", "serde-saphyr", "syn", "thiserror", "toml"]
 dev_workspace = []
 dev_external = ["tempfile"]
 

@@ -1,6 +1,8 @@
 mod arch;
+mod ci;
 mod source;
 pub use arch::*;
+pub use ci::check_workflows;
 pub use source::scan_sources;
 
 pub struct Violation {

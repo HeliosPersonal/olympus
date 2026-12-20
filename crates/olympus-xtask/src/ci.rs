@@ -1,0 +1,161 @@
+use crate::{Rules, Violation};
+use serde_json::Value;
+use std::{fs, path::Path};
+
+fn report(out: &mut Vec<Violation>, rule: &str, path: &str, line: u32) {
+    out.push(Violation {
+        rule: rule.into(),
+        path: path.into(),
+        line,
+        message: rule.into(),
+        detail: String::new(),
+    });
+}
+fn line_for(text: &str, needle: &str, job: bool) -> u32 {
+    text.lines()
+        .position(|line| {
+            if job {
+                line.trim_start().starts_with(&format!("{needle}:"))
+            } else {
+                line.contains(needle)
+            }
+        })
+        .map_or(1, |n| u32::try_from(n + 1).unwrap_or(1))
+}
+fn named(v: &Value) -> bool {
+    v.as_str()
+        .is_some_and(|s| s.chars().next().is_some_and(char::is_uppercase))
+}
+fn pinned(s: &str, line: &str) -> bool {
+    if s.starts_with("./") {
+        return true;
+    }
+    if let Some((_, hash)) = s
+        .strip_prefix("docker://")
+        .and_then(|s| s.rsplit_once("@sha256:"))
+    {
+        return hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit());
+    }
+    let Some((repo, hash)) = s.rsplit_once('@') else {
+        return false;
+    };
+    repo.split('/').count() >= 2
+        && repo.split('/').all(|part| !part.is_empty())
+        && hash.len() == 40
+        && hash.bytes().all(|c| c.is_ascii_hexdigit())
+        && line.split_once('#').is_some_and(|(_, comment)| {
+            comment
+                .trim_start()
+                .strip_prefix('v')
+                .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+        })
+}
+pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
+    let mut out = Vec::new();
+    let Ok(files) = fs::read_dir(root.join(".github/workflows")) else {
+        return out;
+    };
+    let mut files: Vec<_> = files
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "yml" || e == "yaml"))
+        .collect();
+    files.sort();
+    for file in files {
+        let path = format!(
+            ".github/workflows/{}",
+            file.file_name().unwrap_or_default().to_string_lossy()
+        );
+        let Ok(text) = fs::read_to_string(&file) else {
+            report(&mut out, "ci-parse", &path, 1);
+            continue;
+        };
+        let Ok(doc) = serde_saphyr::from_str::<Value>(&text) else {
+            report(&mut out, "ci-parse", &path, 1);
+            continue;
+        };
+        if doc["name"].as_str().is_none_or(|s| s.trim().is_empty()) {
+            report(&mut out, "ci-workflow-name", &path, 1);
+        }
+        let permissions = doc["permissions"].as_object();
+        if !permissions.is_some_and(|p| {
+            p.is_empty()
+                || (p.len() == 1 && p.get("contents").and_then(Value::as_str) == Some("read"))
+        }) {
+            report(&mut out, "ci-permissions", &path, 1);
+        }
+        let on = &doc["on"];
+        let pr = on.as_str() == Some("pull_request")
+            || on
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("pull_request")))
+            || on
+                .as_object()
+                .is_some_and(|o| o.contains_key("pull_request"));
+        if pr
+            && (doc["concurrency"]["group"].is_null()
+                || doc["concurrency"]["cancel-in-progress"].is_null())
+        {
+            report(&mut out, "ci-concurrency", &path, 1);
+        }
+        if let Some(jobs) = doc["jobs"].as_object() {
+            for (id, job) in jobs {
+                let line = line_for(&text, id, true);
+                let name = &job["name"];
+                if !named(name)
+                    || name
+                        .as_str()
+                        .is_some_and(|s| s == id || s.chars().count() < 4)
+                {
+                    report(&mut out, "ci-job-name", &path, line);
+                }
+                if job["timeout-minutes"]
+                    .as_u64()
+                    .is_none_or(|n| n > rules.ci.max_timeout_minutes.unwrap_or(60))
+                {
+                    report(&mut out, "ci-timeout", &path, line);
+                }
+                if let Some(perms) = job["permissions"].as_object() {
+                    for (scope, value) in perms {
+                        if value.as_str() == Some("write")
+                            && !rules
+                                .ci
+                                .permit_write
+                                .iter()
+                                .any(|p| p.workflow == path && p.job == *id && p.scope == *scope)
+                        {
+                            report(&mut out, "ci-permissions", &path, line);
+                        }
+                    }
+                }
+                let mut uses = Vec::new();
+                if let Some(action) = job["uses"].as_str() {
+                    uses.push(action);
+                }
+                if let Some(steps) = job["steps"].as_array() {
+                    for step in steps {
+                        if !named(&step["name"]) {
+                            report(&mut out, "ci-step-name", &path, line);
+                        }
+                        if let Some(action) = step["uses"].as_str() {
+                            uses.push(action);
+                            if action.starts_with("actions/checkout@")
+                                && step["with"]["persist-credentials"].as_bool() != Some(false)
+                            {
+                                report(&mut out, "ci-checkout-credentials", &path, line);
+                            }
+                        }
+                    }
+                }
+                for action in uses {
+                    let n = line_for(&text, action, false);
+                    let source = text.lines().nth(n.saturating_sub(1) as usize).unwrap_or("");
+                    if !pinned(action, source) {
+                        report(&mut out, "ci-pinned-action", &path, n);
+                    }
+                }
+            }
+        }
+    }
+    out
+}

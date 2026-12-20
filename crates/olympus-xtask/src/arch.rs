@@ -8,6 +8,7 @@ use std::{
 };
 #[derive(Default)]
 pub struct Rules {
+    pub ci: CiRules,
     pub meta_rules: Vec<String>,
     pub source: BTreeMap<String, SourceRule>,
     pub crates: BTreeMap<String, CrateRules>,
@@ -28,9 +29,23 @@ pub struct Permit {
     pub lint: Option<String>,
 }
 #[derive(Default, Deserialize)]
+pub struct CiRules {
+    pub max_timeout_minutes: Option<u64>,
+    #[serde(default)]
+    pub permit_write: Vec<CiPermit>,
+}
+#[derive(Deserialize)]
+pub struct CiPermit {
+    pub workflow: String,
+    pub job: String,
+    pub scope: String,
+}
+#[derive(Default, Deserialize)]
 struct RulesFile {
     #[serde(rename = "crate", default)]
     crates: BTreeMap<String, CrateRules>,
+    #[serde(default)]
+    ci: CiRules,
     #[serde(default)]
     meta: Meta,
     #[serde(default)]
@@ -112,6 +127,7 @@ pub fn load_rules(text: &str) -> Result<Rules, ArchError> {
         source,
     })?;
     Ok(Rules {
+        ci: r.ci,
         meta_rules: r.meta.rules,
         crates: r.crates,
         source: r.source,
@@ -347,6 +363,7 @@ pub fn evaluate(root: &Path) -> Result<(Vec<Violation>, Baseline, Rules), ArchEr
     })?;
     let mut found = check_dependencies(&meta, &rules, &canonical);
     found.extend(crate::scan_sources(&canonical, &rules));
+    found.extend(crate::check_workflows(&canonical, &rules));
     Ok((found, baseline, rules))
 }
 pub fn run_arch(root: &Path, options: &ArchOptions) -> Result<Vec<Violation>, ArchError> {
