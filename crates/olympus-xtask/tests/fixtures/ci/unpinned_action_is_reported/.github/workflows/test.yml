@@ -1,0 +1,14 @@
+name: CI
+on: push
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Run tests
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false

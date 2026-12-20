@@ -121,6 +121,8 @@ fn workspace_layout_matches_contract() {
         "tokio",
         "serde",
         "serde_json",
+        "serde-saphyr",
+        "granit-parser",
         "thiserror",
         "chrono",
         "uuid",
