@@ -1173,7 +1173,7 @@ fn restricted_visibility_item_is_accepted() {
 #[test]
 fn inline_block_comment_opening_excludes_following_comment_lines() {
     let source = format!(
-        "{}let x = 1; /*\n{}*/\n",
+        "{}const X: i32 = 1; /*\n{}*/\n",
         "fn f() {}\n".repeat(399),
         "comment\n".repeat(10)
     );
