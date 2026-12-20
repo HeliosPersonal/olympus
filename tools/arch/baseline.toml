@@ -693,3 +693,153 @@ rule = "src-weak-error"
 path = "crates/olympus-core/src/workflow/start_run.rs"
 detail = ""
 count = 2
+
+[[allow]]
+rule = "src-detached-spawn"
+path = "crates/olympus-core/src/testing.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/app.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/artifacts/mod.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/artifacts/upload.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/auth/access.rs"
+detail = ""
+count = 2
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/auth/limits.rs"
+detail = ""
+count = 2
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/auth/middleware.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/routes/auth.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/routes/decisions.rs"
+detail = ""
+count = 2
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/routes/machine.rs"
+detail = ""
+count = 4
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/routes/members.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/routes/reads.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-handmade-error-body"
+path = "crates/olympus-api/src/routes/runs.rs"
+detail = ""
+count = 7
+
+[[allow]]
+rule = "src-test-api-in-prod"
+path = "crates/olympus-core/src/artifacts/mod.rs"
+detail = ""
+count = 2
+
+[[allow]]
+rule = "src-test-api-in-prod"
+path = "crates/olympus-core/src/artifacts/service.rs"
+detail = ""
+count = 2
+
+[[allow]]
+rule = "src-test-api-in-prod"
+path = "crates/olympus-core/src/lib.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-test-api-in-prod"
+path = "crates/olympus-core/src/storage/roles.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-test-api-in-prod"
+path = "crates/olympus-core/src/workflow/receipts.rs"
+detail = ""
+count = 2
+
+[[allow]]
+rule = "src-test-api-in-prod"
+path = "crates/olympus-core/src/workflow/start_run.rs"
+detail = ""
+count = 2
+
+[[allow]]
+rule = "src-test-api-in-prod"
+path = "crates/olympus-core/src/workflow/timers.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-test-api-in-prod"
+path = "crates/olympus-core/src/workflow/transitions.rs"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "src-file-size"
+path = "crates/olympus-api/src/routes/auth.rs"
+detail = ""
+limit = 477
+
+[[allow]]
+rule = "src-file-size"
+path = "crates/olympus-core/src/workflow/signals.rs"
+detail = ""
+limit = 419
+
+[[allow]]
+rule = "src-file-size"
+path = "crates/olympus-xtask/src/arch.rs"
+detail = ""
+limit = 502
+
+[[allow]]
+rule = "src-file-size"
+path = "crates/olympus-xtask/src/source.rs"
+detail = ""
+limit = 699

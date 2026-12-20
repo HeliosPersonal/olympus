@@ -178,6 +178,95 @@ pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
                         text: &text,
                         out,
                     };
+                    if let Some(max) = rules.source.get("src-file-size").and_then(|r| r.max_lines) {
+                        let mut test_lines = BTreeSet::new();
+                        struct Tests<'a>(&'a mut BTreeSet<usize>);
+                        impl<'ast> Visit<'ast> for Tests<'_> {
+                            fn visit_item(&mut self, i: &'ast syn::Item) {
+                                let attrs: &[syn::Attribute] = match i {
+                                    syn::Item::Const(x) => &x.attrs,
+                                    syn::Item::Enum(x) => &x.attrs,
+                                    syn::Item::ExternCrate(x) => &x.attrs,
+                                    syn::Item::Fn(x) => &x.attrs,
+                                    syn::Item::ForeignMod(x) => &x.attrs,
+                                    syn::Item::Impl(x) => &x.attrs,
+                                    syn::Item::Macro(x) => &x.attrs,
+                                    syn::Item::Mod(x) => &x.attrs,
+                                    syn::Item::Static(x) => &x.attrs,
+                                    syn::Item::Struct(x) => &x.attrs,
+                                    syn::Item::Trait(x) => &x.attrs,
+                                    syn::Item::TraitAlias(x) => &x.attrs,
+                                    syn::Item::Type(x) => &x.attrs,
+                                    syn::Item::Union(x) => &x.attrs,
+                                    syn::Item::Use(x) => &x.attrs,
+                                    _ => &[],
+                                };
+                                if skip(attrs) {
+                                    self.0.extend(i.span().start().line..=i.span().end().line);
+                                } else {
+                                    visit::visit_item(self, i);
+                                }
+                            }
+                        }
+                        Tests(&mut test_lines).visit_file(&file);
+                        let mut depth = 0usize;
+                        let mut count = 0u32;
+                        let mut string = false;
+                        let mut escaped = false;
+                        for (n, line) in text.lines().enumerate() {
+                            let bytes = line.as_bytes();
+                            let mut i = 0;
+                            let mut code = false;
+                            while i < bytes.len() {
+                                if depth > 0 {
+                                    if bytes.get(i..i + 2) == Some(b"/*") {
+                                        depth += 1;
+                                        i += 2;
+                                    } else if bytes.get(i..i + 2) == Some(b"*/") {
+                                        depth -= 1;
+                                        i += 2;
+                                    } else {
+                                        i += 1;
+                                    }
+                                } else if string {
+                                    code = true;
+                                    if escaped {
+                                        escaped = false;
+                                    } else if bytes[i] == b'\\' {
+                                        escaped = true;
+                                    } else if bytes[i] == b'"' {
+                                        string = false;
+                                    }
+                                    i += 1;
+                                } else if bytes.get(i..i + 2) == Some(b"//") {
+                                    break;
+                                } else if bytes.get(i..i + 2) == Some(b"/*") {
+                                    depth = 1;
+                                    i += 2;
+                                } else {
+                                    if !bytes[i].is_ascii_whitespace() {
+                                        code = true;
+                                    }
+                                    if bytes[i] == b'"' {
+                                        string = true;
+                                    }
+                                    i += 1;
+                                }
+                            }
+                            if !test_lines.contains(&(n + 1)) {
+                                count += u32::from(code);
+                            }
+                        }
+                        if count > max {
+                            v.out.push(Violation {
+                                rule: "src-file-size".into(),
+                                path: rel.clone(),
+                                line: 1,
+                                message: format!("{count} code lines exceeds {max}"),
+                                detail: count.to_string(),
+                            });
+                        }
+                    }
                     v.visit_file(&file);
                 }
                 Err(e) => out.push(Violation {
@@ -217,7 +306,7 @@ impl Scanner<'_> {
                 && !r
                     .allowed_files
                     .iter()
-                    .any(|x| self.path.rsplit('/').next() == Some(x.as_str()))
+                    .any(|x| self.path == x || self.path.rsplit('/').next() == Some(x.as_str()))
         })
     }
     fn add(&mut self, id: &str, span: proc_macro2::Span, message: &str) {
@@ -242,6 +331,19 @@ fn skip(attrs: &[syn::Attribute]) -> bool {
                 .is_ok_and(|p| p.is_ident("test"))
     })
 }
+fn item_info(i: &syn::Item) -> Option<(&[syn::Attribute], &syn::Visibility)> {
+    match i {
+        syn::Item::Fn(x) => Some((&x.attrs, &x.vis)),
+        syn::Item::Struct(x) => Some((&x.attrs, &x.vis)),
+        syn::Item::Enum(x) => Some((&x.attrs, &x.vis)),
+        syn::Item::Trait(x) => Some((&x.attrs, &x.vis)),
+        syn::Item::Mod(x) => Some((&x.attrs, &x.vis)),
+        syn::Item::Const(x) => Some((&x.attrs, &x.vis)),
+        syn::Item::Static(x) => Some((&x.attrs, &x.vis)),
+        syn::Item::Use(x) => Some((&x.attrs, &x.vis)),
+        _ => None,
+    }
+}
 fn weak(t: &syn::Type) -> bool {
     match t {
         syn::Type::Path(p) => {
@@ -264,6 +366,53 @@ fn weak(t: &syn::Type) -> bool {
     }
 }
 impl<'ast> Visit<'ast> for Scanner<'_> {
+    fn visit_item(&mut self, i: &'ast syn::Item) {
+        if self.krate != "olympus-testkit"
+            && let Some((attrs, syn::Visibility::Public(_))) = item_info(i)
+        {
+            for a in attrs {
+                if a.path().is_ident("cfg") {
+                    let t = match &a.meta {
+                        syn::Meta::List(l) => format!("cfg({})", l.tokens).replace(' ', ""),
+                        _ => String::new(),
+                    };
+                    if t == "cfg(feature=\"testing\")" || t == "cfg(any(test,feature=\"testing\"))"
+                    {
+                        self.add(
+                            "src-test-api-in-prod",
+                            a.span(),
+                            "move testing API to testkit",
+                        );
+                    }
+                }
+            }
+        }
+        visit::visit_item(self, i);
+    }
+    fn visit_expr_await(&mut self, i: &'ast syn::ExprAwait) {
+        if self.krate == "olympus-domain" {
+            self.add("src-domain-purity", i.span(), "domain must be synchronous");
+        }
+        visit::visit_expr_await(self, i);
+    }
+    fn visit_signature(&mut self, i: &'ast syn::Signature) {
+        if self.krate == "olympus-domain" && i.asyncness.is_some() {
+            self.add("src-domain-purity", i.span(), "domain must be synchronous");
+        }
+        visit::visit_signature(self, i);
+    }
+    fn visit_macro(&mut self, m: &'ast syn::Macro) {
+        if m.path.segments.last().is_some_and(|s| s.ident == "json")
+            && m.tokens.to_string().contains("\"error\"")
+        {
+            self.add(
+                "src-handmade-error-body",
+                m.span(),
+                "use centralized error body",
+            );
+        }
+        visit::visit_macro(self, m);
+    }
     fn visit_item_mod(&mut self, i: &'ast syn::ItemMod) {
         if !skip(&i.attrs) {
             visit::visit_item_mod(self, i);
@@ -321,6 +470,23 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         }
         fn check(v: &mut Scanner<'_>, p: &[String], span: proc_macro2::Span) {
             let s: Vec<_> = p.iter().map(String::as_str).collect();
+            if matches!(s.first(), Some(&"olympus_postgres" | &"olympus_blobstore")) {
+                v.add(
+                    "src-adapter-use",
+                    span,
+                    "move adapter use to composition root",
+                );
+            }
+            if v.krate == "olympus-domain"
+                && (matches!(s.first(), Some(&"tokio" | &"futures"))
+                    || (s.first() == Some(&"std")
+                        && matches!(
+                            s.get(1),
+                            Some(&"fs" | &"net" | &"process" | &"thread" | &"env")
+                        )))
+            {
+                v.add("src-domain-purity", span, "remove impure domain dependency");
+            }
             if s.first() == Some(&"sqlx") {
                 v.add("src-no-sqlx", span, "move sqlx use to an allowed crate");
             }
@@ -356,6 +522,30 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_path(&mut self, p: &'ast syn::Path) {
         let s = segments(p);
         let names: Vec<_> = s.iter().map(String::as_str).collect();
+        if matches!(
+            names.first(),
+            Some(&"olympus_postgres" | &"olympus_blobstore")
+        ) {
+            self.add(
+                "src-adapter-use",
+                p.span(),
+                "move adapter use to composition root",
+            );
+        }
+        if self.krate == "olympus-domain"
+            && (matches!(names.first(), Some(&"tokio" | &"futures"))
+                || (names.first() == Some(&"std")
+                    && matches!(
+                        names.get(1),
+                        Some(&"fs" | &"net" | &"process" | &"thread" | &"env")
+                    )))
+        {
+            self.add(
+                "src-domain-purity",
+                p.span(),
+                "remove impure domain dependency",
+            );
+        }
         if names.first() == Some(&"sqlx") {
             self.add("src-no-sqlx", p.span(), "move sqlx use to an allowed crate");
         }
@@ -387,6 +577,28 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
         if let syn::Expr::Path(p) = &*c.func {
             let s = segments(&p.path);
+            let n: Vec<_> = s.iter().map(String::as_str).collect();
+            if n.ends_with(&["tokio", "spawn"])
+                || n.ends_with(&["task", "spawn"])
+                || n.ends_with(&["thread", "spawn"])
+                || n.last() == Some(&"spawn_blocking")
+            {
+                let line = c.span().start().line;
+                let reason = line >= 2
+                    && self
+                        .text
+                        .lines()
+                        .nth(line - 2)
+                        .is_some_and(|l| l.trim_start().starts_with("// reason:"));
+                let permit = self
+                    .rules
+                    .source
+                    .get("src-detached-spawn")
+                    .is_some_and(|r| r.permit.iter().any(|p| p.path == self.path));
+                if !(reason && permit) {
+                    self.add("src-detached-spawn", c.span(), "supervise spawned task");
+                }
+            }
             if s.len() >= 2
                 && s[s.len() - 2] == "sqlx"
                 && s.last().is_some_and(|x| x.starts_with("query"))

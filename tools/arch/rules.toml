@@ -1,5 +1,5 @@
 [meta]
-rules = ["dep-allowlist", "dep-unlisted-crate", "src-no-sqlx", "src-no-axum-outside-api", "src-inline-sql", "src-wall-clock", "src-env-read", "src-weak-error", "src-lint-escape"]   # active rule ids; later cards append theirs
+rules = ["dep-allowlist", "dep-unlisted-crate", "src-no-sqlx", "src-no-axum-outside-api", "src-inline-sql", "src-wall-clock", "src-env-read", "src-weak-error", "src-lint-escape", "src-file-size", "src-domain-purity", "src-handmade-error-body", "src-detached-spawn", "src-test-api-in-prod", "src-adapter-use"]   # active rule ids; later cards append theirs
 
 [crate.olympus-core]
 legacy = true     # transitional: no external allow-list; its current external dependencies are baselined, a new one fails
@@ -84,3 +84,16 @@ lint = "clippy::print_stdout"
 [[source.src-lint-escape.permit]]
 path = "crates/olympus-xtask/src/main.rs"
 lint = "clippy::print_stderr"
+
+[source.src-file-size]
+max_lines = 400
+[source.src-domain-purity]
+[source.src-handmade-error-body]
+allowed_files = ["crates/olympus-api/src/error.rs"]
+[source.src-detached-spawn]
+[[source.src-detached-spawn.permit]]
+path = "crates/olympus-orchestrator/src/queue/mod.rs"
+[source.src-test-api-in-prod]
+[source.src-adapter-use]
+allowed_crates = ["olympus-postgres", "olympus-blobstore", "olympus-testkit", "olympus-core"]
+allowed_files = ["main.rs", "wiring.rs"]

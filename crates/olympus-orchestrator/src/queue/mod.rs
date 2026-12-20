@@ -37,6 +37,7 @@ impl QueueWorker {
         };
         let lost = CancellationToken::new();
         let signal = lost.clone();
+        // reason: LeaseGuard aborts the heartbeat task on drop.
         let task = tokio::spawn(async move {
             let mut ticker = tokio::time::interval(Duration::from_millis(cfg.heartbeat_ms as u64));
             ticker.tick().await;
