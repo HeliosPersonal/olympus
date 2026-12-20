@@ -448,3 +448,80 @@ fn workflows_keep_the_required_checks() {
         );
     }
 }
+
+#[test]
+fn test_job_summarizes_and_uploads_logs() {
+    let text = read_text(".github/workflows/rust.yml");
+    let job = text.split("  test:\n").nth(1).expect("test job");
+    for expected in [
+        "cargo test --workspace --locked 2>&1 | tee test.log",
+        "Summarize test results",
+        "if: always()",
+        "test-summary --deny-ignored < test.log >> \"$GITHUB_STEP_SUMMARY\"",
+        "Upload the test log",
+        "actions/upload-artifact@",
+        "name: test-log",
+        "if: failure()",
+        "retention-days: 7",
+    ] {
+        assert!(job.contains(expected), "missing {expected}");
+    }
+    let test = job
+        .find("cargo test --workspace --locked")
+        .expect("test command");
+    let summary = job.find("Summarize test results").expect("summary step");
+    let upload = job.find("Upload the test log").expect("upload step");
+    assert!(test < summary && summary < upload);
+}
+
+#[test]
+fn format_job_annotates_the_fix() {
+    let text = read_text(".github/workflows/rust.yml");
+    assert!(text.contains("::error title=Formatting::Run 'cargo fmt --all' and commit the result"));
+}
+
+#[test]
+fn lint_job_writes_a_summary() {
+    let text = read_text(".github/workflows/rust.yml");
+    let job = text
+        .split("  lint:\n")
+        .nth(1)
+        .expect("lint job")
+        .split("  build:\n")
+        .next()
+        .expect("lint section");
+    for expected in [
+        "if: always()",
+        "rustc --version",
+        "GITHUB_STEP_SUMMARY",
+        "Clippy ran with -D warnings on all targets",
+    ] {
+        assert!(job.contains(expected), "missing {expected}");
+    }
+}
+
+#[test]
+fn portal_uploads_report_on_failure() {
+    let text = read_text(".github/workflows/portal.yml");
+    for expected in [
+        "portal-e2e-report",
+        "portal/playwright-report/",
+        "portal/test-results/",
+        "if: failure()",
+        "retention-days: 7",
+    ] {
+        assert!(text.contains(expected), "missing {expected}");
+    }
+}
+
+#[test]
+fn supply_chain_jobs_write_tool_versions() {
+    let text = read_text(".github/workflows/supply-chain.yml");
+    for expected in [
+        "cargo deny --version",
+        "cargo audit --version",
+        "GITHUB_STEP_SUMMARY",
+    ] {
+        assert!(text.contains(expected), "missing {expected}");
+    }
+}

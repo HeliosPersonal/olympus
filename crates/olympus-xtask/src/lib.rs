@@ -5,6 +5,82 @@ pub use arch::*;
 pub use ci::check_workflows;
 pub use source::scan_sources;
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Summary {
+    pub rows: Vec<(String, usize, usize, usize)>,
+}
+
+fn strip_terminal_colors(line: &str) -> String {
+    let mut chars = line.chars().peekable();
+    let mut plain = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for code in chars.by_ref() {
+                if ('@'..='~').contains(&code) {
+                    break;
+                }
+            }
+        } else {
+            plain.push(ch);
+        }
+    }
+    plain
+}
+
+pub fn summarize(input: &str) -> Summary {
+    let mut rows = Vec::new();
+    let mut target: Option<String> = None;
+    for line in input.lines() {
+        let plain = strip_terminal_colors(line);
+        let line = plain.trim();
+        if let Some(name) = line.strip_prefix("Running ") {
+            target = Some(name.split_once(" (").map_or(name, |(n, _)| n).to_owned());
+        } else if line.starts_with("Doc-tests ") {
+            target = Some(line.to_owned());
+        } else if let Some(result) = line.strip_prefix("test result: ") {
+            let counts = |key: &str| {
+                result
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .find(|w| w[1] == key)
+                    .and_then(|w| w[0].parse().ok())
+                    .unwrap_or(0)
+            };
+            rows.push((
+                target.take().unwrap_or_else(|| "(unknown)".into()),
+                counts("passed;"),
+                counts("failed;"),
+                counts("ignored;"),
+            ));
+        }
+    }
+    Summary { rows }
+}
+impl Summary {
+    pub fn render(&self) -> String {
+        let mut out =
+            "| Test target | Passed | Failed | Ignored |\n|---|---:|---:|---:|\n".to_owned();
+        let (mut p, mut f, mut i) = (0, 0, 0);
+        for (n, a, b, c) in &self.rows {
+            p += a;
+            f += b;
+            i += c;
+            out.push_str(&format!("| {n} | {a} | {b} | {c} |\n"));
+        }
+        out.push_str(&format!("| **Total** | **{p}** | **{f}** | **{i}** |"));
+        out
+    }
+    pub fn exit_code(&self, deny_ignored: bool) -> i32 {
+        i32::from(
+            self.rows.is_empty()
+                || self.rows.iter().any(|r| r.2 > 0)
+                || (deny_ignored && self.rows.iter().any(|r| r.3 > 0)),
+        )
+    }
+}
+
 pub struct Violation {
     pub rule: String,
     pub path: String,

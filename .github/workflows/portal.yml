@@ -37,3 +37,12 @@ jobs:
       - name: Run end-to-end portal tests
         run: npm --prefix portal run e2e
 
+      - name: Upload portal report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portal-e2e-report
+          path: |
+            portal/playwright-report/
+            portal/test-results/
+          retention-days: 7

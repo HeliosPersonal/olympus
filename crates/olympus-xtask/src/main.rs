@@ -1,11 +1,13 @@
 // reason: developer tool; printing is its interface
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
-use olympus_xtask::{ArchOptions, Step, run_arch, run_steps, steps_for, write_baseline};
-use std::{env, path::PathBuf, process::Command};
+use olympus_xtask::{ArchOptions, Step, run_arch, run_steps, steps_for, summarize, write_baseline};
+use std::{env, io::Read, path::PathBuf, process::Command};
 
 fn usage() {
-    println!("Usage: cargo xtask <check [--fast] | arch [--root <path>] [--quiet] | help>");
+    println!(
+        "Usage: cargo xtask <check [--fast] | arch [--root <path>] [--quiet] | test-summary [--deny-ignored] | help>"
+    );
 }
 
 fn workspace_root() -> PathBuf {
@@ -23,6 +25,20 @@ fn run() -> i32 {
         return 0;
     }
     match args.first().map(String::as_str) {
+        Some("test-summary") if args.len() == 1 || args == ["test-summary", "--deny-ignored"] => {
+            let mut input = String::new();
+            if let Err(e) = std::io::stdin().read_to_string(&mut input) {
+                eprintln!("test-summary: {e}");
+                return 2;
+            }
+            let summary = summarize(&input);
+            if summary.rows.is_empty() {
+                eprintln!("test-summary: no test results found");
+                return 1;
+            }
+            println!("{}", summary.render());
+            summary.exit_code(args.len() == 2)
+        }
         Some("check") if args.len() == 1 || args == ["check", "--fast"] => {
             let steps = steps_for(args.len() == 2);
             let report = run_steps(&steps, &|step| match step {
