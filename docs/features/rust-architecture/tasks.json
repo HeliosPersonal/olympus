@@ -166,7 +166,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "blocked",
+      "status": "in_progress",
       "file": "docs/features/rust-architecture/tasks/t4.md",
       "dod": "Six more source rules report violations with fixtures for each; file size is a limit that can only go down; the real workspace passes with recorded baseline entries and `cargo xtask arch --against origin/main` exits 0. Record actual evidence and close after independent review.",
       "agents": [
