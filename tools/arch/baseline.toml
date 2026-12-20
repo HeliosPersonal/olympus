@@ -1,0 +1,233 @@
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-api/Cargo.toml"
+detail = "olympus-core/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-api/Cargo.toml"
+detail = "olympus-core/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-api/Cargo.toml"
+detail = "sqlx/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "async-trait/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "base64/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "bytes/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "chrono/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "futures/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "hex/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "hmac/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "httpdate/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "olympus-core/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "opentelemetry-otlp/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "opentelemetry/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "opentelemetry/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "opentelemetry_sdk/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "opentelemetry_sdk/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "reqwest/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "serde/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "serde_json/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "sha2/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "sqlx/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "sqlx/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tempfile/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "thiserror/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tokio-util/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tokio/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tokio/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "toml/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tracing-opentelemetry/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tracing-opentelemetry/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tracing-subscriber/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tracing-subscriber/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "tracing/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "url/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-core/Cargo.toml"
+detail = "uuid/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-orchestrator/Cargo.toml"
+detail = "olympus-core/dev"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-orchestrator/Cargo.toml"
+detail = "olympus-core/normal"
+count = 1
+
+[[allow]]
+rule = "dep-allowlist"
+path = "crates/olympus-orchestrator/Cargo.toml"
+detail = "sqlx/normal"
+count = 1

@@ -1,0 +1,61 @@
+[meta]
+rules = ["dep-allowlist", "dep-unlisted-crate"]   # active rule ids; later cards append theirs
+
+[crate.olympus-core]
+legacy = true     # transitional: no external allow-list; its current external dependencies are baselined, a new one fails
+workspace = ["olympus-domain", "olympus-app", "olympus-postgres", "olympus-blobstore", "olympus-platform", "olympus-testkit"]   # the strangler facade re-exports the new crates (cards T7 to T19)
+dev_workspace = ["olympus-testkit"]
+
+[crate.olympus-domain]
+workspace = []
+external = ["chrono", "hex", "serde", "serde_json", "sha2", "thiserror", "uuid"]
+dev_workspace = []
+dev_external = ["serde_json"]
+
+[crate.olympus-app]
+workspace = ["olympus-domain"]
+external = ["async-trait", "bytes", "chrono", "futures", "serde", "serde_json", "thiserror", "tokio", "tracing", "uuid"]
+dev_workspace = []
+dev_external = ["tokio"]
+
+[crate.olympus-postgres]
+workspace = ["olympus-domain", "olympus-app"]
+external = ["async-trait", "chrono", "futures", "serde_json", "sqlx", "thiserror", "tokio", "tracing", "uuid"]
+dev_workspace = ["olympus-testkit"]
+dev_external = ["tokio"]
+
+[crate.olympus-blobstore]
+workspace = ["olympus-domain", "olympus-app"]
+external = ["async-trait", "bytes", "futures", "hex", "sha2", "thiserror", "tokio", "tokio-util", "tracing", "uuid"]
+dev_workspace = ["olympus-testkit"]
+dev_external = ["tempfile", "tokio"]
+
+[crate.olympus-platform]
+workspace = ["olympus-domain"]
+external = ["chrono", "gethostname", "opentelemetry", "opentelemetry-otlp", "opentelemetry_sdk", "serde_json", "thiserror", "tokio", "tracing", "tracing-opentelemetry", "tracing-subscriber", "url"]
+dev_workspace = []
+dev_external = ["opentelemetry", "opentelemetry_sdk", "tokio", "tracing-opentelemetry", "tracing-subscriber"]
+
+[crate.olympus-testkit]
+workspace = ["olympus-domain", "olympus-app", "olympus-postgres", "olympus-blobstore"]
+external = ["async-trait", "base64", "bytes", "chrono", "futures", "hmac", "httpdate", "reqwest", "sha2", "sqlx", "tokio", "url", "uuid"]
+dev_workspace = []
+dev_external = []
+
+[crate.olympus-api]
+workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres", "olympus-blobstore"]
+external = ["async-trait", "axum", "base64", "chrono", "futures", "hex", "hmac", "ipnet", "jsonwebtoken", "opentelemetry", "opentelemetry-http", "rand", "reqwest", "serde", "serde_json", "sha2", "subtle", "thiserror", "tokio", "tracing", "tracing-opentelemetry", "url", "uuid"]
+dev_workspace = ["olympus-testkit"]
+dev_external = ["bytes", "nix", "opentelemetry", "opentelemetry_sdk", "serde_json", "tempfile", "tokio", "tower", "tracing-opentelemetry", "tracing-subscriber"]
+
+[crate.olympus-orchestrator]
+workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres"]
+external = ["async-trait", "gethostname", "serde_json", "thiserror", "tokio", "tokio-util", "tracing", "uuid"]
+dev_workspace = ["olympus-testkit"]
+dev_external = ["chrono", "nix", "serde_json"]
+
+[crate.olympus-xtask]
+workspace = []
+external = ["proc-macro2", "serde", "serde_json", "serde_yaml_ng", "syn", "thiserror", "toml"]
+dev_workspace = []
+dev_external = ["tempfile"]
