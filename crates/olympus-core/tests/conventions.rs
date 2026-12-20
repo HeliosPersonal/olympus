@@ -309,3 +309,142 @@ fn agents_md_points_to_the_architecture_rules() {
         assert!(doc.contains(required), "missing {required}");
     }
 }
+
+#[test]
+fn ci_workflows_are_the_four_named_files() {
+    assert!(!repo_root().join(".github/workflows/ci.yml").exists());
+    for (file, name, jobs) in [
+        (
+            "rust.yml",
+            "Rust",
+            vec![
+                ("format", "Check formatting", 10),
+                ("lint", "Lint with clippy", 30),
+                ("build", "Build the workspace without test features", 30),
+                ("test", "Test with PostgreSQL and Azurite", 45),
+            ],
+        ),
+        (
+            "portal.yml",
+            "Portal",
+            vec![("portal", "Build and test the portal", 30)],
+        ),
+        (
+            "supply-chain.yml",
+            "Supply chain",
+            vec![
+                ("policy", "Check dependency policy", 15),
+                ("advisories", "Audit security advisories", 15),
+            ],
+        ),
+        (
+            "workflows.yml",
+            "Workflow files",
+            vec![("actionlint", "Lint workflow files", 10)],
+        ),
+    ] {
+        let text = read_text(&format!(".github/workflows/{file}"));
+        assert!(
+            text.lines().any(|line| line == format!("name: {name}")),
+            "{file}"
+        );
+        for (id, name, timeout) in jobs {
+            let job = text
+                .split(&format!("  {id}:\n"))
+                .nth(1)
+                .expect("job exists");
+            let job = job
+                .lines()
+                .take_while(|line| !line.starts_with("  ") || line.starts_with("    "))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(job.contains(&format!("name: {name}")), "{file}: {id}");
+            assert!(
+                job.contains(&format!("timeout-minutes: {timeout}")),
+                "{file}: {id}"
+            );
+        }
+    }
+    let baseline: Value = toml::from_str(&read_text("tools/arch/baseline.toml")).expect("baseline");
+    assert!(
+        baseline["allow"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .all(|e| !e["rule"].as_str().expect("rule").starts_with("ci-"))
+    );
+}
+
+#[test]
+fn workflows_keep_the_required_checks() {
+    let rust = read_text(".github/workflows/rust.yml");
+    let portal = read_text(".github/workflows/portal.yml");
+    let supply = read_text(".github/workflows/supply-chain.yml");
+    let workflow = read_text(".github/workflows/workflows.yml");
+    for (text, required) in [
+        (
+            &rust,
+            vec![
+                "cargo fmt --all -- --check",
+                "cargo clippy --workspace --all-targets --locked -- -D warnings",
+                "cargo build --workspace --locked",
+                "postgres-fixture.sh cargo test --workspace --locked",
+                "mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37",
+                "http://127.0.0.1:10000/devstoreaccount1",
+            ],
+        ),
+        (
+            &supply,
+            vec![
+                "cargo deny --locked check",
+                "cargo audit",
+                "--ignore RUSTSEC-2026-0543",
+                "--ignore RUSTSEC-2023-0071",
+                "--ignore RUSTSEC-2026-0459",
+            ],
+        ),
+        (
+            &workflow,
+            vec![
+                "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+                "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+                "sha256sum -c -",
+                "./actionlint",
+            ],
+        ),
+    ] {
+        for item in required {
+            assert!(text.contains(item), "missing {item}");
+        }
+    }
+    let mut remaining = portal.as_str();
+    for item in [
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+        "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0",
+        "node-version: 24",
+        "npm --prefix portal ci",
+        "npx --prefix portal playwright install --with-deps chromium",
+        "npm --prefix portal run build",
+        "npm --prefix portal test",
+        "npm --prefix portal run e2e",
+    ] {
+        remaining = remaining.split_once(item).expect(item).1;
+    }
+    for (text, pin) in [
+        (
+            &rust,
+            "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3",
+        ),
+        (
+            &supply,
+            "taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3",
+        ),
+    ] {
+        assert!(text.contains(pin));
+    }
+    for text in [&rust, &portal, &supply, &workflow] {
+        assert!(
+            text.contains("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1")
+        );
+    }
+}
