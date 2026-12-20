@@ -1259,3 +1259,33 @@ fn multiline_raw_c_string_comment_markers_do_not_hide_following_code() {
         "following code must count"
     );
 }
+
+#[test]
+fn testing_api_any_with_trailing_comma_is_reported() {
+    let source = "#[cfg(any(test, feature = \"testing\",))] pub fn f() {}";
+    let f = Fixture::new("olympus-api", "lib.rs", source);
+    let violations = f.scan(T4_RULES);
+    assert!(!violations.iter().any(|v| v.rule == "src-parse"));
+    assert_eq!(
+        violations
+            .iter()
+            .filter(|v| v.rule == "src-test-api-in-prod")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn testing_api_any_with_reordered_arguments_is_reported() {
+    let source = "#[cfg(any(feature = \"testing\", test))] pub fn f() {}";
+    let f = Fixture::new("olympus-api", "lib.rs", source);
+    let violations = f.scan(T4_RULES);
+    assert!(!violations.iter().any(|v| v.rule == "src-parse"));
+    assert_eq!(
+        violations
+            .iter()
+            .filter(|v| v.rule == "src-test-api-in-prod")
+            .count(),
+        1
+    );
+}
