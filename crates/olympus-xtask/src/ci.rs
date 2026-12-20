@@ -1,3 +1,32 @@
+use serde::Deserialize;
+#[derive(Default, Deserialize)]
+pub struct SourceRule {
+    #[serde(default)]
+    pub allowed_crates: Vec<String>,
+    #[serde(default)]
+    pub allowed_files: Vec<String>,
+    #[serde(default)]
+    pub permit: Vec<Permit>,
+    pub max_lines: Option<u32>,
+}
+#[derive(Default, Deserialize)]
+pub struct Permit {
+    pub path: String,
+    pub lint: Option<String>,
+}
+#[derive(Default, Deserialize)]
+pub struct CiRules {
+    pub max_timeout_minutes: Option<u64>,
+    #[serde(default)]
+    pub permit_write: Vec<CiPermit>,
+}
+#[derive(Deserialize)]
+pub struct CiPermit {
+    pub workflow: String,
+    pub job: String,
+    pub scope: String,
+}
+
 use crate::{Rules, Violation};
 use serde_json::Value;
 use std::{fs, path::Path};

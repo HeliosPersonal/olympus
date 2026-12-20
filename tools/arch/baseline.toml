@@ -836,7 +836,7 @@ limit = 419
 rule = "src-file-size"
 path = "crates/olympus-xtask/src/arch.rs"
 detail = ""
-limit = 502
+limit = 493
 
 [[allow]]
 rule = "src-file-size"
