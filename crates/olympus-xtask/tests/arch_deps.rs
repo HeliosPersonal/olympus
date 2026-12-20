@@ -364,3 +364,12 @@ fn legacy_may_depend_on_listed_workspace_crate() {
     m.packages.push(metadata("domain", &[]).packages.remove(0));
     assert!(check_dependencies(&m, &rules(), Path::new("/workspace")).is_empty());
 }
+
+#[test]
+fn zero_count_entry_without_matching_violations_is_stale() {
+    let violations = apply_baseline(Vec::new(), &baseline(&entry(0)));
+    assert_eq!(violations.len(), 1);
+    assert_eq!(violations[0].rule, "baseline-stale");
+    assert_eq!(violations[0].path, "tools/arch/baseline.toml");
+    assert_eq!(violations[0].line, 1);
+}
