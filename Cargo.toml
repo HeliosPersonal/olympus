@@ -16,6 +16,14 @@ rust_2018_idioms = { level = "warn", priority = -1 }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+disallowed_methods = "deny"
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+let_underscore_future = "warn"
+mem_forget = "warn"
+exit = "warn"
+wildcard_imports = "warn"
+rc_mutex = "warn"
 unwrap_used = "warn"
 dbg_macro = "warn"
 todo = "warn"

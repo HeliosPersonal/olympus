@@ -1,3 +1,5 @@
+// reason: test code may read the environment and the wall clock
+#![allow(clippy::disallowed_methods)]
 use olympus_core::workflow::graph::WorkflowGraph;
 use serde_json::json;
 

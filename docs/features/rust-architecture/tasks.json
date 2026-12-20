@@ -213,7 +213,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/rust-architecture/tasks/t5.md",
       "dod": "Clippy fails the build on the six disallowed calls and denies holding a lock across an await; production boundaries and test targets carry a reasoned, permitted allow; the negative check fails as stated. Record actual evidence and close after independent review.",
       "agents": [
@@ -238,7 +238,7 @@
         "ARCH-01",
         "ARCH-02"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T6",

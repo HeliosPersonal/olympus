@@ -1,3 +1,5 @@
+// reason: test code may read the environment and the wall clock
+#![allow(clippy::disallowed_methods)]
 //! Seeds and drives the disposable database behind the Rust run screen fixture (T10).
 //!
 //! Subcommands: `seed`, `advance` and `edit-task`. Needs `OLYMPUS_TEST_DATABASE_URL` (a superuser

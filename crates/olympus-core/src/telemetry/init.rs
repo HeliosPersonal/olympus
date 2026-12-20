@@ -46,6 +46,8 @@ pub fn export_enabled(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
 /// Logs go to stderr because stdout carries only the `started` line. The filter comes from
 /// `RUST_LOG` (default `info`); `OLYMPUS_LOG_FORMAT=text` selects plain text for local work.
 /// Call it inside the Tokio runtime of `main` and keep the returned guard until exit.
+// reason: sanctioned boundary until T18
+#[allow(clippy::disallowed_methods)]
 pub fn init_tracing(service: &'static str) -> TelemetryGuard {
     let lookup = |key: &str| std::env::var(key).ok();
     let attrs = resource_attributes(service, VERSION, &lookup);

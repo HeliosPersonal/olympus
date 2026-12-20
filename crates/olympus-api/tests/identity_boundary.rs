@@ -1,3 +1,5 @@
+// reason: test code may read the environment and the wall clock
+#![allow(clippy::disallowed_methods)]
 use axum::{
     body::Body,
     http::{Request, StatusCode},

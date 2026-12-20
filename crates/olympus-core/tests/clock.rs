@@ -1,3 +1,5 @@
+// reason: test code may read the environment and the wall clock
+#![allow(clippy::disallowed_methods)]
 //! Unit tests for `ManualClock` and `SystemClock` (T1).
 
 use std::sync::Arc;

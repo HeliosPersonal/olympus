@@ -99,6 +99,8 @@ impl AzuriteStore {
     }
 
     /// Sends a SharedKey-signed request. `blob` is empty for container operations.
+    // reason: test harness boundary until T10
+    #[allow(clippy::disallowed_methods)]
     async fn send(
         &self,
         method: Method,

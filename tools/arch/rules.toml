@@ -85,6 +85,37 @@ lint = "clippy::print_stdout"
 path = "crates/olympus-xtask/src/main.rs"
 lint = "clippy::print_stderr"
 
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-core/src/clock.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-core/src/telemetry/init.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-core/src/telemetry/logfmt.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-core/src/testing.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-core/src/artifacts/testing.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-core/src/artifacts/azure_test.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-orchestrator/src/lib.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-orchestrator/src/queue/mod.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-orchestrator/src/main.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-api/src/main.rs"
+lint = "clippy::disallowed_methods"
+
 [source.src-file-size]
 max_lines = 400
 [source.src-domain-purity]

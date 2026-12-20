@@ -13,6 +13,8 @@ use serde_json::json;
 
 const SERVICE: &str = "olympus-api";
 
+// reason: composition root reads the process environment
+#[allow(clippy::disallowed_methods)]
 fn env_lookup(key: &str) -> Option<String> {
     std::env::var(key).ok()
 }
