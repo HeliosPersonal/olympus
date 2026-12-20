@@ -1,0 +1,1 @@
+fn a()->Result<(),String>{loop{}} fn b()->Result<(),&'static str>{loop{}} fn c()->Result<(),()>{loop{}} fn d()->Result<(),Box<dyn Error>>{loop{}} fn e()->Result<(),Box<dyn Error + Send + Sync + 'static>>{loop{}} impl X { type Error = (); } impl Y { type Error = String; }

@@ -1,0 +1,488 @@
+use crate::{Rules, Violation};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+};
+use syn::{
+    spanned::Spanned,
+    visit::{self, Visit},
+};
+
+pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
+    fn module_refs(
+        items: &[syn::Item],
+        base: &Path,
+        inherited_test: bool,
+        test: &mut BTreeSet<PathBuf>,
+        production: &mut BTreeSet<PathBuf>,
+    ) {
+        for item in items {
+            let syn::Item::Mod(module) = item else {
+                continue;
+            };
+            let is_test = inherited_test || skip(&module.attrs);
+            let override_path = module.attrs.iter().find_map(|attr| {
+                if let syn::Meta::NameValue(value) = &attr.meta
+                    && attr.path().is_ident("path")
+                    && let syn::Expr::Lit(expr) = &value.value
+                    && let syn::Lit::Str(path) = &expr.lit
+                {
+                    Some(path.value())
+                } else {
+                    None
+                }
+            });
+            if let Some((_, nested)) = &module.content {
+                let nested_base =
+                    base.join(override_path.unwrap_or_else(|| module.ident.to_string()));
+                module_refs(nested, &nested_base, is_test, test, production);
+            } else {
+                let refs = if is_test {
+                    &mut *test
+                } else {
+                    &mut *production
+                };
+                if let Some(path) = override_path {
+                    refs.insert(base.join(path));
+                } else {
+                    refs.insert(base.join(format!("{}.rs", module.ident)));
+                    refs.insert(base.join(module.ident.to_string()).join("mod.rs"));
+                }
+            }
+        }
+    }
+    fn normalize(path: &Path) -> PathBuf {
+        let mut result = PathBuf::new();
+        for part in path.components() {
+            match part {
+                std::path::Component::ParentDir => {
+                    result.pop();
+                }
+                std::path::Component::CurDir => {}
+                other => result.push(other.as_os_str()),
+            }
+        }
+        result
+    }
+    fn graph(dir: &Path, edges: &mut BTreeMap<PathBuf, (BTreeSet<PathBuf>, BTreeSet<PathBuf>)>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                graph(&path, edges);
+                continue;
+            }
+            if path.extension().is_none_or(|x| x != "rs") {
+                continue;
+            }
+            let mut test = BTreeSet::new();
+            let mut production = BTreeSet::new();
+            if let Ok(text) = fs::read_to_string(&path)
+                && let Ok(file) = syn::parse_file(&text)
+                && let Some(parent) = path.parent()
+            {
+                let stem = path.file_stem().and_then(|x| x.to_str()).unwrap_or("");
+                let base = if ["lib", "main", "mod"].contains(&stem) {
+                    parent.to_path_buf()
+                } else {
+                    parent.join(stem)
+                };
+                module_refs(&file.items, &base, false, &mut test, &mut production);
+            }
+            edges.insert(
+                normalize(&path),
+                (
+                    test.iter().map(|p| normalize(p)).collect(),
+                    production.iter().map(|p| normalize(p)).collect(),
+                ),
+            );
+        }
+    }
+    fn exclusions(dir: &Path) -> BTreeSet<PathBuf> {
+        let mut edges = BTreeMap::new();
+        graph(dir, &mut edges);
+        let referenced: BTreeSet<_> = edges
+            .values()
+            .flat_map(|(test, prod)| test.iter().chain(prod))
+            .cloned()
+            .collect();
+        let mut production: BTreeSet<_> = edges
+            .keys()
+            .filter(|p| {
+                !referenced.contains(*p)
+                    || **p == normalize(&dir.join("lib.rs"))
+                    || **p == normalize(&dir.join("main.rs"))
+            })
+            .cloned()
+            .collect();
+        let mut test = BTreeSet::new();
+        loop {
+            let before = (production.len(), test.len());
+            for (file, (test_refs, prod_refs)) in &edges {
+                if production.contains(file) {
+                    test.extend(test_refs.iter().cloned());
+                    production.extend(prod_refs.iter().cloned());
+                }
+                if test.contains(file) {
+                    test.extend(test_refs.iter().chain(prod_refs).cloned());
+                }
+            }
+            if before == (production.len(), test.len()) {
+                break;
+            }
+        }
+        test.retain(|p| !production.contains(p));
+        test
+    }
+    fn walk(
+        dir: &Path,
+        root: &Path,
+        krate: &str,
+        rules: &Rules,
+        out: &mut Vec<Violation>,
+        excluded: &BTreeSet<PathBuf>,
+    ) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        paths.sort();
+        for path in paths {
+            if excluded.contains(&normalize(&path)) {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, root, krate, rules, out, excluded);
+                continue;
+            }
+            if path.extension().is_none_or(|x| x != "rs") {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            match syn::parse_file(&text) {
+                Ok(file) => {
+                    let mut v = Scanner {
+                        rules,
+                        krate,
+                        path: &rel,
+                        text: &text,
+                        out,
+                    };
+                    v.visit_file(&file);
+                }
+                Err(e) => out.push(Violation {
+                    rule: "src-parse".into(),
+                    path: rel,
+                    line: e.span().start().line as u32,
+                    message: format!("fix parse error: {e}"),
+                    detail: String::new(),
+                }),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if let Ok(entries) = fs::read_dir(root.join("crates")) {
+        let mut dirs: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        dirs.sort();
+        for dir in dirs {
+            if let Some(name) = dir.file_name().and_then(|n| n.to_str()) {
+                let excluded = exclusions(&dir.join("src"));
+                walk(&dir.join("src"), root, name, rules, &mut out, &excluded);
+            }
+        }
+    }
+    out
+}
+struct Scanner<'a> {
+    rules: &'a Rules,
+    krate: &'a str,
+    path: &'a str,
+    text: &'a str,
+    out: &'a mut Vec<Violation>,
+}
+impl Scanner<'_> {
+    fn enabled(&self, id: &str) -> bool {
+        self.rules.source.get(id).is_some_and(|r| {
+            !r.allowed_crates.iter().any(|x| x == self.krate)
+                && !r
+                    .allowed_files
+                    .iter()
+                    .any(|x| self.path.rsplit('/').next() == Some(x.as_str()))
+        })
+    }
+    fn add(&mut self, id: &str, span: proc_macro2::Span, message: &str) {
+        if self.enabled(id) {
+            self.out.push(Violation {
+                rule: id.into(),
+                path: self.path.into(),
+                line: span.start().line as u32,
+                message: message.into(),
+                detail: String::new(),
+            });
+        }
+    }
+}
+fn segments(p: &syn::Path) -> Vec<String> {
+    p.segments.iter().map(|s| s.ident.to_string()).collect()
+}
+fn skip(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("cfg")
+            && a.parse_args::<syn::Path>()
+                .is_ok_and(|p| p.is_ident("test"))
+    })
+}
+fn weak(t: &syn::Type) -> bool {
+    match t {
+        syn::Type::Path(p) => {
+            let Some(s) = p.path.segments.last() else {
+                return false;
+            };
+            if s.ident == "String" {
+                return true;
+            }
+            if s.ident == "Box"
+                && let syn::PathArguments::AngleBracketed(a) = &s.arguments
+            {
+                return a.args.iter().any(|a| if let syn::GenericArgument::Type(syn::Type::TraitObject(o)) = a { o.bounds.iter().any(|b| matches!(b, syn::TypeParamBound::Trait(t) if t.path.segments.last().is_some_and(|s| s.ident == "Error"))) } else { false });
+            }
+            false
+        }
+        syn::Type::Reference(r) => matches!(&*r.elem, syn::Type::Path(p) if p.path.is_ident("str")),
+        syn::Type::Tuple(t) => t.elems.is_empty(),
+        _ => false,
+    }
+}
+impl<'ast> Visit<'ast> for Scanner<'_> {
+    fn visit_item_mod(&mut self, i: &'ast syn::ItemMod) {
+        if !skip(&i.attrs) {
+            visit::visit_item_mod(self, i);
+        }
+    }
+    fn visit_item_fn(&mut self, i: &'ast syn::ItemFn) {
+        if !skip(&i.attrs) {
+            visit::visit_item_fn(self, i);
+        }
+    }
+    fn visit_impl_item_fn(&mut self, i: &'ast syn::ImplItemFn) {
+        if !skip(&i.attrs) {
+            visit::visit_impl_item_fn(self, i);
+        }
+    }
+    fn visit_item_use(&mut self, i: &'ast syn::ItemUse) {
+        fn scan(
+            v: &mut Scanner<'_>,
+            t: &syn::UseTree,
+            prefix: &mut Vec<String>,
+            span: proc_macro2::Span,
+        ) {
+            match t {
+                syn::UseTree::Path(p) => {
+                    prefix.push(p.ident.to_string());
+                    scan(v, &p.tree, prefix, span);
+                    prefix.pop();
+                }
+                syn::UseTree::Group(g) => {
+                    for t in &g.items {
+                        scan(
+                            v,
+                            t,
+                            prefix,
+                            if prefix.first().is_some_and(|p| p == "sqlx" || p == "axum") {
+                                span
+                            } else {
+                                t.span()
+                            },
+                        );
+                    }
+                }
+                syn::UseTree::Name(n) => {
+                    prefix.push(n.ident.to_string());
+                    check(v, prefix, span);
+                    prefix.pop();
+                }
+                syn::UseTree::Rename(n) => {
+                    prefix.push(n.ident.to_string());
+                    check(v, prefix, span);
+                    prefix.pop();
+                }
+                syn::UseTree::Glob(_) => check(v, prefix, span),
+            }
+        }
+        fn check(v: &mut Scanner<'_>, p: &[String], span: proc_macro2::Span) {
+            let s: Vec<_> = p.iter().map(String::as_str).collect();
+            if s.first() == Some(&"sqlx") {
+                v.add("src-no-sqlx", span, "move sqlx use to an allowed crate");
+            }
+            if s.first() == Some(&"axum") {
+                v.add(
+                    "src-no-axum-outside-api",
+                    span,
+                    "move axum use to the API crate",
+                );
+            }
+            if s.ends_with(&["Utc", "now"])
+                || s.ends_with(&["SystemTime", "now"])
+                || s.ends_with(&["Instant", "now"])
+            {
+                v.add("src-wall-clock", span, "use the platform clock");
+            }
+            if s.ends_with(&["env", "var"])
+                || s.ends_with(&["env", "var_os"])
+                || s.ends_with(&["env", "vars"])
+            {
+                v.add(
+                    "src-env-read",
+                    span,
+                    "move environment reads to platform or wiring",
+                );
+            }
+        }
+        scan(self, &i.tree, &mut Vec::new(), i.tree.span());
+        for a in &i.attrs {
+            self.visit_attribute(a);
+        }
+    }
+    fn visit_path(&mut self, p: &'ast syn::Path) {
+        let s = segments(p);
+        let names: Vec<_> = s.iter().map(String::as_str).collect();
+        if names.first() == Some(&"sqlx") {
+            self.add("src-no-sqlx", p.span(), "move sqlx use to an allowed crate");
+        }
+        if names.first() == Some(&"axum") {
+            self.add(
+                "src-no-axum-outside-api",
+                p.span(),
+                "move axum use to the API crate",
+            );
+        }
+        if names.ends_with(&["Utc", "now"])
+            || names.ends_with(&["SystemTime", "now"])
+            || names.ends_with(&["Instant", "now"])
+        {
+            self.add("src-wall-clock", p.span(), "use the platform clock");
+        }
+        if names.ends_with(&["env", "var"])
+            || names.ends_with(&["env", "var_os"])
+            || names.ends_with(&["env", "vars"])
+        {
+            self.add(
+                "src-env-read",
+                p.span(),
+                "move environment reads to platform or wiring",
+            );
+        }
+        visit::visit_path(self, p);
+    }
+    fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(p) = &*c.func {
+            let s = segments(&p.path);
+            if s.len() >= 2
+                && s[s.len() - 2] == "sqlx"
+                && s.last().is_some_and(|x| x.starts_with("query"))
+                && matches!(
+                    c.args.first(),
+                    Some(syn::Expr::Lit(syn::ExprLit {
+                        lit: syn::Lit::Str(_),
+                        ..
+                    }))
+                )
+            {
+                self.add("src-inline-sql", c.span(), "move SQL into a file");
+            }
+        }
+        visit::visit_expr_call(self, c);
+    }
+    fn visit_type_path(&mut self, p: &'ast syn::TypePath) {
+        if let Some(s) = p.path.segments.last()
+            && s.ident == "Result"
+            && let syn::PathArguments::AngleBracketed(a) = &s.arguments
+            && let Some(syn::GenericArgument::Type(t)) = a.args.iter().nth(1)
+            && weak(t)
+        {
+            self.add("src-weak-error", p.span(), "use a typed error");
+        }
+        visit::visit_type_path(self, p);
+    }
+    fn visit_impl_item_type(&mut self, t: &'ast syn::ImplItemType) {
+        if t.ident == "Error"
+            && (matches!(&t.ty, syn::Type::Tuple(x) if x.elems.is_empty())
+                || matches!(&t.ty, syn::Type::Path(x) if x.path.segments.last().is_some_and(|s| s.ident == "String")))
+        {
+            self.add("src-weak-error", t.span(), "use a typed error");
+        }
+        visit::visit_impl_item_type(self, t);
+    }
+    fn visit_attribute(&mut self, a: &'ast syn::Attribute) {
+        if a.path().is_ident("sqlx") {
+            self.add(
+                "src-no-sqlx",
+                a.span(),
+                "move sqlx attribute to an allowed crate",
+            );
+        }
+        if a.path().is_ident("derive") {
+            let _ = a.parse_nested_meta(|m| {
+                if m.path.segments.first().is_some_and(|s| s.ident == "sqlx") {
+                    self.add(
+                        "src-no-sqlx",
+                        a.span(),
+                        "move sqlx derive to an allowed crate",
+                    );
+                }
+                Ok(())
+            });
+        }
+        if a.path().is_ident("allow") {
+            let _ = a.parse_nested_meta(|m| {
+                let name = segments(&m.path).join("::");
+                let flagged = name == "dead_code"
+                    || name.starts_with("unused_")
+                    || name.starts_with("clippy::disallowed_")
+                    || [
+                        "clippy::unwrap_used",
+                        "clippy::expect_used",
+                        "clippy::todo",
+                        "clippy::unimplemented",
+                        "clippy::dbg_macro",
+                        "clippy::print_stdout",
+                        "clippy::print_stderr",
+                    ]
+                    .contains(&name.as_str());
+                let line = a.span().start().line;
+                let reason = line >= 2
+                    && self
+                        .text
+                        .lines()
+                        .nth(line - 2)
+                        .is_some_and(|l| l.trim_start().starts_with("// reason:"));
+                let permit = self.rules.source.get("src-lint-escape").is_some_and(|r| {
+                    r.permit
+                        .iter()
+                        .any(|p| p.path == self.path && p.lint.as_deref() == Some(&name))
+                });
+                if flagged && !(reason && permit) {
+                    self.add(
+                        "src-lint-escape",
+                        a.span(),
+                        "add a permit and reason or remove the allow",
+                    );
+                }
+                Ok(())
+            });
+        }
+        if !a.path().is_ident("sqlx") && !a.path().is_ident("derive") {
+            visit::visit_attribute(self, a);
+        }
+    }
+}

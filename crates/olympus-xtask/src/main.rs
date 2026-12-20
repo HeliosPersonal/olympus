@@ -76,12 +76,17 @@ fn arch(args: &[String]) -> i32 {
     let mut options = ArchOptions::default();
     let mut init = false;
     let mut shrink = false;
+    let mut init_for = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--quiet" => quiet = true,
             "--init-baseline" => init = true,
             "--shrink-baseline" => shrink = true,
+            "--init-baseline-for" if i + 1 < args.len() => {
+                i += 1;
+                init_for = Some(args[i].split(',').map(str::to_owned).collect::<Vec<_>>());
+            }
             "--against" if i + 1 < args.len() => {
                 i += 1;
                 options.against = Some(args[i].clone());
@@ -102,6 +107,15 @@ fn arch(args: &[String]) -> i32 {
     if !root.exists() {
         eprintln!("arch: root {} does not exist", root.display());
         return 2;
+    }
+    if let Some(ids) = init_for {
+        return match olympus_xtask::init_baseline_for(&root, &ids) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("arch: {e}");
+                2
+            }
+        };
     }
     if init || shrink {
         return match write_baseline(&root, init) {

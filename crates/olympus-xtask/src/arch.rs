@@ -9,7 +9,23 @@ use std::{
 #[derive(Default)]
 pub struct Rules {
     pub meta_rules: Vec<String>,
+    pub source: BTreeMap<String, SourceRule>,
     pub crates: BTreeMap<String, CrateRules>,
+}
+#[derive(Default, Deserialize)]
+pub struct SourceRule {
+    #[serde(default)]
+    pub allowed_crates: Vec<String>,
+    #[serde(default)]
+    pub allowed_files: Vec<String>,
+    #[serde(default)]
+    pub permit: Vec<Permit>,
+    pub max_lines: Option<u32>,
+}
+#[derive(Default, Deserialize)]
+pub struct Permit {
+    pub path: String,
+    pub lint: Option<String>,
 }
 #[derive(Default, Deserialize)]
 struct RulesFile {
@@ -17,6 +33,8 @@ struct RulesFile {
     crates: BTreeMap<String, CrateRules>,
     #[serde(default)]
     meta: Meta,
+    #[serde(default)]
+    source: BTreeMap<String, SourceRule>,
 }
 #[derive(Default, Deserialize)]
 struct Meta {
@@ -96,6 +114,7 @@ pub fn load_rules(text: &str) -> Result<Rules, ArchError> {
     Ok(Rules {
         meta_rules: r.meta.rules,
         crates: r.crates,
+        source: r.source,
     })
 }
 pub fn load_baseline(text: &str) -> Result<Baseline, ArchError> {
@@ -300,7 +319,8 @@ pub fn evaluate(root: &Path) -> Result<(Vec<Violation>, Baseline, Rules), ArchEr
         path: root.display().to_string(),
         source,
     })?;
-    let found = check_dependencies(&meta, &rules, &canonical);
+    let mut found = check_dependencies(&meta, &rules, &canonical);
+    found.extend(crate::scan_sources(&canonical, &rules));
     Ok((found, baseline, rules))
 }
 pub fn run_arch(root: &Path, options: &ArchOptions) -> Result<Vec<Violation>, ArchError> {
@@ -370,4 +390,41 @@ pub fn write_baseline(root: &Path, init: bool) -> Result<bool, ArchError> {
         source,
     })?;
     Ok(true)
+}
+
+pub fn init_baseline_for(root: &Path, ids: &[String]) -> Result<(), ArchError> {
+    let (found, mut base, rules) = evaluate(root)?;
+    if ids.is_empty()
+        || ids
+            .iter()
+            .any(|id| !rules.meta_rules.contains(id) || base.allow.iter().any(|a| &a.rule == id))
+    {
+        return Err(ArchError::Metadata(
+            "unknown rule or baseline entry already exists".into(),
+        ));
+    }
+    let mut counts = BTreeMap::new();
+    for v in found.into_iter().filter(|v| ids.contains(&v.rule)) {
+        *counts.entry((v.rule, v.path, v.detail)).or_insert(0u32) += 1;
+    }
+    base.allow.extend(
+        counts
+            .into_iter()
+            .map(|((rule, path, detail), count)| Allow {
+                rule,
+                path,
+                detail,
+                count: Some(count),
+                limit: None,
+            }),
+    );
+    fs::write(
+        root.join(BASE),
+        toml::to_string_pretty(&base).map_err(|e| ArchError::Metadata(e.to_string()))?,
+    )
+    .map_err(|source| ArchError::Io {
+        path: BASE.into(),
+        source,
+    })?;
+    Ok(())
 }

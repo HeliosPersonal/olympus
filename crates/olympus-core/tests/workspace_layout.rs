@@ -128,6 +128,8 @@ fn workspace_layout_matches_contract() {
         "tracing-subscriber",
         "sqlx",
         "nix",
+        "syn",
+        "proc-macro2",
     ] {
         assert!(
             deps.get(name).is_some(),
