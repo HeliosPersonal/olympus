@@ -24,7 +24,7 @@ Do not block the Tokio runtime. Spawn tasks only when an owner manages cancellat
 
 ## Logging
 
-Use `tracing` with structured fields, not printing. The existing required process startup lines are explicit exceptions.
+Use `tracing` with structured fields, not printing. The existing required process startup lines are explicit exceptions. Developer tools under `crates/olympus-xtask` print by design; services never do.
 
 ## Tests
 
