@@ -222,3 +222,8 @@ fn block_scalar_cannot_supply_action_version() {
 fn env_uses_cannot_supply_action_version() {
     has("env_uses_cannot_supply_action_version", "ci-pinned-action");
 }
+
+#[test]
+fn yaml_alias_does_not_corrupt_action_path() {
+    assert!(violations("yaml_alias_does_not_corrupt_action_path", RULES).is_empty());
+}
