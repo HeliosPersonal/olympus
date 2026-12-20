@@ -19,7 +19,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-architecture/tasks/t1.md",
       "dod": "`cargo xtask check` and `cargo xtask arch` exist, the tests below pass, `check` reports every failing step and exits 1 on any failure, and `arch` on the real workspace finishes within 5 seconds. Record actual evidence and close after independent review.",
       "agents": [
