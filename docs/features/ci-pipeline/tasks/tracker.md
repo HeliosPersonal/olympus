@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Check workflow conventions in the architecture check](t1.md) | `olympus` | `fixture-only` | in_progress | Owner selected serde-saphyr after serde_yaml_ng failed cargo deny (RUSTSEC-2024-0449). |
+| T1 | [Check workflow conventions in the architecture check](t1.md) | `olympus` | `fixture-only` | done | [PR #68](https://github.com/HeliosPersonal/olympus/pull/68): eight workflow rules, baseline and independent review; owner merge pending. |
 | T2 | [Split the CI workflow into focused, clearly named workflows](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Make CI output informative: test summary, annotations and failure artifacts](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Harden the supply chain and workflow security](t4.md) | `olympus` | `fixture-only` | todo | |
