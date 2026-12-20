@@ -65,7 +65,7 @@
         "docs/features/ci-pipeline/tasks.json",
         "docs/features/ci-pipeline/tasks/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/ci-pipeline/tasks/t2.md",
       "dod": "`ci.yml` is replaced by four workflows with human-readable workflow, job and step names, timeouts and cancel-in-progress concurrency; every previous check still runs; the workflow baseline entries are cleared; the pull request's CI run is green. Record actual evidence and close after independent review.",
       "agents": [
