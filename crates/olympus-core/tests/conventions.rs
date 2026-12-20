@@ -186,10 +186,53 @@ todo = "warn"
 unimplemented = "warn"
 print_stdout = "warn"
 print_stderr = "warn"
+disallowed_methods = "deny"
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+let_underscore_future = "warn"
+mem_forget = "warn"
+exit = "warn"
+wildcard_imports = "warn"
+rc_mutex = "warn"
 "#,
     )
     .expect("lint contract");
     assert_eq!(root["workspace"]["lints"], expected);
+}
+#[test]
+fn clippy_toml_disallows_the_listed_calls() {
+    let c: Value = toml::from_str(&read_text("clippy.toml")).expect("clippy TOML");
+    let expected: Value = toml::from_str(r#"
+[[disallowed-methods]]
+path = "chrono::Utc::now"
+reason = "inject a Clock; see docs/rust-architecture.md"
+[[disallowed-methods]]
+path = "std::time::SystemTime::now"
+reason = "inject a Clock"
+[[disallowed-methods]]
+path = "std::env::var"
+reason = "read configuration through a from_lookup function"
+[[disallowed-methods]]
+path = "std::env::var_os"
+reason = "read configuration through a from_lookup function"
+[[disallowed-methods]]
+path = "std::process::exit"
+reason = "return ExitCode from main"
+[[disallowed-methods]]
+path = "tokio::spawn"
+reason = "spawn only where an owner cancels the task"
+"#).expect("expected disallowed methods");
+    assert_eq!(c.get("disallowed-methods"), expected.get("disallowed-methods"));
+}
+#[test]
+fn await_holding_lock_is_denied() {
+    let root: Value = toml::from_str(&read_text("Cargo.toml")).expect("root TOML");
+    assert_eq!(root["workspace"]["lints"]["clippy"]["await_holding_lock"].as_str(), Some("deny"));
+}
+#[test]
+fn await_holding_refcell_ref_is_denied() {
+    let root: Value = toml::from_str(&read_text("Cargo.toml")).expect("root TOML");
+    assert_eq!(root["workspace"]["lints"]["clippy"]["await_holding_refcell_ref"].as_str(), Some("deny"));
 }
 #[test]
 fn clippy_toml_allows_tests() {
