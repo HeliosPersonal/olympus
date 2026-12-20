@@ -19,7 +19,7 @@ workspace = ["domain"]
 dev_workspace = []
 "#,
     )
-    .unwrap()
+    .unwrap_or_else(|error| panic!("fixture operation failed: {error}"))
 }
 fn metadata(name: &str, deps: &[(&str, Option<&str>)]) -> Metadata {
     Metadata {
@@ -40,7 +40,7 @@ fn found(name: &str, deps: &[(&str, Option<&str>)]) -> Vec<olympus_xtask::Violat
     check_dependencies(&metadata(name, deps), &rules(), Path::new("/workspace"))
 }
 fn baseline(entries: &str) -> olympus_xtask::Baseline {
-    load_baseline(entries).unwrap()
+    load_baseline(entries).unwrap_or_else(|error| panic!("fixture operation failed: {error}"))
 }
 fn entry(count: u32) -> String {
     format!(
@@ -147,31 +147,39 @@ impl Fixture {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        fs::create_dir_all(root.join("crates/domain/src")).unwrap();
-        fs::create_dir_all(root.join("crates/dep/src")).unwrap();
+        fs::create_dir_all(root.join("crates/domain/src"))
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+        fs::create_dir_all(root.join("crates/dep/src"))
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
         fs::write(
             root.join("Cargo.toml"),
             "[workspace]\nmembers=['crates/domain','crates/dep']\nresolver='2'\n",
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
         fs::write(
             root.join("crates/dep/Cargo.toml"),
             "[package]\nname='dep'\nversion='0.1.0'\nedition='2021'\n",
         )
-        .unwrap();
-        fs::write(root.join("crates/dep/src/lib.rs"), "").unwrap();
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+        fs::write(root.join("crates/dep/src/lib.rs"), "")
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
         fs::write(
             root.join("crates/domain/Cargo.toml"),
             "[package]\nname='domain'\nversion='0.1.0'\nedition='2021'\n",
         )
-        .unwrap();
-        fs::write(root.join("crates/domain/src/lib.rs"), "").unwrap();
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+        fs::write(root.join("crates/domain/src/lib.rs"), "")
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
         Self(root)
     }
     fn write(&self, path: &str, content: &str) {
         let p = self.0.join(path);
-        fs::create_dir_all(p.parent().unwrap()).unwrap();
-        fs::write(p, content).unwrap();
+        fs::create_dir_all(
+            p.parent()
+                .unwrap_or_else(|| panic!("fixture path has no parent")),
+        )
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+        fs::write(p, content).unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
     }
     fn arch(&self, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_xtask"))
@@ -181,14 +189,14 @@ impl Fixture {
             .args(args)
             .env("CARGO_NET_OFFLINE", "true")
             .output()
-            .unwrap()
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}"))
     }
     fn git(&self, args: &[&str]) {
         let result = Command::new("git")
             .current_dir(&self.0)
             .args(args)
             .output()
-            .unwrap();
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
         assert!(
             result.status.success(),
             "{}",
@@ -234,9 +242,16 @@ fn renamed_optional_and_target_specific_declarations_are_counted() {
     f.forbidden();
     let out = f.arch(&["--init-baseline"]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let b =
-        load_baseline(&fs::read_to_string(f.0.join("tools/arch/baseline.toml")).unwrap()).unwrap();
-    let e = b.allow.iter().find(|e| e.detail == "dep/normal").unwrap();
+    let b = load_baseline(
+        &fs::read_to_string(f.0.join("tools/arch/baseline.toml"))
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}")),
+    )
+    .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+    let e = b
+        .allow
+        .iter()
+        .find(|e| e.detail == "dep/normal")
+        .unwrap_or_else(|| panic!("baseline missing dependency entry"));
     assert_eq!(e.count, Some(2));
 }
 #[test]
@@ -248,7 +263,8 @@ fn init_refuses_to_overwrite_and_shrink_refuses_growth() {
     assert_eq!(f.arch(&["--init-baseline"]).status.code(), Some(2));
     assert_eq!(f.arch(&["--shrink-baseline"]).status.code(), Some(1));
     assert_eq!(
-        fs::read_to_string(f.0.join("tools/arch/baseline.toml")).unwrap(),
+        fs::read_to_string(f.0.join("tools/arch/baseline.toml"))
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}")),
         ""
     );
 }
@@ -262,8 +278,11 @@ fn shrink_preserves_limit_entries() {
     );
     let out = f.arch(&["--shrink-baseline"]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let b =
-        load_baseline(&fs::read_to_string(f.0.join("tools/arch/baseline.toml")).unwrap()).unwrap();
+    let b = load_baseline(
+        &fs::read_to_string(f.0.join("tools/arch/baseline.toml"))
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}")),
+    )
+    .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
     assert_eq!(b.allow[0].limit, Some(10));
 }
 #[test]
@@ -335,7 +354,7 @@ fn real_workspace_matches_baseline_offline_under_five_seconds() {
         .arg(root)
         .env("CARGO_NET_OFFLINE", "true")
         .output()
-        .unwrap();
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
     assert!(o.status.success(), "{}", stderr(&o));
     assert!(start.elapsed().as_secs_f64() < 5.0);
 }
