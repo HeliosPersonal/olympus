@@ -1,4 +1,4 @@
-    use super::{Report, Step, Violation, render, run_arch, run_steps, steps_for};
+    use super::{ArchOptions, Report, Step, Violation, render, run_arch, run_steps, steps_for};
     use std::{cell::Cell, path::Path};
     #[test]
     fn steps_for_full_run_is_fmt_clippy_arch_test() {
@@ -62,5 +62,12 @@
     }
     #[test]
     fn arch_empty_for_workspace() {
-        assert!(run_arch(Path::new(env!("CARGO_MANIFEST_DIR"))).is_empty());
+        assert!(
+            run_arch(
+                Path::new(env!("CARGO_MANIFEST_DIR")),
+                &ArchOptions { against: None }
+            )
+            .unwrap()
+            .is_empty()
+        );
     }
