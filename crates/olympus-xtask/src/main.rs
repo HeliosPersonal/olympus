@@ -1,0 +1,105 @@
+// reason: developer tool; printing is its interface
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+use olympus_xtask::{Step, run_arch, run_steps, steps_for};
+use std::{env, path::PathBuf, process::Command};
+
+fn usage() {
+    println!("Usage: cargo xtask <check [--fast] | arch [--root <path>] [--quiet] | help>");
+}
+
+fn workspace_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn main() {
+    std::process::exit(run());
+}
+
+fn run() -> i32 {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() || args == ["help"] {
+        usage();
+        return 0;
+    }
+    match args.first().map(String::as_str) {
+        Some("check") if args.len() == 1 || args == ["check", "--fast"] => {
+            let steps = steps_for(args.len() == 2);
+            let report = run_steps(&steps, &|step| match step {
+                Step::Arch => run_arch(&workspace_root()).is_empty(),
+                _ => {
+                    let (program, args): (&str, &[&str]) = match step {
+                        Step::Fmt => ("cargo", &["fmt", "--all", "--", "--check"]),
+                        Step::Clippy => (
+                            "cargo",
+                            &[
+                                "clippy",
+                                "--workspace",
+                                "--all-targets",
+                                "--",
+                                "-D",
+                                "warnings",
+                            ],
+                        ),
+                        Step::Test => ("cargo", &["test", "--workspace"]),
+                        Step::Arch => unreachable!(),
+                    };
+                    Command::new(program)
+                        .args(args)
+                        .status()
+                        .is_ok_and(|s| s.success())
+                }
+            });
+            for (step, ok) in &report.results {
+                println!(
+                    "step {}: {}",
+                    step.name(),
+                    if *ok { "ok" } else { "FAILED" }
+                );
+            }
+            println!("{}", report.summary());
+            report.exit_code()
+        }
+        Some("arch") => arch(&args[1..]),
+        _ => {
+            eprintln!(
+                "Usage: cargo xtask <check [--fast] | arch [--root <path>] [--quiet] | help>"
+            );
+            2
+        }
+    }
+}
+
+fn arch(args: &[String]) -> i32 {
+    let mut root = workspace_root();
+    let mut quiet = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--quiet" => quiet = true,
+            "--root" if i + 1 < args.len() => {
+                i += 1;
+                root = PathBuf::from(&args[i]);
+            }
+            _ => {
+                eprintln!(
+                    "Usage: cargo xtask <check [--fast] | arch [--root <path>] [--quiet] | help>"
+                );
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if !root.exists() {
+        eprintln!("arch: root {} does not exist", root.display());
+        return 2;
+    }
+    let violations = run_arch(&root);
+    for violation in &violations {
+        eprintln!("{}", olympus_xtask::render(violation));
+    }
+    if !quiet || !violations.is_empty() {
+        println!("arch: 0 rules, {} violations", violations.len());
+    }
+    i32::from(!violations.is_empty())
+}
