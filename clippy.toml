@@ -2,3 +2,11 @@ msrv = "1.90"
 allow-unwrap-in-tests = true
 allow-dbg-in-tests = true
 allow-print-in-tests = true
+disallowed-methods = [
+  { path = "chrono::Utc::now", reason = "inject a Clock; see docs/rust-architecture.md" },
+  { path = "std::time::SystemTime::now", reason = "inject a Clock" },
+  { path = "std::env::var", reason = "read configuration through a from_lookup function" },
+  { path = "std::env::var_os", reason = "read configuration through a from_lookup function" },
+  { path = "std::process::exit", reason = "return ExitCode from main" },
+  { path = "tokio::spawn", reason = "spawn only where an owner cancels the task" },
+]

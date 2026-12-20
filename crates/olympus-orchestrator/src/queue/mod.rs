@@ -27,6 +27,8 @@ impl QueueWorker {
         claims::claim_next(&self.pool, self.clock.as_ref(), &self.worker_id, &self.cfg).await
     }
 
+    // reason: heartbeat task owned by LeaseGuard; moves with T12
+    #[allow(clippy::disallowed_methods)]
     pub fn start_heartbeat(&self, claim: &Claim) -> LeaseGuard {
         let pool = self.pool.clone();
         let clock = self.clock.clone();

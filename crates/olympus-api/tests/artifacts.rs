@@ -1,3 +1,5 @@
+// reason: test code may read the environment and the wall clock
+#![allow(clippy::disallowed_methods)]
 //! Service-level and HTTP route tests for sealed artifact uploads (T8, AC-08). Database-backed.
 //!
 //! Production API the route tests assume (the implementer must provide exactly this):

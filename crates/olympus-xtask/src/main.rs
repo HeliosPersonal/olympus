@@ -12,8 +12,8 @@ fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn main() {
-    std::process::exit(run());
+fn main() -> std::process::ExitCode {
+    std::process::ExitCode::from(u8::try_from(run()).expect("exit status fits in a byte"))
 }
 
 fn run() -> i32 {

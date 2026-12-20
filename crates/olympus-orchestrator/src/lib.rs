@@ -13,6 +13,8 @@ pub enum OrchestratorError {
 }
 
 /// Runs the idle loop: wakes every `tick_ms` until `shutdown` resolves. Binds no socket.
+// reason: sanctioned boundary until T18
+#[allow(clippy::disallowed_methods)]
 pub async fn run(
     settings: OrchestratorSettings,
     shutdown: impl Future<Output = ()>,

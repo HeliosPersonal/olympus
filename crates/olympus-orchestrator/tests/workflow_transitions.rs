@@ -1,3 +1,5 @@
+// reason: test code may read the environment and the wall clock
+#![allow(clippy::disallowed_methods)]
 use chrono::{Duration, Utc};
 use olympus_core::{
     domain::actor::Actor,

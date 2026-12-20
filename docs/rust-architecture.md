@@ -68,6 +68,8 @@ A port method is one use-case-sized operation and, when it writes, one database 
 
 Clippy adds `disallowed-methods` and the lint set in the root `Cargo.toml`. A rule violation is never silenced with `#[allow]` to pass the build, except at a boundary listed as a permit in `tools/arch/rules.toml`, with a `// reason:` comment above it.
 
+A rule violation is never silenced with `#[allow]` except at a boundary listed as a permit in `tools/arch/rules.toml`, with a reason comment.
+
 ## Baseline and protected files
 
 `tools/arch/baseline.toml` lists existing debt as entries with a count or a limit. CI rejects a pull request that adds entries or raises a count against `origin/main`, so any card may shrink the baseline but none may grow it. The one exception is a rule that is new in the same change (it is not yet in `origin/main`'s `rules.toml` `[meta] rules`): its existing violations may be recorded once. The finished package deletes `olympus-core` and leaves the baseline empty.

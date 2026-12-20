@@ -82,6 +82,8 @@ where
     S: Subscriber + for<'a> LookupSpan<'a>,
     N: for<'a> FormatFields<'a> + 'static,
 {
+    // reason: sanctioned boundary until T18
+    #[allow(clippy::disallowed_methods)]
     fn format_event(
         &self,
         _ctx: &FmtContext<'_, S, N>,

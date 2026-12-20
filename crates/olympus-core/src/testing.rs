@@ -61,6 +61,8 @@ pub fn database_url_from(value: Option<&str>) -> Result<String, HarnessError> {
 
 /// Reads `OLYMPUS_TEST_DATABASE_URL` and panics with an actionable message when it is unset,
 /// empty, unparsable or non-local. Integration tests call this and never skip.
+// reason: test harness boundary until T10
+#[allow(clippy::disallowed_methods)]
 pub fn require_database_url() -> String {
     let value = std::env::var(DATABASE_URL_ENV).ok();
     match database_url_from(value.as_deref()) {
@@ -121,6 +123,8 @@ impl TestDb {
     pub async fn upgraded_from(version: i64) -> Self {
         Self::create(Some(version)).await
     }
+    // reason: test harness boundary until T10
+    #[allow(clippy::disallowed_methods)]
     async fn create(version: Option<i64>) -> Self {
         use crate::storage::{migrate, roles};
         let base = require_database_url();

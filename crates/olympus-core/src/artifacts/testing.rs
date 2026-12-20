@@ -98,6 +98,8 @@ pub fn azurite_url_from(value: Option<&str>) -> Result<String, String> {
 }
 
 /// Reads `OLYMPUS_TEST_AZURITE_URL` and panics with an actionable message when it is unusable.
+// reason: test harness boundary until T10
+#[allow(clippy::disallowed_methods)]
 pub fn require_azurite_url() -> String {
     match azurite_url_from(std::env::var("OLYMPUS_TEST_AZURITE_URL").ok().as_deref()) {
         Ok(url) => url,
