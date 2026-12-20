@@ -1,6 +1,6 @@
 use crate::{Rules, Violation};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -10,45 +10,132 @@ use syn::{
 };
 
 pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
-    fn exclusions(dir: &Path, excluded: &mut BTreeSet<PathBuf>) {
+    fn module_refs(
+        items: &[syn::Item],
+        base: &Path,
+        inherited_test: bool,
+        test: &mut BTreeSet<PathBuf>,
+        production: &mut BTreeSet<PathBuf>,
+    ) {
+        for item in items {
+            let syn::Item::Mod(module) = item else {
+                continue;
+            };
+            let is_test = inherited_test || skip(&module.attrs);
+            let override_path = module.attrs.iter().find_map(|attr| {
+                if let syn::Meta::NameValue(value) = &attr.meta
+                    && attr.path().is_ident("path")
+                    && let syn::Expr::Lit(expr) = &value.value
+                    && let syn::Lit::Str(path) = &expr.lit
+                {
+                    Some(path.value())
+                } else {
+                    None
+                }
+            });
+            if let Some((_, nested)) = &module.content {
+                let nested_base =
+                    base.join(override_path.unwrap_or_else(|| module.ident.to_string()));
+                module_refs(nested, &nested_base, is_test, test, production);
+            } else {
+                let refs = if is_test {
+                    &mut *test
+                } else {
+                    &mut *production
+                };
+                if let Some(path) = override_path {
+                    refs.insert(base.join(path));
+                } else {
+                    refs.insert(base.join(format!("{}.rs", module.ident)));
+                    refs.insert(base.join(module.ident.to_string()).join("mod.rs"));
+                }
+            }
+        }
+    }
+    fn normalize(path: &Path) -> PathBuf {
+        let mut result = PathBuf::new();
+        for part in path.components() {
+            match part {
+                std::path::Component::ParentDir => {
+                    result.pop();
+                }
+                std::path::Component::CurDir => {}
+                other => result.push(other.as_os_str()),
+            }
+        }
+        result
+    }
+    fn graph(dir: &Path, edges: &mut BTreeMap<PathBuf, (BTreeSet<PathBuf>, BTreeSet<PathBuf>)>) {
         let Ok(entries) = fs::read_dir(dir) else {
             return;
         };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                exclusions(&path, excluded);
+                graph(&path, edges);
                 continue;
             }
             if path.extension().is_none_or(|x| x != "rs") {
                 continue;
             }
-            let Ok(text) = fs::read_to_string(&path) else {
-                continue;
-            };
-            let Ok(file) = syn::parse_file(&text) else {
-                continue;
-            };
-            let Some(parent) = path.parent() else {
-                continue;
-            };
-            let stem = path.file_stem().and_then(|x| x.to_str()).unwrap_or("");
-            let base = if ["lib", "main", "mod"].contains(&stem) {
-                parent.to_path_buf()
-            } else {
-                parent.join(stem)
-            };
-            for item in file.items {
-                if let syn::Item::Mod(m) = item
-                    && m.content.is_none()
-                    && skip(&m.attrs)
-                {
-                    excluded.insert(base.join(format!("{}.rs", m.ident)));
-                    excluded.insert(base.join(m.ident.to_string()).join("mod.rs"));
-                    excluded.insert(base.join(m.ident.to_string()));
+            let mut test = BTreeSet::new();
+            let mut production = BTreeSet::new();
+            if let Ok(text) = fs::read_to_string(&path)
+                && let Ok(file) = syn::parse_file(&text)
+                && let Some(parent) = path.parent()
+            {
+                let stem = path.file_stem().and_then(|x| x.to_str()).unwrap_or("");
+                let base = if ["lib", "main", "mod"].contains(&stem) {
+                    parent.to_path_buf()
+                } else {
+                    parent.join(stem)
+                };
+                module_refs(&file.items, &base, false, &mut test, &mut production);
+            }
+            edges.insert(
+                normalize(&path),
+                (
+                    test.iter().map(|p| normalize(p)).collect(),
+                    production.iter().map(|p| normalize(p)).collect(),
+                ),
+            );
+        }
+    }
+    fn exclusions(dir: &Path) -> BTreeSet<PathBuf> {
+        let mut edges = BTreeMap::new();
+        graph(dir, &mut edges);
+        let referenced: BTreeSet<_> = edges
+            .values()
+            .flat_map(|(test, prod)| test.iter().chain(prod))
+            .cloned()
+            .collect();
+        let mut production: BTreeSet<_> = edges
+            .keys()
+            .filter(|p| {
+                !referenced.contains(*p)
+                    || **p == normalize(&dir.join("lib.rs"))
+                    || **p == normalize(&dir.join("main.rs"))
+            })
+            .cloned()
+            .collect();
+        let mut test = BTreeSet::new();
+        loop {
+            let before = (production.len(), test.len());
+            for (file, (test_refs, prod_refs)) in &edges {
+                if production.contains(file) {
+                    test.extend(test_refs.iter().cloned());
+                    production.extend(prod_refs.iter().cloned());
+                }
+                if test.contains(file) {
+                    test.extend(test_refs.iter().chain(prod_refs).cloned());
                 }
             }
+            if before == (production.len(), test.len()) {
+                break;
+            }
         }
+        test.retain(|p| !production.contains(p));
+        test
     }
     fn walk(
         dir: &Path,
@@ -64,7 +151,7 @@ pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
         let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
         paths.sort();
         for path in paths {
-            if excluded.contains(&path) {
+            if excluded.contains(&normalize(&path)) {
                 continue;
             }
             if path.is_dir() {
@@ -109,8 +196,7 @@ pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
         dirs.sort();
         for dir in dirs {
             if let Some(name) = dir.file_name().and_then(|n| n.to_str()) {
-                let mut excluded = BTreeSet::new();
-                exclusions(&dir.join("src"), &mut excluded);
+                let excluded = exclusions(&dir.join("src"));
                 walk(&dir.join("src"), root, name, rules, &mut out, &excluded);
             }
         }
@@ -208,7 +294,16 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
                 }
                 syn::UseTree::Group(g) => {
                     for t in &g.items {
-                        scan(v, t, prefix, t.span());
+                        scan(
+                            v,
+                            t,
+                            prefix,
+                            if prefix.first().is_some_and(|p| p == "sqlx" || p == "axum") {
+                                span
+                            } else {
+                                t.span()
+                            },
+                        );
                     }
                 }
                 syn::UseTree::Name(n) => {
@@ -253,7 +348,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
                 );
             }
         }
-        scan(self, &i.tree, &mut Vec::new(), i.span());
+        scan(self, &i.tree, &mut Vec::new(), i.tree.span());
         for a in &i.attrs {
             self.visit_attribute(a);
         }
