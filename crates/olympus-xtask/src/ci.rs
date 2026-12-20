@@ -200,7 +200,9 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
             && (doc["concurrency"]["group"]
                 .as_str()
                 .is_none_or(|s| s.trim().is_empty())
-                || doc["concurrency"]["cancel-in-progress"].as_bool() != Some(true))
+                || !(doc["concurrency"]["cancel-in-progress"].as_bool() == Some(true)
+                    || doc["concurrency"]["cancel-in-progress"].as_str()
+                        == Some("${{ github.event_name == 'pull_request' }}")))
         {
             report(&mut out, "ci-concurrency", &path, 1);
         }
