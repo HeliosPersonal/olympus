@@ -209,3 +209,11 @@ fn preceding_comment_does_not_invalidate_pinned_action() {
             .all(|v| v.rule != "ci-pinned-action")
     );
 }
+
+#[test]
+fn block_scalar_cannot_supply_action_version() {
+    has(
+        "block_scalar_cannot_supply_action_version",
+        "ci-pinned-action",
+    );
+}
