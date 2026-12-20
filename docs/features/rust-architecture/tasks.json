@@ -117,7 +117,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/rust-architecture/tasks/t3.md",
       "dod": "Seven source rules report violations with repo-relative file and line from a syn parse; each has one failing and one passing fixture; the real workspace passes with its violations recorded in the baseline and within 5 seconds. Record actual evidence and close after independent review.",
       "agents": [
