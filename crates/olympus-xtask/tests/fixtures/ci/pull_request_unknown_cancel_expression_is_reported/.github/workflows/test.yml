@@ -4,7 +4,7 @@ permissions:
   contents: read
 concurrency:
   group: ci
-  cancel-in-progress: \"${{ github.event_name == 'push' }}"
+  cancel-in-progress: "${{ github.event_name == 'push' }}"
 jobs:
   test:
     name: Run tests
