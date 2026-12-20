@@ -57,7 +57,14 @@ fn arch_finishes_within_five_seconds() {
 
 #[test]
 fn arch_quiet_prints_only_violation_lines() {
-    let o = run(&["arch", "--quiet", "--root", env!("CARGO_MANIFEST_DIR")]);
-    assert!(o.status.success());
+    let root = std::env::temp_dir().join(format!("xtask-arch-quiet-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("tools/arch")).unwrap();
+    std::fs::write(root.join("tools/arch/rules.toml"), "[meta]\nrules = [\"unknown-rule\"]\n").unwrap();
+    std::fs::write(root.join("tools/arch/baseline.toml"), "").unwrap();
+    let o = run(&["arch", "--quiet", "--root", root.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(o.status.code(), Some(1));
     assert!(out(&o).is_empty());
+    assert!(!String::from_utf8_lossy(&o.stderr).is_empty());
 }
