@@ -594,7 +594,16 @@ fn dependabot_groups_updates_with_conventional_prefix() {
         ] {
             assert!(entry.contains(&item), "{ecosystem}: {item}");
         }
-        if ecosystem != "github-actions" {
+        if ecosystem == "github-actions" {
+            let group_section = entry
+                .split("      actions:\n")
+                .nth(1)
+                .expect("actions group");
+            assert_eq!(
+                group_section.trim(),
+                "update-types: [\"major\", \"minor\", \"patch\"]"
+            );
+        } else {
             let group_section = entry
                 .split(&format!("{group}:"))
                 .nth(1)
