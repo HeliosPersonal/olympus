@@ -1301,6 +1301,7 @@ dependencies = [
 name = "olympus-xtask"
 version = "0.1.0"
 dependencies = [
+ "granit-parser",
  "proc-macro2",
  "serde",
  "serde-saphyr",

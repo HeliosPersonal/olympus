@@ -29,7 +29,11 @@ pub struct CiPermit {
 
 use crate::{Rules, Violation};
 use serde_json::Value;
-use std::{collections::HashMap, fs, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::Path,
+};
 
 fn report(out: &mut Vec<Violation>, rule: &str, path: &str, line: u32) {
     out.push(Violation {
@@ -129,6 +133,15 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
         {
             report(&mut out, "ci-concurrency", &path, 1);
         }
+        let uses_lines: HashSet<usize> = granit_parser::Parser::new_from_str(&text)
+            .flatten()
+            .filter_map(|(event, span)| match event {
+                granit_parser::Event::Scalar { value, .. } if value == "uses" => {
+                    Some(span.start.line())
+                }
+                _ => None,
+            })
+            .collect();
         let mut action_occurrences: HashMap<&str, usize> = HashMap::new();
         if let Some(jobs) = doc["jobs"].as_object() {
             for (id, job) in jobs {
@@ -188,7 +201,10 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
                     let found = text
                         .lines()
                         .enumerate()
-                        .filter(|(_, line)| {
+                        .filter(|(index, line)| {
+                            if !uses_lines.contains(&(index + 1)) {
+                                return false;
+                            }
                             let line = line.trim_start();
                             let line = line.strip_prefix('-').map_or(line, str::trim_start);
                             line.strip_prefix("uses:").is_some_and(|value| {

@@ -59,7 +59,7 @@ dev_external = ["chrono", "nix", "serde_json"]
 
 [crate.olympus-xtask]
 workspace = []
-external = ["proc-macro2", "serde", "serde_json", "serde-saphyr", "syn", "thiserror", "toml"]
+external = ["granit-parser", "proc-macro2", "serde", "serde_json", "serde-saphyr", "syn", "thiserror", "toml"]
 dev_workspace = []
 dev_external = ["tempfile"]
 
