@@ -38,7 +38,7 @@ Statuses are `todo`, `in_progress`, `blocked` and `done`. A card moves `todo` â†
 
 ## Execution efficiency
 
-Reuse role contexts for follow-up work when possible; keep the required explorer and independent reviewer in fresh contexts. Group review findings and recheck the affected diff. Run focused checks during work, then every required final command; rerun affected checks after fixes. Preserve full logs outside the agent prompt and provide concise evidence with commands, exit codes, summaries and relevant failure excerpts. When shared five-hour usage is available, record the starting percentage and report a 15-point increase as a budget warning; attribution may be uncertain after resets or other activity. This warning is not an approval gate. Independent review and protected acceptance tests remain mandatory; never weaken tests.
+Follow the [agent execution efficiency guide](docs/agent-execution-efficiency.md) to limit context use while preserving required tests, independent review and evidence.
 
 ## Stop and ask the owner
 
