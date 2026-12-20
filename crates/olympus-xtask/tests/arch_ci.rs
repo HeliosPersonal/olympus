@@ -153,3 +153,30 @@ fn real_workflows_match_committed_baseline() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn job_write_all_is_reported() {
+    has("job_write_all_is_reported", "ci-permissions");
+}
+#[test]
+fn pull_request_cancel_false_is_reported() {
+    has("pull_request_cancel_false_is_reported", "ci-concurrency");
+}
+#[test]
+fn pull_request_empty_group_is_reported() {
+    has("pull_request_empty_group_is_reported", "ci-concurrency");
+}
+#[test]
+fn second_action_without_comment_is_reported() {
+    has(
+        "second_action_without_comment_is_reported",
+        "ci-pinned-action",
+    );
+}
+#[test]
+fn mixed_case_checkout_with_credentials_is_reported() {
+    has(
+        "mixed_case_checkout_with_credentials_is_reported",
+        "ci-checkout-credentials",
+    );
+}
