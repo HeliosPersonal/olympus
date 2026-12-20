@@ -32,10 +32,10 @@ fn unknown_subcommand_exits_2() {
     assert_eq!(run(&["wat"]).status.code(), Some(2));
 }
 #[test]
-fn arch_with_no_rules_exits_0() {
+fn arch_with_workspace_baseline_exits_0() {
     let o = run(&["arch"]);
     assert!(o.status.success());
-    assert!(out(&o).contains("arch: 0 rules, 0 violations"));
+    assert!(out(&o).contains("0 violations"));
 }
 #[test]
 fn arch_quiet_prints_nothing_without_violations() {
