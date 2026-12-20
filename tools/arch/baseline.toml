@@ -843,3 +843,33 @@ rule = "src-file-size"
 path = "crates/olympus-xtask/src/source.rs"
 detail = ""
 limit = 763
+
+[[allow]]
+rule = "ci-checkout-credentials"
+path = ".github/workflows/ci.yml"
+detail = ""
+count = 4
+
+[[allow]]
+rule = "ci-concurrency"
+path = ".github/workflows/ci.yml"
+detail = ""
+count = 1
+
+[[allow]]
+rule = "ci-job-name"
+path = ".github/workflows/ci.yml"
+detail = ""
+count = 4
+
+[[allow]]
+rule = "ci-step-name"
+path = ".github/workflows/ci.yml"
+detail = ""
+count = 7
+
+[[allow]]
+rule = "ci-timeout"
+path = ".github/workflows/ci.yml"
+detail = ""
+count = 4
