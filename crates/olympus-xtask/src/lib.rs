@@ -1,10 +1,12 @@
-use std::path::Path;
+mod arch;
+pub use arch::*;
 
 pub struct Violation {
     pub rule: String,
     pub path: String,
     pub line: u32,
     pub message: String,
+    pub detail: String,
 }
 
 pub fn render(v: &Violation) -> String {
@@ -65,10 +67,6 @@ impl Report {
     pub fn exit_code(&self) -> i32 {
         i32::from(self.failed() != 0)
     }
-}
-
-pub fn run_arch(_root: &Path) -> Vec<Violation> {
-    Vec::new()
 }
 
 #[cfg(test)]

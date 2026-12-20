@@ -1,7 +1,7 @@
 // reason: developer tool; printing is its interface
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
-use olympus_xtask::{Step, run_arch, run_steps, steps_for};
+use olympus_xtask::{ArchOptions, Step, run_arch, run_steps, steps_for, write_baseline};
 use std::{env, path::PathBuf, process::Command};
 
 fn usage() {
@@ -26,7 +26,7 @@ fn run() -> i32 {
         Some("check") if args.len() == 1 || args == ["check", "--fast"] => {
             let steps = steps_for(args.len() == 2);
             let report = run_steps(&steps, &|step| match step {
-                Step::Arch => run_arch(&workspace_root()).is_empty(),
+                Step::Arch => arch(&["--quiet".to_owned()]) == 0,
                 _ => {
                     let (program, args): (&str, &[&str]) = match step {
                         Step::Fmt => ("cargo", &["fmt", "--all", "--", "--check"]),
@@ -73,10 +73,19 @@ fn run() -> i32 {
 fn arch(args: &[String]) -> i32 {
     let mut root = workspace_root();
     let mut quiet = false;
+    let mut options = ArchOptions::default();
+    let mut init = false;
+    let mut shrink = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--quiet" => quiet = true,
+            "--init-baseline" => init = true,
+            "--shrink-baseline" => shrink = true,
+            "--against" if i + 1 < args.len() => {
+                i += 1;
+                options.against = Some(args[i].clone());
+            }
             "--root" if i + 1 < args.len() => {
                 i += 1;
                 root = PathBuf::from(&args[i]);
@@ -94,12 +103,32 @@ fn arch(args: &[String]) -> i32 {
         eprintln!("arch: root {} does not exist", root.display());
         return 2;
     }
-    let violations = run_arch(&root);
+    if init || shrink {
+        return match write_baseline(&root, init) {
+            Ok(true) => 0,
+            Ok(false) => 1,
+            Err(e) => {
+                eprintln!("arch: {e}");
+                2
+            }
+        };
+    }
+    let violations = match run_arch(&root, &options) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("arch: {e}");
+            return 2;
+        }
+    };
     for violation in &violations {
         eprintln!("{}", olympus_xtask::render(violation));
     }
     if !quiet || !violations.is_empty() {
-        println!("arch: 0 rules, {} violations", violations.len());
+        let count = std::fs::read_to_string(root.join("tools/arch/rules.toml"))
+            .ok()
+            .and_then(|s| olympus_xtask::load_rules(&s).ok())
+            .map_or(0, |rules| rules.meta_rules.len());
+        println!("arch: {count} rules, {} violations", violations.len());
     }
     i32::from(!violations.is_empty())
 }
