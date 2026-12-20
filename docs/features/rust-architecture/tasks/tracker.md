@@ -6,7 +6,7 @@
 | T2 | [Enforce the crate dependency matrix with a shrink-only baseline](t2.md) | `olympus` | `fixture-only` | done | [PR #62](https://github.com/HeliosPersonal/olympus/pull/62) — dependency matrix and baseline verified; owner merge required. |
 | T3 | [Scan sources for layering, SQL, clock, environment, error and lint-escape rules](t3.md) | `olympus` | `fixture-only` | done | [PR #63](https://github.com/HeliosPersonal/olympus/pull/63) — source rules and fixtures verified; owner merge required. |
 | T4 | [Scan sources for size, purity, error-body, spawn and test-API rules](t4.md) | `olympus` | `fixture-only` | done | [PR #64](https://github.com/HeliosPersonal/olympus/pull/64) — source hygiene rules verified; owner merge required. |
-| T5 | [Harden clippy with disallowed calls and stricter async and panic lints](t5.md) | `olympus` | `fixture-only` | in_progress | |
+| T5 | [Harden clippy with disallowed calls and stricter async and panic lints](t5.md) | `olympus` | `fixture-only` | done | [PR #65](https://github.com/HeliosPersonal/olympus/pull/65) — Clippy bans and fixture-backed tests verified; owner merge required. |
 | T6 | [Tell agents to use the architecture check and report violations at edit time](t6.md) | `olympus` | `fixture-only` | todo | |
 | T7 | [Create olympus-domain with sqlx-free ids, statuses, actors and the clock trait](t7.md) | `olympus` | `fixture-only` | todo | |
 | T8 | [Move the pure workflow model into olympus-domain and break the module cycle](t8.md) | `olympus` | `fixture-only` | todo | |
