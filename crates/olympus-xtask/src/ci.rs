@@ -55,6 +55,74 @@ fn line_for(text: &str, needle: &str, job: bool) -> u32 {
         })
         .map_or(1, |n| u32::try_from(n + 1).unwrap_or(1))
 }
+enum Node {
+    Map {
+        path: Vec<String>,
+        key: Option<String>,
+    },
+    Seq {
+        path: Vec<String>,
+        index: usize,
+    },
+}
+fn node_path(stack: &mut [Node], value: &str) -> Option<Vec<String>> {
+    match stack.last_mut()? {
+        Node::Map { path, key } => {
+            if key.is_none() {
+                *key = Some(value.to_owned());
+                None
+            } else {
+                let mut next = path.clone();
+                next.push(key.take()?);
+                Some(next)
+            }
+        }
+        Node::Seq { path, index } => {
+            let mut next = path.clone();
+            next.push(index.to_string());
+            *index += 1;
+            Some(next)
+        }
+    }
+}
+fn action_lines(text: &str) -> HashSet<usize> {
+    use granit_parser::Event;
+    let mut stack = Vec::new();
+    let mut lines = HashSet::new();
+    for (event, span) in granit_parser::Parser::new_from_str(text).flatten() {
+        match event {
+            Event::MappingStart { .. } | Event::SequenceStart { .. } => {
+                let path = if stack.is_empty() {
+                    Vec::new()
+                } else {
+                    node_path(&mut stack, "").unwrap_or_default()
+                };
+                if matches!(event, Event::MappingStart { .. }) {
+                    stack.push(Node::Map { path, key: None });
+                } else {
+                    stack.push(Node::Seq { path, index: 0 });
+                }
+            }
+            Event::MappingEnd { .. } | Event::SequenceEnd { .. } => {
+                stack.pop();
+            }
+            Event::Scalar { value, .. } => {
+                if let Some(path) = node_path(&mut stack, &value) {
+                    let job_use = path.len() == 3 && path[0] == "jobs" && path[2] == "uses";
+                    let step_use = path.len() == 5
+                        && path[0] == "jobs"
+                        && path[2] == "steps"
+                        && path[4] == "uses";
+                    if job_use || step_use {
+                        lines.insert(span.start.line());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    lines
+}
 fn named(v: &Value) -> bool {
     v.as_str()
         .is_some_and(|s| s.chars().next().is_some_and(char::is_uppercase))
@@ -133,15 +201,7 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
         {
             report(&mut out, "ci-concurrency", &path, 1);
         }
-        let uses_lines: HashSet<usize> = granit_parser::Parser::new_from_str(&text)
-            .flatten()
-            .filter_map(|(event, span)| match event {
-                granit_parser::Event::Scalar { value, .. } if value == "uses" => {
-                    Some(span.start.line())
-                }
-                _ => None,
-            })
-            .collect();
+        let uses_lines = action_lines(&text);
         let mut action_occurrences: HashMap<&str, usize> = HashMap::new();
         if let Some(jobs) = doc["jobs"].as_object() {
             for (id, job) in jobs {
