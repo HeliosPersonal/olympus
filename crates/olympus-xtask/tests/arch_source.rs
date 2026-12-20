@@ -470,3 +470,41 @@ fn grouped_sqlx_use_reports_shared_path_start() {
     assert!(!lines.is_empty());
     assert!(lines.iter().all(|line| *line == 1), "{lines:?}");
 }
+
+#[test]
+fn descendants_of_external_cfg_test_module_are_skipped() {
+    let f = Fixture::new("domain", "lib.rs", "#[cfg(test)] mod tests;");
+    let src = f.0.join("crates/domain/src");
+    fs::write(src.join("tests.rs"), "mod nested;").unwrap_or_else(|e| panic!("write fixture: {e}"));
+    fs::create_dir_all(src.join("tests")).unwrap_or_else(|e| panic!("create fixture: {e}"));
+    fs::write(src.join("tests/nested.rs"), "use sqlx::Pool;")
+        .unwrap_or_else(|e| panic!("write fixture: {e}"));
+    assert_eq!(
+        f.scan("")
+            .iter()
+            .filter(|v| v.rule == "src-no-sqlx")
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn cfg_test_path_with_parent_component_is_skipped() {
+    let f = Fixture::new("domain", "lib.rs", "mod nested;");
+    let src = f.0.join("crates/domain/src");
+    fs::create_dir_all(src.join("nested")).unwrap_or_else(|e| panic!("create fixture: {e}"));
+    fs::write(
+        src.join("nested/mod.rs"),
+        "#[cfg(test)] #[path=\"../test.rs\"] mod tests;",
+    )
+    .unwrap_or_else(|e| panic!("write fixture: {e}"));
+    fs::write(src.join("test.rs"), "use sqlx::Pool;")
+        .unwrap_or_else(|e| panic!("write fixture: {e}"));
+    assert_eq!(
+        f.scan("")
+            .iter()
+            .filter(|v| v.rule == "src-no-sqlx")
+            .count(),
+        0
+    );
+}
