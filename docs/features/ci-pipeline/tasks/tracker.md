@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Check workflow conventions in the architecture check](t1.md) | `olympus` | `fixture-only` | blocked | T1 requires initial baseline entries for new CI rules; AGENTS.md forbids any baseline growth. Owner decision required. |
+| T1 | [Check workflow conventions in the architecture check](t1.md) | `olympus` | `fixture-only` | in_progress | Owner approved the one-time baseline exception for new CI rules. |
 | T2 | [Split the CI workflow into focused, clearly named workflows](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Make CI output informative: test summary, annotations and failure artifacts](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Harden the supply chain and workflow security](t4.md) | `olympus` | `fixture-only` | todo | |

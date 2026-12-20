@@ -32,8 +32,8 @@ Statuses are `todo`, `in_progress`, `blocked` and `done`. A card moves `todo` â†
 ## Architecture rules
 
 - New Rust code follows the placement table in [docs/rust-architecture.md](docs/rust-architecture.md).
-- The baseline in `tools/arch/baseline.toml` never grows.
-- `tools/arch/rules.toml`, `clippy.toml`, the `[workspace.lints]` tables, `crates/olympus-xtask/` and `.claude/settings.json` are protected like CI files, so the owner merges changes to them (`tools/arch/baseline.toml` may be edited by any card but only to shrink it).
+- The baseline in `tools/arch/baseline.toml` only shrinks, except that existing violations of rules introduced in the same change may be recorded once, as described in [Rust architecture rules](docs/rust-architecture.md).
+- `tools/arch/rules.toml`, `clippy.toml`, the `[workspace.lints]` tables, `crates/olympus-xtask/` and `.claude/settings.json` are protected like CI files, so the owner merges changes to them (`tools/arch/baseline.toml` may be edited by any card to shrink it, or once to record existing violations of newly introduced rules).
 - A card that is not about guardrails never edits the protected ones.
 
 ## Execution efficiency

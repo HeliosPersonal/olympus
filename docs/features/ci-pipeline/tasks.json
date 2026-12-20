@@ -21,7 +21,7 @@
         "docs/features/ci-pipeline/tasks.json",
         "docs/features/ci-pipeline/tasks/"
       ],
-      "status": "blocked",
+      "status": "in_progress",
       "file": "docs/features/ci-pipeline/tasks/t1.md",
       "dod": "Eight workflow rules are checked by `cargo xtask arch` with fixtures, today's workflow violations are recorded in the baseline, and the real workspace passes. Record actual evidence and close after independent review.",
       "agents": [
