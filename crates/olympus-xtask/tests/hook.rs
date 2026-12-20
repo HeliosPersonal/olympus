@@ -10,7 +10,7 @@ fn root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
-        .unwrap()
+        .expect("repository root must exist")
 }
 fn command() -> String {
     let settings: Value = serde_json::from_str(
@@ -33,11 +33,11 @@ fn run(command: &str, file: &str) -> std::process::Output {
         .spawn()
         .expect("shell");
     write!(
-        child.stdin.take().unwrap(),
+        child.stdin.take().expect("child stdin must be piped"),
         "{{\"tool_input\":{{\"file_path\":\"{file}\"}}}}"
     )
-    .unwrap();
-    child.wait_with_output().unwrap()
+    .expect("hook input must be written");
+    child.wait_with_output().expect("hook process must finish")
 }
 #[test]
 fn hook_json_has_the_post_tool_use_entry() {
