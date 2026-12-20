@@ -4,7 +4,7 @@ fn run(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(args)
         .output()
-        .unwrap()
+        .unwrap_or_else(|error| panic!("failed to run xtask: {error}"))
 }
 fn out(o: &std::process::Output) -> String {
     String::from_utf8_lossy(&o.stdout).into_owned()
@@ -14,7 +14,7 @@ fn alias_runs_the_xtask_binary() {
     let config = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cargo/config.toml"),
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("failed to read alias config: {error}"));
     assert!(config.contains("xtask = \"run --quiet --package olympus-xtask --\""));
 }
 #[test]
