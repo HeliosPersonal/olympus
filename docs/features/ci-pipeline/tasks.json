@@ -108,7 +108,7 @@
         "docs/features/ci-pipeline/tasks.json",
         "docs/features/ci-pipeline/tasks/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/ci-pipeline/tasks/t3.md",
       "dod": "The `test`, `lint` and supply-chain jobs write a run summary (the portal and workflow-lint jobs do not), a failed test or portal run uploads its logs, a formatting failure says how to fix it, and a silently ignored test fails the build. Record actual evidence and close after independent review.",
       "agents": [
