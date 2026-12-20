@@ -373,3 +373,27 @@ fn zero_count_entry_without_matching_violations_is_stale() {
     assert_eq!(violations[0].path, "tools/arch/baseline.toml");
     assert_eq!(violations[0].line, 1);
 }
+
+#[cfg(unix)]
+#[test]
+fn check_fast_prints_architecture_diagnostics() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let shim = f.0.join("cargo");
+    fs::write(&shim, "#!/bin/sh\nif [ \"$1\" = metadata ]; then printf '%s\\n' '{\"packages\":[]}'; fi\nexit 0\n")
+        .unwrap_or_else(|error| panic!("write cargo shim: {error}"));
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|error| panic!("make cargo shim executable: {error}"));
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(["check", "--fast"])
+        .env("PATH", &f.0)
+        .output()
+        .unwrap_or_else(|error| panic!("run check: {error}"));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("step arch: FAILED"));
+    assert!(
+        stderr(&output).contains("baseline-stale"),
+        "{}",
+        stderr(&output)
+    );
+}
