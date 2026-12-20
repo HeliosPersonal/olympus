@@ -1,5 +1,5 @@
 [meta]
-rules = ["dep-allowlist", "dep-unlisted-crate"]   # active rule ids; later cards append theirs
+rules = ["dep-allowlist", "dep-unlisted-crate", "src-no-sqlx", "src-no-axum-outside-api", "src-inline-sql", "src-wall-clock", "src-env-read", "src-weak-error", "src-lint-escape"]   # active rule ids; later cards append theirs
 
 [crate.olympus-core]
 legacy = true     # transitional: no external allow-list; its current external dependencies are baselined, a new one fails
@@ -59,3 +59,28 @@ workspace = []
 external = ["proc-macro2", "serde", "serde_json", "serde_yaml_ng", "syn", "thiserror", "toml"]
 dev_workspace = []
 dev_external = ["tempfile"]
+
+[source.src-no-sqlx]
+allowed_crates = ["olympus-postgres", "olympus-testkit"]
+[source.src-no-axum-outside-api]
+allowed_crates = ["olympus-api"]
+[source.src-inline-sql]
+[source.src-wall-clock]
+allowed_crates = ["olympus-platform", "olympus-testkit"]
+[source.src-env-read]
+allowed_crates = ["olympus-platform"]
+allowed_files = ["main.rs", "wiring.rs"]
+[source.src-weak-error]
+[source.src-lint-escape]
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-api/src/main.rs"
+lint = "clippy::print_stdout"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-orchestrator/src/main.rs"
+lint = "clippy::print_stdout"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-xtask/src/main.rs"
+lint = "clippy::print_stdout"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-xtask/src/main.rs"
+lint = "clippy::print_stderr"

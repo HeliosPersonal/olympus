@@ -1,5 +1,7 @@
 mod arch;
+mod source;
 pub use arch::*;
+pub use source::scan_sources;
 
 pub struct Violation {
     pub rule: String,

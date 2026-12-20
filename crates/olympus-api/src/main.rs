@@ -18,7 +18,7 @@ fn env_lookup(key: &str) -> Option<String> {
 }
 
 #[tokio::main]
-// The startup line is part of the process contract.
+// reason: The startup line is part of the process contract.
 #[allow(clippy::print_stdout)]
 async fn main() -> ExitCode {
     let _telemetry = telemetry::init_tracing(SERVICE);
