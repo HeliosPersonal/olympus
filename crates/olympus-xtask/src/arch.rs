@@ -194,6 +194,22 @@ pub fn apply_baseline(found: Vec<Violation>, base: &Baseline) -> Vec<Violation> 
     let mut used = vec![0u32; base.allow.len()];
     let mut out = vec![];
     for v in found {
+        if v.rule == "src-file-size" {
+            if let Some((i, a)) = base
+                .allow
+                .iter()
+                .enumerate()
+                .find(|(_, a)| a.rule == v.rule && a.path == v.path && a.limit.is_some())
+            {
+                let size = v.detail.parse::<u32>().unwrap_or(u32::MAX);
+                used[i] = size;
+                if size <= a.limit.unwrap_or(0) {
+                    continue;
+                }
+            }
+            out.push(v);
+            continue;
+        }
         if let Some((i, a)) = base.allow.iter().enumerate().find(|(_, a)| {
             key(a) == (v.rule.as_str(), v.path.as_str(), v.detail.as_str()) && a.count.is_some()
         }) {
@@ -205,6 +221,16 @@ pub fn apply_baseline(found: Vec<Violation>, base: &Baseline) -> Vec<Violation> 
         out.push(v)
     }
     for (i, a) in base.allow.iter().enumerate() {
+        if let Some(limit) = a.limit
+            && used[i] < limit
+        {
+            out.push(violation(
+                "baseline-stale",
+                BASE.into(),
+                String::new(),
+                format!("{} {}: limit {limit}, current {}", a.rule, a.path, used[i]),
+            ));
+        }
         if let Some(n) = a.count
             && (used[i] == 0 || used[i] < n)
         {
@@ -324,8 +350,37 @@ pub fn evaluate(root: &Path) -> Result<(Vec<Violation>, Baseline, Rules), ArchEr
     Ok((found, baseline, rules))
 }
 pub fn run_arch(root: &Path, options: &ArchOptions) -> Result<Vec<Violation>, ArchError> {
-    let (found, base, _) = evaluate(root)?;
+    let (found, base, mut rules) = evaluate(root)?;
     let mut result = apply_baseline(found, &base);
+    if result.iter().any(|v| v.rule == "baseline-stale")
+        && let Some(size) = rules.source.get_mut("src-file-size")
+    {
+        size.max_lines = Some(0);
+        let sizes = crate::scan_sources(root, &rules);
+        for entry in base
+            .allow
+            .iter()
+            .filter(|a| a.rule == "src-file-size" && a.limit.is_some())
+        {
+            let current = sizes
+                .iter()
+                .find(|v| v.rule == "src-file-size" && v.path == entry.path)
+                .and_then(|v| v.detail.parse::<u32>().ok())
+                .unwrap_or(0);
+            for v in result.iter_mut().filter(|v| {
+                v.rule == "baseline-stale"
+                    && v.message
+                        .starts_with(&format!("{} {}:", entry.rule, entry.path))
+            }) {
+                v.message = format!(
+                    "{} {}: limit {}, current {current}",
+                    entry.rule,
+                    entry.path,
+                    entry.limit.unwrap_or(0)
+                );
+            }
+        }
+    }
     if let Some(reference) = &options.against {
         let o = Command::new("git")
             .current_dir(root)
@@ -355,23 +410,34 @@ pub fn write_baseline(root: &Path, init: bool) -> Result<bool, ArchError> {
     let (found, old, _) = evaluate(root)?;
     let mut counts: BTreeMap<(String, String, String), u32> = BTreeMap::new();
     for v in found {
-        *counts.entry((v.rule, v.path, v.detail)).or_default() += 1
+        if v.rule == "src-file-size" {
+            counts.insert(
+                (v.rule, v.path, String::new()),
+                v.detail.parse().unwrap_or(0),
+            );
+        } else {
+            *counts.entry((v.rule, v.path, v.detail)).or_default() += 1;
+        }
     }
     let mut b = Baseline {
         allow: counts
             .into_iter()
             .map(|((rule, path, detail), count)| Allow {
+                count: (rule != "src-file-size").then_some(count),
+                limit: (rule == "src-file-size").then_some(count),
                 rule,
                 path,
                 detail,
-                count: Some(count),
-                limit: None,
             })
             .collect(),
     };
     if !init {
-        b.allow
-            .extend(old.allow.iter().filter(|a| a.limit.is_some()).cloned());
+        b.allow.extend(
+            old.allow
+                .iter()
+                .filter(|a| a.limit.is_some() && a.rule != "src-file-size")
+                .cloned(),
+        );
         let ids = b.allow.iter().map(|a| a.rule.clone()).collect::<Vec<_>>();
         if !check_growth(&old, &ids, &b).is_empty() {
             return Ok(false);
@@ -405,17 +471,24 @@ pub fn init_baseline_for(root: &Path, ids: &[String]) -> Result<(), ArchError> {
     }
     let mut counts = BTreeMap::new();
     for v in found.into_iter().filter(|v| ids.contains(&v.rule)) {
-        *counts.entry((v.rule, v.path, v.detail)).or_insert(0u32) += 1;
+        if v.rule == "src-file-size" {
+            counts.insert(
+                (v.rule, v.path, String::new()),
+                v.detail.parse().unwrap_or(0),
+            );
+        } else {
+            *counts.entry((v.rule, v.path, v.detail)).or_insert(0u32) += 1;
+        }
     }
     base.allow.extend(
         counts
             .into_iter()
             .map(|((rule, path, detail), count)| Allow {
+                count: (rule != "src-file-size").then_some(count),
+                limit: (rule == "src-file-size").then_some(count),
                 rule,
                 path,
                 detail,
-                count: Some(count),
-                limit: None,
             }),
     );
     fs::write(
