@@ -54,6 +54,7 @@ fn violation_renders_rule_path_line_message_and_doc_link() {
         path: "src/a.rs".into(),
         line: 7,
         message: "bad".into(),
+        detail: "".into(),
     };
     assert_eq!(
         render(&v),
