@@ -8,6 +8,6 @@ jobs:
     timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
-      -         uses: actions/checkout@0123456789012345678901234567890123456789 # v4
+      - uses: actions/checkout@0123456789012345678901234567890123456789 # v4
         with:
           persist-credentials: false
