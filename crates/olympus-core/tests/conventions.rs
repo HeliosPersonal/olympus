@@ -299,7 +299,13 @@ fn editorconfig_has_required_sections() {
 #[test]
 fn agents_md_points_to_the_architecture_rules() {
     let doc = read_text("AGENTS.md");
-    for required in ["docs/rust-architecture.md", "cargo xtask check", "tools/arch/rules.toml", "crates/olympus-xtask/", "## Architecture rules"] {
+    for required in [
+        "docs/rust-architecture.md",
+        "cargo xtask check",
+        "tools/arch/rules.toml",
+        "crates/olympus-xtask/",
+        "## Architecture rules",
+    ] {
         assert!(doc.contains(required), "missing {required}");
     }
 }
