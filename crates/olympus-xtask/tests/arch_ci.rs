@@ -7,7 +7,10 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 fn violations(name: &str, text: &str) -> Vec<olympus_xtask::Violation> {
-    check_workflows(&fixture(name), &load_rules(text).unwrap())
+    check_workflows(
+        &fixture(name),
+        &load_rules(text).expect("valid fixture rules"),
+    )
 }
 const RULES: &str = "[meta]\nrules=[]\n[ci]\nmax_timeout_minutes=60\n";
 fn has(name: &str, rule: &str) {
@@ -122,7 +125,10 @@ fn push_only_workflow_needs_no_concurrency() {
 #[test]
 fn violation_carries_repo_relative_path_and_job_line() {
     let v = violations("violation_carries_repo_relative_path_and_job_line", RULES);
-    let x = v.iter().find(|x| x.rule == "ci-timeout").unwrap();
+    let x = v
+        .iter()
+        .find(|x| x.rule == "ci-timeout")
+        .expect("timeout violation");
     assert_eq!(x.path, ".github/workflows/test.yml");
     assert_eq!(x.line, 6);
 }
@@ -130,10 +136,20 @@ fn violation_carries_repo_relative_path_and_job_line() {
 fn real_workflows_match_committed_baseline() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let rules =
-        load_rules(&fs::read_to_string(root.join("tools/arch/rules.toml")).unwrap()).unwrap();
-    let baseline = olympus_xtask::load_baseline(
-        &fs::read_to_string(root.join("tools/arch/baseline.toml")).unwrap(),
+        load_rules(&fs::read_to_string(root.join("tools/arch/rules.toml")).expect("read rules"))
+            .expect("parse configuration");
+    let mut baseline = olympus_xtask::load_baseline(
+        &fs::read_to_string(root.join("tools/arch/baseline.toml")).expect("read baseline"),
     )
-    .unwrap();
-    assert!(olympus_xtask::apply_baseline(check_workflows(&root, &rules), &baseline).is_empty());
+    .expect("parse baseline");
+    baseline.allow.retain(|entry| entry.rule.starts_with("ci-"));
+    let remaining = olympus_xtask::apply_baseline(check_workflows(&root, &rules), &baseline);
+    assert!(
+        remaining.is_empty(),
+        "CI baseline mismatch: {:?}",
+        remaining
+            .iter()
+            .map(|v| (&v.rule, &v.path, &v.detail))
+            .collect::<Vec<_>>()
+    );
 }
