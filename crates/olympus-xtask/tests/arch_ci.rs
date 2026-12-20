@@ -227,3 +227,19 @@ fn env_uses_cannot_supply_action_version() {
 fn yaml_alias_does_not_corrupt_action_path() {
     assert!(violations("yaml_alias_does_not_corrupt_action_path", RULES).is_empty());
 }
+
+#[test]
+fn pull_request_cancel_expression_is_accepted() {
+    assert!(
+        violations("pull_request_cancel_expression_is_accepted", RULES)
+            .iter()
+            .all(|v| v.rule != "ci-concurrency")
+    );
+}
+#[test]
+fn pull_request_unknown_cancel_expression_is_reported() {
+    has(
+        "pull_request_unknown_cancel_expression_is_reported",
+        "ci-concurrency",
+    );
+}
