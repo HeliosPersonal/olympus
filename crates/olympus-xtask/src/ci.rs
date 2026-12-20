@@ -106,6 +106,9 @@ fn action_lines(text: &str) -> HashSet<usize> {
             Event::MappingEnd { .. } | Event::SequenceEnd { .. } => {
                 stack.pop();
             }
+            Event::Alias { .. } | Event::UnresolvedAlias { .. } => {
+                node_path(&mut stack, "");
+            }
             Event::Scalar { value, .. } => {
                 if let Some(path) = node_path(&mut stack, &value) {
                     let job_use = path.len() == 3 && path[0] == "jobs" && path[2] == "uses";
