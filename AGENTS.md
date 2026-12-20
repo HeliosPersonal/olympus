@@ -22,12 +22,23 @@ When the owner asks to continue development by the tasks, follow this loop. Stop
 8. **Contract.** If the card does not name concrete types, tables, routes, test names and commands, the implementer's tier writes a `## Contract` section in the card within its acceptance criteria, and commits it before tests. It adds no new scope.
 9. **RED.** The test author writes the acceptance tests in its own context and commits them as `test: …`. Record the failing command and its output.
 10. **GREEN.** The implementer works in a separate context and cannot change the test author's files. `git diff <red-commit> -- <test paths>` must stay empty. A disputed test goes back to the test author.
-11. **Verify.** Run every command in the resolver's `verification` list and the card's Definition of Done. Tests that need Docker or PostgreSQL must run or be reported as skipped with the reason. Never treat a silent skip as a pass.
+11. **Verify.** Run every command in the resolver's `verification` list and the card's Definition of Done. Run `cargo xtask check` and report its output. Tests that need Docker or PostgreSQL must run or be reported as skipped with the reason. Never treat a silent skip as a pass.
 12. **Review.** The reviewer starts in a fresh context, in the other client when available. Fix findings and rerun the affected checks.
 13. **Evidence.** The pull request description is the evidence packet from the [task execution contract](docs/task-execution-contract.md#output-from-either-client). In the same pull request, set the status to `done` in the card, `tasks.json` and the tracker, and put the pull request link and a one-line result in the tracker.
-14. **Merge.** Push the branch and open a pull request to `main`. Merge a fixture-only or metadata-only card yourself after the reviewer approves and all checks pass (ARCH-32). Leave to the owner owner-gated cards, pull requests that change protected paths (CI workflows, deployment files, `AGENTS.md`, `CLAUDE.md`) and any pull request the reviewer marks for the owner. After the merge, delete the remote branch, the worktree and the local branch, then run `git fetch --prune`.
+14. **Merge.** Push the branch and open a pull request to `main`. Merge a fixture-only or metadata-only card yourself after the reviewer approves and all checks pass (ARCH-32). Leave to the owner owner-gated cards, pull requests that change protected paths (CI workflows, deployment files, `AGENTS.md`, `CLAUDE.md`, `tools/arch/rules.toml`, `clippy.toml`, `[workspace.lints]` tables, `crates/olympus-xtask/` and `.claude/settings.json`) and any pull request the reviewer marks for the owner. After the merge, delete the remote branch, the worktree and the local branch, then run `git fetch --prune`.
 
 Statuses are `todo`, `in_progress`, `blocked` and `done`. A card moves `todo` → `in_progress` → `done`, or `in_progress` → `blocked` → `in_progress`. Record the blocker and its evidence in the tracker when blocking.
+
+## Architecture rules
+
+- New Rust code follows the placement table in [docs/rust-architecture.md](docs/rust-architecture.md).
+- The baseline in `tools/arch/baseline.toml` never grows.
+- `tools/arch/rules.toml`, `clippy.toml`, the `[workspace.lints]` tables, `crates/olympus-xtask/` and `.claude/settings.json` are protected like CI files, so the owner merges changes to them (`tools/arch/baseline.toml` may be edited by any card but only to shrink it).
+- A card that is not about guardrails never edits the protected ones.
+
+## Execution efficiency
+
+Reuse role contexts for follow-up work when possible; keep the required explorer and independent reviewer in fresh contexts. Group review findings and recheck the affected diff. Run focused checks during work, then every required final command; rerun affected checks after fixes. Preserve full logs outside the agent prompt and provide concise evidence with commands, exit codes, summaries and relevant failure excerpts. When shared five-hour usage is available, record the starting percentage and report a 15-point increase as a budget warning; attribution may be uncertain after resets or other activity. This warning is not an approval gate. Independent review and protected acceptance tests remain mandatory; never weaken tests.
 
 ## Stop and ask the owner
 

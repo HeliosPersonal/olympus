@@ -114,6 +114,7 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
   const rust = planTask({ ...settings, feature: "rust-core", id: "T1" });
   assert.equal(rust.repository, "olympus");
   assert.ok(rust.verification.some(([command, subcommand]) => command === "cargo" && subcommand === "test"));
+  assert.ok(rust.verification.some((command) => command.join(" ") === "cargo xtask arch"));
   const portal = planTask({ ...settings, feature: "rust-core", id: "T10" });
   assert.ok(portal.writePaths.includes("portal/src/main.jsx"));
   assert.ok(portal.writePaths.includes("portal/tests/poc-run.spec.js"));

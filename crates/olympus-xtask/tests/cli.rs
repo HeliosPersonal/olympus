@@ -54,3 +54,46 @@ fn arch_finishes_within_five_seconds() {
     assert!(run(&["arch"]).status.success());
     assert!(t.elapsed().as_secs_f64() < 5.0);
 }
+
+#[test]
+fn arch_quiet_prints_only_violation_lines() {
+    let root = std::env::temp_dir().join(format!("xtask-arch-quiet-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("tools/arch")).unwrap();
+    std::fs::create_dir_all(root.join("crates/olympus-domain/src")).unwrap();
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/olympus-domain\"]\nresolver = \"2\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("crates/olympus-domain/Cargo.toml"),
+        "[package]\nname = \"olympus-domain\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("tools/arch/rules.toml"),
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/arch/rules.toml"))
+            .unwrap(),
+    )
+    .unwrap();
+    std::fs::write(root.join("tools/arch/baseline.toml"), "").unwrap();
+    std::fs::write(
+        root.join("crates/olympus-domain/src/lib.rs"),
+        "fn f() { let _ = std::time::SystemTime::now(); }\n",
+    )
+    .unwrap();
+    let o = run(&["arch", "--quiet", "--root", root.to_str().unwrap()]);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(out(&o).is_empty(), "quiet mode must suppress summary");
+    assert!(
+        String::from_utf8_lossy(&o.stderr)
+            .contains("src-wall-clock crates/olympus-domain/src/lib.rs")
+    );
+}
