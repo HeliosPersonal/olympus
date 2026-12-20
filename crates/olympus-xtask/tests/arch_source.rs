@@ -396,3 +396,77 @@ fn impl_qualified_string_error_is_reported() {
         1
     );
 }
+
+#[test]
+fn cfg_test_path_attribute_file_is_skipped() {
+    let f = Fixture::new(
+        "domain",
+        "lib.rs",
+        "#[cfg(test)] #[path=\"fixtures.rs\"] mod tests;",
+    );
+    fs::write(f.0.join("crates/domain/src/fixtures.rs"), "use sqlx::Pool;")
+        .unwrap_or_else(|e| panic!("write fixture: {e}"));
+    assert_eq!(
+        f.scan("")
+            .iter()
+            .filter(|v| v.rule == "src-no-sqlx")
+            .count(),
+        0
+    );
+}
+#[test]
+fn nested_inline_module_test_file_is_skipped() {
+    let f = Fixture::new("domain", "lib.rs", "mod nested { #[cfg(test)] mod tests; }");
+    let path = f.0.join("crates/domain/src/nested/tests.rs");
+    fs::create_dir_all(path.parent().unwrap_or_else(|| panic!("missing parent")))
+        .unwrap_or_else(|e| panic!("create fixture: {e}"));
+    fs::write(path, "use sqlx::Pool;").unwrap_or_else(|e| panic!("write fixture: {e}"));
+    assert_eq!(
+        f.scan("")
+            .iter()
+            .filter(|v| v.rule == "src-no-sqlx")
+            .count(),
+        0
+    );
+}
+#[test]
+fn shared_test_and_production_module_file_is_scanned() {
+    let f = Fixture::new(
+        "domain",
+        "lib.rs",
+        "#[cfg(test)] #[path=\"shared.rs\"] mod test_shared; #[path=\"shared.rs\"] mod production_shared;",
+    );
+    fs::write(f.0.join("crates/domain/src/shared.rs"), "use sqlx::Pool;")
+        .unwrap_or_else(|e| panic!("write fixture: {e}"));
+    assert_eq!(
+        f.scan("")
+            .iter()
+            .filter(|v| v.rule == "src-no-sqlx")
+            .count(),
+        1
+    );
+}
+#[test]
+fn multiline_use_path_reports_path_start() {
+    let f = Fixture::new("domain", "lib.rs", "use\n sqlx::Type;");
+    let v = f.scan("");
+    assert_eq!(
+        v.iter()
+            .find(|v| v.rule == "src-no-sqlx")
+            .unwrap_or_else(|| panic!("missing violation"))
+            .line,
+        2
+    );
+}
+#[test]
+fn grouped_sqlx_use_reports_shared_path_start() {
+    let f = Fixture::new("domain", "lib.rs", "use sqlx::{\n Type,\n Row\n};");
+    let v = f.scan("");
+    let lines: Vec<_> = v
+        .iter()
+        .filter(|v| v.rule == "src-no-sqlx")
+        .map(|v| v.line)
+        .collect();
+    assert!(!lines.is_empty());
+    assert!(lines.iter().all(|line| *line == 1), "{lines:?}");
+}
