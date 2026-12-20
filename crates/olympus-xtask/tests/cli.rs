@@ -1,17 +1,56 @@
 use std::{path::Path, process::Command, time::Instant};
 
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_xtask")).args(args).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(args)
+        .output()
+        .unwrap()
 }
-fn out(o: &std::process::Output) -> String { String::from_utf8_lossy(&o.stdout).into_owned() }
-#[test] fn alias_runs_the_xtask_binary() {
-    let config = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cargo/config.toml")).unwrap();
+fn out(o: &std::process::Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+#[test]
+fn alias_runs_the_xtask_binary() {
+    let config = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cargo/config.toml"),
+    )
+    .unwrap();
     assert!(config.contains("xtask = \"run --quiet --package olympus-xtask --\""));
 }
-#[test] fn help_lists_check_and_arch() { let o=run(&["help"]); assert!(o.status.success()); assert!(out(&o).contains("check") && out(&o).contains("arch")); }
-#[test] fn no_arguments_prints_usage_and_exits_0() { assert!(run(&[]).status.success()); }
-#[test] fn unknown_subcommand_exits_2() { assert_eq!(run(&["wat"]).status.code(),Some(2)); }
-#[test] fn arch_with_no_rules_exits_0() { let o=run(&["arch"]); assert!(o.status.success()); assert!(out(&o).contains("arch: 0 rules, 0 violations")); }
-#[test] fn arch_quiet_prints_nothing_without_violations() { assert!(out(&run(&["arch","--quiet"])).is_empty()); }
-#[test] fn arch_missing_root_exits_2() { assert_eq!(run(&["arch","--root","/nonexistent"]).status.code(),Some(2)); }
-#[test] fn arch_finishes_within_five_seconds() { let t=Instant::now(); assert!(run(&["arch"]).status.success()); assert!(t.elapsed().as_secs_f64()<5.0); }
+#[test]
+fn help_lists_check_and_arch() {
+    let o = run(&["help"]);
+    assert!(o.status.success());
+    assert!(out(&o).contains("check") && out(&o).contains("arch"));
+}
+#[test]
+fn no_arguments_prints_usage_and_exits_0() {
+    assert!(run(&[]).status.success());
+}
+#[test]
+fn unknown_subcommand_exits_2() {
+    assert_eq!(run(&["wat"]).status.code(), Some(2));
+}
+#[test]
+fn arch_with_no_rules_exits_0() {
+    let o = run(&["arch"]);
+    assert!(o.status.success());
+    assert!(out(&o).contains("arch: 0 rules, 0 violations"));
+}
+#[test]
+fn arch_quiet_prints_nothing_without_violations() {
+    assert!(out(&run(&["arch", "--quiet"])).is_empty());
+}
+#[test]
+fn arch_missing_root_exits_2() {
+    assert_eq!(
+        run(&["arch", "--root", "/nonexistent"]).status.code(),
+        Some(2)
+    );
+}
+#[test]
+fn arch_finishes_within_five_seconds() {
+    let t = Instant::now();
+    assert!(run(&["arch"]).status.success());
+    assert!(t.elapsed().as_secs_f64() < 5.0);
+}
