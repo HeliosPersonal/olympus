@@ -10,11 +10,30 @@ pub struct Summary {
     pub rows: Vec<(String, usize, usize, usize)>,
 }
 
+fn strip_terminal_colors(line: &str) -> String {
+    let mut chars = line.chars().peekable();
+    let mut plain = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for code in chars.by_ref() {
+                if ('@'..='~').contains(&code) {
+                    break;
+                }
+            }
+        } else {
+            plain.push(ch);
+        }
+    }
+    plain
+}
+
 pub fn summarize(input: &str) -> Summary {
     let mut rows = Vec::new();
     let mut target: Option<String> = None;
     for line in input.lines() {
-        let line = line.trim();
+        let plain = strip_terminal_colors(line);
+        let line = plain.trim();
         if let Some(name) = line.strip_prefix("Running ") {
             target = Some(name.split_once(" (").map_or(name, |(n, _)| n).to_owned());
         } else if line.starts_with("Doc-tests ") {
