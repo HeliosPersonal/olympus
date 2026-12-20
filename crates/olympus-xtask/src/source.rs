@@ -212,7 +212,7 @@ pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
                         let mut depth = 0usize;
                         let mut count = 0u32;
                         let mut string = false;
-                        let mut escaped = false;
+                        let mut raw_hashes: Option<usize> = None;
                         for (n, line) in text.lines().enumerate() {
                             let bytes = line.as_bytes();
                             let mut i = 0;
@@ -228,21 +228,76 @@ pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
                                     } else {
                                         i += 1;
                                     }
+                                } else if let Some(hashes) = raw_hashes {
+                                    code = true;
+                                    if bytes[i] == b'"'
+                                        && bytes
+                                            .get(i + 1..i + 1 + hashes)
+                                            .is_some_and(|tail| tail.iter().all(|b| *b == b'#'))
+                                    {
+                                        raw_hashes = None;
+                                        i += 1 + hashes;
+                                    } else {
+                                        i += 1;
+                                    }
                                 } else if string {
                                     code = true;
-                                    if escaped {
-                                        escaped = false;
-                                    } else if bytes[i] == b'\\' {
-                                        escaped = true;
+                                    if bytes[i] == b'\\' {
+                                        i = (i + 2).min(bytes.len());
                                     } else if bytes[i] == b'"' {
                                         string = false;
+                                        i += 1;
+                                    } else {
+                                        i += 1;
                                     }
-                                    i += 1;
                                 } else if bytes.get(i..i + 2) == Some(b"//") {
                                     break;
                                 } else if bytes.get(i..i + 2) == Some(b"/*") {
                                     depth = 1;
                                     i += 2;
+                                } else if bytes[i] == b'r'
+                                    && (i == 0
+                                        || !bytes[i - 1].is_ascii_alphanumeric()
+                                            && bytes[i - 1] != b'_'
+                                        || matches!(bytes[i - 1], b'b' | b'c')
+                                            && (i == 1
+                                                || !bytes[i - 2].is_ascii_alphanumeric()
+                                                    && bytes[i - 2] != b'_'))
+                                {
+                                    let mut j = i + 1;
+                                    while bytes.get(j) == Some(&b'#') {
+                                        j += 1;
+                                    }
+                                    if bytes.get(j) == Some(&b'"') {
+                                        raw_hashes = Some(j - i - 1);
+                                        code = true;
+                                        i = j + 1;
+                                    } else {
+                                        code = true;
+                                        i += 1;
+                                    }
+                                } else if bytes[i] == b'\'' {
+                                    // A character literal closes after one scalar or one escape. A lifetime does not.
+                                    let tail = &line[i + 1..];
+                                    let end = if tail.starts_with('\\') {
+                                        if tail.starts_with("\\u{") {
+                                            tail.find('}').map(|n| n + 1)
+                                        } else if tail.starts_with("\\x") {
+                                            Some(4)
+                                        } else {
+                                            Some(2)
+                                        }
+                                    } else {
+                                        tail.chars().next().map(char::len_utf8)
+                                    };
+                                    if let Some(end) = end
+                                        && tail.as_bytes().get(end) == Some(&b'\'')
+                                    {
+                                        i += end + 2;
+                                    } else {
+                                        i += 1;
+                                    }
+                                    code = true;
                                 } else {
                                     if !bytes[i].is_ascii_whitespace() {
                                         code = true;
@@ -253,8 +308,8 @@ pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
                                     i += 1;
                                 }
                             }
-                            if !test_lines.contains(&(n + 1)) {
-                                count += u32::from(code);
+                            if code && !line.trim().is_empty() && !test_lines.contains(&(n + 1)) {
+                                count += 1;
                             }
                         }
                         if count > max {
@@ -308,6 +363,29 @@ impl Scanner<'_> {
                     .iter()
                     .any(|x| self.path == x || self.path.rsplit('/').next() == Some(x.as_str()))
         })
+    }
+    fn check_spawn(&mut self, names: &[&str], span: proc_macro2::Span) {
+        if names.ends_with(&["tokio", "spawn"])
+            || names.ends_with(&["task", "spawn"])
+            || names.ends_with(&["thread", "spawn"])
+            || names.last() == Some(&"spawn_blocking")
+        {
+            let line = span.start().line;
+            let reason = line >= 2
+                && self
+                    .text
+                    .lines()
+                    .nth(line - 2)
+                    .is_some_and(|l| l.trim_start().starts_with("// reason:"));
+            let permit = self
+                .rules
+                .source
+                .get("src-detached-spawn")
+                .is_some_and(|r| r.permit.iter().any(|p| p.path == self.path));
+            if !(reason && permit) {
+                self.add("src-detached-spawn", span, "supervise spawned task");
+            }
+        }
     }
     fn add(&mut self, id: &str, span: proc_macro2::Span, message: &str) {
         if self.enabled(id) {
@@ -372,12 +450,19 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         {
             for a in attrs {
                 if a.path().is_ident("cfg") {
-                    let t = match &a.meta {
-                        syn::Meta::List(l) => format!("cfg({})", l.tokens).replace(' ', ""),
-                        _ => String::new(),
-                    };
-                    if t == "cfg(feature=\"testing\")" || t == "cfg(any(test,feature=\"testing\"))"
-                    {
+                    fn testing(meta: &syn::Meta) -> bool {
+                        matches!(meta, syn::Meta::NameValue(n) if n.path.is_ident("feature") && matches!(&n.value, syn::Expr::Lit(l) if matches!(&l.lit, syn::Lit::Str(s) if s.value() == "testing")))
+                    }
+                    let flagged = a.parse_args::<syn::Meta>().is_ok_and(|meta| {
+                        if testing(&meta) { return true; }
+                        if let syn::Meta::List(list) = meta && list.path.is_ident("any") {
+                            use syn::parse::Parser;
+                            let parser = syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated;
+                            return parser.parse2(list.tokens).is_ok_and(|items| items.len() == 2 && items.iter().any(testing) && items.iter().any(|m| matches!(m, syn::Meta::Path(p) if p.is_ident("test"))));
+                        }
+                        false
+                    });
+                    if flagged {
                         self.add(
                             "src-test-api-in-prod",
                             a.span(),
@@ -470,6 +555,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         }
         fn check(v: &mut Scanner<'_>, p: &[String], span: proc_macro2::Span) {
             let s: Vec<_> = p.iter().map(String::as_str).collect();
+            v.check_spawn(&s, span);
             if matches!(s.first(), Some(&"olympus_postgres" | &"olympus_blobstore")) {
                 v.add(
                     "src-adapter-use",
@@ -522,6 +608,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_path(&mut self, p: &'ast syn::Path) {
         let s = segments(p);
         let names: Vec<_> = s.iter().map(String::as_str).collect();
+        self.check_spawn(&names, p.span());
         if matches!(
             names.first(),
             Some(&"olympus_postgres" | &"olympus_blobstore")
@@ -577,28 +664,6 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
         if let syn::Expr::Path(p) = &*c.func {
             let s = segments(&p.path);
-            let n: Vec<_> = s.iter().map(String::as_str).collect();
-            if n.ends_with(&["tokio", "spawn"])
-                || n.ends_with(&["task", "spawn"])
-                || n.ends_with(&["thread", "spawn"])
-                || n.last() == Some(&"spawn_blocking")
-            {
-                let line = c.span().start().line;
-                let reason = line >= 2
-                    && self
-                        .text
-                        .lines()
-                        .nth(line - 2)
-                        .is_some_and(|l| l.trim_start().starts_with("// reason:"));
-                let permit = self
-                    .rules
-                    .source
-                    .get("src-detached-spawn")
-                    .is_some_and(|r| r.permit.iter().any(|p| p.path == self.path));
-                if !(reason && permit) {
-                    self.add("src-detached-spawn", c.span(), "supervise spawned task");
-                }
-            }
             if s.len() >= 2
                 && s[s.len() - 2] == "sqlx"
                 && s.last().is_some_and(|x| x.starts_with("query"))

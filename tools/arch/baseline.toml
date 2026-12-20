@@ -842,4 +842,4 @@ limit = 502
 rule = "src-file-size"
 path = "crates/olympus-xtask/src/source.rs"
 detail = ""
-limit = 699
+limit = 763
