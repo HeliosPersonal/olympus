@@ -29,7 +29,7 @@ pub struct CiPermit {
 
 use crate::{Rules, Violation};
 use serde_json::Value;
-use std::{fs, path::Path};
+use std::{collections::HashMap, fs, path::Path};
 
 fn report(out: &mut Vec<Violation>, rule: &str, path: &str, line: u32) {
     out.push(Violation {
@@ -122,11 +122,14 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
                 .as_object()
                 .is_some_and(|o| o.contains_key("pull_request"));
         if pr
-            && (doc["concurrency"]["group"].is_null()
-                || doc["concurrency"]["cancel-in-progress"].is_null())
+            && (doc["concurrency"]["group"]
+                .as_str()
+                .is_none_or(|s| s.trim().is_empty())
+                || doc["concurrency"]["cancel-in-progress"].as_bool() != Some(true))
         {
             report(&mut out, "ci-concurrency", &path, 1);
         }
+        let mut action_occurrences: HashMap<&str, usize> = HashMap::new();
         if let Some(jobs) = doc["jobs"].as_object() {
             for (id, job) in jobs {
                 let line = line_for(&text, id, true);
@@ -143,6 +146,9 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
                     .is_none_or(|n| n > rules.ci.max_timeout_minutes.unwrap_or(60))
                 {
                     report(&mut out, "ci-timeout", &path, line);
+                }
+                if job["permissions"].as_str() == Some("write-all") {
+                    report(&mut out, "ci-permissions", &path, line);
                 }
                 if let Some(perms) = job["permissions"].as_object() {
                     for (scope, value) in perms {
@@ -168,8 +174,9 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
                         }
                         if let Some(action) = step["uses"].as_str() {
                             uses.push(action);
-                            if action.starts_with("actions/checkout@")
-                                && step["with"]["persist-credentials"].as_bool() != Some(false)
+                            if action.split_once('@').is_some_and(|(name, _)| {
+                                name.eq_ignore_ascii_case("actions/checkout")
+                            }) && step["with"]["persist-credentials"].as_bool() != Some(false)
                             {
                                 report(&mut out, "ci-checkout-credentials", &path, line);
                             }
@@ -177,8 +184,16 @@ pub fn check_workflows(root: &Path, rules: &Rules) -> Vec<Violation> {
                     }
                 }
                 for action in uses {
-                    let n = line_for(&text, action, false);
-                    let source = text.lines().nth(n.saturating_sub(1) as usize).unwrap_or("");
+                    let occurrence = action_occurrences.entry(action).or_default();
+                    let found = text
+                        .lines()
+                        .enumerate()
+                        .filter(|(_, line)| line.contains(action))
+                        .nth(*occurrence);
+                    *occurrence += 1;
+                    let (n, source) = found.map_or((1, ""), |(n, line)| {
+                        (u32::try_from(n + 1).unwrap_or(1), line)
+                    });
                     if !pinned(action, source) {
                         report(&mut out, "ci-pinned-action", &path, n);
                     }
