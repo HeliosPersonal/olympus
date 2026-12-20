@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Check workflow conventions in the architecture check](t1.md) | `olympus` | `fixture-only` | blocked | `cargo deny check` rejects serde_yaml_ng 0.10 via unsafe-libyaml (RUSTSEC-2024-0449); owner decision required. |
+| T1 | [Check workflow conventions in the architecture check](t1.md) | `olympus` | `fixture-only` | in_progress | Owner selected serde-saphyr after serde_yaml_ng failed cargo deny (RUSTSEC-2024-0449). |
 | T2 | [Split the CI workflow into focused, clearly named workflows](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Make CI output informative: test summary, annotations and failure artifacts](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Harden the supply chain and workflow security](t4.md) | `olympus` | `fixture-only` | todo | |
