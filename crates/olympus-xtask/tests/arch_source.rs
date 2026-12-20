@@ -358,3 +358,41 @@ fn impl_error_alias_str_and_box_are_accepted() {
         0
     );
 }
+
+#[test]
+fn cfg_test_out_of_line_module_file_is_skipped() {
+    let f = Fixture::new("domain", "lib.rs", "#[cfg(test)] mod tests;");
+    fs::write(f.0.join("crates/domain/src/tests.rs"), "use sqlx::Pool;")
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+    assert_eq!(
+        f.scan("")
+            .iter()
+            .filter(|v| v.rule == "src-no-sqlx")
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn grouped_use_reports_matched_path_line() {
+    let f = Fixture::new("domain", "lib.rs", "use std::{\n    env::var,\n};\n");
+    let violations = f.scan("");
+    let v = violations
+        .iter()
+        .find(|v| v.rule == "src-env-read")
+        .unwrap_or_else(|| panic!("missing env violation"));
+    assert_eq!(v.line, 2);
+}
+
+#[test]
+fn impl_qualified_string_error_is_reported() {
+    assert_eq!(
+        count(
+            "domain",
+            "lib.rs",
+            "impl A { type Error = std::string::String; }",
+            "src-weak-error"
+        ),
+        1
+    );
+}
