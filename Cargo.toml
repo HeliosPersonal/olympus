@@ -37,7 +37,7 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 subtle = "2"
 base64 = "0.22"
 rand = "0.8"
-hmac = "0.12"
+hmac = "0.13"
 httpdate = "1"
 hex = "0.4"
 ipnet = "2"
