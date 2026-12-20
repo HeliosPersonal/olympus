@@ -29,3 +29,19 @@ jobs:
           tar -xzf actionlint_1.7.12_linux_amd64.tar.gz actionlint
       - name: Lint workflow files
         run: ./actionlint
+
+  zizmor:
+    name: Audit workflows with zizmor
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install zizmor 1.33.1
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: zizmor@1.33.1
+      - name: Audit workflow files
+        run: zizmor --min-severity medium .github/workflows
