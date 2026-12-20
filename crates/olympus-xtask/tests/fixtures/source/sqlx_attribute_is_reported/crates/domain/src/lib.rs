@@ -1,0 +1,1 @@
+#[sqlx(transparent)] struct A;
