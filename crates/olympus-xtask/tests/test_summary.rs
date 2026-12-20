@@ -75,3 +75,18 @@ fn empty_input_exits_1_with_message() {
         String::from_utf8_lossy(&output.stderr).contains("test-summary: no test results found")
     );
 }
+
+#[test]
+fn renders_ansi_colored_cargo_target_names() {
+    let input = include_str!("fixtures/test-summary/colored.log");
+    let table = summarize(input).render();
+    for row in [
+        "| unittests src/lib.rs | 2 | 0 | 0 |",
+        "| tests/claims.rs | 3 | 0 | 0 |",
+        "| Doc-tests olympus_core | 1 | 0 | 0 |",
+        "| **Total** | **6** | **0** | **0** |",
+    ] {
+        assert!(table.contains(row), "missing {row} in {table}");
+    }
+    assert!(!table.contains("(unknown)"));
+}
