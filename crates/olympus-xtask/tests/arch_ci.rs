@@ -193,3 +193,19 @@ fn action_comment_follows_textual_job_order() {
         "ci-pinned-action",
     );
 }
+
+#[test]
+fn env_reference_cannot_supply_action_version() {
+    has(
+        "env_reference_cannot_supply_action_version",
+        "ci-pinned-action",
+    );
+}
+#[test]
+fn preceding_comment_does_not_invalidate_pinned_action() {
+    assert!(
+        violations("preceding_comment_does_not_invalidate_pinned_action", RULES)
+            .iter()
+            .all(|v| v.rule != "ci-pinned-action")
+    );
+}
