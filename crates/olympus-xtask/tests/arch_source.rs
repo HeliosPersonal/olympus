@@ -1205,3 +1205,39 @@ fn stale_limit_reports_actual_count_below_threshold() {
             .join("; ")
     );
 }
+
+#[test]
+fn multiline_raw_string_comment_markers_do_not_hide_following_code() {
+    let source = format!(
+        "const TEXT: &str = r#\"\nquote \" and /*\n\"#;\n{}",
+        "fn f() {}\n".repeat(401)
+    );
+    let fixture = Fixture::new("domain", "lib.rs", &source);
+    let violations = fixture.scan(T4_RULES);
+    assert!(
+        !violations.iter().any(|v| v.rule == "src-parse"),
+        "fixture must parse"
+    );
+    assert!(
+        violations.iter().any(|v| v.rule == "src-file-size"),
+        "following code must count"
+    );
+}
+
+#[test]
+fn quote_character_literal_does_not_hide_following_code() {
+    let source = format!(
+        "const QUOTE: char = '\"';\nconst TEXT: &str = \"/*\";\n{}",
+        "fn f() {}\n".repeat(401)
+    );
+    let fixture = Fixture::new("domain", "lib.rs", &source);
+    let violations = fixture.scan(T4_RULES);
+    assert!(
+        !violations.iter().any(|v| v.rule == "src-parse"),
+        "fixture must parse"
+    );
+    assert!(
+        violations.iter().any(|v| v.rule == "src-file-size"),
+        "following code must count"
+    );
+}
