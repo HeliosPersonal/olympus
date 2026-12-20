@@ -54,3 +54,10 @@ fn arch_finishes_within_five_seconds() {
     assert!(run(&["arch"]).status.success());
     assert!(t.elapsed().as_secs_f64() < 5.0);
 }
+
+#[test]
+fn arch_quiet_prints_only_violation_lines() {
+    let o = run(&["arch", "--quiet", "--root", env!("CARGO_MANIFEST_DIR")]);
+    assert!(o.status.success());
+    assert!(out(&o).is_empty());
+}
