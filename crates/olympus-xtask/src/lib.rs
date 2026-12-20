@@ -117,6 +117,9 @@ mod tests {
             .exit_code(),
             1
         );
+    }
+    #[test]
+    fn report_without_failure_maps_to_exit_0() {
         assert_eq!(Report { results: vec![] }.exit_code(), 0);
     }
     #[test]
