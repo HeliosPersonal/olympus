@@ -816,27 +816,29 @@ fn t4_checked_in_fixtures() {
 
 fn size_workspace(lines: usize, limit: u32) -> Fixture {
     let f = Fixture::new("domain", "lib.rs", &"fn f() {}\n".repeat(lines));
-    fs::create_dir_all(f.0.join("tools/arch")).unwrap();
+    fs::create_dir_all(f.0.join("tools/arch"))
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
     fs::write(
         f.0.join("Cargo.toml"),
         "[workspace]\nmembers=['crates/domain']\nresolver='2'\n",
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
     fs::write(
         f.0.join("crates/domain/Cargo.toml"),
         "[package]\nname='domain'\nversion='0.1.0'\nedition='2021'\n",
     )
-    .unwrap();
+    .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
     fs::write(
         f.0.join("tools/arch/rules.toml"),
         "[meta]\nrules=['src-file-size']\n[crate.domain]\n[source.src-file-size]\nmax_lines=400\n",
     )
-    .unwrap();
-    fs::write(f.0.join("tools/arch/baseline.toml"), format!("[[allow]]\nrule='src-file-size'\npath='crates/domain/src/lib.rs'\ndetail=''\nlimit={limit}\n")).unwrap();
+    .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+    fs::write(f.0.join("tools/arch/baseline.toml"), format!("[[allow]]\nrule='src-file-size'\npath='crates/domain/src/lib.rs'\ndetail=''\nlimit={limit}\n")).unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
     f
 }
 fn size_check(f: &Fixture) -> Vec<Violation> {
-    olympus_xtask::run_arch(&f.0, &Default::default()).unwrap()
+    olympus_xtask::run_arch(&f.0, &Default::default())
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"))
 }
 #[test]
 fn baseline_limit_allows_current_size() {
@@ -1166,4 +1168,40 @@ fn restricted_visibility_item_is_accepted() {
             "{vis}"
         );
     }
+}
+
+#[test]
+fn inline_block_comment_opening_excludes_following_comment_lines() {
+    let source = format!(
+        "{}let x = 1; /*\n{}*/\n",
+        "fn f() {}\n".repeat(399),
+        "comment\n".repeat(10)
+    );
+    assert_eq!(t4_count("domain", "lib.rs", &source, "src-file-size"), 0);
+}
+
+#[test]
+fn nested_block_comments_do_not_end_at_inner_closer() {
+    let source = format!(
+        "{}/* outer\n/* inner */\n{}*/\n",
+        "fn f() {}\n".repeat(400),
+        "comment\n".repeat(10)
+    );
+    assert_eq!(t4_count("domain", "lib.rs", &source, "src-file-size"), 0);
+}
+
+#[test]
+fn stale_limit_reports_actual_count_below_threshold() {
+    let violations = size_check(&size_workspace(399, 410));
+    assert!(
+        violations
+            .iter()
+            .any(|v| v.rule == "baseline-stale" && v.message.contains("399")),
+        "{}",
+        violations
+            .iter()
+            .map(|v| v.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; ")
+    );
 }
