@@ -7,7 +7,7 @@ authority: ARCH-39
 
 ## 1. Context
 
-The Rust workspace works and passes formatting, clippy and 331 tests, but its layering is not enforced. `olympus-core` mixes pure rules with SQL, about 160 `sqlx` queries sit in `olympus-core` and 37 in the HTTP handlers of `olympus-api`, and the rule "domain modules must not import `sqlx`" is written down but not checked. Agents write most of the code, so every undocumented or unchecked rule drifts. This package restructures the workspace into a ports-and-adapters layout and makes the rules executable. [Findings and rules](../../rust-architecture.md) · [Architecture](sad.md) · [Decision ARCH-39](../../architecture-decisions.md)
+The Rust workspace works and passes formatting, clippy and 335 tests, but its layering is not enforced. `olympus-core` mixes pure rules with SQL, about 170 `sqlx` queries sit in `olympus-core` and 36 in the HTTP handlers of `olympus-api`, and the rule "domain modules must not import `sqlx`" is written down but not checked. Agents write most of the code, so every undocumented or unchecked rule drifts. This package restructures the workspace into a ports-and-adapters layout and makes the rules executable. [Findings and rules](../../rust-architecture.md) · [Architecture](sad.md) · [Decision ARCH-39](../../architecture-decisions.md)
 
 ## 2. Scope
 
@@ -35,7 +35,7 @@ Each workspace crate has an allow-list of workspace and external dependencies in
 
 ### AC-03 — Source rules are enforced from the syntax tree
 
-The check finds `sqlx` outside `olympus-postgres` and `olympus-testkit`, `axum` outside `olympus-api`, inline SQL literals, wall-clock reads, environment reads, weak error types, unpermitted lint escapes, files over 400 code lines, impure domain code, hand-built HTTP error bodies, detached tasks and test hooks exported from production crates. Each rule is proven by a fixture that fails and one that passes.
+The check finds `sqlx` outside `olympus-postgres` and `olympus-testkit`, `axum` outside `olympus-api`, inline SQL literals, wall-clock reads, environment reads, weak error types, unpermitted lint escapes, files over 400 code lines, impure domain code, hand-built HTTP error bodies, detached tasks, adapter crates named outside the composition roots and test hooks exported from production crates. Each rule is proven by a fixture that fails and one that passes.
 
 ### AC-04 — Clippy backs the rules
 

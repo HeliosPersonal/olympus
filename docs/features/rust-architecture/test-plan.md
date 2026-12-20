@@ -13,7 +13,7 @@ All listed checks are planned. Record actual commands, results and skipped integ
 | AC-07 | [T9](tasks/t9.md) | Use-case tests against in-memory fakes; the 41 unchanged artifact integration tests on PostgreSQL. |
 | AC-08 | [T10](tasks/t10.md) | `database_required` still fails without `OLYMPUS_TEST_DATABASE_URL`; schema, restore and blob-compatibility suites pass. |
 | AC-09 | [T11](tasks/t11.md), [T12](tasks/t12.md), [T13](tasks/t13.md), [T14](tasks/t14.md) | Unchanged start-run, claims, workflow-transition and wait-and-cancel suites (rollback, fencing, both join orders, restart races); fake-port tests for the dispatcher retry loop. |
-| AC-10 | [T15](tasks/t15.md), [T16](tasks/t16.md), [T17](tasks/t17.md) | Unchanged `identity_boundary` (60), `portal_reads` (10), `start_run_route` (3) and `artifacts` suites; a table test that every `ApiError` constructor yields today's body. |
+| AC-10 | [T15](tasks/t15.md), [T16](tasks/t16.md), [T17](tasks/t17.md) | Unchanged `identity_boundary` (60), `portal_reads` (14), `start_run_route` (3) and `artifacts` suites; a table test that every `ApiError` constructor yields today's body. |
 | AC-11 | [T18](tasks/t18.md) | Unchanged config, telemetry and process tests; display text of the new error enums equals today's log text. |
 | AC-12 | [T19](tasks/t19.md) | Existing injected-failure tests keep their assertions through testkit decorators. |
 | AC-13 | [T20](tasks/t20.md), [T21](tasks/t21.md) | `baseline_is_empty`, `olympus_core_is_gone`, the conventions headings test and the SDD node tests. |
