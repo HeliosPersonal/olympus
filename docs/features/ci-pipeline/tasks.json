@@ -194,7 +194,7 @@
         "docs/features/ci-pipeline/tasks.json",
         "docs/features/ci-pipeline/tasks/"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/ci-pipeline/tasks/t5.md",
       "dod": "Pull requests run only the workflows their files affect, caches are scoped per job group, the median run time before and after is recorded, and no check is lost on `main`. Record actual evidence and close after independent review.",
       "agents": [
