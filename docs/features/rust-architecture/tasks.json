@@ -67,7 +67,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-architecture/tasks/t2.md",
       "dod": "`cargo xtask arch` rejects a dependency outside a crate's allow-list, a workspace crate without rules and any growth of the baseline, finishes within 5 seconds offline on the real workspace, and the real workspace passes with a recorded baseline. Record actual evidence and close after independent review.",
       "agents": [
