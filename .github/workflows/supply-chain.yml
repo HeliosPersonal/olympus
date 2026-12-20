@@ -1,6 +1,9 @@
 name: Supply chain
 
 on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -27,7 +30,7 @@ jobs:
       - name: Install supply chain tools
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
-          tool: cargo-deny,cargo-audit
+          tool: cargo-deny@0.21.0,cargo-audit@0.23.0
       - name: Check dependency policy
         run: cargo deny --locked check
       - name: Summarize dependency policy tool
@@ -47,9 +50,9 @@ jobs:
       - name: Install supply chain tools
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
-          tool: cargo-deny,cargo-audit
+          tool: cargo-deny@0.21.0,cargo-audit@0.23.0
       - name: Audit security advisories
-        run: cargo audit --deny warnings --ignore RUSTSEC-2026-0543 --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0459
+        run: cargo audit --deny warnings
       - name: Summarize advisory tool
         if: always()
         run: cargo audit --version >> "$GITHUB_STEP_SUMMARY"

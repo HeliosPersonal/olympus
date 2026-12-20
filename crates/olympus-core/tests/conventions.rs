@@ -340,7 +340,10 @@ fn ci_workflows_are_the_four_named_files() {
         (
             "workflows.yml",
             "Workflow files",
-            vec![("actionlint", "Lint workflow files", 10)],
+            vec![
+                ("actionlint", "Lint workflow files", 10),
+                ("zizmor", "Audit workflows with zizmor", 10),
+            ],
         ),
     ] {
         let text = read_text(&format!(".github/workflows/{file}"));
@@ -395,13 +398,7 @@ fn workflows_keep_the_required_checks() {
         ),
         (
             &supply,
-            vec![
-                "cargo deny --locked check",
-                "cargo audit",
-                "--ignore RUSTSEC-2026-0543",
-                "--ignore RUSTSEC-2023-0071",
-                "--ignore RUSTSEC-2026-0459",
-            ],
+            vec!["cargo deny --locked check", "cargo audit --deny warnings"],
         ),
         (
             &workflow,
@@ -410,6 +407,9 @@ fn workflows_keep_the_required_checks() {
                 "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
                 "sha256sum -c -",
                 "./actionlint",
+                "taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3",
+                "tool: zizmor@1.33.1",
+                "zizmor --min-severity medium .github/workflows",
             ],
         ),
     ] {
@@ -524,4 +524,110 @@ fn supply_chain_jobs_write_tool_versions() {
     ] {
         assert!(text.contains(expected), "missing {expected}");
     }
+}
+
+#[test]
+fn advisory_ignores_match_between_deny_and_audit() {
+    use std::collections::BTreeSet;
+    let deny: Value = toml::from_str(&read_text("deny.toml")).expect("deny TOML");
+    let audit: Value = toml::from_str(&read_text(".cargo/audit.toml")).expect("audit TOML");
+    let deny_ids: BTreeSet<_> = deny["advisories"]["ignore"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["id"].as_str().unwrap())
+        .collect();
+    let audit_ids: BTreeSet<_> = audit["advisories"]["ignore"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_str().unwrap())
+        .collect();
+    let expected = BTreeSet::from([
+        "RUSTSEC-2026-0543",
+        "RUSTSEC-2023-0071",
+        "RUSTSEC-2026-0459",
+    ]);
+    assert_eq!(deny_ids, expected);
+    assert_eq!(audit_ids, expected);
+}
+
+#[test]
+fn supply_chain_workflow_pins_tools_and_has_a_schedule() {
+    let text = read_text(".github/workflows/supply-chain.yml");
+    for item in [
+        "pull_request:",
+        "push:",
+        "branches: [main]",
+        "schedule:",
+        "cron: \"17 5 * * 1\"",
+        "workflow_dispatch:",
+        "cargo-deny@0.21.0",
+        "cargo-audit@0.23.0",
+    ] {
+        assert!(text.contains(item), "missing {item}");
+    }
+    assert!(!text.contains("--ignore"));
+}
+
+#[test]
+fn dependabot_groups_updates_with_conventional_prefix() {
+    let text = read_text(".github/dependabot.yml");
+    let entries: Vec<_> = text.split("  - package-ecosystem: ").skip(1).collect();
+    assert_eq!(entries.len(), 4);
+    for (ecosystem, directory, group) in [
+        ("cargo", "/", "rust-minor-and-patch"),
+        ("npm", "/portal", "portal-minor-and-patch"),
+        ("github-actions", "/", "actions"),
+    ] {
+        let entry = entries
+            .iter()
+            .find(|e| e.lines().next() == Some(ecosystem))
+            .expect(ecosystem);
+        for item in [
+            format!("directory: {directory}"),
+            "interval: weekly".into(),
+            "groups:".into(),
+            format!("{group}:"),
+            "prefix: \"chore\"".into(),
+            "open-pull-requests-limit: 5".into(),
+        ] {
+            assert!(entry.contains(&item), "{ecosystem}: {item}");
+        }
+        if ecosystem == "github-actions" {
+            let group_section = entry
+                .split("      actions:\n")
+                .nth(1)
+                .expect("actions group");
+            assert_eq!(
+                group_section.trim(),
+                "update-types: [\"major\", \"minor\", \"patch\"]"
+            );
+        } else {
+            let group_section = entry
+                .split(&format!("{group}:"))
+                .nth(1)
+                .unwrap()
+                .split("commit-message:")
+                .next()
+                .unwrap();
+            assert!(group_section.contains("minor"));
+            assert!(group_section.contains("patch"));
+            assert_eq!(
+                group_section
+                    .lines()
+                    .filter(|l| l.trim_start().starts_with("- "))
+                    .count(),
+                2
+            );
+        }
+    }
+    let docker = entries
+        .iter()
+        .find(|e| e.lines().next() == Some("docker-compose"))
+        .unwrap();
+    assert_eq!(
+        docker.trim(),
+        "docker-compose\n    directory: /\n    schedule:\n      interval: weekly"
+    );
 }

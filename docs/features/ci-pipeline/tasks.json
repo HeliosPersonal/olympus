@@ -152,7 +152,7 @@
         "docs/features/ci-pipeline/tasks.json",
         "docs/features/ci-pipeline/tasks/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/ci-pipeline/tasks/t4.md",
       "dod": "Security tools are pinned, advisory ignores live in one agreed place per tool and are checked for equality, a weekly scheduled audit exists, workflows are audited by zizmor and actionlint, and Dependabot groups updates. Record actual evidence and close after independent review.",
       "agents": [
@@ -176,7 +176,7 @@
         "ARCH-40",
         "ARCH-39"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",
