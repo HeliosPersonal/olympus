@@ -1,0 +1,268 @@
+{
+  "slug": "ci-pipeline",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Check workflow conventions in the architecture check",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        ".github/",
+        "crates/olympus-xtask/",
+        "tools/arch/",
+        "Cargo.toml",
+        "Cargo.lock",
+        "deny.toml",
+        "crates/olympus-core/tests/workspace_layout.rs",
+        "crates/olympus-core/tests/conventions.rs",
+        "docs/features/ci-pipeline/tasks.json",
+        "docs/features/ci-pipeline/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/ci-pipeline/tasks/t1.md",
+      "dod": "Eight workflow rules are checked by `cargo xtask arch` with fixtures, today's workflow violations are recorded in the baseline, and the real workspace passes. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-40",
+        "ARCH-39"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T2",
+      "title": "Split the CI workflow into focused, clearly named workflows",
+      "layer": "ops",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "files_hint": [
+        ".github/",
+        "crates/olympus-xtask/",
+        "tools/arch/baseline.toml",
+        "crates/olympus-core/tests/conventions.rs",
+        "docs/features/ci-pipeline/tasks.json",
+        "docs/features/ci-pipeline/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/ci-pipeline/tasks/t2.md",
+      "dod": "`ci.yml` is replaced by four workflows with human-readable workflow, job and step names, timeouts and cancel-in-progress concurrency; every previous check still runs; the workflow baseline entries are cleared; the pull request's CI run is green. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-40",
+        "ARCH-39"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T3",
+      "title": "Make CI output informative: test summary, annotations and failure artifacts",
+      "layer": "ops",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        ".github/",
+        "crates/olympus-xtask/",
+        "crates/olympus-core/tests/conventions.rs",
+        "docs/features/ci-pipeline/tasks.json",
+        "docs/features/ci-pipeline/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/ci-pipeline/tasks/t3.md",
+      "dod": "The `test`, `lint` and supply-chain jobs write a run summary (the portal and workflow-lint jobs do not), a failed test or portal run uploads its logs, a formatting failure says how to fix it, and a silently ignored test fails the build. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-40",
+        "ARCH-39"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T4",
+      "title": "Harden the supply chain and workflow security",
+      "layer": "ops",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        ".github/",
+        ".cargo/",
+        "deny.toml",
+        "crates/olympus-core/tests/conventions.rs",
+        "docs/features/ci-pipeline/tasks.json",
+        "docs/features/ci-pipeline/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/ci-pipeline/tasks/t4.md",
+      "dod": "Security tools are pinned, advisory ignores live in one agreed place per tool and are checked for equality, a weekly scheduled audit exists, workflows are audited by zizmor and actionlint, and Dependabot groups updates. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-40",
+        "ARCH-39"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T5",
+      "title": "Speed up CI with scoped caches and path filters and record the effect",
+      "layer": "ops",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        ".github/",
+        "crates/olympus-core/tests/conventions.rs",
+        "docs/features/ci-pipeline/tasks.json",
+        "docs/features/ci-pipeline/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/ci-pipeline/tasks/t5.md",
+      "dod": "Pull requests run only the workflows their files affect, caches are scoped per job group, the median run time before and after is recorded, and no check is lost on `main`. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-40",
+        "ARCH-39"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T6",
+      "title": "Run the architecture and SDD checks in CI and document the pipeline and its owners",
+      "layer": "ops",
+      "deps": [
+        "T5",
+        "rust-architecture/T6"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        ".github/",
+        "docs/ci.md",
+        "crates/olympus-core/tests/conventions.rs",
+        "docs/features/ci-pipeline/tasks.json",
+        "docs/features/ci-pipeline/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/ci-pipeline/tasks/t6.md",
+      "dod": "CI runs the architecture check against `origin/main` and the SDD node tests, `docs/ci.md` documents every workflow, `CODEOWNERS` and the pull-request template exist, and the guard tests pass. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-40",
+        "ARCH-39"
+      ],
+      "ready": true
+    }
+  ]
+}

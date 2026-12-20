@@ -1,0 +1,974 @@
+{
+  "slug": "rust-architecture",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Create the xtask crate and the single `cargo xtask check` command",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        ".cargo/",
+        "crates/olympus-xtask/",
+        "crates/olympus-core/tests/workspace_layout.rs",
+        "docs/rust-conventions.md",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t1.md",
+      "dod": "`cargo xtask check` and `cargo xtask arch` exist, the tests below pass, `check` reports every failing step and exits 1 on any failure, and `arch` on the real workspace finishes within 5 seconds. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T2",
+      "title": "Enforce the crate dependency matrix with a shrink-only baseline",
+      "layer": "wiring",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-02"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "deny.toml",
+        "tools/arch/",
+        "crates/olympus-xtask/",
+        "crates/olympus-core/tests/workspace_layout.rs",
+        "docs/rust-architecture.md",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t2.md",
+      "dod": "`cargo xtask arch` rejects a dependency outside a crate's allow-list, a workspace crate without rules and any growth of the baseline, finishes within 5 seconds offline on the real workspace, and the real workspace passes with a recorded baseline. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T3",
+      "title": "Scan sources for layering, SQL, clock, environment, error and lint-escape rules",
+      "layer": "wiring",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "deny.toml",
+        "tools/arch/",
+        "crates/olympus-xtask/",
+        "crates/olympus-core/tests/workspace_layout.rs",
+        "docs/rust-architecture.md",
+        "crates/olympus-api/src/main.rs",
+        "crates/olympus-orchestrator/src/main.rs",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t3.md",
+      "dod": "Seven source rules report violations with repo-relative file and line from a syn parse; each has one failing and one passing fixture; the real workspace passes with its violations recorded in the baseline and within 5 seconds. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T4",
+      "title": "Scan sources for size, purity, error-body, spawn and test-API rules",
+      "layer": "wiring",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "deny.toml",
+        "tools/arch/",
+        "crates/olympus-xtask/",
+        "crates/olympus-core/tests/workspace_layout.rs",
+        "crates/olympus-orchestrator/src/queue/mod.rs",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t4.md",
+      "dod": "Five more source rules report violations with fixtures for each; file size is a limit that can only go down; the real workspace passes with recorded baseline entries and `cargo xtask arch --against origin/main` exits 0. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T5",
+      "title": "Harden clippy with disallowed calls and stricter async and panic lints",
+      "layer": "wiring",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        "clippy.toml",
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/",
+        "crates/",
+        "docs/rust-architecture.md",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t5.md",
+      "dod": "Clippy fails the build on the six disallowed calls and denies holding a lock across an await; production boundaries and test targets carry a reasoned, permitted allow; the negative check fails as stated. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T6",
+      "title": "Tell agents to use the architecture check and report violations at edit time",
+      "layer": "wiring",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".claude/settings.json",
+        "docs/rust-architecture.md",
+        "tools/sdd/",
+        "docs/features/rust-core/tasks/t7.md",
+        "crates/olympus-core/tests/conventions.rs",
+        "crates/olympus-xtask/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t6.md",
+      "dod": "The agent instructions name the placement table, the single command and the protected paths; the SDD resolver lists the architecture check; the editor hook reports violations without blocking; the SDD node tests pass. Record actual evidence. The owner merges this pull request because it changes protected files.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T7",
+      "title": "Create olympus-domain with sqlx-free ids, statuses, actors and the clock trait",
+      "layer": "domain",
+      "deps": [
+        "T6",
+        "ci-pipeline/T6"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t7.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T8",
+      "title": "Move the pure workflow model into olympus-domain and break the module cycle",
+      "layer": "domain",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t8.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T9",
+      "title": "Add olympus-app and olympus-blobstore and move artifact upload and read as the reference slice",
+      "layer": "app",
+      "deps": [
+        "T8"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/rust-architecture.md",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t9.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T10",
+      "title": "Move storage infrastructure to olympus-postgres and the test harness to olympus-testkit",
+      "layer": "infra",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t10.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T11",
+      "title": "Move run start, workflow revisions and project seed to use cases and adapters",
+      "layer": "app",
+      "deps": [
+        "T10"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t11.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T12",
+      "title": "Move claims, queue and dispatch behind a claim port",
+      "layer": "app",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t12.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T13",
+      "title": "Move result commit, transitions, operations and retry behind a commit port",
+      "layer": "app",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t13.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T14",
+      "title": "Move signals, timers and cancel behind ports",
+      "layer": "app",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t14.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T15",
+      "title": "Move login, sessions and the authorization middleware behind identity ports",
+      "layer": "app",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t15.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T16",
+      "title": "Move members, grants, read models and machine routes behind ports",
+      "layer": "app",
+      "deps": [
+        "T15"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t16.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T17",
+      "title": "Give the API one error shape and one error type",
+      "layer": "app",
+      "deps": [
+        "T16"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t17.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T18",
+      "title": "Replace weak error types and create olympus-platform and the composition roots",
+      "layer": "app",
+      "deps": [
+        "T17"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "tools/arch/rules.toml",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t18.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T19",
+      "title": "Remove test hooks from production crates",
+      "layer": "tests",
+      "deps": [
+        "T18"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "tools/arch/rules.toml",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t19.md",
+      "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T20",
+      "title": "Delete olympus-core, rewrite test imports and empty the baseline",
+      "layer": "wiring",
+      "deps": [
+        "T19"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "files_hint": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "tools/arch/baseline.toml",
+        "crates/",
+        "tools/arch/rules.toml",
+        "docs/rust-architecture.md",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t20.md",
+      "dod": "`olympus-core` no longer exists, the baseline is empty and `cargo xtask check` passes on the whole workspace. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T21",
+      "title": "Finish the conventions and the agent contract",
+      "layer": "docs",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "files_hint": [
+        "docs/",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "crates/olympus-core/tests/conventions.rs",
+        "crates/olympus-xtask/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t21.md",
+      "dod": "The conventions and agent instructions describe the finished architecture, their tests pass and the tracker records the package result. Record actual evidence and close after independent review. The owner merges this pull request.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-39",
+        "ARCH-01",
+        "ARCH-02"
+      ],
+      "ready": false
+    }
+  ]
+}
