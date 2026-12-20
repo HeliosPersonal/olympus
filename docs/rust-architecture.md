@@ -61,7 +61,7 @@ A port method is one use-case-sized operation and, when it writes, one database 
 | `src-domain-purity` | `olympus-domain` uses `async`, `.await`, `tokio`, files, network, process or environment. |
 | `src-handmade-error-body` | An HTTP error body is built with `json!` outside the `ApiError` module. |
 | `src-detached-spawn` | `tokio::spawn`, `std::thread::spawn` or similar outside a permitted owner. A task needs an owner that cancels it. |
-| `src-adapter-use` | `olympus_postgres` or `olympus_blobstore` is named outside the adapter crates, `olympus-testkit`, `main.rs` and `wiring.rs`. Take the port as `Arc<dyn Port>` and let the composition root build the adapter. |
+| `src-adapter-use` | `olympus_postgres` or `olympus_blobstore` is named outside the adapter crates, `olympus-testkit`, `main.rs` and `wiring.rs`. The entire `olympus-core` crate is temporarily exempt until its deletion in T20; remove the exemption then. Take the port as `Arc<dyn Port>` and let the composition root build the adapter. |
 | `src-test-api-in-prod` | A production crate exports `pub` items behind `cfg(feature = "testing")`. Test hooks live in `olympus-testkit` or behind `cfg(test)`. |
 | `baseline-stale` | A baseline entry no longer matches a violation. Lower or delete it with `cargo xtask arch --shrink-baseline`. |
 | `baseline-grown` | The baseline grew against `origin/main`. Fix the new violation instead. |

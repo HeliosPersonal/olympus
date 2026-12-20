@@ -5,7 +5,7 @@
 | T1 | [Create the xtask crate and the single `cargo xtask check` command](t1.md) | `olympus` | `fixture-only` | done | [PR #61](https://github.com/HeliosPersonal/olympus/pull/61) — xtask checks and fixture-backed tests passed; owner merge required. |
 | T2 | [Enforce the crate dependency matrix with a shrink-only baseline](t2.md) | `olympus` | `fixture-only` | done | [PR #62](https://github.com/HeliosPersonal/olympus/pull/62) — dependency matrix and baseline verified; owner merge required. |
 | T3 | [Scan sources for layering, SQL, clock, environment, error and lint-escape rules](t3.md) | `olympus` | `fixture-only` | done | [PR #63](https://github.com/HeliosPersonal/olympus/pull/63) — source rules and fixtures verified; owner merge required. |
-| T4 | [Scan sources for size, purity, error-body, spawn and test-API rules](t4.md) | `olympus` | `fixture-only` | blocked | Definition of Ready audit: olympus-core adapter-use exemption conflicts with architecture rules; owner decision required. |
+| T4 | [Scan sources for size, purity, error-body, spawn and test-API rules](t4.md) | `olympus` | `fixture-only` | in_progress | Definition of Ready audited; owner confirmed temporary core adapter exemption through T20. |
 | T5 | [Harden clippy with disallowed calls and stricter async and panic lints](t5.md) | `olympus` | `fixture-only` | todo | |
 | T6 | [Tell agents to use the architecture check and report violations at edit time](t6.md) | `olympus` | `fixture-only` | todo | |
 | T7 | [Create olympus-domain with sqlx-free ids, statuses, actors and the clock trait](t7.md) | `olympus` | `fixture-only` | todo | |
