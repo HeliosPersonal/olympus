@@ -11,7 +11,7 @@ Make the layering of the Rust workspace a property of the build instead of a con
 
 ## 2. Constraints
 
-Rust 1.90, edition 2024, Cargo workspace, `sqlx` with PostgreSQL, Axum and Tokio, `#[async_trait]` for dyn-compatible async ports. Card work uses only `haiku` and `sonnet` ([task routing](../../task-routing.md)). The existing 331 tests are the safety net and do not change. [Decision record](../../architecture-decisions.md) overrides older text.
+Rust 1.90, edition 2024, Cargo workspace, `sqlx` with PostgreSQL, Axum and Tokio, `#[async_trait]` for dyn-compatible async ports. Card work uses only `haiku` and `sonnet` ([task routing](../../task-routing.md)). The existing 335 tests are the safety net and do not change. [Decision record](../../architecture-decisions.md) overrides older text.
 
 ## 3. Context and scope
 
