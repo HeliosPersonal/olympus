@@ -137,7 +137,7 @@ fn arch(args: &[String]) -> i32 {
     for violation in &violations {
         eprintln!("{}", olympus_xtask::render(violation));
     }
-    if !quiet || !violations.is_empty() {
+    if !quiet {
         let count = std::fs::read_to_string(root.join("tools/arch/rules.toml"))
             .ok()
             .and_then(|s| olympus_xtask::load_rules(&s).ok())

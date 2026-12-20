@@ -146,6 +146,7 @@ function verificationFor(repo, task) {
       commands.push(
         ["cargo", "fmt", "--all", "--", "--check"],
         ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        ["cargo", "xtask", "arch"],
         ["cargo", "build", "--workspace"],
         ["cargo", "test", "--workspace"],
       );
