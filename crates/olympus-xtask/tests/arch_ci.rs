@@ -217,3 +217,8 @@ fn block_scalar_cannot_supply_action_version() {
         "ci-pinned-action",
     );
 }
+
+#[test]
+fn env_uses_cannot_supply_action_version() {
+    has("env_uses_cannot_supply_action_version", "ci-pinned-action");
+}
