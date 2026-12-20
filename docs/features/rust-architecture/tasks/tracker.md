@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Create the xtask crate and the single `cargo xtask check` command](t1.md) | `olympus` | `fixture-only` | todo | |
+| T1 | [Create the xtask crate and the single `cargo xtask check` command](t1.md) | `olympus` | `fixture-only` | in_progress | |
 | T2 | [Enforce the crate dependency matrix with a shrink-only baseline](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Scan sources for layering, SQL, clock, environment, error and lint-escape rules](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Scan sources for size, purity, error-body, spawn and test-API rules](t4.md) | `olympus` | `fixture-only` | todo | |
