@@ -1022,7 +1022,8 @@
       "title": "Move shared workflow values and retry decisions into olympus-domain",
       "layer": "domain",
       "deps": [
-        "T22"
+        "T22",
+        "T27"
       ],
       "acs": [
         "AC-06"
@@ -1104,6 +1105,139 @@
         "ARCH-39",
         "ARCH-01",
         "ARCH-02"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T25",
+      "title": "Extract exact source finding and item spans",
+      "layer": "wiring",
+      "deps": [
+        "T22"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "crates/olympus-xtask/",
+        "tools/arch/baseline.toml",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/",
+        "docs/implementation-queue.json",
+        "docs/features/rust-architecture/spec.md"
+      ],
+      "status": "done",
+      "file": "docs/features/rust-architecture/tasks/t25.md",
+      "dod": "Exact finding and supported item spans are extracted; existing growth checks remain unchanged. Owner merges after review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-01",
+        "ARCH-02",
+        "ARCH-39"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T26",
+      "title": "Scan immutable trees and validate source context",
+      "layer": "wiring",
+      "deps": [
+        "T25"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "crates/olympus-xtask/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/",
+        "docs/implementation-queue.json"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t26.md",
+      "dod": "Immutable base and HEAD scans and strict source context validation are available internally for reporting; check_growth and baseline permissions remain unchanged. Record verification and independent review; owner merges.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-01",
+        "ARCH-02",
+        "ARCH-39"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T27",
+      "title": "Verify relocation of count-based source findings",
+      "layer": "wiring",
+      "deps": [
+        "T26"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "crates/olympus-xtask/",
+        "tools/arch/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/",
+        "docs/features/rust-architecture/spec.md",
+        "docs/implementation-queue.json"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t27.md",
+      "dod": "Fail closed on unproved relocations; verification and independent owner review recorded.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-01",
+        "ARCH-02",
+        "ARCH-39"
       ],
       "ready": false
     }
