@@ -833,8 +833,3 @@ path = "crates/olympus-core/src/artifacts/testing.rs"
 detail = ""
 count = 1
 
-[[allow]]
-rule = "src-weak-error"
-path = "crates/olympus-core/src/workflow/start_run.rs"
-detail = ""
-count = 2

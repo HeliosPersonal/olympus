@@ -9,7 +9,7 @@
 | T5 | [Harden clippy with disallowed calls and stricter async and panic lints](t5.md) | `olympus` | `fixture-only` | done | [PR #65](https://github.com/HeliosPersonal/olympus/pull/65) — Clippy bans and fixture-backed tests verified; owner merge required. |
 | T6 | [Tell agents to use the architecture check and report violations at edit time](t6.md) | `olympus` | `fixture-only` | done | [PR #66](https://github.com/HeliosPersonal/olympus/pull/66) — architecture instructions, hook and checks verified; owner merge required. |
 | T7 | [Create olympus-domain with sqlx-free ids, statuses, actors and the clock trait](t7.md) | `olympus` | `fixture-only` | done | [PR #83](https://github.com/HeliosPersonal/olympus/pull/83) — SQLx-free domain types and persistence mappings verified; independent review approved. |
-| T8 | [Move the pure workflow model into olympus-domain and break the module cycle](t8.md) | `olympus` | `fixture-only` | todo | |
+| T8 | [Move graph, validation and request keys into olympus-domain](t8.md) | `olympus` | `fixture-only` | done | [PR #84](https://github.com/HeliosPersonal/olympus/pull/84) — graph, validation and request-key extraction verified; independent review approved. |
 | T9 | [Add olympus-app and olympus-blobstore and move artifact upload and read as the reference slice](t9.md) | `olympus` | `fixture-only` | todo | |
 | T10 | [Move storage infrastructure to olympus-postgres and the test harness to olympus-testkit](t10.md) | `olympus` | `fixture-only` | todo | |
 | T11 | [Move run start, workflow revisions and project seed to use cases and adapters](t11.md) | `olympus` | `fixture-only` | todo | |
@@ -23,3 +23,6 @@
 | T19 | [Remove test hooks from production crates](t19.md) | `olympus` | `fixture-only` | todo | |
 | T20 | [Delete olympus-core, rewrite test imports and empty the baseline](t20.md) | `olympus` | `fixture-only` | todo | |
 | T21 | [Finish the conventions and the agent contract](t21.md) | `olympus` | `fixture-only` | todo | |
+| T22 | [Move artifact validation and claim configuration into olympus-domain](t22.md) | `olympus` | `fixture-only` | todo | Requires T8; preparation and audit pending. |
+| T23 | [Move shared workflow values and retry decisions into olympus-domain](t23.md) | `olympus` | `fixture-only` | todo | Requires T22; preparation and audit pending. |
+| T24 | [Extract phased workflow settlement decisions](t24.md) | `olympus` | `fixture-only` | todo | Requires T23; preparation and audit pending. |

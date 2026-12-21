@@ -134,6 +134,18 @@
         "T21": {
           "repository": "olympus",
           "execution": "fixture-only"
+        },
+        "T22": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T23": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T24": {
+          "repository": "olympus",
+          "execution": "fixture-only"
         }
       }
     },
