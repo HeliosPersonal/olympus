@@ -61,7 +61,7 @@ impl Dispatcher {
         }
         let _heartbeat = self.queue.start_heartbeat(&claim);
         if claim.node_kind == NodeKind::Operation {
-            let row = sqlx::query("SELECT s.attempt_count,s.max_attempts,s.available_at,w.graph FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE s.id=$1").bind(claim.step_id).fetch_one(&self.queue.pool).await?;
+            let row = sqlx::query("SELECT s.attempt_count,s.max_attempts,s.available_at,w.graph FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE s.id=$1").bind(claim.step_id.as_uuid()).fetch_one(&self.queue.pool).await?;
             let graph: WorkflowGraph = serde_json::from_value(row.try_get("graph")?)
                 .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
             let config = graph

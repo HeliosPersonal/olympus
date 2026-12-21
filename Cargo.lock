@@ -1500,6 +1500,7 @@ dependencies = [
  "hmac 0.13.0",
  "httpdate",
  "olympus-core",
+ "olympus-domain",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
@@ -1517,6 +1518,16 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "olympus-domain"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
  "uuid",
 ]
 

@@ -1,7 +1,7 @@
 pub mod artifacts;
 pub mod clock;
 pub mod config;
-pub mod domain;
+pub use olympus_domain::domain;
 pub mod error;
 pub mod ids;
 pub mod shutdown;

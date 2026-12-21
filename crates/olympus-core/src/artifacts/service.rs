@@ -123,11 +123,17 @@ fn validate_media_type(value: &str) -> Result<(), ArtifactError> {
 fn view(row: &PgRow) -> Result<ArtifactView, sqlx::Error> {
     let sha: Vec<u8> = row.try_get("sha256")?;
     Ok(ArtifactView {
-        id: row.try_get("id")?,
-        project_id: row.try_get("project_id")?,
-        run_id: row.try_get("run_id")?,
-        step_id: row.try_get("step_id")?,
-        attempt_id: row.try_get("attempt_id")?,
+        id: olympus_domain::ids::ArtifactId::from_uuid(row.try_get::<uuid::Uuid, _>("id")?),
+        project_id: olympus_domain::ids::ProjectId::from_uuid(
+            row.try_get::<uuid::Uuid, _>("project_id")?,
+        ),
+        run_id: olympus_domain::ids::RunId::from_uuid(row.try_get::<uuid::Uuid, _>("run_id")?),
+        step_id: row
+            .try_get::<Option<uuid::Uuid>, _>("step_id")?
+            .map(olympus_domain::ids::StepId::from_uuid),
+        attempt_id: row
+            .try_get::<Option<uuid::Uuid>, _>("attempt_id")?
+            .map(olympus_domain::ids::AttemptId::from_uuid),
         name: row.try_get("name")?,
         media_type: row.try_get("media_type")?,
         size_bytes: row.try_get("size_bytes")?,
@@ -170,8 +176,8 @@ pub async fn upload_with_failpoint(
 async fn check_scope(pool: &PgPool, meta: &NewArtifact) -> Result<(), ArtifactError> {
     let run: Option<i32> =
         sqlx::query_scalar("SELECT 1 FROM olympus.run WHERE id = $1 AND project_id = $2")
-            .bind(meta.run_id)
-            .bind(meta.project_id)
+            .bind(meta.run_id.as_uuid())
+            .bind(meta.project_id.as_uuid())
             .fetch_optional(pool)
             .await?;
     if run.is_none() {
@@ -181,9 +187,9 @@ async fn check_scope(pool: &PgPool, meta: &NewArtifact) -> Result<(), ArtifactEr
         let found: Option<i32> = sqlx::query_scalar(
             "SELECT 1 FROM olympus.step WHERE id = $1 AND project_id = $2 AND run_id = $3",
         )
-        .bind(step)
-        .bind(meta.project_id)
-        .bind(meta.run_id)
+        .bind(step.as_uuid())
+        .bind(meta.project_id.as_uuid())
+        .bind(meta.run_id.as_uuid())
         .fetch_optional(pool)
         .await?;
         if found.is_none() {
@@ -194,9 +200,9 @@ async fn check_scope(pool: &PgPool, meta: &NewArtifact) -> Result<(), ArtifactEr
         let found: Option<i32> = sqlx::query_scalar(
             "SELECT 1 FROM olympus.attempt WHERE id = $1 AND project_id = $2 AND run_id = $3",
         )
-        .bind(attempt)
-        .bind(meta.project_id)
-        .bind(meta.run_id)
+        .bind(attempt.as_uuid())
+        .bind(meta.project_id.as_uuid())
+        .bind(meta.run_id.as_uuid())
         .fetch_optional(pool)
         .await?;
         if found.is_none() {
@@ -249,11 +255,11 @@ async fn insert(
         "INSERT INTO olympus.artifact (id, project_id, run_id, step_id, attempt_id, name, media_type, size_bytes, sha256, storage_key, created_by, created_at) \
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING {COLUMNS}"
     ))
-    .bind(id)
-    .bind(meta.project_id)
-    .bind(meta.run_id)
-    .bind(meta.step_id)
-    .bind(meta.attempt_id)
+    .bind(id.as_uuid())
+    .bind(meta.project_id.as_uuid())
+    .bind(meta.run_id.as_uuid())
+    .bind(meta.step_id.map(|id| id.as_uuid()))
+    .bind(meta.attempt_id.map(|id| id.as_uuid()))
     .bind(&meta.name)
     .bind(&meta.media_type)
     .bind(size)
@@ -300,8 +306,8 @@ async fn find(
     let row = sqlx::query(&format!(
         "SELECT {COLUMNS}, storage_key FROM olympus.artifact WHERE id = $1 AND project_id = $2"
     ))
-    .bind(artifact)
-    .bind(project)
+    .bind(artifact.as_uuid())
+    .bind(project.as_uuid())
     .fetch_optional(pool)
     .await?
     .ok_or(ArtifactError::NotFound)?;
@@ -333,8 +339,8 @@ pub async fn list_for_run(
     let rows = sqlx::query(&format!(
         "SELECT {COLUMNS} FROM olympus.artifact WHERE project_id = $1 AND run_id = $2 ORDER BY created_at, id"
     ))
-    .bind(project)
-    .bind(run)
+    .bind(project.as_uuid())
+    .bind(run.as_uuid())
     .fetch_all(pool)
     .await?;
     Ok(rows.iter().map(view).collect::<Result<_, _>>()?)

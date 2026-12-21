@@ -84,14 +84,14 @@ where
     let mut fired = Vec::new();
     for candidate in candidates {
         let timer_id: Uuid = candidate.try_get("id")?;
-        let run_id: RunId = candidate.try_get("run_id")?;
-        let step_id: StepId = candidate.try_get("step_id")?;
+        let run_id: RunId = RunId::from_uuid(candidate.try_get::<uuid::Uuid, _>("run_id")?);
+        let step_id: StepId = StepId::from_uuid(candidate.try_get::<uuid::Uuid, _>("step_id")?);
         let mut tx = pool.begin().await?;
         let run = sqlx::query("SELECT status::text AS status,status_reason FROM olympus.run WHERE id=$1 FOR UPDATE SKIP LOCKED")
-            .bind(run_id).fetch_optional(&mut *tx).await?;
+            .bind(run_id.as_uuid()).fetch_optional(&mut *tx).await?;
         let Some(run) = run else { continue };
         let step = sqlx::query("SELECT id,project_id,run_id,node_key,node_kind::text AS node_kind,iteration,status::text AS status,fencing_token,attempt_count,max_attempts,available_at FROM olympus.step WHERE id=$1 FOR UPDATE SKIP LOCKED")
-            .bind(step_id).fetch_optional(&mut *tx).await?;
+            .bind(step_id.as_uuid()).fetch_optional(&mut *tx).await?;
         let Some(step) = step else { continue };
         let timer = sqlx::query("SELECT kind::text AS kind FROM olympus.timer WHERE id=$1 AND state='pending' AND due_at <= $2 FOR UPDATE SKIP LOCKED")
             .bind(timer_id).bind(clock.now()).fetch_optional(&mut *tx).await?;
@@ -101,14 +101,14 @@ where
         let status: String = step.try_get("status")?;
         let outcome = match (kind, status.as_str()) {
             (TimerKind::Retry, "blocked") => {
-                sqlx::query("UPDATE olympus.step SET status='ready',available_at=$2,updated_at=$2,status_reason=NULL WHERE id=$1").bind(step_id).bind(clock.now()).execute(&mut *tx).await?;
+                sqlx::query("UPDATE olympus.step SET status='ready',available_at=$2,updated_at=$2,status_reason=NULL WHERE id=$1").bind(step_id.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
                 let run_status: String = run.try_get("status")?;
                 let reason: Option<String> = run.try_get("status_reason")?;
                 if run_status == "blocked"
                     && matches!(reason.as_deref(), Some("quota_exhausted" | "auth_expired"))
                 {
-                    sqlx::query("UPDATE olympus.run SET status='running',status_reason=NULL,updated_at=$2 WHERE id=$1").bind(run_id).bind(clock.now()).execute(&mut *tx).await?;
-                    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) SELECT $1,project_id,id,'workflow.run.resumed',1,'blocked','running','system','{}',$2 FROM olympus.run WHERE id=$3").bind(new_id()).bind(clock.now()).bind(run_id).execute(&mut *tx).await?;
+                    sqlx::query("UPDATE olympus.run SET status='running',status_reason=NULL,updated_at=$2 WHERE id=$1").bind(run_id.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
+                    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) SELECT $1,project_id,id,'workflow.run.resumed',1,'blocked','running','system','{}',$2 FROM olympus.run WHERE id=$3").bind(new_id()).bind(clock.now()).bind(run_id.as_uuid()).execute(&mut *tx).await?;
                 }
                 TimerOutcome::Resumed
             }
@@ -116,14 +116,16 @@ where
                 if step.try_get::<String, _>("node_kind")? == "wait" =>
             {
                 let failed = kind == TimerKind::WaitTimeout;
-                sqlx::query("UPDATE olympus.step SET status=$2::olympus.step_status,updated_at=$3,finished_at=$3 WHERE id=$1").bind(step_id).bind(if failed {"failed"} else {"succeeded"}).bind(clock.now()).execute(&mut *tx).await?;
+                sqlx::query("UPDATE olympus.step SET status=$2::olympus.step_status,updated_at=$3,finished_at=$3 WHERE id=$1").bind(step_id.as_uuid()).bind(if failed {"failed"} else {"succeeded"}).bind(clock.now()).execute(&mut *tx).await?;
                 if failed {
-                    sqlx::query("UPDATE olympus.attempt SET status='failed',failure_class='permanent',finished_at=$2 WHERE step_id=$1 AND status='suspended'").bind(step_id).bind(clock.now()).execute(&mut *tx).await?;
-                    sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,kind,severity,summary,created_at) SELECT $1,project_id,run_id,id,'wait_timeout','blocking','wait_timeout',$2 FROM olympus.step WHERE id=$3").bind(new_id()).bind(clock.now()).bind(step_id).execute(&mut *tx).await?;
+                    sqlx::query("UPDATE olympus.attempt SET status='failed',failure_class='permanent',finished_at=$2 WHERE step_id=$1 AND status='suspended'").bind(step_id.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
+                    sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,kind,severity,summary,created_at) SELECT $1,project_id,run_id,id,'wait_timeout','blocking','wait_timeout',$2 FROM olympus.step WHERE id=$3").bind(new_id()).bind(clock.now()).bind(step_id.as_uuid()).execute(&mut *tx).await?;
                 }
                 let row = StepRow {
                     id: step_id,
-                    project_id: step.try_get("project_id")?,
+                    project_id: crate::ids::ProjectId::from_uuid(
+                        step.try_get::<uuid::Uuid, _>("project_id")?,
+                    ),
                     run_id,
                     node_key: step.try_get("node_key")?,
                     node_kind: NodeKind::Wait,

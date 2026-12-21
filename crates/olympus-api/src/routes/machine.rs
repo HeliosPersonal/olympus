@@ -310,15 +310,15 @@ pub async fn heartbeat(
         )
             .into_response();
     }
-    let step: Result<Option<olympus_core::ids::StepId>, _> = sqlx::query_scalar(
+    let step: Result<Option<uuid::Uuid>, _> = sqlx::query_scalar(
         "SELECT step_id FROM attempt WHERE id=$1 AND fencing_token=$2 AND status='started'",
     )
-    .bind(attempt)
+    .bind(attempt.as_uuid())
     .bind(fencing_token)
     .fetch_optional(&state.pool)
     .await;
     let step = match step {
-        Ok(Some(step)) => step,
+        Ok(Some(step)) => olympus_core::ids::StepId::from_uuid(step),
         Ok(None) => return error(StatusCode::CONFLICT, "stale_fence"),
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };

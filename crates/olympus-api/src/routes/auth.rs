@@ -87,12 +87,12 @@ pub async fn logout(
         Ok(None) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
-    let member_id: Option<olympus_core::ids::MemberId> = row.get("member_id");
-    let actor = match member_id {
+    let actor = match row.get::<Option<uuid::Uuid>, _>("member_id") {
         Some(id) => {
+            let id = olympus_core::ids::MemberId::from_uuid(id);
             let role: Result<String, _> =
                 sqlx::query_scalar("SELECT role::text FROM member WHERE id=$1")
-                    .bind(id)
+                    .bind(id.as_uuid())
                     .fetch_one(&mut *tx)
                     .await;
             match role {
@@ -405,7 +405,7 @@ pub async fn callback(
     if auth_time > state.clock.now() + chrono::Duration::seconds(60) {
         return reject_login(&state, "invalid_token").await;
     }
-    let member: Result<Option<(olympus_core::ids::MemberId, String)>, _> =
+    let member: Result<Option<(uuid::Uuid, String)>, _> =
         sqlx::query_as("SELECT id,status::text FROM member WHERE issuer=$1 AND subject=$2")
             .bind(issuer)
             .bind(subject)

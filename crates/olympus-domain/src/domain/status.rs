@@ -1,6 +1,5 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, sqlx::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "approval_decision", rename_all = "snake_case")]
 pub enum ApprovalDecision {
     Approved,
     Rejected,
@@ -187,6 +186,145 @@ mod tests {
                     allowed.contains(&(from, to))
                 );
             }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseStatusError;
+impl std::fmt::Display for ParseStatusError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("invalid status")
+    }
+}
+impl std::error::Error for ParseStatusError {}
+impl ApprovalDecision {
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+impl std::str::FromStr for ApprovalDecision {
+    type Err = ParseStatusError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "approved" => Ok(Self::Approved),
+            "rejected" => Ok(Self::Rejected),
+            _ => Err(ParseStatusError),
+        }
+    }
+}
+impl RunStatus {
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Blocked => "blocked",
+            Self::Cancelling => "cancelling",
+            Self::Cancelled => "cancelled",
+            Self::Succeeded => "succeeded",
+            Self::Failed => "failed",
+        }
+    }
+}
+impl std::str::FromStr for RunStatus {
+    type Err = ParseStatusError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "running" => Ok(Self::Running),
+            "blocked" => Ok(Self::Blocked),
+            "cancelling" => Ok(Self::Cancelling),
+            "cancelled" => Ok(Self::Cancelled),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            _ => Err(ParseStatusError),
+        }
+    }
+}
+impl StepStatus {
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Ready => "ready",
+            Self::Claimed => "claimed",
+            Self::Blocked => "blocked",
+            Self::Waiting => "waiting",
+            Self::Succeeded => "succeeded",
+            Self::Failed => "failed",
+            Self::Rejected => "rejected",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+impl std::str::FromStr for StepStatus {
+    type Err = ParseStatusError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "pending" => Ok(Self::Pending),
+            "ready" => Ok(Self::Ready),
+            "claimed" => Ok(Self::Claimed),
+            "blocked" => Ok(Self::Blocked),
+            "waiting" => Ok(Self::Waiting),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "rejected" => Ok(Self::Rejected),
+            "cancelled" => Ok(Self::Cancelled),
+            _ => Err(ParseStatusError),
+        }
+    }
+}
+impl AttemptStatus {
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            Self::Started => "started",
+            Self::Suspended => "suspended",
+            Self::Succeeded => "succeeded",
+            Self::Failed => "failed",
+            Self::Abandoned => "abandoned",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+impl std::str::FromStr for AttemptStatus {
+    type Err = ParseStatusError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "started" => Ok(Self::Started),
+            "suspended" => Ok(Self::Suspended),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "abandoned" => Ok(Self::Abandoned),
+            "cancelled" => Ok(Self::Cancelled),
+            _ => Err(ParseStatusError),
+        }
+    }
+}
+impl NodeKind {
+    pub fn as_db_str(&self) -> &'static str {
+        match self {
+            Self::Agent => "agent",
+            Self::Llm => "llm",
+            Self::Gate => "gate",
+            Self::Human => "human",
+            Self::Wait => "wait",
+            Self::Join => "join",
+            Self::Operation => "operation",
+        }
+    }
+}
+impl std::str::FromStr for NodeKind {
+    type Err = ParseStatusError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "agent" => Ok(Self::Agent),
+            "llm" => Ok(Self::Llm),
+            "gate" => Ok(Self::Gate),
+            "human" => Ok(Self::Human),
+            "wait" => Ok(Self::Wait),
+            "join" => Ok(Self::Join),
+            "operation" => Ok(Self::Operation),
+            _ => Err(ParseStatusError),
         }
     }
 }

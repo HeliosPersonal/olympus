@@ -82,7 +82,7 @@ pub async fn resolve(
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
     if row
-        .try_get::<Option<olympus_core::ids::MemberId>, _>("member_id")
+        .try_get::<Option<uuid::Uuid>, _>("member_id")
         .ok()
         .flatten()
         .is_none()
@@ -107,7 +107,7 @@ pub async fn resolve(
             return error(StatusCode::FORBIDDEN, "csrf_failed");
         }
     }
-    let member_id = row.get("member_id");
+    let member_id = olympus_core::ids::MemberId::from_uuid(row.get("member_id"));
     let role: String = row.get("role");
     let role = if role == "owner" {
         MemberRole::Owner
@@ -118,11 +118,14 @@ pub async fn resolve(
         match sqlx::query_scalar(
             "SELECT project_id FROM project_grant WHERE member_id=$1 AND revoked_at IS NULL",
         )
-        .bind(member_id)
+        .bind(member_id.as_uuid())
         .fetch_all(&state.pool)
         .await
         {
-            Ok(ids) => ids,
+            Ok(ids) => ids
+                .into_iter()
+                .map(olympus_core::ids::ProjectId::from_uuid)
+                .collect(),
             Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
         }
     } else {

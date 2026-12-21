@@ -13,4 +13,5 @@ pub async fn lookup_member(
     .bind(subject)
     .fetch_optional(pool)
     .await
+    .map(|id: Option<uuid::Uuid>| id.map(MemberId::from_uuid))
 }

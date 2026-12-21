@@ -605,12 +605,7 @@ detail = ""
 count = 14
 
 [[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/domain/status.rs"
-detail = ""
-count = 2
 
-[[allow]]
 rule = "src-no-sqlx"
 path = "crates/olympus-core/src/storage/audit.rs"
 detail = ""

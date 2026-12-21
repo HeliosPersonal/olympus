@@ -44,7 +44,7 @@ async fn scope(db: &TestDb) -> Scope {
     let now = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap();
     let step = insert_ready_steps(db, 1, now).await[0];
     let row = sqlx::query("SELECT project_id, run_id FROM olympus.step WHERE id = $1")
-        .bind(step)
+        .bind(step.as_uuid())
         .fetch_one(&db.admin)
         .await
         .expect("step row");
@@ -52,7 +52,7 @@ async fn scope(db: &TestDb) -> Scope {
     let run = RunId(row.get("run_id"));
     let attempt = AttemptId(new_id());
     sqlx::query("INSERT INTO olympus.attempt (id,project_id,run_id,step_id,attempt_no,iteration,fencing_token,worker_id,status,started_at) VALUES ($1,$2,$3,$4,1,0,1,'worker','started',now())")
-        .bind(attempt).bind(project).bind(run).bind(step)
+        .bind(attempt.as_uuid()).bind(project.as_uuid()).bind(run.as_uuid()).bind(step.as_uuid())
         .execute(&db.admin).await.expect("attempt row");
     Scope {
         project,
@@ -115,7 +115,7 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
 
 async fn count(db: &TestDb, sql: &str, run: RunId) -> i64 {
     sqlx::query_scalar(sql)
-        .bind(run)
+        .bind(run.as_uuid())
         .fetch_one(&db.admin)
         .await
         .expect("count")
@@ -152,7 +152,7 @@ async fn upload_records_scoped_metadata() {
     assert_eq!(view.size_bytes, data.len() as i64);
 
     let row = sqlx::query("SELECT project_id, run_id, step_id, attempt_id, name, size_bytes, sha256, storage_key FROM olympus.artifact WHERE id = $1")
-        .bind(view.id).fetch_one(&db.admin).await.expect("artifact row");
+        .bind(view.id.as_uuid()).fetch_one(&db.admin).await.expect("artifact row");
     assert_eq!(ProjectId(row.get("project_id")), s.project);
     assert_eq!(RunId(row.get("run_id")), s.run);
     assert_eq!(StepId(row.get("step_id")), s.step);
@@ -172,7 +172,7 @@ async fn upload_records_scoped_metadata() {
     );
 
     let event = sqlx::query("SELECT payload, step_id, attempt_id FROM olympus.execution_history WHERE run_id = $1 AND event_name = 'artifact.artifact.sealed'")
-        .bind(s.run).fetch_one(&db.admin).await.expect("sealed event");
+        .bind(s.run.as_uuid()).fetch_one(&db.admin).await.expect("sealed event");
     let payload: serde_json::Value = event.get("payload");
     assert_eq!(
         payload,
@@ -467,7 +467,7 @@ async fn artifact_rows_are_immutable() {
         "DELETE FROM olympus.artifact WHERE id = $1",
     ] {
         let err = sqlx::query(sql)
-            .bind(view.id)
+            .bind(view.id.as_uuid())
             .execute(&db.app)
             .await
             .expect_err("mutation must fail");
@@ -720,7 +720,7 @@ struct World {
 
 async fn project_and_run(db: &TestDb, step: StepId) -> (ProjectId, RunId) {
     let row = sqlx::query("SELECT project_id, run_id FROM olympus.step WHERE id = $1")
-        .bind(step)
+        .bind(step.as_uuid())
         .fetch_one(&db.admin)
         .await
         .expect("step row");
@@ -767,7 +767,7 @@ impl World {
         }
         sqlx::query("INSERT INTO project_grant (member_id, project_id) VALUES ($1, $2)")
             .bind(uuid::Uuid::from_u128(3))
-            .bind(project)
+            .bind(project.as_uuid())
             .execute(&db.app)
             .await
             .expect("grant");
@@ -1118,7 +1118,7 @@ async fn interrupted_upload_is_not_readable() {
     .await;
     assert!(files_under(&w.root().join("objects")).is_empty());
     let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.artifact WHERE run_id = $1")
-        .bind(w.run)
+        .bind(w.run.as_uuid())
         .fetch_one(&w.db.admin)
         .await
         .expect("count");
@@ -1162,7 +1162,7 @@ async fn swept_artifact_download_is_410() {
         sqlx::query_scalar::<_, String>(
             "SELECT row_to_json(a)::text FROM olympus.artifact a WHERE id = $1",
         )
-        .bind(id)
+        .bind(id.as_uuid())
         .fetch_one(&w.db.admin)
         .await
         .expect("row")
@@ -1186,7 +1186,7 @@ async fn swept_artifact_download_is_410() {
         "DELETE FROM olympus.artifact WHERE id = $1",
     ] {
         let err = sqlx::query(sql)
-            .bind(id)
+            .bind(id.as_uuid())
             .execute(&w.db.app)
             .await
             .expect_err("mutation must fail");
@@ -1462,7 +1462,7 @@ async fn agent_upload_with_stale_fence_is_409() {
     sqlx::query(
         "UPDATE olympus.step SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
     )
-    .bind(w.claim.step_id)
+    .bind(w.claim.step_id.as_uuid())
     .execute(&w.db.admin)
     .await
     .expect("expire lease");

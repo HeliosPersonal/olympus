@@ -194,7 +194,7 @@ pub async fn upload(
                  FROM attempt a JOIN step s ON s.id = a.step_id AND s.project_id = a.project_id \
                  WHERE a.id = $1",
             )
-            .bind(attempt)
+            .bind(attempt.as_uuid())
             .fetch_optional(&state.pool)
             .await;
             let row = match row {
@@ -203,9 +203,11 @@ pub async fn upload(
                 Err(err) => return internal("attempt lookup failed", &err),
             };
             let columns = (
-                row.try_get::<ProjectId, _>("project_id"),
-                row.try_get::<RunId, _>("run_id"),
-                row.try_get::<StepId, _>("step_id"),
+                row.try_get::<uuid::Uuid, _>("project_id")
+                    .map(ProjectId::from_uuid),
+                row.try_get::<uuid::Uuid, _>("run_id").map(RunId::from_uuid),
+                row.try_get::<uuid::Uuid, _>("step_id")
+                    .map(StepId::from_uuid),
                 row.try_get::<i64, _>("fencing_token"),
                 row.try_get::<String, _>("status"),
             );
