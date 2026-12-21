@@ -1120,11 +1120,11 @@
       ],
       "files_hint": [
         "crates/olympus-xtask/",
+        "tools/arch/baseline.toml",
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/",
         "docs/implementation-queue.json",
-        "docs/features/rust-architecture/spec.md",
-        "tools/arch/baseline.toml"
+        "docs/features/rust-architecture/spec.md"
       ],
       "status": "done",
       "file": "docs/features/rust-architecture/tasks/t25.md",
