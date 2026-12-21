@@ -1123,7 +1123,8 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/",
         "docs/implementation-queue.json",
-        "docs/features/rust-architecture/spec.md"
+        "docs/features/rust-architecture/spec.md",
+        "tools/arch/baseline.toml"
       ],
       "status": "in_progress",
       "file": "docs/features/rust-architecture/tasks/t25.md",
