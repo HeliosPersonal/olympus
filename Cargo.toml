@@ -35,7 +35,7 @@ print_stderr = "warn"
 syn = { version = "2", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 subtle = "2"
-base64 = "0.22"
+base64 = "0.23"
 rand = "0.8"
 hmac = "0.12"
 httpdate = "1"
