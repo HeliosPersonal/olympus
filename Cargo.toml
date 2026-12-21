@@ -45,7 +45,7 @@ jsonwebtoken = "9"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 async-trait = "0.1"
 tokio-util = "0.7"
-gethostname = "0.5"
+gethostname = "1.1"
 sha2 = "0.10"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "fs", "io-util"] }
