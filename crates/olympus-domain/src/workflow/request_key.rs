@@ -10,7 +10,7 @@ impl TryFrom<String> for RequestKey {
         {
             Ok(Self(s))
         } else {
-            Err(RequestKeyError)
+            Err(RequestKeyError::Invalid)
         }
     }
 }
@@ -28,5 +28,7 @@ impl RequestKey {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("invalid request key")]
-pub struct RequestKeyError;
+pub enum RequestKeyError {
+    #[error("invalid request key")]
+    Invalid,
+}
