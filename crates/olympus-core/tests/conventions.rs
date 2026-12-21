@@ -631,3 +631,114 @@ fn dependabot_groups_updates_with_conventional_prefix() {
         "docker-compose\n    directory: /\n    schedule:\n      interval: weekly"
     );
 }
+
+#[test]
+fn pull_request_paths_cover_their_workflow_inputs() {
+    let cases = [
+        (
+            "rust.yml",
+            &[
+                "crates/**",
+                "migrations/**",
+                "tools/**",
+                "Cargo.toml",
+                "Cargo.lock",
+                "rust-toolchain.toml",
+                "clippy.toml",
+                "rustfmt.toml",
+                "deny.toml",
+                ".cargo/**",
+                "docs/rust-conventions.md",
+                ".editorconfig",
+                "AGENTS.md",
+                ".github/**",
+            ][..],
+        ),
+        (
+            "portal.yml",
+            &["portal/**", ".github/workflows/portal.yml"][..],
+        ),
+        (
+            "supply-chain.yml",
+            &[
+                "Cargo.toml",
+                "Cargo.lock",
+                "deny.toml",
+                ".cargo/**",
+                "portal/package*.json",
+                ".github/workflows/supply-chain.yml",
+            ][..],
+        ),
+        ("workflows.yml", &[".github/**"][..]),
+    ];
+    for (file, expected_paths) in cases {
+        let text = read_text(&format!(".github/workflows/{file}"));
+        let trigger = text.split("\non:\n").nth(1).expect("on trigger");
+        let pr = trigger.split("\n  push:").next().expect("push trigger");
+        for path in expected_paths {
+            assert!(
+                pr.lines().any(|line| line.trim() == format!("- {path}")),
+                "{file} missing PR path {path}"
+            );
+        }
+        let push = trigger.split("\n  push:").nth(1).expect("push trigger");
+        let push = push.split("\n\n").next().unwrap_or(push);
+        assert!(!push.contains("paths:"), "{file} filters pushes");
+    }
+}
+
+#[test]
+fn rust_cache_is_saved_only_on_main() {
+    let text = read_text(".github/workflows/rust.yml");
+    assert_eq!(text.matches("Swatinem/rust-cache@").count(), 3);
+    let jobs = [
+        ("format", "lint", ""),
+        ("lint", "build", "check"),
+        ("build", "test", "check"),
+        ("test", "\n  ", "test"),
+    ];
+    for (job_name, next_job, key) in jobs {
+        if job_name == "format" {
+            let job = text
+                .split("  format:\n")
+                .nth(1)
+                .unwrap()
+                .split("\n  lint:")
+                .next()
+                .unwrap();
+            assert!(!job.contains("Swatinem/rust-cache"));
+            continue;
+        }
+        let job = text
+            .split(&format!("  {job_name}:\n"))
+            .nth(1)
+            .expect(job_name);
+        let job = job.split(&format!("\n  {next_job}:")).next().unwrap_or(job);
+        assert_eq!(job.matches("Swatinem/rust-cache@").count(), 1, "{job_name}");
+        assert!(
+            job.contains("Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3"),
+            "{job_name} pin"
+        );
+        assert!(
+            job.contains(&format!("shared-key: {key}")),
+            "{job_name} key"
+        );
+        assert!(
+            job.contains("save-if: ${{ github.ref == 'refs/heads/main' }}"),
+            "{job_name} save policy"
+        );
+    }
+}
+
+#[test]
+fn portal_workflow_caches_npm_and_playwright() {
+    let text = read_text(".github/workflows/portal.yml");
+    for item in [
+        "cache: npm",
+        "cache-dependency-path: portal/package-lock.json",
+        "~/.cache/ms-playwright",
+        "playwright-${{ runner.os }}-${{ hashFiles('portal/package-lock.json') }}",
+    ] {
+        assert!(text.contains(item), "missing {item}");
+    }
+}
