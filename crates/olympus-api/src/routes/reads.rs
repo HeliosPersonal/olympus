@@ -50,7 +50,7 @@ pub async fn projects(
         "SELECT json_build_object('id',id,'slug',slug,'name',name) FROM project WHERE ($1 OR id = ANY($2)) ORDER BY slug",
     )
     .bind(all)
-    .bind(&human.project_ids)
+    .bind(human.project_ids.iter().map(|id| id.as_uuid()).collect::<Vec<_>>())
     .fetch_all(&state.pool)
     .await;
     match rows {
@@ -71,7 +71,7 @@ pub async fn tasks(
         Err(response) => return response,
     };
     match sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM project WHERE id=$1)")
-        .bind(project)
+        .bind(project.as_uuid())
         .fetch_one(&state.pool)
         .await
     {
@@ -83,7 +83,7 @@ pub async fn tasks(
         "SELECT {TASK_VIEW} FROM task t WHERE t.project_id=$1 ORDER BY t.task_key LIMIT 100"
     );
     let rows: Result<Vec<Value>, _> = sqlx::query_scalar(&sql)
-        .bind(project)
+        .bind(project.as_uuid())
         .fetch_all(&state.pool)
         .await;
     match rows {
@@ -106,8 +106,8 @@ pub async fn task(
     };
     let sql = format!("SELECT {TASK_VIEW} FROM task t WHERE t.id=$1 AND t.project_id=$2");
     let row: Result<Option<Value>, _> = sqlx::query_scalar(&sql)
-        .bind(task)
-        .bind(project)
+        .bind(task.as_uuid())
+        .bind(project.as_uuid())
         .fetch_optional(&state.pool)
         .await;
     match row {
@@ -131,8 +131,8 @@ pub async fn attempts(
     };
     let exists: Result<bool, _> =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM run WHERE id=$1 AND project_id=$2)")
-            .bind(run)
-            .bind(project)
+            .bind(run.as_uuid())
+            .bind(project.as_uuid())
             .fetch_one(&state.pool)
             .await;
     match exists {
@@ -143,8 +143,8 @@ pub async fn attempts(
     let rows: Result<Vec<Value>, _> = sqlx::query_scalar(
         "SELECT json_build_object('id',a.id,'step_id',a.step_id,'node_key',s.node_key,'attempt_no',a.attempt_no,'iteration',a.iteration,'status',a.status,'failure_class',a.failure_class,'worker_id',a.worker_id,'started_at',a.started_at,'finished_at',a.finished_at) FROM attempt a JOIN step s ON s.id=a.step_id AND s.project_id=a.project_id WHERE a.run_id=$1 AND a.project_id=$2 ORDER BY a.started_at, a.id",
     )
-    .bind(run)
-    .bind(project)
+    .bind(run.as_uuid())
+    .bind(project.as_uuid())
     .fetch_all(&state.pool)
     .await;
     match rows {

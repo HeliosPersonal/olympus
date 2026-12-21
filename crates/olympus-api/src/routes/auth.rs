@@ -87,12 +87,14 @@ pub async fn logout(
         Ok(None) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
-    let member_id: Option<olympus_core::ids::MemberId> = row.get("member_id");
+    let member_id: Option<olympus_core::ids::MemberId> = row
+        .get::<Option<uuid::Uuid>, _>("member_id")
+        .map(olympus_core::ids::MemberId::from_uuid);
     let actor = match member_id {
         Some(id) => {
             let role: Result<String, _> =
                 sqlx::query_scalar("SELECT role::text FROM member WHERE id=$1")
-                    .bind(id)
+                    .bind(id.as_uuid())
                     .fetch_one(&mut *tx)
                     .await;
             match role {
@@ -405,14 +407,16 @@ pub async fn callback(
     if auth_time > state.clock.now() + chrono::Duration::seconds(60) {
         return reject_login(&state, "invalid_token").await;
     }
-    let member: Result<Option<(olympus_core::ids::MemberId, String)>, _> =
+    let member: Result<Option<(uuid::Uuid, String)>, _> =
         sqlx::query_as("SELECT id,status::text FROM member WHERE issuer=$1 AND subject=$2")
             .bind(issuer)
             .bind(subject)
             .fetch_optional(&state.pool)
             .await;
     let member = match member {
-        Ok(member) => member,
+        Ok(member) => {
+            member.map(|(id, status)| (olympus_core::ids::MemberId::from_uuid(id), status))
+        }
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
     if member
@@ -438,7 +442,7 @@ pub async fn callback(
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
     let member_id = member.map(|(id, _)| id);
-    if sqlx::query("INSERT INTO session(id,token_hash,member_id,pending_issuer,pending_subject,csrf_token,auth_time,created_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)").bind(id).bind(hash).bind(member_id).bind(if member_id.is_none(){Some(issuer)} else {None}).bind(if member_id.is_none(){Some(subject)} else {None}).bind(csrf).bind(auth_time).bind(now).bind(now+chrono::Duration::hours(12)).execute(&mut *tx).await.is_err() {return error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error");}
+    if sqlx::query("INSERT INTO session(id,token_hash,member_id,pending_issuer,pending_subject,csrf_token,auth_time,created_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)").bind(id).bind(hash).bind(member_id.map(|id| id.as_uuid())).bind(if member_id.is_none(){Some(issuer)} else {None}).bind(if member_id.is_none(){Some(subject)} else {None}).bind(csrf).bind(auth_time).bind(now).bind(now+chrono::Duration::hours(12)).execute(&mut *tx).await.is_err() {return error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error");}
     let audit = olympus_core::storage::audit::NewAudit {
         project_id: None,
         actor: olympus_core::domain::actor::Actor::System,

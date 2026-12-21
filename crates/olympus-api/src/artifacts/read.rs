@@ -76,8 +76,8 @@ pub async fn list(
     }
     let exists: Result<bool, _> =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM run WHERE id = $1 AND project_id = $2)")
-            .bind(run)
-            .bind(project)
+            .bind(run.as_uuid())
+            .bind(project.as_uuid())
             .fetch_one(&state.pool)
             .await;
     match exists {

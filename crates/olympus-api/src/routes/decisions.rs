@@ -60,7 +60,7 @@ pub async fn decide(
     {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request");
     }
-    let graph:Result<Option<serde_json::Value>,_>=sqlx::query_scalar("SELECT w.graph FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2").bind(run).bind(project).fetch_optional(&state.pool).await;
+    let graph:Result<Option<serde_json::Value>,_>=sqlx::query_scalar("SELECT w.graph FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2").bind(run.as_uuid()).bind(project.as_uuid()).fetch_optional(&state.pool).await;
     let graph: WorkflowGraph = match graph {
         Ok(Some(graph)) => match serde_json::from_value(graph) {
             Ok(graph) => graph,

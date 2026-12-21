@@ -37,8 +37,9 @@ async fn owner(
         })
         .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))?;
     let hash = Sha256::digest(value.as_bytes()).to_vec();
-    let row: Option<(MemberId,String,String)> = sqlx::query_as("SELECT m.id,m.role::text,s.csrf_token FROM session s JOIN member m ON m.id=s.member_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>$2 AND m.status='active'").bind(hash).bind(state.clock.now()).fetch_optional(&state.pool).await.map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error"))?;
+    let row: Option<(uuid::Uuid,String,String)> = sqlx::query_as("SELECT m.id,m.role::text,s.csrf_token FROM session s JOIN member m ON m.id=s.member_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>$2 AND m.status='active'").bind(hash).bind(state.clock.now()).fetch_optional(&state.pool).await.map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error"))?;
     let (id, role, csrf) = row.ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))?;
+    let id = MemberId::from_uuid(id);
     let origin_ok = config
         .and_then(|c| c.public_origin.as_deref())
         .is_some_and(|origin| Some(origin) == headers.get("origin").and_then(|v| v.to_str().ok()));
@@ -101,7 +102,7 @@ pub async fn create(
     for project in body.project_ids {
         if sqlx::query("INSERT INTO project_grant(member_id,project_id) VALUES ($1,$2)")
             .bind(id)
-            .bind(project)
+            .bind(project.as_uuid())
             .execute(&mut *tx)
             .await
             .is_err()
@@ -139,7 +140,7 @@ pub async fn revoke(
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
     let now = state.clock.now();
-    if sqlx::query("UPDATE member SET status='revoked',revoked_at=$2,updated_at=$2 WHERE id=$1 AND role='observer'").bind(id).bind(now).execute(&mut *tx).await.is_err() || sqlx::query("UPDATE session SET revoked_at=$2 WHERE member_id=$1 AND revoked_at IS NULL").bind(id).bind(now).execute(&mut *tx).await.is_err() {return error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error");}
+    if sqlx::query("UPDATE member SET status='revoked',revoked_at=$2,updated_at=$2 WHERE id=$1 AND role='observer'").bind(id.as_uuid()).bind(now).execute(&mut *tx).await.is_err() || sqlx::query("UPDATE session SET revoked_at=$2 WHERE member_id=$1 AND revoked_at IS NULL").bind(id.as_uuid()).bind(now).execute(&mut *tx).await.is_err() {return error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error");}
     let audit = NewAudit {
         project_id: None,
         actor: Actor::Owner(actor),
@@ -181,7 +182,7 @@ pub async fn change_role(
     };
     let role: Result<Option<String>, _> =
         sqlx::query_scalar("SELECT role::text FROM member WHERE id=$1 FOR UPDATE")
-            .bind(id)
+            .bind(id.as_uuid())
             .fetch_optional(&mut *tx)
             .await;
     match role {
@@ -190,11 +191,11 @@ pub async fn change_role(
         Ok(None) => return error(StatusCode::NOT_FOUND, "member_not_found"),
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     }
-    let old:Vec<ProjectId>=match sqlx::query_scalar("SELECT project_id FROM project_grant WHERE member_id=$1 AND revoked_at IS NULL ORDER BY project_id").bind(id).fetch_all(&mut *tx).await {Ok(old)=>old,Err(_)=>return error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error")};
+    let old:Vec<ProjectId>=match sqlx::query_scalar("SELECT project_id FROM project_grant WHERE member_id=$1 AND revoked_at IS NULL ORDER BY project_id").bind(id.as_uuid()).fetch_all(&mut *tx).await {Ok(old)=>old.into_iter().map(ProjectId::from_uuid).collect(),Err(_)=>return error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error")};
     if sqlx::query(
         "UPDATE project_grant SET revoked_at=$2 WHERE member_id=$1 AND revoked_at IS NULL",
     )
-    .bind(id)
+    .bind(id.as_uuid())
     .bind(state.clock.now())
     .execute(&mut *tx)
     .await
@@ -203,7 +204,7 @@ pub async fn change_role(
         return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error");
     }
     for project in &body.project_ids {
-        if sqlx::query("INSERT INTO project_grant(member_id,project_id) VALUES ($1,$2) ON CONFLICT (member_id,project_id) DO UPDATE SET revoked_at=NULL").bind(id).bind(project).execute(&mut *tx).await.is_err() {return error(StatusCode::UNPROCESSABLE_ENTITY,"invalid_project");}
+        if sqlx::query("INSERT INTO project_grant(member_id,project_id) VALUES ($1,$2) ON CONFLICT (member_id,project_id) DO UPDATE SET revoked_at=NULL").bind(id.as_uuid()).bind(project.as_uuid()).execute(&mut *tx).await.is_err() {return error(StatusCode::UNPROCESSABLE_ENTITY,"invalid_project");}
     }
     let audit = NewAudit {
         project_id: None,
