@@ -32,7 +32,7 @@ print_stdout = "warn"
 print_stderr = "warn"
 
 [workspace.dependencies]
-syn = { version = "2", features = ["full", "visit"] }
+syn = { version = "3", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 subtle = "2"
 base64 = "0.23"
@@ -41,7 +41,7 @@ hmac = "0.13"
 httpdate = "1"
 hex = "0.4"
 ipnet = "2"
-jsonwebtoken = "9"
+jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "rust_crypto"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 async-trait = "0.1"
 tokio-util = "0.7"
