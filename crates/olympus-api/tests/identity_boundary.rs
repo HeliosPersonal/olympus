@@ -1601,7 +1601,7 @@ async fn webhook_signature_and_delivery_replay_are_enforced() {
             .status(),
         StatusCode::UNAUTHORIZED
     );
-    use hmac::{Hmac, Mac};
+    use hmac::{Hmac, KeyInit, Mac};
     use sha2::Sha256;
     let mut payload = br#"{"action":"opened"}"#.to_vec();
     payload.resize(1_048_576, b' ');
@@ -2097,7 +2097,7 @@ mod token_bucket_capacity_regressions {
 
 #[tokio::test]
 async fn blank_webhook_secret_fails_closed() {
-    use hmac::{Hmac, Mac};
+    use hmac::{Hmac, KeyInit, Mac};
     use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
     use sha2::Sha256;
 
