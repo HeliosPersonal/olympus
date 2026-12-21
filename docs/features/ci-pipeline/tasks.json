@@ -238,7 +238,7 @@
         "docs/features/ci-pipeline/tasks.json",
         "docs/features/ci-pipeline/tasks/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/ci-pipeline/tasks/t6.md",
       "dod": "CI runs the architecture check against `origin/main` and the SDD node tests, `docs/ci.md` documents every workflow, `CODEOWNERS` and the pull-request template exist, and the guard tests pass. Record actual evidence and close after independent review.",
       "agents": [
