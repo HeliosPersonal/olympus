@@ -24,6 +24,8 @@
 | T20 | [Delete olympus-core, rewrite test imports and empty the baseline](t20.md) | `olympus` | `fixture-only` | todo | |
 | T21 | [Finish the conventions and the agent contract](t21.md) | `olympus` | `fixture-only` | todo | |
 | T22 | [Move artifact validation and claim configuration into olympus-domain](t22.md) | `olympus` | `fixture-only` | done | [PR #85](https://github.com/HeliosPersonal/olympus/pull/85) — artifact and claim extraction verified; independent review approved. |
-| T23 | [Move shared workflow values and retry decisions into olympus-domain](t23.md) | `olympus` | `fixture-only` | todo | Requires T22 and T25; preparation and audit pending. |
+| T23 | [Move shared workflow values and retry decisions into olympus-domain](t23.md) | `olympus` | `fixture-only` | todo | Requires T22 and T27; preparation and audit pending. |
 | T24 | [Extract phased workflow settlement decisions](t24.md) | `olympus` | `fixture-only` | todo | Requires T23; preparation and audit pending. |
-| T25 | [Verify relocation of count-based source findings](t25.md) | `olympus` | `fixture-only` | blocked | [Draft PR #86](https://github.com/HeliosPersonal/olympus/pull/86) — RED committed; two balanced-tier implementation attempts could not complete scanner span, immutable tree and witness validation work. Owner direction required; do not merge while tests fail. |
+| T25 | [Extract exact source finding and item spans](t25.md) | `olympus` | `fixture-only` | in_progress | Owner authorized split; preparation and audit pending. Protected PR requires owner merge. |
+| T26 | [Scan immutable trees and validate source context](t26.md) | `olympus` | `fixture-only` | todo | Requires T25; preparation and audit pending; owner merges. |
+| T27 | [Verify relocation of count-based source findings](t27.md) | `olympus` | `fixture-only` | todo | Requires T26; preparation and audit pending; owner merges. |
