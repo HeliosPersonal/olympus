@@ -10,6 +10,12 @@ use syn::{
 };
 
 pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
+    scan_source_findings(root, rules)
+        .into_iter()
+        .map(|f| f.violation)
+        .collect()
+}
+pub fn scan_source_findings(root: &Path, rules: &Rules) -> Vec<SourceFinding> {
     fn module_refs(
         items: &[syn::Item],
         base: &Path,
@@ -142,7 +148,7 @@ pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
         root: &Path,
         krate: &str,
         rules: &Rules,
-        out: &mut Vec<Violation>,
+        out: &mut Vec<SourceFinding>,
         excluded: &BTreeSet<PathBuf>,
     ) {
         let Ok(entries) = fs::read_dir(dir) else {
@@ -313,23 +319,29 @@ pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
                             }
                         }
                         if count > max {
-                            v.out.push(Violation {
-                                rule: "src-file-size".into(),
-                                path: rel.clone(),
-                                line: 1,
-                                message: format!("{count} code lines exceeds {max}"),
-                                detail: count.to_string(),
+                            v.out.push(SourceFinding {
+                                span: None,
+                                violation: Violation {
+                                    rule: "src-file-size".into(),
+                                    path: rel.clone(),
+                                    line: 1,
+                                    message: format!("{count} code lines exceeds {max}"),
+                                    detail: count.to_string(),
+                                },
                             });
                         }
                     }
                     v.visit_file(&file);
                 }
-                Err(e) => out.push(Violation {
-                    rule: "src-parse".into(),
-                    path: rel,
-                    line: e.span().start().line as u32,
-                    message: format!("fix parse error: {e}"),
-                    detail: String::new(),
+                Err(e) => out.push(SourceFinding {
+                    span: None,
+                    violation: Violation {
+                        rule: "src-parse".into(),
+                        path: rel,
+                        line: e.span().start().line as u32,
+                        message: format!("fix parse error: {e}"),
+                        detail: String::new(),
+                    },
                 }),
             }
         }
@@ -352,7 +364,7 @@ struct Scanner<'a> {
     krate: &'a str,
     path: &'a str,
     text: &'a str,
-    out: &'a mut Vec<Violation>,
+    out: &'a mut Vec<SourceFinding>,
 }
 impl Scanner<'_> {
     fn enabled(&self, id: &str) -> bool {
@@ -389,12 +401,15 @@ impl Scanner<'_> {
     }
     fn add(&mut self, id: &str, span: proc_macro2::Span, message: &str) {
         if self.enabled(id) {
-            self.out.push(Violation {
-                rule: id.into(),
-                path: self.path.into(),
-                line: span.start().line as u32,
-                message: message.into(),
-                detail: String::new(),
+            self.out.push(SourceFinding {
+                span: span_bytes(self.text, span),
+                violation: Violation {
+                    rule: id.into(),
+                    path: self.path.into(),
+                    line: span.start().line as u32,
+                    message: message.into(),
+                    detail: String::new(),
+                },
             });
         }
     }
@@ -763,3 +778,101 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ByteSpan {
+    pub start: usize,
+    pub end: usize,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceFinding {
+    pub violation: Violation,
+    pub span: Option<ByteSpan>,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ItemSpanError {
+    InvalidBounds,
+    InvalidUtf8Boundary,
+    UnsupportedItem,
+    AmbiguousItem,
+    OverlappingItems,
+}
+fn span_bytes(text: &str, span: proc_macro2::Span) -> Option<ByteSpan> {
+    fn offset(text: &str, pos: proc_macro2::LineColumn) -> Option<usize> {
+        let mut start = 0;
+        for _ in 1..pos.line {
+            start += text.get(start..)?.find('\n')? + 1;
+        }
+        let line = text.get(start..)?.split('\n').next()?;
+        let column = line.char_indices().nth(pos.column).map_or_else(
+            || {
+                if pos.column == line.chars().count() {
+                    Some(line.len())
+                } else {
+                    None
+                }
+            },
+            |(i, _)| Some(i),
+        )?;
+        Some(start + column)
+    }
+    let (start, end) = (offset(text, span.start())?, offset(text, span.end())?);
+    (start < end).then_some(ByteSpan { start, end })
+}
+fn select_boundary_candidate(mut candidates: Vec<ByteSpan>) -> Result<ByteSpan, ItemSpanError> {
+    for (i, a) in candidates.iter().enumerate() {
+        for b in &candidates[i + 1..] {
+            if a == b {
+                return Err(ItemSpanError::AmbiguousItem);
+            }
+            if a.start < b.end
+                && b.start < a.end
+                && !(a.start <= b.start && a.end >= b.end || b.start <= a.start && b.end >= a.end)
+            {
+                return Err(ItemSpanError::OverlappingItems);
+            }
+        }
+    }
+    candidates.sort_by_key(|s| s.end - s.start);
+    candidates
+        .into_iter()
+        .next()
+        .ok_or(ItemSpanError::UnsupportedItem)
+}
+pub fn extract_movable_item(source: &str, finding: ByteSpan) -> Result<ByteSpan, ItemSpanError> {
+    if finding.start >= finding.end || finding.end > source.len() {
+        return Err(ItemSpanError::InvalidBounds);
+    }
+    if !source.is_char_boundary(finding.start) || !source.is_char_boundary(finding.end) {
+        return Err(ItemSpanError::InvalidUtf8Boundary);
+    }
+    let file = syn::parse_file(source).map_err(|_| ItemSpanError::UnsupportedItem)?;
+    let mut candidates = Vec::new();
+    let mut add = |span: proc_macro2::Span, attrs: &[syn::Attribute]| {
+        if let Some(mut b) = span_bytes(source, span) {
+            if let Some(first) = attrs.first().and_then(|a| span_bytes(source, a.span())) {
+                b.start = first.start.min(b.start);
+            }
+            if b.start <= finding.start && b.end >= finding.end {
+                candidates.push(b);
+            }
+        }
+    };
+    for item in &file.items {
+        match item {
+            syn::Item::Fn(x) => add(x.span(), &x.attrs),
+            syn::Item::Struct(x) => add(x.span(), &x.attrs),
+            syn::Item::Enum(x) => {
+                add(x.span(), &x.attrs);
+                for variant in &x.variants {
+                    add(variant.span(), &variant.attrs);
+                }
+            }
+            syn::Item::Impl(x) => add(x.span(), &x.attrs),
+            _ => {}
+        }
+    }
+    select_boundary_candidate(candidates)
+}
+#[cfg(test)]
+mod tests;
