@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["src/api/**/*", "src/ui/**/*.tsx"]
+  "include": ["src/api/**/*", "src/ui/**/*.tsx", "src/ui/**/*.d.ts"]
 }
