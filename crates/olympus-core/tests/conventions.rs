@@ -311,7 +311,7 @@ fn agents_md_points_to_the_architecture_rules() {
 }
 
 #[test]
-fn ci_workflows_are_the_four_named_files() {
+fn ci_workflows_are_the_named_files() {
     assert!(!repo_root().join(".github/workflows/ci.yml").exists());
     for (file, name, jobs) in [
         (
@@ -322,7 +322,13 @@ fn ci_workflows_are_the_four_named_files() {
                 ("lint", "Lint with clippy", 30),
                 ("build", "Build the workspace without test features", 30),
                 ("test", "Test with PostgreSQL and Azurite", 45),
+                ("architecture", "Check architecture rules", 10),
             ],
+        ),
+        (
+            "sdd.yml",
+            "SDD tooling",
+            vec![("task-routing", "Test task routing and card manifests", 10)],
         ),
         (
             "portal.yml",
@@ -649,6 +655,7 @@ fn pull_request_paths_cover_their_workflow_inputs() {
                 "deny.toml",
                 ".cargo/**",
                 "docs/rust-conventions.md",
+                "docs/ci.md",
                 ".editorconfig",
                 "AGENTS.md",
                 ".github/**",
@@ -670,6 +677,10 @@ fn pull_request_paths_cover_their_workflow_inputs() {
             ][..],
         ),
         ("workflows.yml", &[".github/**"][..]),
+        (
+            "sdd.yml",
+            &["tools/sdd/**", "docs/**", ".github/workflows/sdd.yml"][..],
+        ),
     ];
     for (file, expected_paths) in cases {
         let text = read_text(&format!(".github/workflows/{file}"));
@@ -740,5 +751,103 @@ fn portal_workflow_caches_npm_and_playwright() {
         "playwright-${{ runner.os }}-${{ hashFiles('portal/package-lock.json') }}",
     ] {
         assert!(text.contains(item), "missing {item}");
+    }
+}
+
+#[test]
+fn ci_runs_architecture_and_sdd_checks() {
+    let rust = read_text(".github/workflows/rust.yml");
+    let job = rust
+        .split("  architecture:\n")
+        .nth(1)
+        .expect("architecture job");
+    let job = job
+        .lines()
+        .take_while(|line| !line.starts_with("  ") || line.starts_with("    "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for item in [
+        "fetch-depth: 0",
+        "persist-credentials: false",
+        "cargo xtask arch --against origin/main",
+    ] {
+        assert!(job.contains(item), "missing {item}");
+    }
+    let sdd = read_text(".github/workflows/sdd.yml");
+    for item in [
+        "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0",
+        "node-version: 24",
+        "Run the SDD tooling tests",
+        "node --test tools/sdd/task-route.test.js",
+    ] {
+        assert!(sdd.contains(item), "missing {item}");
+    }
+}
+
+#[test]
+fn ci_docs_list_every_workflow() {
+    let doc = read_text("docs/ci.md");
+    let headings: Vec<_> = doc.lines().filter(|line| line.starts_with("## ")).collect();
+    assert_eq!(
+        headings,
+        [
+            "## Workflows",
+            "## Naming rules",
+            "## Run the checks locally",
+            "## Add or change a job",
+            "## Protected files and owners"
+        ]
+    );
+    for entry in std::fs::read_dir(repo_root().join(".github/workflows")).expect("workflows") {
+        let name = entry
+            .expect("entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        assert!(doc.contains(&name), "missing {name}");
+    }
+}
+
+#[test]
+fn codeowners_cover_protected_paths() {
+    let owners = read_text(".github/CODEOWNERS");
+    for path in [
+        ".github/",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "tools/arch/rules.toml",
+        "clippy.toml",
+        "crates/olympus-xtask/",
+        ".claude/settings.json",
+        "docs/rust-architecture.md",
+        "docs/ci.md",
+    ] {
+        assert!(
+            owners
+                .lines()
+                .any(|line| line.split_whitespace().collect::<Vec<_>>()
+                    == [path, "@ViacheslavMelnichenko"]),
+            "missing {path}"
+        );
+    }
+}
+
+#[test]
+fn pull_request_template_has_evidence_sections() {
+    let template = read_text(".github/pull_request_template.md");
+    for heading in [
+        "## Task",
+        "## Result",
+        "## Verification",
+        "## Skipped or unavailable",
+        "## Baseline",
+        "## Protected files",
+        "## Follow-up",
+        "## Usage",
+    ] {
+        assert!(
+            template.lines().any(|line| line == heading),
+            "missing {heading}"
+        );
     }
 }

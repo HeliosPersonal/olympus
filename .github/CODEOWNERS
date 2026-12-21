@@ -1,0 +1,9 @@
+.github/ @ViacheslavMelnichenko
+AGENTS.md @ViacheslavMelnichenko
+CLAUDE.md @ViacheslavMelnichenko
+tools/arch/rules.toml @ViacheslavMelnichenko
+clippy.toml @ViacheslavMelnichenko
+crates/olympus-xtask/ @ViacheslavMelnichenko
+.claude/settings.json @ViacheslavMelnichenko
+docs/rust-architecture.md @ViacheslavMelnichenko
+docs/ci.md @ViacheslavMelnichenko

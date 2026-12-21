@@ -14,6 +14,7 @@ on:
       - deny.toml
       - .cargo/**
       - docs/rust-conventions.md
+      - docs/ci.md
       - .editorconfig
       - AGENTS.md
       - .github/**
@@ -126,3 +127,17 @@ jobs:
           name: test-log
           path: test.log
           retention-days: 7
+  architecture:
+    name: Check architecture rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the full repository history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      - name: Check architecture rules
+        run: cargo xtask arch --against origin/main
