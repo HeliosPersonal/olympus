@@ -12,6 +12,7 @@ workspace = true
 testing = ["dep:reqwest", "dep:hmac", "dep:base64", "dep:httpdate"]
 
 [dependencies]
+olympus-domain = { path = "../olympus-domain" }
 futures = { workspace = true }
 bytes = { workspace = true }
 async-trait = { workspace = true }
