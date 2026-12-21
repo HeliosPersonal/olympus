@@ -1126,7 +1126,7 @@
         "docs/features/rust-architecture/spec.md",
         "tools/arch/baseline.toml"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-architecture/tasks/t25.md",
       "dod": "Exact finding and supported item spans are extracted; existing growth checks remain unchanged. Owner merges after review.",
       "agents": [
