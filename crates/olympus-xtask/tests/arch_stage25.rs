@@ -192,3 +192,37 @@ fn stale_baseline_unchanged() {
     assert_eq!(stale[0].rule, "baseline-stale");
     assert!(stale[0].message.contains("found 0 of 1"));
 }
+
+#[test]
+fn attributed_variant_includes_attribute_and_excludes_comma() {
+    let source = "enum E { A, #[allow(dead_code)] B(u8), }";
+    let start = source
+        .find("B(u8)")
+        .unwrap_or_else(|| panic!("missing fixture token"));
+    let finding = ByteSpan {
+        start,
+        end: start + 1,
+    };
+    let item = extract_movable_item(source, finding)
+        .unwrap_or_else(|error| panic!("variant extraction failed: {error:?}"));
+    assert_eq!(&source[item.start..item.end], "#[allow(dead_code)] B(u8)");
+    assert!(!source[item.start..item.end].ends_with(','));
+}
+
+#[test]
+fn nested_finding_span_is_unlocatable() {
+    let source = "fn outer() { fn inner() { use sqlx::Pool; } }";
+    let finding_start = source
+        .find("sqlx::Pool")
+        .unwrap_or_else(|| panic!("missing fixture token"));
+    assert_eq!(
+        extract_movable_item(
+            source,
+            ByteSpan {
+                start: finding_start,
+                end: finding_start + "sqlx::Pool".len()
+            }
+        ),
+        Err(olympus_xtask::ItemSpanError::UnsupportedItem)
+    );
+}
