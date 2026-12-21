@@ -16,28 +16,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
 
-#[derive(Debug, Clone)]
-pub struct RequestKey(String);
-impl TryFrom<String> for RequestKey {
-    type Error = ();
-    fn try_from(s: String) -> Result<Self, Self::Error> {
-        if !s.is_empty()
-            && s.len() <= 128
-            && s.bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"._:-".contains(&c))
-        {
-            Ok(Self(s))
-        } else {
-            Err(())
-        }
-    }
-}
-impl TryFrom<&str> for RequestKey {
-    type Error = ();
-    fn try_from(s: &str) -> Result<Self, Self::Error> {
-        Self::try_from(s.to_owned())
-    }
-}
+pub use olympus_domain::workflow::request_key::RequestKey;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FieldError {
     pub field: String,
@@ -190,10 +169,14 @@ async fn execute(
     .to_vec();
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(format!("{}:run.start:{}", c.project_id, c.request_key.0))
+        .bind(format!(
+            "{}:run.start:{}",
+            c.project_id,
+            c.request_key.as_str()
+        ))
         .execute(&mut *tx)
         .await?;
-    if let Some(row)=sqlx::query("SELECT request_hash,response FROM olympus.request_key WHERE project_id=$1 AND scope='run.start' AND key=$2").bind(c.project_id.as_uuid()).bind(&c.request_key.0).fetch_optional(&mut *tx).await? { let old:Vec<u8>=row.try_get("request_hash")?; if old!=hash{return Err(StartRunError::KeyConflict)} let v:serde_json::Value=row.try_get("response")?; let mut out:StartRunOutput=serde_json::from_value(v).map_err(|e|sqlx::Error::Decode(Box::new(e)))?; out.replayed=true; return Ok(out) }
+    if let Some(row)=sqlx::query("SELECT request_hash,response FROM olympus.request_key WHERE project_id=$1 AND scope='run.start' AND key=$2").bind(c.project_id.as_uuid()).bind(&c.request_key.as_str()).fetch_optional(&mut *tx).await? { let old:Vec<u8>=row.try_get("request_hash")?; if old!=hash{return Err(StartRunError::KeyConflict)} let v:serde_json::Value=row.try_get("response")?; let mut out:StartRunOutput=serde_json::from_value(v).map_err(|e|sqlx::Error::Decode(Box::new(e)))?; out.replayed=true; return Ok(out) }
     let task=sqlx::query("SELECT revision, to_jsonb(t) AS snapshot FROM olympus.task t WHERE id=$1 AND project_id=$2 FOR SHARE").bind(c.task_id.as_uuid()).bind(c.project_id.as_uuid()).fetch_optional(&mut *tx).await?.ok_or(StartRunError::TaskNotFound)?;
     let revision: i32 = task.try_get("revision")?;
     if revision != c.expected_task_revision {
@@ -269,7 +252,7 @@ async fn execute(
         steps,
         replayed: false,
     };
-    sqlx::query("INSERT INTO olympus.request_key (project_id,scope,key,request_hash,status_code,response,created_at) VALUES ($1,'run.start',$2,$3,201,$4,$5)").bind(c.project_id.as_uuid()).bind(&c.request_key.0).bind(hash).bind(serde_json::to_value(&out).expect("serializing a known JSON value succeeds")).bind(now).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.request_key (project_id,scope,key,request_hash,status_code,response,created_at) VALUES ($1,'run.start',$2,$3,201,$4,$5)").bind(c.project_id.as_uuid()).bind(&c.request_key.as_str()).bind(hash).bind(serde_json::to_value(&out).expect("serializing a known JSON value succeeds")).bind(now).execute(&mut *tx).await?;
     if fail == Some(InternalFailpoint::BeforeCommit) {
         return Err(StartRunError::Injected);
     }
