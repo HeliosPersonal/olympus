@@ -985,6 +985,7 @@
         "Cargo.toml",
         "Cargo.lock",
         "tools/arch/baseline.toml",
+        "docs/features/rust-architecture/spec.md",
         "crates/",
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
@@ -1014,7 +1015,7 @@
         "ARCH-01",
         "ARCH-02"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T23",

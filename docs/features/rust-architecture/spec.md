@@ -85,9 +85,9 @@ Failpoints and fixture-only functions live in `olympus-testkit` as decorators ov
 
 ## 7. Refactoring rules
 
-Every card from T7 to T20 follows these rules, repeated on each card:
+The extraction cards T7–T20 and T22–T24 follow these rules, repeated on each card:
 
-- RED is a tightened baseline: the test author removes the entries the card must clear, so `cargo xtask arch` fails; the implementer makes it pass without editing those files.
+- RED is a tightened baseline when the card clears existing entries: the test author removes those entries, so `cargo xtask arch` fails; the implementer makes it pass without editing the test author’s files. When the card clears no existing entry, the test author instead records failing acceptance tests and leaves the baseline unchanged; `cargo xtask arch` must pass at RED.
 - A strangler facade in `olympus-core` re-exports moved items until T20, so untouched code and tests compile throughout.
 - No test assertion changes; imports and call sites that a move forces change in the RED commit and are listed.
 - The baseline never grows.
