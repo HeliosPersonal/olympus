@@ -17,12 +17,17 @@ impl Fixture {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         let p = root.join("crates/domain/src/lib.rs");
-        fs::create_dir_all(p.parent().unwrap()).unwrap();
-        fs::write(p, src).unwrap();
+        fs::create_dir_all(
+            p.parent()
+                .unwrap_or_else(|| panic!("fixture path has no parent")),
+        )
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+        fs::write(p, src).unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
         Self(root)
     }
     fn rules() -> olympus_xtask::Rules {
-        load_rules("[source.src-no-sqlx]\nallowed_crates=['olympus-postgres']\n").unwrap()
+        load_rules("[source.src-no-sqlx]\nallowed_crates=['olympus-postgres']\n")
+            .unwrap_or_else(|error| panic!("fixture operation failed: {error}"))
     }
     fn findings(&self) -> Vec<olympus_xtask::SourceFinding> {
         scan_source_findings(&self.0, &Self::rules())
