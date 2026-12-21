@@ -130,7 +130,7 @@ fn multibyte_newline_offsets() {
         .find(|x| x.violation.rule == "src-no-sqlx")
         .unwrap();
     let b = x.span.unwrap();
-    assert_eq!(&"// é\nuse sqlx::Pool;\n"[b.start..b.end], "sqlx");
+    assert_eq!(&"// é\nuse sqlx::Pool;\n"[b.start..b.end], "sqlx::Pool");
 }
 #[test]
 fn file_size_and_parse_have_no_span() {
@@ -146,6 +146,8 @@ fn ordinary_growth_unchanged() {
 #[test]
 fn stale_baseline_unchanged() {
     let o = load_baseline("[[allow]]\nrule='x'\npath='p'\ndetail=''\ncount=1\n").unwrap();
-    let n = load_baseline("").unwrap();
-    assert!(!check_growth(&o, &["x".into()], &n).is_empty());
+    let stale = olympus_xtask::apply_baseline(Vec::new(), &o);
+    assert_eq!(stale.len(), 1);
+    assert_eq!(stale[0].rule, "baseline-stale");
+    assert!(stale[0].message.contains("found 0 of 1"));
 }
