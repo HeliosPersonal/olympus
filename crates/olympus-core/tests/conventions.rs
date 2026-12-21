@@ -673,26 +673,16 @@ fn pull_request_paths_cover_their_workflow_inputs() {
     ];
     for (file, expected_paths) in cases {
         let text = read_text(&format!(".github/workflows/{file}"));
-        let pr = text
-            .split("  pull_request:")
-            .nth(1)
-            .expect("pull_request trigger")
-            .split("\n  push:")
-            .next()
-            .unwrap_or_else(|| text.split("  pull_request:").nth(1).unwrap());
+        let trigger = text.split("\non:\n").nth(1).expect("on trigger");
+        let pr = trigger.split("\n  push:").next().expect("push trigger");
         for path in expected_paths {
             assert!(
                 pr.lines().any(|line| line.trim() == format!("- {path}")),
                 "{file} missing PR path {path}"
             );
         }
-        let push = text
-            .split("  push:")
-            .nth(1)
-            .expect("push trigger")
-            .split("\n  ")
-            .next()
-            .unwrap_or("");
+        let push = trigger.split("\n  push:").nth(1).expect("push trigger");
+        let push = push.split("\n\n").next().unwrap_or(push);
         assert!(!push.contains("paths:"), "{file} filters pushes");
     }
 }
@@ -700,23 +690,44 @@ fn pull_request_paths_cover_their_workflow_inputs() {
 #[test]
 fn rust_cache_is_saved_only_on_main() {
     let text = read_text(".github/workflows/rust.yml");
-    assert!(
-        !text
-            .split("  format:")
+    assert_eq!(text.matches("Swatinem/rust-cache@").count(), 4);
+    let jobs = [
+        ("format", "lint", ""),
+        ("lint", "build", "check"),
+        ("build", "test", "check"),
+        ("test", "\n  ", "test"),
+    ];
+    for (job_name, next_job, key) in jobs {
+        if job_name == "format" {
+            let job = text
+                .split("  format:\n")
+                .nth(1)
+                .unwrap()
+                .split("\n  lint:")
+                .next()
+                .unwrap();
+            assert!(!job.contains("Swatinem/rust-cache"));
+            continue;
+        }
+        let job = text
+            .split(&format!("  {job_name}:\n"))
             .nth(1)
-            .unwrap()
-            .split("  lint:")
-            .next()
-            .unwrap()
-            .contains("Swatinem/rust-cache")
-    );
-    assert_eq!(
-        text.matches("save-if: ${{ github.ref == 'refs/heads/main' }}")
-            .count(),
-        3
-    );
-    assert!(text.contains("shared-key: check"));
-    assert!(text.contains("shared-key: test"));
+            .expect(job_name);
+        let job = job.split(&format!("\n  {next_job}:")).next().unwrap_or(job);
+        assert_eq!(job.matches("Swatinem/rust-cache@").count(), 1, "{job_name}");
+        assert!(
+            job.contains("Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3"),
+            "{job_name} pin"
+        );
+        assert!(
+            job.contains(&format!("shared-key: {key}")),
+            "{job_name} key"
+        );
+        assert!(
+            job.contains("save-if: ${{ github.ref == 'refs/heads/main' }}"),
+            "{job_name} save policy"
+        );
+    }
 }
 
 #[test]
