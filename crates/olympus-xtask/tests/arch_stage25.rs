@@ -100,6 +100,23 @@ fn unsupported_item_rejected() {
     );
 }
 #[test]
+fn nested_function_item_rejected() {
+    let source = "fn outer() { fn inner() {} }";
+    let start = source
+        .find("inner")
+        .unwrap_or_else(|| panic!("missing fixture token"));
+    assert_eq!(
+        extract_movable_item(
+            source,
+            ByteSpan {
+                start,
+                end: start + 5
+            }
+        ),
+        Err(olympus_xtask::ItemSpanError::UnsupportedItem)
+    );
+}
+#[test]
 fn invalid_utf8_boundary_rejected() {
     let s = "// é\nfn f() {}";
     assert_eq!(
@@ -111,6 +128,10 @@ fn invalid_utf8_boundary_rejected() {
 fn ambiguous_or_overlapping_rejected() {
     assert_eq!(
         extract_movable_item("", ByteSpan { start: 0, end: 0 }),
+        Err(olympus_xtask::ItemSpanError::InvalidBounds)
+    );
+    assert_eq!(
+        extract_movable_item("fn f() {}", ByteSpan { start: 0, end: 100 }),
         Err(olympus_xtask::ItemSpanError::InvalidBounds)
     );
 }
@@ -139,8 +160,23 @@ fn multibyte_newline_offsets() {
 }
 #[test]
 fn file_size_and_parse_have_no_span() {
-    let f = Fixture::new("fn broken( {");
-    assert!(f.findings().iter().all(|x| x.span.is_none()));
+    let parse = Fixture::new("fn broken( {");
+    let parse_findings = parse.findings();
+    let diagnostic = parse_findings
+        .iter()
+        .find(|x| x.violation.rule == "src-parse")
+        .unwrap_or_else(|| panic!("missing parse diagnostic"));
+    assert_eq!(diagnostic.span, None);
+
+    let size = Fixture::new("fn a() {}\nfn b() {}\n");
+    let rules = load_rules("[source.src-file-size]\nmax_lines=1\n")
+        .unwrap_or_else(|error| panic!("fixture operation failed: {error}"));
+    let findings = scan_source_findings(&size.0, &rules);
+    let diagnostic = findings
+        .iter()
+        .find(|x| x.violation.rule == "src-file-size")
+        .unwrap_or_else(|| panic!("missing file-size diagnostic"));
+    assert_eq!(diagnostic.span, None);
 }
 #[test]
 fn ordinary_growth_unchanged() {
