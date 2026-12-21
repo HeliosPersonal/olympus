@@ -6,61 +6,7 @@ use crate::{
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{PgPool, Row};
 
-#[derive(Debug, Clone)]
-pub struct ClaimConfig {
-    pub lease_ms: i64,
-    pub heartbeat_ms: i64,
-    pub reclaim_batch: i64,
-    pub kinds: Vec<NodeKind>,
-}
-impl Default for ClaimConfig {
-    fn default() -> Self {
-        Self {
-            lease_ms: 30_000,
-            heartbeat_ms: 10_000,
-            reclaim_batch: 50,
-            kinds: vec![
-                NodeKind::Agent,
-                NodeKind::Llm,
-                NodeKind::Gate,
-                NodeKind::Human,
-                NodeKind::Wait,
-                NodeKind::Join,
-                NodeKind::Operation,
-            ],
-        }
-    }
-}
-impl ClaimConfig {
-    pub fn validate(&self) -> Result<(), ClaimError> {
-        if !(5_000..=600_000).contains(&self.lease_ms)
-            || self.heartbeat_ms <= 0
-            || self.heartbeat_ms > self.lease_ms / 3
-            || !(1..=500).contains(&self.reclaim_batch)
-            || self.kinds.is_empty()
-        {
-            return Err(ClaimError::InvalidConfig(
-                "invalid claim configuration".into(),
-            ));
-        }
-        Ok(())
-    }
-    pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Self, ClaimError> {
-        let mut cfg = Self::default();
-        for (key, value) in [
-            ("OLYMPUS_CLAIM_LEASE_MS", &mut cfg.lease_ms),
-            ("OLYMPUS_CLAIM_HEARTBEAT_MS", &mut cfg.heartbeat_ms),
-        ] {
-            if let Some(raw) = get(key) {
-                *value = raw
-                    .parse()
-                    .map_err(|_| ClaimError::InvalidConfig(key.into()))?;
-            }
-        }
-        cfg.validate()?;
-        Ok(cfg)
-    }
-}
+pub use olympus_domain::storage::claims::{ClaimConfig, ClaimConfigError};
 #[derive(Debug, Clone)]
 pub struct Claim {
     pub step_id: StepId,
@@ -92,6 +38,16 @@ pub enum ClaimError {
     InvalidConfig(String),
     #[error("database error: {0}")]
     Database(sqlx::Error),
+}
+impl From<ClaimConfigError> for ClaimError {
+    fn from(error: ClaimConfigError) -> Self {
+        match error {
+            ClaimConfigError::InvalidConfiguration => {
+                Self::InvalidConfig("invalid claim configuration".into())
+            }
+            ClaimConfigError::InvalidLookup(key) => Self::InvalidConfig(key.into()),
+        }
+    }
 }
 impl From<sqlx::Error> for ClaimError {
     fn from(e: sqlx::Error) -> Self {
