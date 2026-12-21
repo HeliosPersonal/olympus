@@ -1,3 +1,5 @@
+use super::*;
+
 #[test]
 fn boundary_candidates_reject_ties_and_overlap() {
     assert_eq!(
