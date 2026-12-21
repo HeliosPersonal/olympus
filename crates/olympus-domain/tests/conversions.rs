@@ -1,11 +1,21 @@
-use olympus_domain::{ids::*, domain::status::*};
+use olympus_domain::{domain::status::*, ids::*};
 use uuid::Uuid;
 
 #[test]
 fn all_ids_round_trip_uuid_and_preserve_wire_formats() {
     let id = Uuid::parse_str("018f1f20-7b6a-7cc0-8c20-123456789abc").unwrap();
     macro_rules! check { ($($t:ty),*) => { $(let v = <$t>::from_uuid(id); assert_eq!(v.as_uuid(), id); assert_eq!(v.to_string(), id.to_string()); assert_eq!(v.to_string().parse::<$t>().unwrap(), v); assert_eq!(serde_json::to_string(&v).unwrap(), format!("\"{}\"", id));)* } }
-    check!(ProjectId, TaskId, WorkflowRevisionId, RunId, StepId, AttemptId, ArtifactId, MemberId, SignalId);
+    check!(
+        ProjectId,
+        TaskId,
+        WorkflowRevisionId,
+        RunId,
+        StepId,
+        AttemptId,
+        ArtifactId,
+        MemberId,
+        SignalId
+    );
 }
 
 #[test]
@@ -20,6 +30,16 @@ fn database_strings_round_trip_all_variants() {
 
 #[test]
 fn database_strings_reject_invalid_values() {
-    macro_rules! check { ($t:ty) => { assert!("".parse::<$t>().is_err()); assert!("RUNNING".parse::<$t>().is_err()); } }
-    check!(ApprovalDecision); check!(RunStatus); check!(StepStatus); check!(AttemptStatus); check!(NodeKind);
+    macro_rules! check {
+        ($t:ty, $wrong:literal) => {
+            assert!("".parse::<$t>().is_err());
+            assert!("not_a_variant".parse::<$t>().is_err());
+            assert!($wrong.parse::<$t>().is_err());
+        };
+    }
+    check!(ApprovalDecision, "APPROVED");
+    check!(RunStatus, "RUNNING");
+    check!(StepStatus, "PENDING");
+    check!(AttemptStatus, "STARTED");
+    check!(NodeKind, "AGENT");
 }
