@@ -146,6 +146,10 @@
         "T24": {
           "repository": "olympus",
           "execution": "fixture-only"
+        },
+        "T25": {
+          "repository": "olympus",
+          "execution": "fixture-only"
         }
       }
     },

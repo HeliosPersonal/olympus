@@ -24,5 +24,6 @@
 | T20 | [Delete olympus-core, rewrite test imports and empty the baseline](t20.md) | `olympus` | `fixture-only` | todo | |
 | T21 | [Finish the conventions and the agent contract](t21.md) | `olympus` | `fixture-only` | todo | |
 | T22 | [Move artifact validation and claim configuration into olympus-domain](t22.md) | `olympus` | `fixture-only` | done | [PR #85](https://github.com/HeliosPersonal/olympus/pull/85) — artifact and claim extraction verified; independent review approved. |
-| T23 | [Move shared workflow values and retry decisions into olympus-domain](t23.md) | `olympus` | `fixture-only` | todo | Requires T22; preparation and audit pending. |
+| T23 | [Move shared workflow values and retry decisions into olympus-domain](t23.md) | `olympus` | `fixture-only` | todo | Requires T22 and T25; preparation and audit pending. |
 | T24 | [Extract phased workflow settlement decisions](t24.md) | `olympus` | `fixture-only` | todo | Requires T23; preparation and audit pending. |
+| T25 | [Verify relocation of count-based source findings](t25.md) | `olympus` | `fixture-only` | todo | Requires T22; preparation and audit pending; owner merges protected guardrail changes. |

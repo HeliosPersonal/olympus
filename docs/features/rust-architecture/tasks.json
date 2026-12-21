@@ -1022,7 +1022,8 @@
       "title": "Move shared workflow values and retry decisions into olympus-domain",
       "layer": "domain",
       "deps": [
-        "T22"
+        "T22",
+        "T25"
       ],
       "acs": [
         "AC-06"
@@ -1106,6 +1107,51 @@
         "ARCH-02"
       ],
       "ready": false
+    },
+    {
+      "id": "T25",
+      "title": "Verify relocation of count-based source findings",
+      "layer": "wiring",
+      "deps": [
+        "T22"
+      ],
+      "acs": [
+        "AC-03"
+      ],
+      "files_hint": [
+        "crates/olympus-xtask/",
+        "tools/arch/",
+        "docs/features/rust-architecture/tasks.json",
+        "docs/features/rust-architecture/tasks/",
+        "docs/features/rust-architecture/spec.md",
+        "docs/implementation-queue.json"
+      ],
+      "status": "todo",
+      "file": "docs/features/rust-architecture/tasks/t25.md",
+      "dod": "Fail closed on unproved relocations; verification and independent owner review recorded.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-01",
+        "ARCH-02",
+        "ARCH-39"
+      ],
+      "ready": true
     }
   ]
 }

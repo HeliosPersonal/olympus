@@ -90,7 +90,7 @@ The extraction cards T7–T20 and T22–T24 follow these rules, repeated on each
 - RED is a tightened baseline when the card clears existing entries: the test author removes those entries, so `cargo xtask arch` fails; the implementer makes it pass without editing the test author’s files. When the card clears no existing entry, the test author instead records failing acceptance tests and leaves the baseline unchanged; `cargo xtask arch` must pass at RED.
 - A strangler facade in `olympus-core` re-exports moved items until T20, so untouched code and tests compile throughout.
 - No test assertion changes; imports and call sites that a move forces change in the RED commit and are listed.
-- The baseline never grows.
+- The baseline never grows, except that T25 may permit a count-based source finding to change path only under its fail-closed relocation proof and independent owner review. Counts per rule and overall cannot increase; limits cannot increase.
 
 ## 8. Open questions
 
