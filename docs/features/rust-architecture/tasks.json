@@ -353,7 +353,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-architecture/tasks/t8.md",
       "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
       "agents": [
