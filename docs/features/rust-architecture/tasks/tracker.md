@@ -8,7 +8,7 @@
 | T4 | [Scan sources for size, purity, error-body, spawn and test-API rules](t4.md) | `olympus` | `fixture-only` | done | [PR #64](https://github.com/HeliosPersonal/olympus/pull/64) — source hygiene rules verified; owner merge required. |
 | T5 | [Harden clippy with disallowed calls and stricter async and panic lints](t5.md) | `olympus` | `fixture-only` | done | [PR #65](https://github.com/HeliosPersonal/olympus/pull/65) — Clippy bans and fixture-backed tests verified; owner merge required. |
 | T6 | [Tell agents to use the architecture check and report violations at edit time](t6.md) | `olympus` | `fixture-only` | done | [PR #66](https://github.com/HeliosPersonal/olympus/pull/66) — architecture instructions, hook and checks verified; owner merge required. |
-| T7 | [Create olympus-domain with sqlx-free ids, statuses, actors and the clock trait](t7.md) | `olympus` | `fixture-only` | todo | Preparation paused: owner decision needed on `new_id()` system-time/randomness versus domain purity; see T7 stop conditions. |
+| T7 | [Create olympus-domain with sqlx-free ids, statuses, actors and the clock trait](t7.md) | `olympus` | `fixture-only` | todo | Readiness audit passed; Docker, PostgreSQL and Azurite fixtures available. |
 | T8 | [Move the pure workflow model into olympus-domain and break the module cycle](t8.md) | `olympus` | `fixture-only` | todo | |
 | T9 | [Add olympus-app and olympus-blobstore and move artifact upload and read as the reference slice](t9.md) | `olympus` | `fixture-only` | todo | |
 | T10 | [Move storage infrastructure to olympus-postgres and the test harness to olympus-testkit](t10.md) | `olympus` | `fixture-only` | todo | |
