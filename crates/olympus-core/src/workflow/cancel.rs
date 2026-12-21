@@ -34,7 +34,7 @@ async fn event(
     now: chrono::DateTime<chrono::Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,event_name,schema_version,from_status,to_status,cause,actor,payload,occurred_at) SELECT $1,project_id,id,$2,$3,1,$4,$5,$6,$7,'{}',$8 FROM olympus.run WHERE id=$9")
-        .bind(new_id()).bind(step).bind(name).bind(from).bind(to).bind(cause).bind(actor).bind(now).bind(run).execute(conn).await?;
+        .bind(new_id()).bind(step).bind(name).bind(from).bind(to).bind(cause).bind(actor).bind(now).bind(run.as_uuid()).execute(conn).await?;
     Ok(())
 }
 pub async fn cancel_run(
@@ -50,7 +50,7 @@ pub async fn cancel_run(
     let mut tx = pool.begin().await?;
     let status: Option<String> =
         sqlx::query_scalar("SELECT status::text FROM olympus.run WHERE id=$1 FOR UPDATE")
-            .bind(run)
+            .bind(run.as_uuid())
             .fetch_optional(&mut *tx)
             .await?;
     let Some(status) = status else {
@@ -64,7 +64,7 @@ pub async fn cancel_run(
     }
     let now = clock.now();
     let who = actor.as_history_string();
-    sqlx::query("UPDATE olympus.run SET status='cancelling',cancel_requested_at=$2,cancel_reason=$3,updated_at=$2 WHERE id=$1").bind(run).bind(now).bind(reason).execute(&mut *tx).await?;
+    sqlx::query("UPDATE olympus.run SET status='cancelling',cancel_requested_at=$2,cancel_reason=$3,updated_at=$2 WHERE id=$1").bind(run.as_uuid()).bind(now).bind(reason).execute(&mut *tx).await?;
     event(
         &mut tx,
         run,
@@ -77,7 +77,7 @@ pub async fn cancel_run(
         now,
     )
     .await?;
-    let steps = sqlx::query("SELECT id,status::text AS status FROM olympus.step WHERE run_id=$1 AND status IN ('pending','ready','waiting','blocked') ORDER BY id FOR UPDATE").bind(run).fetch_all(&mut *tx).await?;
+    let steps = sqlx::query("SELECT id,status::text AS status FROM olympus.step WHERE run_id=$1 AND status IN ('pending','ready','waiting','blocked') ORDER BY id FOR UPDATE").bind(run.as_uuid()).fetch_all(&mut *tx).await?;
     for row in steps {
         let id: uuid::Uuid = row.try_get("id")?;
         let old: String = row.try_get("status")?;
@@ -111,14 +111,14 @@ pub async fn cancel_run(
     let cancelling: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM olympus.step WHERE run_id=$1 AND status='claimed')",
     )
-    .bind(run)
+    .bind(run.as_uuid())
     .fetch_one(&mut *tx)
     .await?;
     if !cancelling {
         sqlx::query(
             "UPDATE olympus.run SET status='cancelled',updated_at=$2,finished_at=$2 WHERE id=$1",
         )
-        .bind(run)
+        .bind(run.as_uuid())
         .bind(now)
         .execute(&mut *tx)
         .await?;
@@ -143,15 +143,15 @@ pub async fn enforce_deadlines(
     clock: &dyn Clock,
 ) -> Result<Vec<RunId>, CancelError> {
     let now = clock.now();
-    let candidates: Vec<RunId> = sqlx::query_scalar("SELECT id FROM olympus.run WHERE status='cancelling' AND cancel_requested_at <= $1 ORDER BY id").bind(now - chrono::Duration::milliseconds(CANCEL_GRACE_MS)).fetch_all(pool).await?;
+    let candidates: Vec<RunId> = sqlx::query_scalar("SELECT id FROM olympus.run WHERE status='cancelling' AND cancel_requested_at <= $1 ORDER BY id").bind(now - chrono::Duration::milliseconds(CANCEL_GRACE_MS)).fetch_all(pool).await?.into_iter().map(RunId::from_uuid).collect();
     let mut cancelled = Vec::new();
     for run in candidates {
         let mut tx = pool.begin().await?;
-        let found: Option<RunId> = sqlx::query_scalar("SELECT id FROM olympus.run WHERE id=$1 AND status='cancelling' AND cancel_requested_at <= $2 FOR UPDATE SKIP LOCKED").bind(run).bind(now - chrono::Duration::milliseconds(CANCEL_GRACE_MS)).fetch_optional(&mut *tx).await?;
+        let found: Option<RunId> = sqlx::query_scalar("SELECT id FROM olympus.run WHERE id=$1 AND status='cancelling' AND cancel_requested_at <= $2 FOR UPDATE SKIP LOCKED").bind(run.as_uuid()).bind(now - chrono::Duration::milliseconds(CANCEL_GRACE_MS)).fetch_optional(&mut *tx).await?.map(RunId::from_uuid);
         if found.is_none() {
             continue;
         }
-        let steps: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM olympus.step WHERE run_id=$1 AND status='claimed' ORDER BY id FOR UPDATE").bind(run).fetch_all(&mut *tx).await?;
+        let steps: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM olympus.step WHERE run_id=$1 AND status='claimed' ORDER BY id FOR UPDATE").bind(run.as_uuid()).fetch_all(&mut *tx).await?;
         for step in steps {
             sqlx::query("UPDATE olympus.step SET status='cancelled',lease_owner=NULL,lease_expires_at=NULL,finished_at=$2,updated_at=$2 WHERE id=$1").bind(step).bind(now).execute(&mut *tx).await?;
             sqlx::query("UPDATE olympus.attempt SET status='cancelled',finished_at=$2 WHERE step_id=$1 AND status='started'").bind(step).bind(now).execute(&mut *tx).await?;
@@ -171,7 +171,7 @@ pub async fn enforce_deadlines(
         sqlx::query(
             "UPDATE olympus.run SET status='cancelled',updated_at=$2,finished_at=$2 WHERE id=$1",
         )
-        .bind(run)
+        .bind(run.as_uuid())
         .bind(now)
         .execute(&mut *tx)
         .await?;

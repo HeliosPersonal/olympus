@@ -21,7 +21,7 @@ pub struct NewHistory {
 }
 pub async fn append(conn: &mut PgConnection, ev: &NewHistory) -> Result<i64, StorageError> {
     let row = sqlx::query("INSERT INTO olympus.execution_history (id, project_id, run_id, step_id, attempt_id, event_name, schema_version, from_status, to_status, cause, actor, payload, occurred_at) VALUES ($1,$2,$3,$4,$5,$6,1,$7,$8,$9,$10,$11,$12) RETURNING seq")
-        .bind(new_id()).bind(ev.project_id).bind(ev.run_id).bind(ev.step_id).bind(ev.attempt_id).bind(ev.event_name)
+        .bind(new_id()).bind(ev.project_id.as_uuid()).bind(ev.run_id.as_uuid()).bind(ev.step_id.map(|id| id.as_uuid())).bind(ev.attempt_id.map(|id| id.as_uuid())).bind(ev.event_name)
         .bind(&ev.from_status).bind(&ev.to_status).bind(&ev.cause).bind(ev.actor.as_history_string()).bind(&ev.payload).bind(ev.occurred_at).fetch_one(conn).await?;
     Ok(row.try_get("seq")?)
 }

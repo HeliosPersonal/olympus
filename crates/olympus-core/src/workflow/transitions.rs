@@ -46,7 +46,7 @@ pub struct Unblocked {
 
 async fn graph(conn: &mut PgConnection, step: &StepRow) -> Result<WorkflowGraph, CommitError> {
     let value: serde_json::Value = sqlx::query_scalar("SELECT w.graph FROM olympus.run r JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2")
-        .bind(step.run_id).bind(step.project_id).fetch_one(conn).await?;
+        .bind(step.run_id.as_uuid()).bind(step.project_id.as_uuid()).fetch_one(conn).await?;
     serde_json::from_value(value)
         .map_err(|e| CommitError::Database(sqlx::Error::Decode(Box::new(e))))
 }
@@ -80,7 +80,7 @@ pub async fn mapped_step_status(
                 let iteration: i32 = sqlx::query_scalar(
                     "SELECT max(iteration) FROM olympus.step WHERE run_id=$1 AND node_key=$2",
                 )
-                .bind(step.run_id)
+                .bind(step.run_id.as_uuid())
                 .bind(&edge.to)
                 .fetch_one(conn)
                 .await?;
@@ -104,7 +104,7 @@ async fn history(
 ) -> Result<(), CommitError> {
     let (step, attempt_id) = subject;
     sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,1,$7,$8,$9,$10,$11)")
-        .bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt_id).bind(event).bind(statuses.0).bind(statuses.1).bind(actor.as_history_string()).bind(payload).bind(clock.now()).execute(conn).await?;
+        .bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(attempt_id.map(|id| id.as_uuid())).bind(event).bind(statuses.0).bind(statuses.1).bind(actor.as_history_string()).bind(payload).bind(clock.now()).execute(conn).await?;
     Ok(())
 }
 
@@ -144,7 +144,7 @@ pub async fn settle_and_unblock(
     )
     .await?;
     let status: String = sqlx::query_scalar("SELECT status::text FROM olympus.run WHERE id=$1")
-        .bind(step.run_id)
+        .bind(step.run_id.as_uuid())
         .fetch_one(&mut *conn)
         .await?;
     let run_status = match status.as_str() {
@@ -182,8 +182,8 @@ pub async fn settle_and_unblock(
         } else {
             ("blocked", "step_rejected", "blocking")
         };
-        sqlx::query("UPDATE olympus.run SET status=$2::olympus.run_status,status_reason=$3,updated_at=$4,finished_at=CASE WHEN $2='failed' THEN $4 ELSE finished_at END WHERE id=$1").bind(step.run_id).bind(run).bind(reason).bind(clock.now()).execute(&mut *conn).await?;
-        sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7::olympus.finding_severity,$6,$8)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(settlement.attempt_id).bind(reason).bind(severity).bind(clock.now()).execute(&mut *conn).await?;
+        sqlx::query("UPDATE olympus.run SET status=$2::olympus.run_status,status_reason=$3,updated_at=$4,finished_at=CASE WHEN $2='failed' THEN $4 ELSE finished_at END WHERE id=$1").bind(step.run_id.as_uuid()).bind(run).bind(reason).bind(clock.now()).execute(&mut *conn).await?;
+        sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7::olympus.finding_severity,$6,$8)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(settlement.attempt_id.map(|id| id.as_uuid())).bind(reason).bind(severity).bind(clock.now()).execute(&mut *conn).await?;
         history(
             &mut *conn,
             (step, None),
@@ -238,7 +238,7 @@ pub async fn settle_and_unblock(
         let iteration: i32 = sqlx::query_scalar(
             "SELECT max(iteration)+1 FROM olympus.step WHERE run_id=$1 AND node_key=$2",
         )
-        .bind(step.run_id)
+        .bind(step.run_id.as_uuid())
         .bind(&edge.to)
         .fetch_one(&mut *conn)
         .await?;
@@ -249,7 +249,7 @@ pub async fn settle_and_unblock(
         {
             let id = StepId(new_id());
             let ready = node.key == edge.to;
-            sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,project_id,run_id,node_key,node_kind,$2,$3::olympus.step_status,max_attempts,$4,$4,$4 FROM olympus.step WHERE run_id=$5 AND node_key=$6 ORDER BY iteration DESC LIMIT 1").bind(id).bind(iteration).bind(if ready {"ready"}else{"pending"}).bind(clock.now()).bind(step.run_id).bind(&node.key).execute(&mut *conn).await?;
+            sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,project_id,run_id,node_key,node_kind,$2,$3::olympus.step_status,max_attempts,$4,$4,$4 FROM olympus.step WHERE run_id=$5 AND node_key=$6 ORDER BY iteration DESC LIMIT 1").bind(id.as_uuid()).bind(iteration).bind(if ready {"ready"}else{"pending"}).bind(clock.now()).bind(step.run_id.as_uuid()).bind(&node.key).execute(&mut *conn).await?;
             out.created.push(id);
             if ready {
                 out.ready.push(id);
@@ -258,13 +258,13 @@ pub async fn settle_and_unblock(
         history(&mut *conn,(step, None),actor,clock,"workflow.rework.started",(Some("rejected"),Some("rejected")),serde_json::json!({"schema_version":1,"gate":edge.from,"target":edge.to,"iteration":iteration})).await?;
         return Ok(out);
     }
-    let rows = sqlx::query("SELECT DISTINCT ON (node_key) id,node_key,status::text AS status FROM olympus.step WHERE run_id=$1 ORDER BY node_key,iteration DESC").bind(step.run_id).fetch_all(&mut *conn).await?;
+    let rows = sqlx::query("SELECT DISTINCT ON (node_key) id,node_key,status::text AS status FROM olympus.step WHERE run_id=$1 ORDER BY node_key,iteration DESC").bind(step.run_id.as_uuid()).fetch_all(&mut *conn).await?;
     let mut latest = HashMap::new();
     for row in rows {
         latest.insert(
             row.try_get::<String, _>("node_key")?,
             (
-                row.try_get::<StepId, _>("id")?,
+                StepId::from_uuid(row.try_get::<uuid::Uuid, _>("id")?),
                 row.try_get::<String, _>("status")?,
             ),
         );
@@ -285,7 +285,7 @@ pub async fn settle_and_unblock(
             .filter(|e| e.kind == EdgeKind::Next && e.to == edge.to)
             .all(|e| latest.get(&e.from).is_some_and(|(_, s)| s == "succeeded"))
         {
-            sqlx::query("UPDATE olympus.step SET status='ready',available_at=$2,updated_at=$2 WHERE id=$1 AND status='pending'").bind(*id).bind(clock.now()).execute(&mut *conn).await?;
+            sqlx::query("UPDATE olympus.step SET status='ready',available_at=$2,updated_at=$2 WHERE id=$1 AND status='pending'").bind(id.as_uuid()).bind(clock.now()).execute(&mut *conn).await?;
             let mut target = step.clone();
             target.id = *id;
             history(
@@ -305,7 +305,7 @@ pub async fn settle_and_unblock(
         sqlx::query(
             "UPDATE olympus.run SET status='succeeded',updated_at=$2,finished_at=$2 WHERE id=$1",
         )
-        .bind(step.run_id)
+        .bind(step.run_id.as_uuid())
         .bind(clock.now())
         .execute(&mut *conn)
         .await?;

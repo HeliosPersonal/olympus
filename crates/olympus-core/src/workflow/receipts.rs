@@ -150,7 +150,7 @@ async fn execute_once(
 ) -> Result<CommitOutcome, CommitError> {
     let mut tx = pool.begin().await?;
     let run: Option<Uuid> = sqlx::query_scalar("SELECT run_id FROM olympus.step WHERE id=$1")
-        .bind(receipt.claim.step_id)
+        .bind(receipt.claim.step_id.as_uuid())
         .fetch_optional(&mut *tx)
         .await?;
     let Some(run) = run else {
@@ -174,7 +174,7 @@ async fn execute_once(
     sqlx::query("SET LOCAL lock_timeout = 0")
         .execute(&mut *tx)
         .await?;
-    let row = match sqlx::query("SELECT id,project_id,run_id,node_key,node_kind::text AS node_kind,iteration,status::text AS status,fencing_token,attempt_count,max_attempts,available_at FROM olympus.step WHERE id=$1 FOR UPDATE NOWAIT").bind(receipt.claim.step_id).fetch_one(&mut *tx).await {
+    let row = match sqlx::query("SELECT id,project_id,run_id,node_key,node_kind::text AS node_kind,iteration,status::text AS status,fencing_token,attempt_count,max_attempts,available_at FROM olympus.step WHERE id=$1 FOR UPDATE NOWAIT").bind(receipt.claim.step_id.as_uuid()).fetch_one(&mut *tx).await {
         Ok(row) => row,
         Err(sqlx::Error::Database(error)) if error.code().as_deref() == Some("55P03") => {
             tx.rollback().await?;
@@ -184,9 +184,11 @@ async fn execute_once(
     };
     let decode = |e| sqlx::Error::Decode(Box::new(e));
     let step = StepRow {
-        id: row.try_get("id")?,
-        project_id: row.try_get("project_id")?,
-        run_id: row.try_get("run_id")?,
+        id: olympus_domain::ids::StepId::from_uuid(row.try_get::<uuid::Uuid, _>("id")?),
+        project_id: olympus_domain::ids::ProjectId::from_uuid(
+            row.try_get::<uuid::Uuid, _>("project_id")?,
+        ),
+        run_id: olympus_domain::ids::RunId::from_uuid(row.try_get::<uuid::Uuid, _>("run_id")?),
         node_key: row.try_get("node_key")?,
         node_kind: serde_json::from_value(serde_json::Value::String(row.try_get("node_kind")?))
             .map_err(decode)?,
@@ -213,7 +215,7 @@ async fn execute_once(
         StepResult::GatePassed => ("gate_passed", None),
         StepResult::GateFailed { .. } => ("gate_failed", None),
     };
-    if let Some(old) = sqlx::query("SELECT r.id,r.outcome::text AS outcome,r.failure_class FROM olympus.step_receipt r JOIN olympus.attempt a ON a.id=r.attempt_id WHERE a.step_id=$1 AND a.fencing_token=$2").bind(step.id).bind(receipt.claim.fencing_token).fetch_optional(&mut *tx).await? {
+    if let Some(old) = sqlx::query("SELECT r.id,r.outcome::text AS outcome,r.failure_class FROM olympus.step_receipt r JOIN olympus.attempt a ON a.id=r.attempt_id WHERE a.step_id=$1 AND a.fencing_token=$2").bind(step.id.as_uuid()).bind(receipt.claim.fencing_token).fetch_optional(&mut *tx).await? {
         let old_outcome: String = old.try_get("outcome")?; let old_class: Option<String> = old.try_get("failure_class")?;
         return if old_outcome == outcome && old_class.as_deref() == class { Ok(CommitOutcome::Duplicate { receipt_id: old.try_get("id")? }) } else { Err(CommitError::Conflict) };
     }
@@ -233,24 +235,24 @@ async fn execute_once(
             "result incompatible with node kind".into(),
         ));
     }
-    let attempt: AttemptId = sqlx::query_scalar(
+    let attempt: AttemptId = AttemptId::from_uuid(sqlx::query_scalar(
         "SELECT id FROM olympus.attempt WHERE step_id=$1 AND fencing_token=$2 AND status='started'",
     )
-    .bind(step.id)
+    .bind(step.id.as_uuid())
     .bind(receipt.claim.fencing_token)
     .fetch_one(&mut *tx)
-    .await?;
+    .await?);
     let id = new_id();
     let now = clock.now();
-    sqlx::query("INSERT INTO olympus.step_receipt (id,project_id,run_id,step_id,attempt_id,fencing_token,outcome,failure_class,detail,recorded_at) VALUES ($1,$2,$3,$4,$5,$6,$7::olympus.receipt_outcome,$8,$9,$10)").bind(id).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(receipt.claim.fencing_token).bind(outcome).bind(class).bind(&receipt.detail).bind(now).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.step_receipt (id,project_id,run_id,step_id,attempt_id,fencing_token,outcome,failure_class,detail,recorded_at) VALUES ($1,$2,$3,$4,$5,$6,$7::olympus.receipt_outcome,$8,$9,$10)").bind(id).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(attempt.as_uuid()).bind(receipt.claim.fencing_token).bind(outcome).bind(class).bind(&receipt.detail).bind(now).execute(&mut *tx).await?;
     for artifact in &receipt.artifacts {
-        sqlx::query("INSERT INTO olympus.step_receipt_artifact (receipt_id,project_id,artifact_id,name) VALUES ($1,$2,$3,$4)").bind(id).bind(step.project_id).bind(artifact.artifact_id).bind(&artifact.name).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO olympus.step_receipt_artifact (receipt_id,project_id,artifact_id,name) VALUES ($1,$2,$3,$4)").bind(id).bind(step.project_id.as_uuid()).bind(artifact.artifact_id.as_uuid()).bind(&artifact.name).execute(&mut *tx).await?;
     }
     if fail == Some(Failpoint::AfterReceipt) {
         return Err(CommitError::Injected);
     }
     let run_status: String = sqlx::query_scalar("SELECT status::text FROM olympus.run WHERE id=$1")
-        .bind(step.run_id)
+        .bind(step.run_id.as_uuid())
         .fetch_one(&mut *tx)
         .await?;
     let retry = match &receipt.result {
@@ -272,7 +274,7 @@ async fn execute_once(
     claims::finish_claim(&mut tx, clock, &receipt.claim, step_status, attempt_status)
         .await
         .map_err(claim_error)?;
-    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.receipt.recorded',1,'claimed',$6,$7,$8,$9)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(serde_json::to_value(step_status).expect("step status serializes").as_str().expect("status is string")).bind(actor.as_history_string()).bind(serde_json::json!({"schema_version":1,"receipt_id":id})).bind(now).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.receipt.recorded',1,'claimed',$6,$7,$8,$9)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(attempt.as_uuid()).bind(serde_json::to_value(step_status).expect("step status serializes").as_str().expect("status is string")).bind(actor.as_history_string()).bind(serde_json::json!({"schema_version":1,"receipt_id":id})).bind(now).execute(&mut *tx).await?;
     if step.node_kind == NodeKind::Operation {
         let state = match receipt.result {
             StepResult::Succeeded => Some("confirmed"),
@@ -280,36 +282,36 @@ async fn execute_once(
             _ => None,
         };
         if let Some(state) = state {
-            sqlx::query("UPDATE olympus.operation SET state=$2::olympus.operation_state,result=$3,updated_at=$4 WHERE step_id=$1 AND state='reserved'").bind(step.id).bind(state).bind(&receipt.detail).bind(now).execute(&mut *tx).await?;
+            sqlx::query("UPDATE olympus.operation SET state=$2::olympus.operation_state,result=$3,updated_at=$4 WHERE step_id=$1 AND state='reserved'").bind(step.id.as_uuid()).bind(state).bind(&receipt.detail).bind(now).execute(&mut *tx).await?;
         }
     }
     if let Some(decision) = &retry {
         match decision {
             RetryDecision::Retry { delay_ms } => {
                 sqlx::query("UPDATE olympus.step SET available_at=$2,finished_at=NULL WHERE id=$1")
-                    .bind(step.id)
+                    .bind(step.id.as_uuid())
                     .bind(now + chrono::Duration::milliseconds(*delay_ms))
                     .execute(&mut *tx)
                     .await?;
-                sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.retry_scheduled',1,'claimed','ready',$6,$7,$8)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(actor.as_history_string()).bind(serde_json::json!({"schema_version":1,"delay_ms":delay_ms})).bind(now).execute(&mut *tx).await?;
+                sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.retry_scheduled',1,'claimed','ready',$6,$7,$8)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(attempt.as_uuid()).bind(actor.as_history_string()).bind(serde_json::json!({"schema_version":1,"delay_ms":delay_ms})).bind(now).execute(&mut *tx).await?;
             }
             RetryDecision::Park { delay_ms, reason } => {
                 sqlx::query(
                     "UPDATE olympus.step SET status_reason=$2,finished_at=NULL WHERE id=$1",
                 )
-                .bind(step.id)
+                .bind(step.id.as_uuid())
                 .bind(reason)
                 .execute(&mut *tx)
                 .await?;
-                sqlx::query("UPDATE olympus.run SET status='blocked',status_reason=$2,updated_at=$3 WHERE id=$1").bind(step.run_id).bind(reason).bind(now).execute(&mut *tx).await?;
+                sqlx::query("UPDATE olympus.run SET status='blocked',status_reason=$2,updated_at=$3 WHERE id=$1").bind(step.run_id.as_uuid()).bind(reason).bind(now).execute(&mut *tx).await?;
                 let kind = if *reason == "auth_expired" {
                     "auth_expired"
                 } else {
                     "quota_parked"
                 };
-                sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,$6,'warning',$6,$7)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(kind).bind(now).execute(&mut *tx).await?;
+                sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,$6,'warning',$6,$7)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(attempt.as_uuid()).bind(kind).bind(now).execute(&mut *tx).await?;
                 if let Some(delay_ms) = delay_ms {
-                    sqlx::query("INSERT INTO olympus.timer (id,project_id,run_id,step_id,kind,due_at,created_at) VALUES ($1,$2,$3,$4,'retry',$5,$6)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(now + chrono::Duration::milliseconds(*delay_ms)).bind(now).execute(&mut *tx).await?;
+                    sqlx::query("INSERT INTO olympus.timer (id,project_id,run_id,step_id,kind,due_at,created_at) VALUES ($1,$2,$3,$4,'retry',$5,$6)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(now + chrono::Duration::milliseconds(*delay_ms)).bind(now).execute(&mut *tx).await?;
                 }
             }
             RetryDecision::Fail => {
@@ -321,7 +323,7 @@ async fn execute_once(
                     }
                 ) && step.attempt_count >= step.max_attempts
                 {
-                    sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,'attempt_ceiling','blocking','attempt_ceiling',$6)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id).bind(attempt).bind(now).execute(&mut *tx).await?;
+                    sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,'attempt_ceiling','blocking','attempt_ceiling',$6)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(attempt.as_uuid()).bind(now).execute(&mut *tx).await?;
                 }
             }
         }
@@ -361,13 +363,13 @@ async fn execute_once(
         let remaining: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM olympus.step WHERE run_id=$1 AND status='claimed')",
         )
-        .bind(step.run_id)
+        .bind(step.run_id.as_uuid())
         .fetch_one(&mut *tx)
         .await?;
         if !remaining {
             unblocked.run_status = crate::domain::status::RunStatus::Cancelled;
-            sqlx::query("UPDATE olympus.run SET status='cancelled',finished_at=$2,updated_at=$2 WHERE id=$1").bind(step.run_id).bind(now).execute(&mut *tx).await?;
-            sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,'workflow.run.cancelled',1,'cancelling','cancelled',$4,'{}',$5)").bind(new_id()).bind(step.project_id).bind(step.run_id).bind(actor.as_history_string()).bind(now).execute(&mut *tx).await?;
+            sqlx::query("UPDATE olympus.run SET status='cancelled',finished_at=$2,updated_at=$2 WHERE id=$1").bind(step.run_id.as_uuid()).bind(now).execute(&mut *tx).await?;
+            sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,'workflow.run.cancelled',1,'cancelling','cancelled',$4,'{}',$5)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(actor.as_history_string()).bind(now).execute(&mut *tx).await?;
         }
     }
     if matches!(

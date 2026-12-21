@@ -164,12 +164,12 @@ pub async fn claim_next(
     let node_kind = serde_json::from_value(serde_json::Value::String(kind))
         .map_err(|e| ClaimError::InvalidConfig(e.to_string()))?;
     let iteration = row.try_get("iteration")?;
-    let updated = sqlx::query("UPDATE olympus.step SET status = 'claimed', fencing_token = fencing_token + 1, lease_owner = $2, lease_expires_at = $3, attempt_count = attempt_count + 1, updated_at = $4 WHERE id = $1 RETURNING fencing_token, attempt_count").bind(step_id).bind(worker_id).bind(expires).bind(now).fetch_one(&mut *tx).await?;
+    let updated = sqlx::query("UPDATE olympus.step SET status = 'claimed', fencing_token = fencing_token + 1, lease_owner = $2, lease_expires_at = $3, attempt_count = attempt_count + 1, updated_at = $4 WHERE id = $1 RETURNING fencing_token, attempt_count").bind(step_id.as_uuid()).bind(worker_id).bind(expires).bind(now).fetch_one(&mut *tx).await?;
     let fencing_token: i64 = updated.try_get("fencing_token")?;
     let attempt_no: i32 = updated.try_get("attempt_count")?;
     let attempt_id = AttemptId(new_id());
-    sqlx::query("INSERT INTO olympus.attempt (id, project_id, run_id, step_id, attempt_no, iteration, fencing_token, worker_id, status, started_at, lease_expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'started',$9,$10)").bind(attempt_id).bind(project_id).bind(run_id).bind(step_id).bind(attempt_no).bind(iteration).bind(fencing_token).bind(worker_id).bind(now).bind(expires).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO olympus.execution_history (id, project_id, run_id, step_id, attempt_id, event_name, schema_version, from_status, to_status, actor, payload, occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.claimed',1,'ready','claimed',$6,$7,$8)").bind(new_id()).bind(project_id).bind(run_id).bind(step_id).bind(attempt_id).bind(format!("orchestrator:{worker_id}")).bind(serde_json::json!({"schema_version":1,"fencing_token":fencing_token,"attempt_no":attempt_no,"lease_expires_at":expires})).bind(now).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.attempt (id, project_id, run_id, step_id, attempt_no, iteration, fencing_token, worker_id, status, started_at, lease_expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'started',$9,$10)").bind(attempt_id.as_uuid()).bind(project_id.as_uuid()).bind(run_id.as_uuid()).bind(step_id.as_uuid()).bind(attempt_no).bind(iteration).bind(fencing_token).bind(worker_id).bind(now).bind(expires).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.execution_history (id, project_id, run_id, step_id, attempt_id, event_name, schema_version, from_status, to_status, actor, payload, occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.claimed',1,'ready','claimed',$6,$7,$8)").bind(new_id()).bind(project_id.as_uuid()).bind(run_id.as_uuid()).bind(step_id.as_uuid()).bind(attempt_id.as_uuid()).bind(format!("orchestrator:{worker_id}")).bind(serde_json::json!({"schema_version":1,"fencing_token":fencing_token,"attempt_no":attempt_no,"lease_expires_at":expires})).bind(now).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Some(Claim {
         step_id,
@@ -195,7 +195,7 @@ pub struct HeartbeatOutcome {
 async fn stale(conn: &mut sqlx::PgConnection, claim: &ClaimRef) -> Result<ClaimError, ClaimError> {
     let token =
         sqlx::query_scalar::<_, i64>("SELECT fencing_token FROM olympus.step WHERE id = $1")
-            .bind(claim.step_id)
+            .bind(claim.step_id.as_uuid())
             .fetch_optional(conn)
             .await?;
     Ok(ClaimError::Stale {
@@ -220,7 +220,7 @@ pub async fn heartbeat(
         .execute(&mut *tx)
         .await?;
     let row = sqlx::query("SELECT fencing_token, status::text AS status, lease_expires_at FROM olympus.step WHERE id = $1 FOR UPDATE")
-        .bind(claim.step_id).fetch_optional(&mut *tx).await?;
+        .bind(claim.step_id.as_uuid()).fetch_optional(&mut *tx).await?;
     let Some(row) = row else {
         return Err(ClaimError::Stale {
             current_token: None,
@@ -238,14 +238,14 @@ pub async fn heartbeat(
         return Err(ClaimError::LeaseExpired);
     }
     sqlx::query("UPDATE olympus.step SET lease_expires_at = $2, updated_at = $3 WHERE id = $1")
-        .bind(claim.step_id)
+        .bind(claim.step_id.as_uuid())
         .bind(expires)
         .bind(now)
         .execute(&mut *tx)
         .await?;
     sqlx::query("UPDATE olympus.attempt SET lease_expires_at = $3 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started'")
-        .bind(claim.step_id).bind(claim.fencing_token).bind(expires).execute(&mut *tx).await?;
-    let cancel_requested: bool = sqlx::query_scalar("SELECT r.status = 'cancelling' FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id WHERE s.id=$1").bind(claim.step_id).fetch_one(&mut *tx).await?;
+        .bind(claim.step_id.as_uuid()).bind(claim.fencing_token).bind(expires).execute(&mut *tx).await?;
+    let cancel_requested: bool = sqlx::query_scalar("SELECT r.status = 'cancelling' FROM olympus.run r JOIN olympus.step s ON s.run_id=r.id WHERE s.id=$1").bind(claim.step_id.as_uuid()).fetch_one(&mut *tx).await?;
     tx.commit().await?;
     Ok(HeartbeatOutcome {
         cancel_requested,
@@ -260,7 +260,7 @@ pub async fn require_current(
     let row = sqlx::query(
         "SELECT fencing_token, status::text AS status FROM olympus.step WHERE id = $1 FOR UPDATE",
     )
-    .bind(claim.step_id)
+    .bind(claim.step_id.as_uuid())
     .fetch_optional(&mut *conn)
     .await?;
     match row {
@@ -302,12 +302,12 @@ pub async fn finish_claim(
     use sqlx::Connection;
     let mut tx = conn.begin().await?;
     let updated = sqlx::query("UPDATE olympus.step SET status = $3::olympus.step_status, finished_at = $4, updated_at = $4, lease_owner = NULL, lease_expires_at = NULL WHERE id = $1 AND fencing_token = $2 AND status = 'claimed'")
-        .bind(claim.step_id).bind(claim.fencing_token).bind(step_status).bind(now).execute(&mut *tx).await?;
+        .bind(claim.step_id.as_uuid()).bind(claim.fencing_token).bind(step_status).bind(now).execute(&mut *tx).await?;
     if updated.rows_affected() == 0 {
         return Err(stale(&mut tx, claim).await?);
     }
     sqlx::query("UPDATE olympus.attempt SET status = $3::olympus.attempt_status, finished_at = $4 WHERE step_id = $1 AND fencing_token = $2 AND status = 'started'")
-        .bind(claim.step_id).bind(claim.fencing_token).bind(attempt_status).bind(now).execute(&mut *tx).await?;
+        .bind(claim.step_id.as_uuid()).bind(claim.fencing_token).bind(attempt_status).bind(now).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -347,14 +347,14 @@ pub async fn reclaim_expired(
         let token: i64 = row.try_get("fencing_token")?;
         let ceiling =
             row.try_get::<i32, _>("attempt_count")? >= row.try_get::<i32, _>("max_attempts")?;
-        let attempt_id: Option<uuid::Uuid> = sqlx::query_scalar("UPDATE olympus.attempt SET status='abandoned',finished_at=$3 WHERE step_id=$1 AND fencing_token=$2 AND status='started' RETURNING id").bind(step_id).bind(token).bind(now).fetch_optional(&mut *tx).await?;
+        let attempt_id: Option<uuid::Uuid> = sqlx::query_scalar("UPDATE olympus.attempt SET status='abandoned',finished_at=$3 WHERE step_id=$1 AND fencing_token=$2 AND status='started' RETURNING id").bind(step_id.as_uuid()).bind(token).bind(now).fetch_optional(&mut *tx).await?;
         let status = if ceiling { "failed" } else { "ready" };
-        sqlx::query("UPDATE olympus.step SET status=$3::olympus.step_status,available_at=$2,lease_owner=NULL,lease_expires_at=NULL,updated_at=$2,finished_at=CASE WHEN $3='failed' THEN $2 ELSE NULL END WHERE id=$1").bind(step_id).bind(now).bind(status).execute(&mut *tx).await?;
+        sqlx::query("UPDATE olympus.step SET status=$3::olympus.step_status,available_at=$2,lease_owner=NULL,lease_expires_at=NULL,updated_at=$2,finished_at=CASE WHEN $3='failed' THEN $2 ELSE NULL END WHERE id=$1").bind(step_id.as_uuid()).bind(now).bind(status).execute(&mut *tx).await?;
         if ceiling {
-            sqlx::query("UPDATE olympus.run SET status='failed',status_reason='attempt_ceiling',updated_at=$2,finished_at=$2 WHERE id=$1").bind(run_id).bind(now).execute(&mut *tx).await?;
-            sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,'attempt_ceiling','blocking','attempt_ceiling',$6)").bind(new_id()).bind(project_id).bind(run_id).bind(step_id).bind(attempt_id).bind(now).execute(&mut *tx).await?;
+            sqlx::query("UPDATE olympus.run SET status='failed',status_reason='attempt_ceiling',updated_at=$2,finished_at=$2 WHERE id=$1").bind(run_id.as_uuid()).bind(now).execute(&mut *tx).await?;
+            sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,'attempt_ceiling','blocking','attempt_ceiling',$6)").bind(new_id()).bind(project_id.as_uuid()).bind(run_id.as_uuid()).bind(step_id.as_uuid()).bind(attempt_id).bind(now).execute(&mut *tx).await?;
         }
-        sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,cause,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.lease_expired',1,'claimed',$6,'lease_expired',$7,$8,$9)").bind(new_id()).bind(project_id).bind(run_id).bind(step_id).bind(attempt_id).bind(status).bind(format!("orchestrator:{worker_id}")).bind(serde_json::json!({"schema_version":1,"fencing_token":token})).bind(now).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,from_status,to_status,cause,actor,payload,occurred_at) VALUES ($1,$2,$3,$4,$5,'workflow.step.lease_expired',1,'claimed',$6,'lease_expired',$7,$8,$9)").bind(new_id()).bind(project_id.as_uuid()).bind(run_id.as_uuid()).bind(step_id.as_uuid()).bind(attempt_id).bind(status).bind(format!("orchestrator:{worker_id}")).bind(serde_json::json!({"schema_version":1,"fencing_token":token})).bind(now).execute(&mut *tx).await?;
         reclaimed.push(step_id);
     }
     tx.commit().await?;

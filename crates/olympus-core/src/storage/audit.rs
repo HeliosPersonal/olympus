@@ -19,7 +19,7 @@ pub struct NewAudit {
 pub async fn append(conn: &mut PgConnection, ev: &NewAudit) -> Result<AuditId, StorageError> {
     let id = new_id();
     sqlx::query("INSERT INTO olympus.audit_event (id, project_id, actor, event_name, schema_version, payload, occurred_at) VALUES ($1,$2,$3,$4,1,$5,$6)")
-        .bind(id).bind(ev.project_id).bind(ev.actor.as_history_string()).bind(ev.event_name).bind(&ev.payload).bind(ev.occurred_at).execute(conn).await?;
+        .bind(id).bind(ev.project_id.map(|id| id.as_uuid())).bind(ev.actor.as_history_string()).bind(ev.event_name).bind(&ev.payload).bind(ev.occurred_at).execute(conn).await?;
     Ok(id)
 }
 pub async fn write_checkpoint(

@@ -50,7 +50,7 @@ pub async fn resume_parked_run(
     let mut tx = pool.begin().await?;
     let row: Option<(String, Option<String>)> =
         sqlx::query_as("SELECT status::text,status_reason FROM olympus.run WHERE id=$1 FOR UPDATE")
-            .bind(run)
+            .bind(run.as_uuid())
             .fetch_optional(&mut *tx)
             .await?;
     let Some((status, reason)) = row else {
@@ -62,19 +62,19 @@ pub async fn resume_parked_run(
     {
         return Err(RetryError::NotParked);
     }
-    let steps: Vec<crate::ids::StepId> = sqlx::query_scalar("SELECT id FROM olympus.step WHERE run_id=$1 AND status='blocked' AND status_reason IN ('quota_exhausted','auth_expired') ORDER BY id FOR UPDATE").bind(run).fetch_all(&mut *tx).await?;
+    let steps: Vec<crate::ids::StepId> = sqlx::query_scalar("SELECT id FROM olympus.step WHERE run_id=$1 AND status='blocked' AND status_reason IN ('quota_exhausted','auth_expired') ORDER BY id FOR UPDATE").bind(run.as_uuid()).fetch_all(&mut *tx).await?.into_iter().map(crate::ids::StepId::from_uuid).collect();
     for step in steps {
-        sqlx::query("UPDATE olympus.step SET status='ready',status_reason=NULL,available_at=$2,updated_at=$2 WHERE id=$1").bind(step).bind(clock.now()).execute(&mut *tx).await?;
-        sqlx::query("UPDATE olympus.timer SET state='cancelled' WHERE step_id=$1 AND kind='retry' AND state='pending'").bind(step).execute(&mut *tx).await?;
+        sqlx::query("UPDATE olympus.step SET status='ready',status_reason=NULL,available_at=$2,updated_at=$2 WHERE id=$1").bind(step.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
+        sqlx::query("UPDATE olympus.timer SET state='cancelled' WHERE step_id=$1 AND kind='retry' AND state='pending'").bind(step.as_uuid()).execute(&mut *tx).await?;
     }
     sqlx::query(
         "UPDATE olympus.run SET status='running',status_reason=NULL,updated_at=$2 WHERE id=$1",
     )
-    .bind(run)
+    .bind(run.as_uuid())
     .bind(clock.now())
     .execute(&mut *tx)
     .await?;
-    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) SELECT $1,project_id,id,'workflow.run.resumed',1,'blocked','running',$2,'{}',$3 FROM olympus.run WHERE id=$4").bind(crate::ids::new_id()).bind(actor.as_history_string()).bind(clock.now()).bind(run).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) SELECT $1,project_id,id,'workflow.run.resumed',1,'blocked','running',$2,'{}',$3 FROM olympus.run WHERE id=$4").bind(crate::ids::new_id()).bind(actor.as_history_string()).bind(clock.now()).bind(run.as_uuid()).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }

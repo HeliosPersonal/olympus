@@ -41,11 +41,11 @@ pub async fn reserve(
 ) -> Result<OperationRow, OperationError> {
     let key = format!("{}:{}:{}", step.run_id, step.node_key, step.iteration);
     sqlx::query("INSERT INTO olympus.operation (id, project_id, run_id, step_id, operation_key, kind, request, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) ON CONFLICT (project_id, operation_key) DO NOTHING")
-        .bind(new_id()).bind(step.project_id).bind(step.run_id).bind(step.id)
+        .bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid())
         .bind(&key).bind(kind).bind(request).bind(clock.now())
         .execute(&mut *conn).await?;
     let row = sqlx::query("SELECT id, operation_key, kind, state, request, result FROM olympus.operation WHERE project_id = $1 AND operation_key = $2")
-        .bind(step.project_id).bind(&key).fetch_one(&mut *conn).await?;
+        .bind(step.project_id.as_uuid()).bind(&key).fetch_one(&mut *conn).await?;
     Ok(OperationRow {
         id: row.try_get("id")?,
         operation_key: row.try_get("operation_key")?,
