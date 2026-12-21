@@ -24,6 +24,9 @@ pub enum ItemSpanError {
 }
 pub(super) fn span_bytes(text: &str, span: proc_macro2::Span) -> Option<ByteSpan> {
     fn offset(text: &str, pos: proc_macro2::LineColumn) -> Option<usize> {
+        if pos.line == 0 {
+            return None;
+        }
         let mut start = 0;
         for _ in 1..pos.line {
             start += text.get(start..)?.find('\n')? + 1;
@@ -84,7 +87,7 @@ pub fn extract_movable_item(source: &str, finding: ByteSpan) -> Result<ByteSpan,
         fn visit_item(&mut self, item: &'ast syn::Item) {
             if self.depth > 0
                 && span_bytes(self.source, item.span())
-                    .is_some_and(|s| s.start <= self.finding.start && s.end >= self.finding.end)
+                    .is_none_or(|s| s.start <= self.finding.start && s.end >= self.finding.end)
             {
                 self.found = true;
             }
@@ -104,27 +107,30 @@ pub fn extract_movable_item(source: &str, finding: ByteSpan) -> Result<ByteSpan,
         return Err(ItemSpanError::UnsupportedItem);
     }
     let mut candidates = Vec::new();
-    let mut add = |span: proc_macro2::Span, attrs: &[syn::Attribute]| {
-        if let Some(mut b) = span_bytes(source, span) {
-            if let Some(first) = attrs.first().and_then(|a| span_bytes(source, a.span())) {
-                b.start = first.start.min(b.start);
-            }
-            if b.start <= finding.start && b.end >= finding.end {
-                candidates.push(b);
-            }
+    let mut add = |span: proc_macro2::Span,
+                   attrs: &[syn::Attribute]|
+     -> Result<(), ItemSpanError> {
+        let mut b = span_bytes(source, span).ok_or(ItemSpanError::UnsupportedItem)?;
+        if let Some(first) = attrs.first() {
+            let first = span_bytes(source, first.span()).ok_or(ItemSpanError::UnsupportedItem)?;
+            b.start = first.start.min(b.start);
         }
+        if b.start <= finding.start && b.end >= finding.end {
+            candidates.push(b);
+        }
+        Ok(())
     };
     for item in &file.items {
         match item {
-            syn::Item::Fn(x) => add(x.span(), &x.attrs),
-            syn::Item::Struct(x) => add(x.span(), &x.attrs),
+            syn::Item::Fn(x) => add(x.span(), &x.attrs)?,
+            syn::Item::Struct(x) => add(x.span(), &x.attrs)?,
             syn::Item::Enum(x) => {
-                add(x.span(), &x.attrs);
+                add(x.span(), &x.attrs)?;
                 for variant in &x.variants {
-                    add(variant.span(), &variant.attrs);
+                    add(variant.span(), &variant.attrs)?;
                 }
             }
-            syn::Item::Impl(x) => add(x.span(), &x.attrs),
+            syn::Item::Impl(x) => add(x.span(), &x.attrs)?,
             _ => {}
         }
     }
