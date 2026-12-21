@@ -690,7 +690,7 @@ fn pull_request_paths_cover_their_workflow_inputs() {
 #[test]
 fn rust_cache_is_saved_only_on_main() {
     let text = read_text(".github/workflows/rust.yml");
-    assert_eq!(text.matches("Swatinem/rust-cache@").count(), 4);
+    assert_eq!(text.matches("Swatinem/rust-cache@").count(), 3);
     let jobs = [
         ("format", "lint", ""),
         ("lint", "build", "check"),
