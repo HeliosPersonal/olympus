@@ -2,6 +2,8 @@ name: Workflow files
 
 on:
   pull_request:
+    paths:
+      - .github/**
   push:
     branches: [main]
 
