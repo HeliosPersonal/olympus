@@ -88,7 +88,7 @@ async fn seed(db: &TestDb, source: &PvcStore) -> Vec<Seeded> {
         .expect("fixed test timestamp");
     let step = insert_ready_steps(db, 1, now).await[0];
     let row = sqlx::query("SELECT project_id, run_id FROM olympus.step WHERE id = $1")
-        .bind(step)
+        .bind(step.as_uuid())
         .fetch_one(&db.admin)
         .await
         .expect("step row for run scope");

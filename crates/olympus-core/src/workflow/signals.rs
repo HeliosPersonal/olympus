@@ -248,13 +248,12 @@ pub async fn record_signal(
         None
     };
     if let Some(reason) = rejection {
-        let project: Option<ProjectId> =
+        let project: Option<uuid::Uuid> =
             sqlx::query_scalar("SELECT id FROM olympus.project WHERE id=$1")
                 .bind(sig.project_id.as_uuid())
                 .fetch_optional(&mut *tx)
-                .await?
-                .map(ProjectId::from_uuid);
-        sqlx::query("INSERT INTO olympus.audit_event (id,project_id,actor,event_name,schema_version,payload,occurred_at) VALUES ($1,$2,$3,'signal.signal.rejected',1,$4,$5)").bind(new_id()).bind(project.map(|id| id.as_uuid())).bind(sig.source.as_history_string()).bind(serde_json::json!({"schema_version":1,"reason":reason,"run_id":sig.run_id,"node_key":sig.node_key,"correlation_id":sig.correlation_id})).bind(clock.now()).execute(&mut *tx).await?;
+                .await?;
+        sqlx::query("INSERT INTO olympus.audit_event (id,project_id,actor,event_name,schema_version,payload,occurred_at) VALUES ($1,$2,$3,'signal.signal.rejected',1,$4,$5)").bind(new_id()).bind(project).bind(sig.source.as_history_string()).bind(serde_json::json!({"schema_version":1,"reason":reason,"run_id":sig.run_id,"node_key":sig.node_key,"correlation_id":sig.correlation_id})).bind(clock.now()).execute(&mut *tx).await?;
         tx.commit().await?;
         return Err(SignalError::Rejected(reason));
     }

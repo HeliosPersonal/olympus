@@ -983,7 +983,7 @@ async fn project_grant_replacement_revokes_and_restores_without_delete() {
     sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ('00000000-0000-0000-0000-000000000003', 'https://issuer.example', 'observer', 'Observer', 'observer')")
         .execute(&db.app).await.expect("test fixture must be valid");
     sqlx::query("INSERT INTO project_grant (member_id, project_id) VALUES ('00000000-0000-0000-0000-000000000003', $1)")
-        .bind(a).execute(&db.app).await.expect("test fixture must be valid");
+        .bind(a.as_uuid()).execute(&db.app).await.expect("test fixture must be valid");
     for (selected, removed) in [(b, a), (a, b)] {
         let response = router
             .clone()
@@ -1006,9 +1006,9 @@ async fn project_grant_replacement_revokes_and_restores_without_delete() {
             .expect("test fixture must be valid");
         assert!(response.status().is_success(), "{}", response.status());
         let active: bool = sqlx::query_scalar("SELECT revoked_at IS NULL FROM project_grant WHERE member_id = '00000000-0000-0000-0000-000000000003' AND project_id = $1")
-            .bind(selected).fetch_one(&db.app).await.expect("test fixture must be valid");
+            .bind(selected.as_uuid()).fetch_one(&db.app).await.expect("test fixture must be valid");
         let revoked: bool = sqlx::query_scalar("SELECT revoked_at IS NOT NULL FROM project_grant WHERE member_id = '00000000-0000-0000-0000-000000000003' AND project_id = $1")
-            .bind(removed).fetch_one(&db.app).await.expect("test fixture must be valid");
+            .bind(removed.as_uuid()).fetch_one(&db.app).await.expect("test fixture must be valid");
         assert!(active && revoked);
     }
 }
@@ -1137,7 +1137,7 @@ async fn cross_project_run_read_is_denied() {
         .expect("test fixture must be valid");
     sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ('00000000-0000-0000-0000-000000000003', 'https://issuer.example', 'observer', 'Observer', 'observer')")
         .execute(&db.app).await.expect("test fixture must be valid");
-    sqlx::query("INSERT INTO project_grant (member_id, project_id) VALUES ('00000000-0000-0000-0000-000000000003', $1)").bind(a).execute(&db.app).await.expect("test fixture must be valid");
+    sqlx::query("INSERT INTO project_grant (member_id, project_id) VALUES ('00000000-0000-0000-0000-000000000003', $1)").bind(a.as_uuid()).execute(&db.app).await.expect("test fixture must be valid");
     sqlx::query("UPDATE session SET member_id = '00000000-0000-0000-0000-000000000003'")
         .execute(&db.app)
         .await
@@ -2772,7 +2772,7 @@ async fn agent_heartbeat_succeeds_then_reclaimed_fence_is_stale() {
     assert!(body["lease_expires_at"].is_string());
     assert_eq!(body["cancel_requested"], false);
     sqlx::query("UPDATE olympus.step SET lease_expires_at=now()-interval '1 second' WHERE id=$1")
-        .bind(claim.step_id)
+        .bind(claim.step_id.as_uuid())
         .execute(&db.admin)
         .await
         .unwrap();
