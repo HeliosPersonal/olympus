@@ -1126,7 +1126,7 @@
         "docs/features/rust-architecture/spec.md",
         "docs/implementation-queue.json"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/rust-architecture/tasks/t25.md",
       "dod": "Fail closed on unproved relocations; verification and independent owner review recorded.",
       "agents": [
