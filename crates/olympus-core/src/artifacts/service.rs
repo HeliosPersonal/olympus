@@ -96,28 +96,23 @@ enum Failpoint {
     BeforeInsertCommit,
 }
 
-/// Checks an already percent-decoded artifact name.
-pub fn validate_name(name: &str) -> Result<(), ArtifactError> {
-    let chars = name.chars().count();
-    if chars == 0 || chars > 255 || name.contains(['/', '\\', '\0']) || name == "." || name == ".."
-    {
-        return Err(ArtifactError::InvalidName);
+impl From<olympus_domain::artifacts::validation::ArtifactValidationError> for ArtifactError {
+    fn from(error: olympus_domain::artifacts::validation::ArtifactValidationError) -> Self {
+        match error {
+            olympus_domain::artifacts::validation::ArtifactValidationError::InvalidName => {
+                Self::InvalidName
+            }
+            olympus_domain::artifacts::validation::ArtifactValidationError::InvalidMediaType => {
+                Self::InvalidMediaType
+            }
+        }
     }
-    Ok(())
 }
-
-/// `^[a-z0-9.+-]+/[a-z0-9.+-]+$`
+pub fn validate_name(name: &str) -> Result<(), ArtifactError> {
+    olympus_domain::artifacts::validation::validate_name(name).map_err(Into::into)
+}
 fn validate_media_type(value: &str) -> Result<(), ArtifactError> {
-    let part = |s: &str| {
-        !s.is_empty()
-            && s.bytes().all(|b| {
-                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'+' | b'-')
-            })
-    };
-    match value.split_once('/') {
-        Some((a, b)) if part(a) && part(b) => Ok(()),
-        _ => Err(ArtifactError::InvalidMediaType),
-    }
+    olympus_domain::artifacts::validation::validate_media_type(value).map_err(Into::into)
 }
 
 fn view(row: &PgRow) -> Result<ArtifactView, sqlx::Error> {
