@@ -48,7 +48,7 @@ fn finding_exact_bytes() {
         .unwrap();
     assert_eq!(
         &"use sqlx::Pool;\n"[v.span.unwrap().start..v.span.unwrap().end],
-        "sqlx"
+        "sqlx::Pool"
     );
 }
 #[test]
