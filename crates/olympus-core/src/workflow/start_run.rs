@@ -176,7 +176,7 @@ async fn execute(
         ))
         .execute(&mut *tx)
         .await?;
-    if let Some(row)=sqlx::query("SELECT request_hash,response FROM olympus.request_key WHERE project_id=$1 AND scope='run.start' AND key=$2").bind(c.project_id.as_uuid()).bind(&c.request_key.as_str()).fetch_optional(&mut *tx).await? { let old:Vec<u8>=row.try_get("request_hash")?; if old!=hash{return Err(StartRunError::KeyConflict)} let v:serde_json::Value=row.try_get("response")?; let mut out:StartRunOutput=serde_json::from_value(v).map_err(|e|sqlx::Error::Decode(Box::new(e)))?; out.replayed=true; return Ok(out) }
+    if let Some(row)=sqlx::query("SELECT request_hash,response FROM olympus.request_key WHERE project_id=$1 AND scope='run.start' AND key=$2").bind(c.project_id.as_uuid()).bind(c.request_key.as_str()).fetch_optional(&mut *tx).await? { let old:Vec<u8>=row.try_get("request_hash")?; if old!=hash{return Err(StartRunError::KeyConflict)} let v:serde_json::Value=row.try_get("response")?; let mut out:StartRunOutput=serde_json::from_value(v).map_err(|e|sqlx::Error::Decode(Box::new(e)))?; out.replayed=true; return Ok(out) }
     let task=sqlx::query("SELECT revision, to_jsonb(t) AS snapshot FROM olympus.task t WHERE id=$1 AND project_id=$2 FOR SHARE").bind(c.task_id.as_uuid()).bind(c.project_id.as_uuid()).fetch_optional(&mut *tx).await?.ok_or(StartRunError::TaskNotFound)?;
     let revision: i32 = task.try_get("revision")?;
     if revision != c.expected_task_revision {
@@ -252,7 +252,7 @@ async fn execute(
         steps,
         replayed: false,
     };
-    sqlx::query("INSERT INTO olympus.request_key (project_id,scope,key,request_hash,status_code,response,created_at) VALUES ($1,'run.start',$2,$3,201,$4,$5)").bind(c.project_id.as_uuid()).bind(&c.request_key.as_str()).bind(hash).bind(serde_json::to_value(&out).expect("serializing a known JSON value succeeds")).bind(now).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.request_key (project_id,scope,key,request_hash,status_code,response,created_at) VALUES ($1,'run.start',$2,$3,201,$4,$5)").bind(c.project_id.as_uuid()).bind(c.request_key.as_str()).bind(hash).bind(serde_json::to_value(&out).expect("serializing a known JSON value succeeds")).bind(now).execute(&mut *tx).await?;
     if fail == Some(InternalFailpoint::BeforeCommit) {
         return Err(StartRunError::Injected);
     }
