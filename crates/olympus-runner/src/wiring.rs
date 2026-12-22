@@ -18,21 +18,27 @@ use olympus_domain::{
 use olympus_integrations::agent::{
     ClaudeCodeClient, CommandRunner, DirectoryAgentApi, FsWorkspaceFiles, GitJobWorkspace,
     ProcessRunner, ReplayRunner, TracingSpanSink,
+    http_api::{AttemptScope, HttpAgentApi},
 };
 use olympus_platform::{clock::SystemClock, telemetry};
-use olympus_runner::{EntrypointSettings, JobError, JobPorts, run_job, write_termination};
+use olympus_runner::{
+    EntrypointSettings, JobError, JobPorts, oauth_token, read_envelope, report_error, run_job,
+    write_termination,
+};
 
 const SERVICE: &str = "olympus-runner";
 const TERMINATION_LOG: &str = "/dev/termination-log";
 /// The exit code of a wrong invocation: a configuration failure.
 const CONFIGURATION: u8 = 13;
-const RUN_FLAGS: [&str; 8] = [
+const RUN_FLAGS: [&str; 10] = [
     "--envelope",
     "--workdir",
     "--credentials",
     "--home",
     "--termination-log",
     "--api-dir",
+    "--api-url",
+    "--token-file",
     "--replay",
     "--case",
 ];
@@ -78,18 +84,12 @@ fn runner(flags: &Flags) -> Result<Arc<dyn CommandRunner>, UsageError> {
 }
 
 fn client(
-    flags: &Flags,
+    runner: Arc<dyn CommandRunner>,
     state_dir: PathBuf,
     env: Env,
     clock: SharedClock,
-) -> Result<ClaudeCodeClient, UsageError> {
-    Ok(ClaudeCodeClient::new(
-        runner(flags)?,
-        "claude".to_owned(),
-        state_dir,
-        env,
-        clock,
-    ))
+) -> ClaudeCodeClient {
+    ClaudeCodeClient::new(runner, "claude".to_owned(), state_dir, env, clock)
 }
 
 fn say(mut stream: impl Write, line: &str) {
@@ -97,24 +97,71 @@ fn say(mut stream: impl Write, line: &str) {
     writeln!(stream, "{line}").ok();
 }
 
-fn settings(flags: &Flags, env: &Env) -> Result<EntrypointSettings, UsageError> {
+/// What the arguments of `run` say, with absolute paths.
+struct RunArguments {
+    settings: EntrypointSettings,
+    credentials_dir: PathBuf,
+    home: PathBuf,
+    runner: Arc<dyn CommandRunner>,
+    flags: Flags,
+}
+
+fn run_arguments(args: &[String], env: &Env) -> Result<RunArguments, UsageError> {
+    let flags = flags(args, &RUN_FLAGS)?;
     let path =
         |name: &str, default: &str| absolute(flags.get(name).map_or(default, String::as_str));
     let home = flags
         .get("--home")
         .or_else(|| env.iter().find(|(name, _)| name == "HOME").map(|(_, v)| v))
         .ok_or_else(|| usage("--home is required without HOME"))?;
-    Ok(EntrypointSettings {
-        envelope_path: absolute(
-            flags
-                .get("--envelope")
-                .ok_or_else(|| usage("--envelope is required"))?,
-        )?,
-        workdir: path("--workdir", "/work")?,
+    let envelope = flags
+        .get("--envelope")
+        .ok_or_else(|| usage("--envelope is required"))?;
+    Ok(RunArguments {
+        settings: EntrypointSettings {
+            envelope_path: absolute(envelope)?,
+            workdir: path("--workdir", "/work")?,
+            termination_log: path("--termination-log", TERMINATION_LOG)?,
+        },
         credentials_dir: path("--credentials", "/credentials")?,
         home: absolute(home)?,
-        termination_log: path("--termination-log", TERMINATION_LOG)?,
+        runner: runner(&flags)?,
+        flags,
     })
+}
+
+/// The one agent API that the flags select.
+async fn agent_api(
+    arguments: &RunArguments,
+    registry: &SecretRegistry,
+) -> Result<Arc<dyn AgentApi>, JobError> {
+    let flag = |name: &str| arguments.flags.get(name);
+    match (flag("--api-dir"), flag("--api-url"), flag("--token-file")) {
+        (Some(dir), None, None) => Ok(Arc::new(DirectoryAgentApi {
+            dir: PathBuf::from(dir),
+        })),
+        (None, Some(url), Some(file)) => {
+            let token = tokio::fs::read_to_string(file)
+                .await
+                .map_err(|error| JobError::Io(format!("the token file: {error}")))?;
+            let token = token.trim();
+            if token.is_empty() {
+                return Err(JobError::Credential);
+            }
+            registry.register("agent_token", token);
+            let env = read_envelope(&arguments.settings.envelope_path).await?;
+            let scope = AttemptScope {
+                project_id: env.project_id,
+                run_id: env.run_id,
+                step_id: env.step_id,
+                attempt_id: env.attempt_id,
+            };
+            let api = HttpAgentApi::new(url, token.to_owned(), scope)
+                .map_err(|error| JobError::Io(error.to_string()))?;
+            Ok(Arc::new(api))
+        }
+        _ => Err(JobError::NoAgentApi),
+    }
 }
 
 async fn run_command(args: &[String], env: Env) -> u8 {
@@ -124,20 +171,8 @@ async fn run_command(args: &[String], env: Env) -> u8 {
         .iter()
         .find(|(name, _)| name == "PATH")
         .map(|(_, value)| value.clone());
-    let prepared = flags(args, &RUN_FLAGS).and_then(|flags| {
-        let settings = settings(&flags, &env)?;
-        // The CLI finds its credentials where they were installed.
-        let mut env = env;
-        env.retain(|(name, _)| name != "HOME");
-        env.push((
-            "HOME".to_owned(),
-            settings.home.to_string_lossy().into_owned(),
-        ));
-        let client = client(&flags, settings.workdir.join("state"), env, clock.clone())?;
-        Ok((flags, settings, client))
-    });
-    let (flags, settings, client) = match prepared {
-        Ok(prepared) => prepared,
+    let arguments = match run_arguments(args, &env) {
+        Ok(arguments) => arguments,
         Err(error) => {
             tracing::error!(%error, "invalid arguments");
             let log = args
@@ -149,30 +184,43 @@ async fn run_command(args: &[String], env: Env) -> u8 {
             return CONFIGURATION;
         }
     };
-    // The HTTP agent API arrives with the control-plane routes; until then only a directory.
-    let Some(dir) = flags.get("--api-dir") else {
-        let error = JobError::NoAgentApi;
-        tracing::error!(%error, "the Job cannot run");
-        write_termination(&settings.termination_log, "configuration", None).await;
-        return exit_status(error.exit_code());
-    };
-    let api: Arc<DirectoryAgentApi> = Arc::new(DirectoryAgentApi {
-        dir: PathBuf::from(dir),
-    });
     let registry = Arc::new(SecretRegistry::new());
-    let artifacts: Arc<dyn AgentApi> = api.clone();
+    let redactor = Redactor {
+        registry: registry.clone(),
+    };
+    let prepared = async {
+        let api = agent_api(&arguments, &registry).await?;
+        let token = oauth_token(&arguments.credentials_dir, &registry).await?;
+        Ok((api, token))
+    };
+    let (api, token) = match prepared.await {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            let log = &arguments.settings.termination_log;
+            return exit_status(report_error(log, &redactor, &error).await);
+        }
+    };
+    let RunArguments {
+        settings,
+        home,
+        runner,
+        ..
+    } = arguments;
+    let mut env = env;
+    env.retain(|(name, _)| name != "HOME");
+    env.push(("HOME".to_owned(), home.to_string_lossy().into_owned()));
+    let client =
+        client(runner, settings.workdir.join("state"), env, clock.clone()).with_oauth_token(token);
     let ports = JobPorts {
         execution: ExecutionPorts {
             client: Arc::new(client),
-            redactor: Redactor {
-                registry: registry.clone(),
-            },
+            redactor,
             spans: Arc::new(TracingSpanSink),
-            artifacts: api,
+            artifacts: api.clone(),
             files: Arc::new(FsWorkspaceFiles),
             clock,
         },
-        api: artifacts,
+        api,
         workspace: Arc::new(GitJobWorkspace::default().with_search_path(search_path)),
         registry,
     };
@@ -196,7 +244,12 @@ async fn probe_command(args: &[String], env: Env) -> u8 {
             .map(str::to_owned)
             .collect();
         let workdir = std::env::temp_dir().join(format!("{SERVICE}-{}", std::process::id()));
-        let client = client(&flags, workdir.join("state"), env, Arc::new(SystemClock))?;
+        let client = client(
+            runner(&flags)?,
+            workdir.join("state"),
+            env,
+            Arc::new(SystemClock),
+        );
         Ok((client, candidates, workdir))
     });
     let (client, candidates, workdir) = match prepared {

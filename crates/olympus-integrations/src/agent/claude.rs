@@ -37,6 +37,7 @@ const FIXED_ENV: [(&str, &str); 4] = [
     ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
     ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
 ];
+const OAUTH_TOKEN: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 const TOOL_ORDER: [&str; 6] = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"];
 
 pub struct ClaudeCodeClient {
@@ -140,6 +141,14 @@ impl ClaudeCodeClient {
             env,
             clock,
         }
+    }
+
+    /// The token of the provider account, for every call. The CLI keeps it from the commands it
+    /// starts. A variable of that name on the host is never passed on.
+    pub fn with_oauth_token(mut self, token: Option<String>) -> Self {
+        self.env
+            .extend(token.map(|token| (OAUTH_TOKEN.to_owned(), token)));
+        self
     }
 
     pub(super) fn command(&self, args: Vec<String>, cwd: &Path, stdin: Vec<u8>) -> CommandSpec {

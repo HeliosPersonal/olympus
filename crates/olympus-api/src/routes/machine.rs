@@ -64,7 +64,7 @@ pub async fn ingress_limit(
         ("webhook", 30.0)
     } else if path == "/api/v1/machine/ci-results" {
         ("ci-source", 100.0)
-    } else if path.starts_with("/api/v1/agent/attempts/") && path.ends_with("/heartbeat") {
+    } else if path.starts_with("/api/v1/agent/attempts/") {
         ("attempt-source", 100.0)
     } else {
         return next.run(request).await;

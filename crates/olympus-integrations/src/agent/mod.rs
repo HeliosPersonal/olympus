@@ -4,6 +4,7 @@ mod claude;
 mod directory_api;
 mod failure;
 mod files;
+pub mod http_api;
 mod probe;
 mod process;
 mod replay;

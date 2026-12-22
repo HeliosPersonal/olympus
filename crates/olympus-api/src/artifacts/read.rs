@@ -29,6 +29,15 @@ pub async fn download(
     if !principal.can_read_project(project) {
         return error(StatusCode::NOT_FOUND, "artifact_not_found");
     }
+    send_artifact(&state, project, artifact).await
+}
+
+/// The bytes of an artifact of the project, or the error for it.
+pub(crate) async fn send_artifact(
+    state: &AppState,
+    project: ProjectId,
+    artifact: ArtifactId,
+) -> Response {
     match OpenArtifact::new(state.artifact_catalog.clone(), state.artifacts.clone())
         .execute(project, artifact)
         .await

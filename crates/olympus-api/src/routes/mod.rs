@@ -24,7 +24,8 @@ pub fn route_class(path: &str) -> RouteClass {
         "/api/v1/projects/{project_id}/artifacts" => RouteClass::HumanOrAgentToken,
         "/api/v1/webhooks/github"
         | "/api/v1/machine/ci-results"
-        | "/api/v1/agent/attempts/{attempt_id}/heartbeat" => RouteClass::Machine,
+        | "/api/v1/agent/attempts/{attempt_id}/heartbeat"
+        | "/api/v1/agent/attempts/{attempt_id}/inputs/{artifact_id}" => RouteClass::Machine,
         "/healthz"
         | "/readyz"
         | "/api/v1/auth/session"
@@ -83,6 +84,7 @@ pub fn request_class(request: &axum::extract::Request) -> RouteClass {
 /// Routes owned by this crate. Every path must stay under `/healthz`, `/readyz` or `/api/v1/`.
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(crate::agent::router())
         .merge(crate::artifacts::router())
         .merge(crate::tasks::router())
         .route("/api/v1/auth/session", get(auth::session))

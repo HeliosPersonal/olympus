@@ -9,14 +9,16 @@ use std::{
 
 use async_trait::async_trait;
 use olympus_app::agent::ports::{JobWorkspace, ResultRequest, WorkspaceError};
-use olympus_domain::redact::SecretRegistry;
 use tokio::process::Command;
+
+mod scan;
 
 const TIME_LIMIT: Duration = Duration::from_secs(600);
 const MAX_BUNDLE_BYTES: u64 = 200 * 1024 * 1024;
+const MAX_BLOB_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_CHANGED_BYTES: u64 = 512 * 1024 * 1024;
 /// Where the runner puts the inputs inside the workspace; never part of the result.
 const INPUTS_DIR: &str = ".olympus";
-const GITLINK: &str = "160000";
 
 /// The environment of every command, besides `PATH`.
 const GIT_ENV: [(&str, &str); 9] = [
@@ -42,6 +44,8 @@ const GIT_CONFIG: [&str; 5] = [
 pub struct GitJobWorkspace {
     time_limit: Duration,
     max_bundle_bytes: u64,
+    max_blob_bytes: u64,
+    max_changed_bytes: u64,
     search_path: Option<String>,
 }
 
@@ -57,8 +61,17 @@ impl GitJobWorkspace {
         Self {
             time_limit,
             max_bundle_bytes,
+            max_blob_bytes: MAX_BLOB_BYTES,
+            max_changed_bytes: MAX_CHANGED_BYTES,
             search_path: None,
         }
+    }
+
+    /// Limits each added or changed file and the sum of them.
+    pub fn with_blob_limits(mut self, each: u64, total: u64) -> Self {
+        self.max_blob_bytes = each;
+        self.max_changed_bytes = total;
+        self
     }
 
     /// The `PATH` of the `git` commands.
@@ -106,45 +119,6 @@ impl GitJobWorkspace {
         Ok(String::from_utf8_lossy(&output).trim().to_owned())
     }
 
-    /// Refuses a new gitlink and a registered value in an added or changed path or blob.
-    async fn scan(
-        &self,
-        git_dir: &Path,
-        from: &str,
-        to: &str,
-        registry: &SecretRegistry,
-    ) -> Result<(), WorkspaceError> {
-        let rejected = |what: &str| Err(WorkspaceError::Rejected(what.to_owned()));
-        let mut diff = self.git_in(git_dir);
-        diff.args(["diff-tree", "-r", "-z", "--no-renames", "--no-commit-id"])
-            .args([from, to]);
-        let listing = self.succeed(diff).await?;
-        // `:<old mode> <new mode> <old id> <new id> <status>\0<path>\0`, repeated.
-        let mut fields = listing.split(|byte| *byte == 0);
-        while let (Some(meta), Some(path)) = (fields.next(), fields.next()) {
-            let meta = String::from_utf8_lossy(meta);
-            let mut words = meta.split(' ').skip(1);
-            let (Some(mode), Some(_), Some(id)) = (words.next(), words.next(), words.next()) else {
-                return Err(WorkspaceError::Git("unreadable diff".to_owned()));
-            };
-            if mode == "000000" {
-                continue;
-            }
-            if registry.found_in(path) {
-                return rejected("a path holds a secret");
-            }
-            if mode == GITLINK {
-                return rejected("the result adds a gitlink");
-            }
-            let mut blob = self.git_in(git_dir);
-            blob.args(["cat-file", "blob", id]);
-            if registry.found_in(&self.succeed(blob).await?) {
-                return rejected("a file holds a secret");
-            }
-        }
-        Ok(())
-    }
-
     /// Builds the commit and its bundle inside `git_dir`, a directory that does not exist yet.
     async fn build(
         &self,
@@ -178,7 +152,7 @@ impl GitJobWorkspace {
         self.succeed(read).await?;
         let mut add = in_tree();
         add.args(["add", "--all"]);
-        self.succeed(add).await?;
+        self.succeed(add).await.map_err(refuse_empty_repository)?;
         // Not an ignore rule, which a `.gitignore` of the agent could take back.
         let mut reset = in_tree();
         reset.args(["reset", "--quiet", start, "--", INPUTS_DIR]);
@@ -216,6 +190,16 @@ impl GitJobWorkspace {
             return Err(WorkspaceError::TooLarge("the result bundle".to_owned()));
         }
         Ok(Some((commit, bundle)))
+    }
+}
+
+/// `git add` fails on an embedded repository without commits, which is the agent's doing.
+fn refuse_empty_repository(error: WorkspaceError) -> WorkspaceError {
+    match error {
+        WorkspaceError::Git(message) if message.contains("does not have a commit checked out") => {
+            WorkspaceError::Rejected("the result holds a repository without commits".to_owned())
+        }
+        other => other,
     }
 }
 

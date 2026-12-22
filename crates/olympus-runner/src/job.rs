@@ -1,4 +1,4 @@
-//! One Job: envelope, credentials, workspace, agent run, commit and uploads.
+//! One Job: envelope, workspace, agent run, commit and uploads.
 
 use std::{
     io,
@@ -15,13 +15,11 @@ use olympus_domain::{
         AdapterFailure, AgentResultBody, ConfigProblem, TaskEnvelope, validate_envelope,
     },
     artifacts::validation::validate_name,
-    redact::{SecretRegistry, Surface},
-    workflow::roles::Role,
+    redact::{Redactor, SecretRegistry, Surface},
+    workflow::{roles::Role, step_result::ArtifactRef},
 };
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-use crate::credentials;
 
 const MAX_ENVELOPE_BYTES: u64 = 2 * 1024 * 1024;
 const INPUT_BUNDLE: &str = "workspace.bundle";
@@ -34,8 +32,6 @@ const INPUTS_EXCLUDE: &str = ".olympus/";
 pub struct EntrypointSettings {
     pub envelope_path: PathBuf,
     pub workdir: PathBuf,
-    pub credentials_dir: PathBuf,
-    pub home: PathBuf,
     pub termination_log: PathBuf,
 }
 
@@ -55,6 +51,9 @@ pub enum JobError {
     EnvelopeInvalid(Vec<ConfigProblem>),
     #[error("no agent API is configured")]
     NoAgentApi,
+    /// Says nothing about the value.
+    #[error("a mounted token is not usable")]
+    Credential,
     #[error("download: {0}")]
     Download(String),
     #[error("git: {0}")]
@@ -74,6 +73,7 @@ impl JobError {
             Self::EnvelopeUnreadable(_)
             | Self::EnvelopeInvalid(_)
             | Self::NoAgentApi
+            | Self::Credential
             | Self::HeadMismatch { .. } => 13,
         }
     }
@@ -117,36 +117,40 @@ pub async fn write_termination(path: &Path, failure: &str, reset_at: Option<Stri
     }
 }
 
-/// Runs the Job and returns its exit code.
-pub async fn run_job(settings: &EntrypointSettings, ports: &JobPorts) -> i32 {
-    let redact = |text: &str| ports.execution.redactor.redact(Surface::Transcript, text);
-    let (code, label, reset_at) = match flow(settings, ports).await {
-        Ok(None) => return 0,
-        Ok(Some(failure)) => {
-            let detail = redact(&failure.to_string());
-            tracing::error!(failure = failure.label(), %detail, "the agent attempt failed");
-            let reset_at = match &failure {
-                AdapterFailure::QuotaExhausted { reset_at } => reset_at.map(|at| at.to_rfc3339()),
-                _ => None,
-            };
-            (exit_code(&failure), failure.label(), reset_at)
-        }
-        Err(error) => {
-            tracing::error!(error = %redact(&error.to_string()), "the Job failed");
-            let code = error.exit_code();
-            let label = if code == 1 {
-                "execution"
-            } else {
-                "configuration"
-            };
-            (code, label, None)
-        }
+/// Logs why the Job cannot go on, writes the termination log and returns the exit code.
+pub async fn report_error(log: &Path, redactor: &Redactor, error: &JobError) -> i32 {
+    let detail = redactor.redact(Surface::Transcript, &error.to_string());
+    tracing::error!(error = %detail, "the Job failed");
+    let code = error.exit_code();
+    let label = if code == 1 {
+        "execution"
+    } else {
+        "configuration"
     };
-    write_termination(&settings.termination_log, label, reset_at).await;
+    write_termination(log, label, None).await;
     code
 }
 
-async fn read_envelope(path: &Path) -> Result<TaskEnvelope, JobError> {
+/// Runs the Job and returns its exit code.
+pub async fn run_job(settings: &EntrypointSettings, ports: &JobPorts) -> i32 {
+    let redactor = &ports.execution.redactor;
+    let failure = match flow(settings, ports).await {
+        Ok(None) => return 0,
+        Ok(Some(failure)) => failure,
+        Err(error) => return report_error(&settings.termination_log, redactor, &error).await,
+    };
+    let detail = redactor.redact(Surface::Transcript, &failure.to_string());
+    tracing::error!(failure = failure.label(), %detail, "the agent attempt failed");
+    let reset_at = match &failure {
+        AdapterFailure::QuotaExhausted { reset_at } => reset_at.map(|at| at.to_rfc3339()),
+        _ => None,
+    };
+    write_termination(&settings.termination_log, failure.label(), reset_at).await;
+    exit_code(&failure)
+}
+
+/// Reads an envelope without validating it.
+pub async fn read_envelope(path: &Path) -> Result<TaskEnvelope, JobError> {
     let unreadable = |error: String| JobError::EnvelopeUnreadable(error);
     let mut bytes = Vec::new();
     tokio::fs::File::open(path)
@@ -182,11 +186,12 @@ async fn prepare_repo(
         .download_input(bundle, &downloaded)
         .await
         .map_err(|e| JobError::Download(e.to_string()))?;
-    ports
-        .workspace
-        .clone_bundle(&downloaded, repo, start)
+    let cloned = ports.workspace.clone_bundle(&downloaded, repo, start).await;
+    // The agent could change it, so the result is built from another download.
+    tokio::fs::remove_file(&downloaded)
         .await
-        .map_err(git_error)?;
+        .map_err(io_error)?;
+    cloned.map_err(git_error)?;
     let info = repo.join(".git/info");
     tokio::fs::create_dir_all(&info).await.map_err(io_error)?;
     let mut exclude = tokio::fs::OpenOptions::new()
@@ -244,6 +249,7 @@ async fn upload_work(
     settings: &EntrypointSettings,
     ports: &JobPorts,
     env: &TaskEnvelope,
+    bundle: &ArtifactRef,
     repo: &Path,
     start: &str,
 ) -> Result<Option<AdapterFailure>, JobError> {
@@ -252,15 +258,26 @@ async fn upload_work(
         &format!("olympus: {} iteration {}", env.node_key, env.iteration),
     );
     let out = settings.workdir.join("result.bundle");
+    // The agent cannot know this name.
+    let input = settings
+        .workdir
+        .join(format!("result-input-{}.bundle", uuid::Uuid::now_v7()));
+    ports
+        .api
+        .download_input(bundle, &input)
+        .await
+        .map_err(|e| JobError::Download(e.to_string()))?;
     let request = ResultRequest {
-        input_bundle: &settings.workdir.join(INPUT_BUNDLE),
+        input_bundle: &input,
         tree: repo,
         start,
         message: &message,
         registry: &ports.registry,
         out: &out,
     };
-    match ports.workspace.bundle_result(request).await {
+    let bundled = ports.workspace.bundle_result(request).await;
+    tokio::fs::remove_file(&input).await.map_err(io_error)?;
+    match bundled {
         Ok(None) => {}
         Ok(Some(_)) => {
             let bytes = tokio::fs::read(&out).await.map_err(io_error)?;
@@ -300,9 +317,6 @@ async fn flow(
 ) -> Result<Option<AdapterFailure>, JobError> {
     let env = read_envelope(&settings.envelope_path).await?;
     validate_envelope(&env, ports.execution.clock.now()).map_err(JobError::EnvelopeInvalid)?;
-    credentials::install(&settings.credentials_dir, &settings.home, &ports.registry)
-        .await
-        .map_err(io_error)?;
     let repo = settings.workdir.join("repo");
     let start = env.resume_sha.as_deref().unwrap_or(&env.source_revision);
     prepare_repo(settings, ports, &env, &repo, start).await?;
@@ -318,8 +332,8 @@ async fn flow(
         Err(failure) => return Ok(Some(failure)),
     };
     if matches!(env.role, Role::Developer | Role::Qa)
-        && env.workspace_bundle.is_some()
-        && let Some(failure) = upload_work(settings, ports, &env, &repo, start).await?
+        && let Some(bundle) = &env.workspace_bundle
+        && let Some(failure) = upload_work(settings, ports, &env, bundle, &repo, start).await?
     {
         return Ok(Some(failure));
     }

@@ -1,5 +1,6 @@
 //! Composition of the API ports with PostgreSQL adapters.
 use crate::app::AppState;
+use olympus_app::agent_jobs::ports::JobInputs;
 use olympus_app::artifacts::{ArtifactCatalog, AttemptDirectory, RunDirectory};
 use olympus_app::execution::WorkQueue;
 use olympus_app::identity::IdentityStore;
@@ -10,6 +11,7 @@ use olympus_app::tasks::TaskBoard;
 use olympus_app::webhooks::WebhookLedger;
 use olympus_domain::clock::SharedClock;
 use olympus_postgres::PgPool;
+use olympus_postgres::agent_jobs::PgJobLedger;
 use olympus_postgres::{
     PgArtifactCatalog, PgAttemptDirectory, PgExecution, PgIdentity, PgMemberAdmin, PgPortalReads,
     PgRunCommands, PgRunDirectory, PgTaskBoard, PgWebhookLedger,
@@ -29,6 +31,7 @@ impl AppState {
             artifact_catalog: artifact_catalog(&pool),
             attempt_directory: attempt_directory(&pool),
             run_directory: run_directory(&pool),
+            job_inputs: job_inputs(&pool, clock.clone()),
             clock,
             artifacts: Arc::new(crate::artifacts::UnconfiguredStore),
             artifact_max_bytes: 268_435_456,
@@ -45,6 +48,9 @@ pub fn attempt_directory(pool: &PgPool) -> Arc<dyn AttemptDirectory> {
 }
 pub fn run_directory(pool: &PgPool) -> Arc<dyn RunDirectory> {
     Arc::new(PgRunDirectory::new(pool.clone()))
+}
+pub fn job_inputs(pool: &PgPool, clock: SharedClock) -> Arc<dyn JobInputs> {
+    Arc::new(PgJobLedger::new(pool.clone(), clock))
 }
 pub fn identity(pool: &PgPool) -> Arc<dyn IdentityStore> {
     Arc::new(PgIdentity::new(pool.clone()))
