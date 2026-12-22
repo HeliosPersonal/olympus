@@ -3,18 +3,25 @@
 mod cancel;
 mod queue;
 mod read;
+mod rerun;
 mod shared;
+mod start;
 mod write;
 
 use async_trait::async_trait;
-use olympus_app::tasks::{TaskBoard, TaskError, TaskFilter, TaskView};
+use olympus_app::{
+    runs::StartRunOutput,
+    tasks::{RerunOutcome, RunCancel, StartTask, TaskBoard, TaskError, TaskFilter, TaskView},
+};
 use olympus_domain::{
     clock::SharedClock,
     domain::actor::Actor,
-    ids::{ProjectId, TaskId},
+    ids::{ProjectId, RunId, TaskId},
     tasks::Brief,
 };
 use sqlx::PgPool;
+
+pub(crate) use shared::live_run;
 
 /// Implements [`TaskBoard`] on one pool.
 pub struct PgTaskBoard {
@@ -71,6 +78,30 @@ impl TaskBoard for PgTaskBoard {
         actor: &Actor,
     ) -> Result<TaskView, TaskError> {
         self.cancel_task(project, task, actor).await
+    }
+
+    async fn start(&self, command: StartTask) -> Result<StartRunOutput, TaskError> {
+        self.start_task(command).await
+    }
+
+    async fn cancel_run(
+        &self,
+        project: ProjectId,
+        run: RunId,
+        reason: &str,
+        actor: &Actor,
+    ) -> Result<RunCancel, TaskError> {
+        self.cancel_task_run(project, run, reason, actor).await
+    }
+
+    async fn rerun(
+        &self,
+        project: ProjectId,
+        run: RunId,
+        node_key: &str,
+        actor: &Actor,
+    ) -> Result<RerunOutcome, TaskError> {
+        self.rerun_step(project, run, node_key, actor).await
     }
 
     async fn get(&self, project: ProjectId, task: TaskId) -> Result<Option<TaskView>, TaskError> {

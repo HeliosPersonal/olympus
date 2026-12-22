@@ -92,6 +92,13 @@ pub enum StartRunError {
     StaleWorkflowRevision { current: i32 },
     #[error("key conflict")]
     KeyConflict,
+    #[error("task cancelled")]
+    TaskCancelled,
+    #[error("a run of the task is live")]
+    RunActive { run_id: RunId },
+    /// Only an explicit task start refuses a state.
+    #[error("invalid state: {0}")]
+    InvalidState(&'static str),
     #[error("database unavailable")]
     Unavailable,
     /// The message is the adapter error's own.

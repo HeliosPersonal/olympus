@@ -27,6 +27,9 @@ impl From<start_run::StartRunError> for StartRunError {
             Source::StaleTaskRevision { current } => Self::StaleTaskRevision { current },
             Source::StaleWorkflowRevision { current } => Self::StaleWorkflowRevision { current },
             Source::KeyConflict => Self::KeyConflict,
+            Source::TaskCancelled => Self::TaskCancelled,
+            Source::RunActive { run_id } => Self::RunActive { run_id },
+            Source::InvalidState(state) => Self::InvalidState(state),
             Source::Database(
                 sqlx::Error::PoolTimedOut
                 | sqlx::Error::PoolClosed

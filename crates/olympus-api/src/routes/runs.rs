@@ -133,6 +133,15 @@ pub async fn start(
                 .message("idempotency key conflict")
                 .into_response()
         }
+        Err(StartRunError::TaskCancelled) => ApiError::new(StatusCode::CONFLICT, "task_cancelled")
+            .message("task cancelled")
+            .into_response(),
+        Err(StartRunError::RunActive { run_id }) => {
+            ApiError::new(StatusCode::CONFLICT, "run_already_active")
+                .message("a run of the task is live")
+                .with("run_id", json!(run_id))
+                .into_response()
+        }
         Err(StartRunError::Unavailable) => {
             ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
                 .message("database unavailable")
