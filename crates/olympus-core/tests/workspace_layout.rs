@@ -46,7 +46,10 @@ fn string_array(value: &Value) -> Vec<String> {
         .collect()
 }
 
-const MEMBERS: [&str; 5] = [
+const MEMBERS: [&str; 8] = [
+    "crates/olympus-app",
+    "crates/olympus-postgres",
+    "crates/olympus-blobstore",
     "crates/olympus-domain",
     "crates/olympus-core",
     "crates/olympus-api",
@@ -91,7 +94,7 @@ fn workspace_layout_matches_contract() {
     let members = string_array(at(&root, &["workspace", "members"]).expect("members"));
     assert_eq!(
         members, MEMBERS,
-        "workspace members must be exactly the five crates"
+        "workspace members must be exactly the eight crates"
     );
 
     assert_eq!(str_at(&root, &["workspace", "package", "edition"]), "2024");
