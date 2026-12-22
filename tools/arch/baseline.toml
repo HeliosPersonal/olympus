@@ -366,66 +366,6 @@ count = 6
 
 [[allow]]
 rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/cancel.rs"
-detail = ""
-count = 20
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/operations.rs"
-detail = ""
-count = 7
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/receipts.rs"
-detail = ""
-count = 28
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/retry.rs"
-detail = ""
-count = 8
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/revisions.rs"
-detail = ""
-count = 8
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/seed.rs"
-detail = ""
-count = 5
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/signals.rs"
-detail = ""
-count = 38
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/start_run.rs"
-detail = ""
-count = 13
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/timers.rs"
-detail = ""
-count = 17
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/workflow/transitions.rs"
-detail = ""
-count = 14
-
-[[allow]]
-rule = "src-no-sqlx"
 path = "crates/olympus-orchestrator/src/dispatch/mod.rs"
 detail = ""
 count = 6
@@ -457,24 +397,6 @@ count = 2
 [[allow]]
 rule = "src-test-api-in-prod"
 path = "crates/olympus-core/src/lib.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-test-api-in-prod"
-path = "crates/olympus-core/src/workflow/receipts.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-test-api-in-prod"
-path = "crates/olympus-core/src/workflow/start_run.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-test-api-in-prod"
-path = "crates/olympus-core/src/workflow/timers.rs"
 detail = ""
 count = 1
 

@@ -1591,9 +1591,12 @@ dependencies = [
  "futures",
  "olympus-app",
  "olympus-domain",
+ "serde",
  "serde_json",
+ "sha2 0.11.3",
  "sqlx",
  "thiserror",
+ "tokio",
  "uuid",
 ]
 

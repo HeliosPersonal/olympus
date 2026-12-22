@@ -1,3 +1,4 @@
+pub use super::commit_error::CommitError;
 use super::retry::{RetryDecision, decide_retry};
 use super::transitions::{Settlement, StepRow, mapped_step_status, settle_and_unblock};
 use crate::{
@@ -16,31 +17,6 @@ pub use olympus_domain::workflow::{
     failure::FailureClass,
     step_result::{ArtifactRef, CommitOutcome, StepReceipt, StepResult},
 };
-#[derive(Debug, thiserror::Error)]
-pub enum CommitError {
-    #[error("receipt conflicts with prior result")]
-    Conflict,
-    #[error("invalid result: {0}")]
-    InvalidResult(String),
-    #[error("database: {0}")]
-    Database(#[from] sqlx::Error),
-    #[error("step lock contention exceeded retry limit")]
-    LockContended,
-    #[error("injected failure")]
-    Injected,
-}
-impl From<olympus_domain::workflow::settlement::InvalidStepResult> for CommitError {
-    fn from(value: olympus_domain::workflow::settlement::InvalidStepResult) -> Self {
-        use olympus_domain::workflow::settlement::InvalidStepResult;
-        Self::InvalidResult(
-            match value {
-                InvalidStepResult::GateRequiresVerdict => "gate requires a gate verdict",
-                InvalidStepResult::VerdictRequiresGate => "gate verdict requires a gate node",
-            }
-            .into(),
-        )
-    }
-}
 #[cfg_attr(not(any(test, feature = "testing")), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Failpoint {
