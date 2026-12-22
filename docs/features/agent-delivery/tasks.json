@@ -483,7 +483,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t10.md",
-      "dod": "Run cargo test --workspace and the focused Playwright poc-agent-run specification against disposable services. Record the task, run, attempt and evidence IDs, cross-client comparison and skipped live-provider coverage. Record actual evidence and close after independent review.",
+      "dod": "Run cargo test --workspace and the focused Playwright poc-agent-run specification against disposable services. Record the task, run, attempt and evidence IDs, and skipped live-provider coverage. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -572,7 +572,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t12.md",
-      "dod": "Run candidate_merge against the fake GitHub service: moved head, failed or pending checks, open blocking finding, protected path, lost merge response, merged tree that differs from the verified tree, disabled project and a repeated webhook. Assert one merge, one build dispatch and one pair evidence record. Record actual evidence and close after independent review.",
+      "dod": "Run candidate_merge against the fake GitHub service: moved head, moved base, failed or pending checks, blocking finding of the current and of a superseded verdict, protected path, lost merge response, merged tree that differs from the verified tree, owner merge in a disabled project and a repeated webhook. Assert one merge, one build dispatch and one pair evidence record. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",

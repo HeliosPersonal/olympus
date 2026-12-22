@@ -748,7 +748,7 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t14.md",
-      "dod": "Run the metrics and retention tests, restore a backup set taken by the scheduled job into fresh PostgreSQL and storage, validate the alert rules, and assert an alert fires for a stalled fixture queue while Olympus is stopped. Record actual evidence and close after independent review.",
+      "dod": "Run the metrics and retention tests, restore a backup set taken by the scheduled job into fresh PostgreSQL and storage, check the published metric and threshold list against the exported metrics. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",

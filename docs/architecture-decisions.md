@@ -98,7 +98,12 @@ Rulings under ARCH-37, given by the owner on 2026-12-19:
 Rulings under ARCH-42:
 
 1. **Live agents.** Release 1 runs real Developer and QA agents, as ARCH-12 and ARCH-33 imply. The missing work has cards: agent-delivery T12 (merge and candidate), T13 (project toolchain and checks in a Job) and T14 (runtime composition), and constant-learning-poc T17 (seeding and the first live agent run).
-2. **Automatic merge.** Olympus merges the pull request of a target project without the owner when the exact head SHA has a passing paired verdict and successful required checks, no blocking finding is open and no protected path changed. A protected-path change waits for the owner (ARCH-32). This amends ARCH-23: the GitHub App still pushes only to `olympus/*` and changes `main` only through a pull request merge. A merge prepares a candidate and is never production authority (ARCH-09, ARCH-10 and ARCH-25a hold). Automatic merge stays disabled for Constant Learning until constant-learning-poc T13 proves that a push to `main` cannot reach production.
+2. **Automatic merge.** Olympus merges the pull request of a target project without the owner. This amends ARCH-23. The conditions are:
+   - The head is the composed Developer and QA commit. It has a passing paired verdict and successful required checks, `main` still equals the base that was verified, and no blocking finding was raised against that verdict.
+   - No protected path changed. Such a change waits for the owner (ARCH-32). Each project can add protected paths, and the scripts that build, test or report a release candidate always are.
+   - The App pushes only to `olympus/*`. It may bypass the rule that restricts updates of `main` only through a pull request. A second ruleset, without a bypass for the App, requires the checks and an up-to-date branch.
+   - Code from the merged commit never runs in a CI job that can obtain an OIDC token or post evidence. The owner's merge used to be a human check before that code ran on `main`, so ARCH-10 and ARCH-30 depend on this separation.
+   - A merge prepares a candidate and is never production authority (ARCH-09, ARCH-10 and ARCH-25a hold). It stays disabled for Constant Learning until constant-learning-poc T13 proves that a push to `main` cannot reach production.
 3. **Manifests.** `infrastructure-helios` is the only source of the Kubernetes objects that run Olympus and its agent namespace. The Olympus repository supplies images, their digests and the backup scripts. Olympus still renders the per-attempt Job and its Secret at run time.
 4. **Codex.** The Codex adapter moves out of release 1. This amends ARCH-16 and ARCH-17: the runtime interface stays and Claude Code is its only release 1 adapter. The clients that develop Olympus itself are unaffected.
 5. **Telegram.** Release 1 has a live bot of its own, separate from the alert bot of `telegram-olympus`. It sends notifications and portal links and offers the read commands, pause, resume, cancel, retry, accept and reject. Clarification replies, `/new`, starting a task, quota failover and budget changes stay in the portal. This narrows ARCH-25 and ARCH-34, ruling 2, for release 1. Owner-channel T8 enables the bot.
@@ -107,7 +112,11 @@ Rulings under ARCH-42:
 
 Open as of 2026-12-17, after the rulings of 2026-12-16 from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12):
 
-None. The former open decision on branch protection of `olympus` is settled in ARCH-36, ruling 1.
+| ID | Question | Must precede |
+|---|---|---|
+| ARCH-43 | Which waiting step do the accept and reject buttons of the bot decide? The delivery graph has one `human` step, the production approval, which the bot must not decide. Options: drop both buttons from release 1, or add a brief acceptance step to the graph. Recommended: drop them. | owner-channel/T5 |
+
+The former open decision on branch protection of `olympus` is settled in ARCH-36, ruling 1.
 
 New proposals are added here with the card they must precede.
 

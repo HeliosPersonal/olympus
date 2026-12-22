@@ -239,7 +239,7 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t5.md",
-      "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens and a portal-only request. Assert that only decisions on waiting human steps write a signal and that every other action leaves a bot action row, an audit event and a history entry. Add `/new` and provenance label cases. Record actual evidence and close after independent review.",
+      "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens and a portal-only request. Assert that only decisions on waiting human steps write a signal and that every other action leaves a bot action row, an audit event and a history entry. Add refusals for `/new` and the other portal-only requests, and provenance label cases. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -366,7 +366,7 @@
       "deps": [
         "T7",
         "T6",
-        "constant-learning-poc/T12"
+        "constant-learning-poc/T17"
       ],
       "acs": [
         "AC-08"
