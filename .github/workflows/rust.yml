@@ -20,6 +20,8 @@ on:
       - .github/**
       - images/**
       - tests/fixtures/agent-clients/**
+      - tests/fixtures/github/**
+      - deploy/release/**
       - .dockerignore
   push:
     branches: [main]

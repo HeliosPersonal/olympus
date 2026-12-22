@@ -603,3 +603,79 @@ async fn project_patterns() {
         );
     }
 }
+
+#[tokio::test]
+async fn pull_request_of_another_repository_is_unknown() {
+    let world = World::new().await;
+    let developer = OperationRole::Developer;
+    let head = world.work(developer, &[("src/a.rs", "// a\n")]).await;
+    let grant = world.grant(developer).await;
+    world.push(&grant, "r-push", &head).await;
+    world.open(&grant, "r-open").await;
+    sqlx::query("UPDATE olympus.pull_request SET repository = $1")
+        .bind(OTHER_REPO)
+        .execute(&world.db.admin)
+        .await
+        .expect("move the row to another repository");
+    let stored = calls_stored(&world).await;
+    let mark = world.mark();
+
+    let update = Operation::PrUpdate {
+        number: 7,
+        title: Some("t".to_owned()),
+        body: None,
+    };
+    let request = world.request(&grant, "r-update", update);
+    assert_eq!(
+        world.submit(developer, request).await,
+        Submission::Denied(ToolDenied::PullRequestUnknown)
+    );
+    // The run and role still have a pull request.
+    let request = world.request(&grant, "r-second", pr_open("t", "b"));
+    assert_eq!(
+        world.submit(developer, request).await,
+        Submission::Denied(ToolDenied::PullRequestExists)
+    );
+    assert_eq!(calls_stored(&world).await, stored);
+    world.assert_no_calls_since(mark, "a row of another repository");
+    assert!(
+        world
+            .executor()
+            .execute_next()
+            .await
+            .expect("execute")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn text_with_a_nul_is_denied_and_audited() {
+    let world = World::new().await;
+    let developer = OperationRole::Developer;
+    let grant = world.grant(developer).await;
+    let update = |title: Option<&str>, body: Option<&str>| Operation::PrUpdate {
+        number: 7,
+        title: title.map(str::to_owned),
+        body: body.map(str::to_owned),
+    };
+    let cases = [
+        ("open-title", pr_open("a\0b", "b"), "title"),
+        ("open-body", pr_open("t", "a\0b"), "body"),
+        ("update-title", update(Some("\0"), None), "title"),
+        ("update-body", update(None, Some("b\0")), "body"),
+    ];
+    for (count, (name, operation, field)) in cases.into_iter().enumerate() {
+        let request = world.request(&grant, name, operation);
+        assert_eq!(
+            world.submit(developer, request).await,
+            Submission::Denied(ToolDenied::InvalidRequest(field)),
+            "{name}"
+        );
+        let audits = world.audits(DENIED_EVENT).await;
+        assert_eq!(audits.len(), count + 1, "{name}: one audit row");
+        assert_eq!(audits[count]["reason"], "invalid_request", "{name}");
+    }
+    assert_eq!(calls_stored(&world).await, 0);
+    assert!(world.github.calls().is_empty());
+    assert!(world.github.token_requests().is_empty());
+}

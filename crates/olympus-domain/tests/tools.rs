@@ -875,3 +875,22 @@ fn operation_keys_are_exact() {
         serde_json::to_value(request).expect("serialize")
     );
 }
+
+#[test]
+fn text_with_a_nul_is_invalid() {
+    let cases = [
+        ("title", open("main", "a\0b", "b")),
+        ("title", update(1, Some("\0"), None)),
+        ("body", open("main", "t", "a\0b")),
+        ("body", update(1, None, Some("b\0"))),
+    ];
+    for (field, operation) in cases {
+        let mut case = developer_case();
+        case.request.operation = operation.clone();
+        assert_eq!(
+            decide(&case),
+            Err(ToolDenied::InvalidRequest(field)),
+            "{operation:?}"
+        );
+    }
+}

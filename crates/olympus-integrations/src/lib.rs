@@ -3,6 +3,7 @@
 pub mod agent;
 mod command;
 pub mod git;
+pub mod github;
 pub mod kubernetes;
 pub mod mirror;
 pub mod settings;

@@ -8,6 +8,8 @@ mod authorize;
 mod identity;
 #[path = "scoped_tools/perform.rs"]
 mod perform;
+#[path = "scoped_tools/races.rs"]
+mod races;
 #[path = "scoped_tools/records.rs"]
 mod records;
 #[path = "scoped_tools/support.rs"]
