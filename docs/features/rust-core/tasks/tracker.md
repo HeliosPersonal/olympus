@@ -14,7 +14,7 @@
 | T9 | [Prove Azure Blob compatibility without storing PoC artifacts in Azurite](t9.md) | `olympus` | `fixture-only` | done | [PR #56](https://github.com/HeliosPersonal/olympus/pull/56): 11/11 `blob_compatibility` pass on Azurite 3.35.0, workspace 321 passed, 0 ignored |
 | T10 | [Connect the existing portal task flow to a typed Rust API client](t10.md) | `olympus` | `fixture-only` | done | [PR #57](https://github.com/HeliosPersonal/olympus/pull/57): rust e2e 16/16 (5 runs), `portal_reads` 10/10, workspace 331 passed, 0 ignored |
 | T11 | [Measure 20 active tasks, the shared Job cap and an in-flight upgrade](t11.md) | `olympus` | `fixture-only` | done | [PR #104](https://github.com/HeliosPersonal/olympus/pull/104): Agent job cap, held runs and queue load measured; `cargo xtask check` 621 passed, 0 failed; review approved. |
-| T12 | [Create, prioritise and control tasks](t12.md) | `olympus` | `fixture-only` | in_progress | PR A (rules, storage, use cases) reviewed; PR B (HTTP, portal) follows. |
+| T12 | [Create, prioritise and control tasks](t12.md) | `olympus` | `fixture-only` | done | [PR #107](https://github.com/HeliosPersonal/olympus/pull/107): rules, storage and use cases. PR B (HTTP routes, portal): `task_intake` 12/12, rust e2e 21/21, `cargo xtask check` 683 passed, 0 failed, 0 ignored. |
 | T13 | [Build, version and migrate Olympus safely](t13.md) | `olympus` | `fixture-only` | todo | |
 | T14 | [Monitor, back up and clean up Olympus](t14.md) | `olympus` | `fixture-only` | todo | |
 | T15 | [Show the live run on its workflow graph](t15.md) | `olympus` | `fixture-only` | todo | |
