@@ -1500,6 +1500,7 @@ dependencies = [
  "chrono",
  "futures",
  "olympus-domain",
+ "serde_json",
  "thiserror",
  "tokio",
  "uuid",

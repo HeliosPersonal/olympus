@@ -130,14 +130,13 @@ pub async fn webhook(
         return error(StatusCode::BAD_REQUEST, "invalid_event");
     };
     let hash = Sha256::digest(&body).to_vec();
-    let inserted=sqlx::query("INSERT INTO webhook_delivery(source,delivery_id,event,payload_sha256) VALUES ('github',$1,$2,$3) ON CONFLICT DO NOTHING").bind(delivery).bind(event).bind(hash).execute(&state.pool).await;
-    match inserted {
-        Ok(result) if result.rows_affected() == 1 => (
+    match state.webhooks.record_github(delivery, event, &hash).await {
+        Ok(true) => (
             StatusCode::ACCEPTED,
             Json(serde_json::json!({"status":"accepted"})),
         )
             .into_response(),
-        Ok(_) => Json(serde_json::json!({"status":"duplicate"})).into_response(),
+        Ok(false) => Json(serde_json::json!({"status":"duplicate"})).into_response(),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     }
 }
