@@ -20,10 +20,12 @@ use crate::{
     },
 };
 
-const CASES: [&str; 17] = [
+const CASES: [&str; 20] = [
     "auth_expired",
     "deadline",
     "evicted",
+    "failed_after_exit_zero",
+    "failed_while_creating",
     "failure_target",
     "finishing",
     "image_pull",
@@ -35,6 +37,7 @@ const CASES: [&str; 17] = [
     "no_pod_young",
     "oom",
     "quota",
+    "refused_at_admission",
     "running",
     "succeeded",
     "vanished",
@@ -277,4 +280,37 @@ async fn auth_expiry_parks_the_step() {
     assert_eq!(world.cluster.calls().len(), calls, "no cluster call");
     assert_eq!(world.row(second.attempt_id).await, None);
     assert_eq!(world.audits("agent.account.auth_expired").await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_disabled_account_stays_disabled() {
+    let (world, grants) = World::ready().await;
+    let claim = &world.claims[0][0];
+    let envelope = world.envelope(claim);
+    let play = async {
+        submitted(&world.cluster, claim).await;
+        // The owner takes the account out of use while its Job runs.
+        sqlx::query(
+            "UPDATE olympus.provider_account SET status = 'disabled' WHERE project_id = $1",
+        )
+        .bind(claim.project_id.as_uuid())
+        .execute(&world.db.admin)
+        .await
+        .expect("disable the account");
+        settle(&world.cluster, claim, "auth_expired").await;
+    };
+    let request = request(claim, grants[0], &envelope);
+    let end = run_while(&world.runner(), &request, play).await;
+    assert_eq!(describe(&end), "finished:auth_expired");
+    world
+        .assert_finished(claim.attempt_id, "auth_expired")
+        .await;
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM olympus.provider_account WHERE project_id = $1")
+            .bind(claim.project_id.as_uuid())
+            .fetch_one(&world.db.admin)
+            .await
+            .expect("read the account");
+    assert_eq!(status, "disabled");
+    assert!(world.audits("agent.account.auth_expired").await.is_empty());
 }

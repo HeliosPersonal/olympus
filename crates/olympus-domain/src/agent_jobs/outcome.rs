@@ -135,7 +135,11 @@ pub fn classify(observed: Option<&JobObservation>, now: DateTime<Utc>) -> Option
         Some("ErrImagePull" | "ImagePullBackOff") => now - pod.created_at >= PULL_PATIENCE,
         _ => false,
     };
-    pull_failed.then_some(AttemptOutcome::ImagePullFailed)
+    if pull_failed {
+        return Some(AttemptOutcome::ImagePullFailed);
+    }
+    // A pod that the kubelet refused has no container status, and its Job has ended all the same.
+    failed.then(|| AttemptOutcome::Adapter(AdapterFailure::Execution(SUBJECT.to_owned())))
 }
 
 /// The failure behind an exit code of `olympus-runner`.

@@ -780,3 +780,63 @@ async fn other_tokens_are_refused() {
         [submitted(&world.cluster, claim).await]
     );
 }
+
+/// A 409 without `AlreadyExists` on a create says nothing about the object, so the create is
+/// tried again.
+async fn check_conflict(path: &str) {
+    let (world, grants) = World::ready().await;
+    let claim = &world.claims[0][0];
+    let envelope = world.envelope(claim);
+    let reserved = world
+        .ledger()
+        .reserve(
+            &actor(),
+            &request(claim, grants[0], &envelope),
+            "olympus-agents",
+        )
+        .await;
+    let row = held(reserved.expect("reserve"));
+    let spec = job_spec(&row, claim, &envelope, start());
+    let (cluster, client) = (&world.cluster, world.client());
+
+    cluster.fail("POST", path, 409, 1);
+    let conflict = client.create(&spec).await;
+    assert!(
+        matches!(conflict, Err(ClusterError::Unavailable(_))),
+        "{path}: {conflict:?}"
+    );
+    let calls = cluster.calls();
+    let last = calls.last().expect("a call");
+    assert!(
+        last.is("POST", path) && last.status == 409,
+        "the conflict ends the try, got {last:?}"
+    );
+
+    client.create(&spec).await.expect("the next try");
+    assert_eq!(cluster.jobs().len(), 1);
+    assert_eq!(cluster.secrets().len(), 1);
+
+    // `AlreadyExists` still means that an earlier create arrived.
+    cluster.fail("GET", "/jobs/", 404, 1);
+    client.create(&spec).await.expect("both exist");
+    let statuses: Vec<u16> = cluster
+        .calls()
+        .iter()
+        .rev()
+        .take(4)
+        .map(|c| c.status)
+        .collect();
+    assert_eq!(statuses, [409, 200, 409, 404]);
+    assert_eq!(cluster.jobs().len(), 1);
+    assert_eq!(cluster.secrets().len(), 1);
+}
+
+#[tokio::test]
+async fn a_conflict_on_the_job_is_unavailable() {
+    check_conflict("/jobs").await;
+}
+
+#[tokio::test]
+async fn a_conflict_on_the_attempt_secret_is_unavailable() {
+    check_conflict("/secrets").await;
+}

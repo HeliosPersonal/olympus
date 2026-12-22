@@ -15,6 +15,8 @@ use olympus_app::{
     },
 };
 use olympus_domain::{
+    agent_contract::AdapterFailure,
+    agent_jobs::AttemptOutcome,
     storage::claims::{ClaimConfig, ClaimRef},
     workflow::roles::Role,
 };
@@ -22,11 +24,14 @@ use olympus_integrations::{
     mirror::GitMirror, settings::WorktreeSettings, worktrees::GitWorktrees,
 };
 use olympus_postgres::workflow::role_branch::PgRoleBranches;
-use olympus_testkit::git::{GitDir, temp_git_repo};
+use olympus_testkit::{
+    fixtures::insert_ready_steps,
+    git::{GitDir, temp_git_repo},
+};
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::support::{World, actor, held, job_spec, request, submitted};
+use crate::support::{World, actor, claim_step, held, job_spec, request, start, submitted};
 
 const ORPHAN: &str = "olympus-agent-ffffffffffffffffffffffffffffffff";
 const UNMANAGED: &str = "somebody-elses-job";
@@ -220,4 +225,54 @@ async fn reaper_removes_only_orphans() {
     assert_eq!(report.worktrees_removed, 2);
     assert!(!world.cluster.job_names().contains(&ORPHAN.to_owned()));
     assert!(world.cluster.job_names().contains(&orphans.abandoned));
+}
+
+/// A create that timed out can be stored after the Job was found gone and its row was closed.
+#[tokio::test]
+async fn reaper_removes_a_job_stored_after_its_row_was_closed() {
+    let world = World::bare().await;
+    let mut kept = Vec::new();
+    let mut attempts = Vec::new();
+    for (index, (outcome, removed)) in [
+        (AttemptOutcome::Deleted, true),
+        (AttemptOutcome::ClusterUnavailable, true),
+        (AttemptOutcome::LeaseLost, true),
+        (AttemptOutcome::Rejected, true),
+        // These Jobs ended by themselves and stay until their TTL.
+        (AttemptOutcome::Succeeded, false),
+        (AttemptOutcome::Evicted, false),
+        (AttemptOutcome::Adapter(AdapterFailure::Timeout), false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let step = insert_ready_steps(&world.db, 1, start()).await[0];
+        let claim = claim_step(&world.db, &world.clock, step).await;
+        let grant = world
+            .open(claim.project_id, &format!("closed-{index}"))
+            .await;
+        let name = submit(&world, &claim, grant).await;
+        world
+            .ledger()
+            .finish(&actor(), claim.attempt_id, &outcome)
+            .await
+            .expect("close the row");
+        if !removed {
+            kept.push(name);
+        }
+        attempts.push((claim.attempt_id, outcome.label()));
+    }
+
+    let ledger: Arc<dyn JobLedger> = world.ledger();
+    let cluster: Arc<dyn JobCluster> = world.client();
+    let reaper = JobReaper::new(ledger, cluster, world.clock.clone(), actor());
+    let report = reaper.pass().await;
+    assert_eq!(world.cluster.job_names(), kept);
+    assert_eq!(report.failures, 0);
+    assert_eq!(report.jobs_deleted, 4);
+    assert_eq!(report.jobs_closed, 0, "the rows were closed before");
+    for (attempt, outcome) in attempts {
+        world.assert_finished(attempt, outcome).await;
+    }
+    assert_eq!(reaper.pass().await.jobs_deleted, 0);
 }

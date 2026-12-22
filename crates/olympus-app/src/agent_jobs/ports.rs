@@ -137,7 +137,8 @@ pub trait JobLedger: Send + Sync {
     /// The unfinished rows whose attempt has ended, oldest first.
     async fn abandoned(&self) -> Result<Vec<JobRow>, JobLedgerError>;
 
-    /// The names without a row, in input order.
+    /// The names that no attempt needs, in input order: without a row, or with a row that was
+    /// closed because the Job was gone. A create that timed out may be stored after that.
     async fn unknown_jobs(&self, names: &[String]) -> Result<Vec<String>, JobLedgerError>;
 
     /// The runs that do not exist or finished at `before` or earlier.

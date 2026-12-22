@@ -35,5 +35,9 @@ pub async fn oauth_token(
         return Err(JobError::Credential);
     }
     registry.register("credential", token);
+    // The registry ignores a value that is too short, which would then never be redacted.
+    if !registry.found_in(token.as_bytes()) {
+        return Err(JobError::Credential);
+    }
     Ok(Some(token.to_owned()))
 }

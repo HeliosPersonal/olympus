@@ -324,6 +324,10 @@ fn outcome_table() {
     let reset_message = r#"{"failure":"quota_exhausted","reset_at":"2026-12-14T12:00:00Z"}"#;
     let reset = now() + Duration::hours(2);
     let pull_failed = || Some((ImagePullFailed, "image_pull_failed", Some(Transient)));
+    let execution = || {
+        let failure = AdapterFailure::Execution("agent job".into());
+        Some((Adapter(failure), "execution", Some(Transient)))
+    };
     let missing = || Some((PodMissing, "pod_missing", Some(Transient)));
     let cases: Vec<(&str, Option<JobObservation>, Expected)> = vec![
         (
@@ -398,7 +402,33 @@ fn outcome_table() {
             missing(),
         ),
         ("vanished", None, missing()),
+        // A failed Job is never still running, whatever its pod says.
+        (
+            "refused at admission: a pod without a container status",
+            Some(job(300, backoff(), Some(running(300)))),
+            execution(),
+        ),
+        (
+            "failed while the container is created",
+            Some(job(300, backoff(), Some(waiting(300, "ContainerCreating")))),
+            execution(),
+        ),
+        (
+            "failed after exit 0",
+            Some(job(300, backoff(), Some(done()))),
+            execution(),
+        ),
+        (
+            "failed while a young pod pulls its image",
+            Some(job(119, backoff(), Some(waiting(119, "ErrImagePull")))),
+            execution(),
+        ),
         // Which row wins.
+        (
+            "a failed pull before the fallback",
+            Some(job(120, backoff(), Some(waiting(120, "ErrImagePull")))),
+            pull_failed(),
+        ),
         (
             "complete before the pod",
             Some(job(300, Some(JobCondition::Complete), None)),

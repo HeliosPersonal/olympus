@@ -145,10 +145,11 @@ async fn agent_api(
                 .await
                 .map_err(|error| JobError::Io(format!("the token file: {error}")))?;
             let token = token.trim();
-            if token.is_empty() {
+            registry.register("agent_token", token);
+            // The registry ignores a value that is too short, which would then never be redacted.
+            if !registry.found_in(token.as_bytes()) {
                 return Err(JobError::Credential);
             }
-            registry.register("agent_token", token);
             let env = read_envelope(&arguments.settings.envelope_path).await?;
             let scope = AttemptScope {
                 project_id: env.project_id,

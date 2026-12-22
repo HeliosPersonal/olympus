@@ -79,7 +79,18 @@ impl KubeJobCluster {
             .await?
         {
             Reply::Done(created) => Ok(Created::New(created)),
-            Reply::Refused { status: 409, .. } => Ok(Created::Exists),
+            Reply::Refused {
+                status: 409,
+                reason,
+                ..
+            } => {
+                if reason == "AlreadyExists" {
+                    Ok(Created::Exists)
+                } else {
+                    // The write lost against another one and says nothing about the object.
+                    Err(unavailable(NoAnswer::Status(409)))
+                }
+            }
             Reply::Refused {
                 over_quota: true, ..
             } => Err(ClusterError::Quota),

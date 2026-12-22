@@ -125,7 +125,7 @@ impl PgJobLedger {
         {
             let expired = sqlx::query(
                 "UPDATE olympus.provider_account SET status='auth_expired',updated_at=$2 \
-                 WHERE id=$1 AND status<>'auth_expired'",
+                 WHERE id=$1 AND status='active'",
             )
             .bind(account)
             .bind(now)
@@ -244,12 +244,20 @@ impl JobLedger for PgJobLedger {
     }
 
     async fn unknown_jobs(&self, names: &[String]) -> Result<Vec<String>, JobLedgerError> {
+        let closed_without_a_job = [
+            AttemptOutcome::Deleted,
+            AttemptOutcome::ClusterUnavailable,
+            AttemptOutcome::LeaseLost,
+            AttemptOutcome::Rejected,
+        ]
+        .map(|outcome| outcome.label());
         sqlx::query_scalar(
             "SELECT n.name FROM unnest($1::text[]) WITH ORDINALITY AS n(name,at) \
-             WHERE NOT EXISTS (SELECT 1 FROM olympus.agent_job j WHERE j.job_name=n.name) \
-             ORDER BY n.at",
+             WHERE NOT EXISTS (SELECT 1 FROM olympus.agent_job j WHERE j.job_name=n.name \
+             AND (j.state<>'finished' OR j.outcome<>ALL($2))) ORDER BY n.at",
         )
         .bind(names)
+        .bind(closed_without_a_job)
         .fetch_all(&self.pool)
         .await
         .map_err(ledger)

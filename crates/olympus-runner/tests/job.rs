@@ -609,6 +609,11 @@ async fn job_reads_only_the_oauth_token() {
     let read = oauth_token(mount(&[("oauth-token", &longest)]).path(), &registry).await;
     assert_eq!(read.expect("4096 bytes"), Some(longest));
 
+    let registry = SecretRegistry::new();
+    let read = oauth_token(mount(&[("oauth-token", "fake-8by")]).path(), &registry).await;
+    assert_eq!(read.expect("8 bytes").as_deref(), Some("fake-8by"));
+    assert!(registry.found_in(b"fake-8by"), "redacted from 8 bytes on");
+
     let long = "a".repeat(4_097);
     for (label, content) in [
         ("empty", ""),
@@ -616,6 +621,8 @@ async fn job_reads_only_the_oauth_token() {
         ("4097 bytes", long.as_str()),
         ("two lines", "fake-first-line\nfake-second-line\n"),
         ("a space", "fake-first fake-second"),
+        // The registry would not redact it.
+        ("7 bytes", "fake-7b\n"),
         ("not ASCII", "fake-t\u{f6}ken"),
     ] {
         let registry = SecretRegistry::new();
