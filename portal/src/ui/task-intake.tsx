@@ -1,0 +1,237 @@
+import { Button } from "@heroui/react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, cancelTask, type OlympusClient } from "../api/client.ts";
+import { FIXTURE_SOURCE_REVISION, type TaskReadView, type TaskState } from "../api/types.ts";
+import { tr } from "./i18n.js";
+
+const STATES: [TaskState, string, string][] = [
+  ["draft", "Draft", "Чернетка"],
+  ["backlog", "Backlog", "Беклог"],
+  ["running", "Running", "Виконується"],
+  ["blocked", "Blocked", "Заблоковано"],
+  ["ready_for_release", "Ready for release", "Готово до релізу"],
+  ["done", "Done", "Виконано"],
+  ["cancelled", "Cancelled", "Скасовано"],
+];
+const LIVE = new Set(["running", "blocked", "cancelling"]);
+const DEBOUNCE_MS = 300;
+
+const stateLabel = (state: TaskState) => {
+  const found = STATES.find(([value]) => value === state);
+  return found ? tr(found[1], found[2]) : state;
+};
+const message = (err: unknown) =>
+  err instanceof ApiError ? err.message : tr("Olympus core error", "Помилка Olympus core");
+
+type RowProps = {
+  task: TaskReadView;
+  observer: boolean;
+  busy: boolean;
+  onQueue: (priority: number) => void;
+  onStart: () => void;
+  onCancel: () => void;
+};
+
+function TaskRow({ task, observer, busy, onQueue, onStart, onCancel }: RowProps) {
+  const [priority, setPriority] = useState(task.priority);
+  useEffect(() => setPriority(task.priority), [task.priority]);
+  // A disabled control drops the focus, so a call in flight only marks the controls.
+  const pending = busy ? "true" : undefined;
+  const queueable = task.state === "draft" || task.state === "backlog";
+  const cancellable = task.state !== "cancelled" && !LIVE.has(task.latest_run?.status ?? "");
+  return (
+    <li>
+      <span className="poc-muted">{task.task_key}</span> <span>{task.title}</span>{" "}
+      <span className="poc-tag">{stateLabel(task.state)}</span>{" "}
+      <span className="poc-muted">
+        {tr("priority", "пріоритет")} {task.priority}
+      </span>
+      <div className="poc-row">
+        {queueable && (
+          <>
+            <select
+              aria-label={`${tr("Priority", "Пріоритет")} ${task.task_key}`}
+              value={priority}
+              disabled={observer}
+              aria-disabled={pending}
+              onChange={(e) => setPriority(Number(e.target.value))}
+            >
+              {[1, 2, 3, 4, 5].map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+            <Button className="btn" isDisabled={observer} aria-disabled={pending} onPress={() => onQueue(priority)}>
+              {tr("Queue", "У чергу")} {task.task_key}
+            </Button>
+          </>
+        )}
+        {task.state === "backlog" && (
+          <Button className="btn primary" isDisabled={observer} aria-disabled={pending} onPress={onStart}>
+            {tr("Start", "Почати")} {task.task_key}
+          </Button>
+        )}
+        {cancellable && (
+          <Button className="btn" isDisabled={observer} aria-disabled={pending} onPress={onCancel}>
+            {tr("Cancel", "Скасувати")} {task.task_key}
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+type Props = {
+  client: OlympusClient;
+  projectId: string;
+  observer: boolean;
+  /** The list is read again when any of these changes. */
+  changes: [unknown, unknown];
+  /** Something was written; the screen reloads its tasks and selects the named one. */
+  onChanged: (taskId?: string) => void;
+};
+
+export function TaskIntake({ client, projectId, observer, changes, onChanged }: Props) {
+  const [tasks, setTasks] = useState<TaskReadView[]>([]);
+  const [sentence, setSentence] = useState("");
+  const [state, setState] = useState<TaskState | "">("");
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const startKeys = useRef(new Map<string, string>());
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(search), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    let stale = false;
+    client
+      .listTasks(projectId, { order: "backlog", state: state || undefined, q: q || undefined })
+      .then((found) => {
+        if (stale) return;
+        setTasks(found);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (!stale) setLoadError(message(err));
+      });
+    return () => {
+      stale = true;
+    };
+  }, [client, projectId, state, q, ...changes]);
+
+  async function write(call: () => Promise<string>) {
+    if (observer || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setWriteError(null);
+    try {
+      onChanged(await call());
+    } catch (err) {
+      setWriteError(message(err));
+      // The refusal may come from a list that is out of date.
+      onChanged();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  function create(event: FormEvent) {
+    event.preventDefault();
+    if (!sentence.trim()) return;
+    void write(async () => {
+      const task = await client.createTask(projectId, sentence.trim());
+      setSentence("");
+      return task.id;
+    });
+  }
+
+  // A retry after a lost answer repeats the key, so it cannot start a second run.
+  async function start(task: TaskReadView) {
+    const attempt = `${task.id}:${task.revision}`;
+    const key = startKeys.current.get(attempt) ?? crypto.randomUUID();
+    startKeys.current.set(attempt, key);
+    try {
+      const body = { expected_task_revision: task.revision, source_revision: FIXTURE_SOURCE_REVISION };
+      await client.startTask(projectId, task.id, body, key);
+      startKeys.current.delete(attempt);
+    } catch (err) {
+      if (err instanceof ApiError) startKeys.current.delete(attempt);
+      throw err;
+    }
+    return task.id;
+  }
+
+  return (
+    <div className="poc-panel poc-intake">
+      <h3>{tr("Quick intake", "Швидке додавання")}</h3>
+      <form className="poc-row" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={create}>
+        <input
+          className="poc-grow"
+          aria-label={tr("Task sentence", "Задача одним реченням")}
+          placeholder={tr("Describe the task in one sentence", "Опишіть задачу одним реченням")}
+          maxLength={200}
+          value={sentence}
+          disabled={observer}
+          onChange={(e) => setSentence(e.target.value)}
+        />
+        <Button type="submit" className="btn primary" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
+          {tr("Create draft", "Створити чернетку")}
+        </Button>
+      </form>
+      <div className="poc-row">
+        <select
+          aria-label={tr("State filter", "Фільтр стану")}
+          value={state}
+          onChange={(e) => setState(e.target.value as TaskState | "")}
+        >
+          <option value="">{tr("All", "Усі")}</option>
+          {STATES.map(([value]) => (
+            <option key={value} value={value}>
+              {stateLabel(value)}
+            </option>
+          ))}
+        </select>
+        <input
+          type="search"
+          className="poc-grow"
+          aria-label={tr("Search titles", "Пошук за назвою")}
+          placeholder={tr("Search titles", "Пошук за назвою")}
+          maxLength={100}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      {writeError && <div role="alert">{writeError}</div>}
+      {loadError && <div role="alert">{loadError}</div>}
+      <ul aria-label={tr("Backlog", "Беклог")}>
+        {tasks.map((task) => (
+          <TaskRow
+            key={task.id}
+            task={task}
+            observer={observer}
+            busy={busy}
+            onQueue={(priority) =>
+              void write(async () => (await client.queueTask(projectId, task.id, { priority })).id)
+            }
+            onStart={() => void write(() => start(task))}
+            onCancel={() =>
+              void write(async () => {
+                await cancelTask(client, projectId, task.id);
+                return task.id;
+              })
+            }
+          />
+        ))}
+      </ul>
+      {tasks.length === 0 && !loadError && <p className="poc-muted">{tr("No matching tasks", "Немає задач")}</p>}
+    </div>
+  );
+}

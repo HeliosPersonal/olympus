@@ -9,7 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use olympus_app::runs::{StartRunCommand, StartRunError};
+use olympus_app::runs::{StartRunCommand, StartRunError, StartRunOutput};
 use olympus_domain::{
     domain::actor::Actor,
     ids::{ProjectId, TaskId},
@@ -93,61 +93,69 @@ pub async fn start(
         actor,
     };
     match state.runs.start(cmd).await {
-        Ok(result) => (
-            if result.replayed {
-                StatusCode::OK
-            } else {
-                StatusCode::CREATED
-            },
-            Json(result),
-        )
-            .into_response(),
-        Err(StartRunError::Validation(fields)) => {
+        Ok(result) => started(result),
+        Err(error) => start_failure(error),
+    }
+}
+
+/// `201` for a new run, `200` for a replay.
+pub(crate) fn started(result: StartRunOutput) -> Response {
+    let status = if result.replayed {
+        StatusCode::OK
+    } else {
+        StatusCode::CREATED
+    };
+    (status, Json(result)).into_response()
+}
+
+pub(crate) fn start_failure(error: StartRunError) -> Response {
+    match error {
+        StartRunError::Validation(fields) => {
             ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request")
                 .message("invalid request")
                 .with("fields", json!(fields))
                 .into_response()
         }
-        Err(StartRunError::TaskNotFound) => ApiError::new(StatusCode::NOT_FOUND, "task_not_found")
+        StartRunError::TaskNotFound => ApiError::new(StatusCode::NOT_FOUND, "task_not_found")
             .message("task not found")
             .into_response(),
-        Err(StartRunError::WorkflowNotFound) => {
+        StartRunError::WorkflowNotFound => {
             ApiError::new(StatusCode::NOT_FOUND, "workflow_not_found")
                 .message("workflow not found")
                 .into_response()
         }
-        Err(StartRunError::StaleTaskRevision { current }) => {
+        StartRunError::StaleTaskRevision { current } => {
             ApiError::new(StatusCode::CONFLICT, "stale_task_revision")
                 .message("stale task revision")
                 .with("current_revision", current)
                 .into_response()
         }
-        Err(StartRunError::StaleWorkflowRevision { current }) => {
+        StartRunError::StaleWorkflowRevision { current } => {
             ApiError::new(StatusCode::CONFLICT, "stale_workflow_revision")
                 .message("stale workflow revision")
                 .with("current_revision", current)
                 .into_response()
         }
-        Err(StartRunError::KeyConflict) => {
+        StartRunError::KeyConflict => {
             ApiError::new(StatusCode::CONFLICT, "idempotency_key_conflict")
                 .message("idempotency key conflict")
                 .into_response()
         }
-        Err(StartRunError::TaskCancelled) => ApiError::new(StatusCode::CONFLICT, "task_cancelled")
+        StartRunError::TaskCancelled => ApiError::new(StatusCode::CONFLICT, "task_cancelled")
             .message("task cancelled")
             .into_response(),
-        Err(StartRunError::RunActive { run_id }) => {
+        StartRunError::RunActive { run_id } => {
             ApiError::new(StatusCode::CONFLICT, "run_already_active")
                 .message("a run of the task is live")
                 .with("run_id", json!(run_id))
                 .into_response()
         }
-        Err(StartRunError::Unavailable) => {
+        StartRunError::Unavailable => {
             ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
                 .message("database unavailable")
                 .into_response()
         }
-        Err(_) => ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal")
+        _ => ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal")
             .message("internal error")
             .into_response(),
     }

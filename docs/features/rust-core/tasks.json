@@ -663,6 +663,7 @@
         "crates/olympus-api/src/routes/runs.rs",
         "crates/olympus-api/src/bin/olympus-admin/",
         "crates/olympus-api/tests/task_intake.rs",
+        "crates/olympus-api/tests/task_intake/",
         "crates/olympus-api/tests/admin_register_project.rs",
         "crates/olympus-api/tests/start_run_route.rs",
         "migrations/",
@@ -670,7 +671,7 @@
         "portal/tests/task-intake.spec.js",
         "portal/tests/rust-client.test.js"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t12.md",
       "dod": "Run task_intake PostgreSQL cases for draft, revision during a run, priority order, repeated Start, cancel and rerun from a step, and the task-intake Playwright specification for quick intake and backlog filters. Record actual evidence and close after independent review.",
       "agents": [

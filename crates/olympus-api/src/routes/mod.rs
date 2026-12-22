@@ -9,7 +9,7 @@ mod health;
 pub(crate) mod machine;
 mod members;
 mod reads;
-mod runs;
+pub(crate) mod runs;
 
 /// Authentication boundary applied to each API route.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,7 +37,14 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/members/{member_id}/role"
         | "/api/v1/projects"
         | "/api/v1/projects/{project_id}/tasks"
+        | "/api/v1/projects/{project_id}/tasks/next"
         | "/api/v1/projects/{project_id}/tasks/{task_id}"
+        | "/api/v1/projects/{project_id}/tasks/{task_id}/edit"
+        | "/api/v1/projects/{project_id}/tasks/{task_id}/queue"
+        | "/api/v1/projects/{project_id}/tasks/{task_id}/start"
+        | "/api/v1/projects/{project_id}/tasks/{task_id}/cancel"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/cancel"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/rerun"
         | "/api/v1/projects/{project_id}/runs/{run_id}/attempts"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
@@ -76,6 +83,7 @@ pub fn request_class(request: &axum::extract::Request) -> RouteClass {
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(crate::artifacts::router())
+        .merge(crate::tasks::router())
         .route("/api/v1/auth/session", get(auth::session))
         .route("/api/v1/auth/login", get(auth::login))
         .route("/api/v1/auth/callback", get(auth::callback))
@@ -94,11 +102,6 @@ pub fn router() -> Router<AppState> {
             axum::routing::post(members::change_role),
         )
         .route("/api/v1/projects", get(reads::projects))
-        .route("/api/v1/projects/{project_id}/tasks", get(reads::tasks))
-        .route(
-            "/api/v1/projects/{project_id}/tasks/{task_id}",
-            get(reads::task),
-        )
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}/attempts",
             get(reads::attempts),

@@ -3,11 +3,17 @@ import type {
   ArtifactView,
   AttemptView,
   ProjectSummary,
+  RerunResult,
+  RunCancelResult,
   RunDetail,
   SessionState,
   StartRunBody,
   StartRunResult,
+  TaskEditBody,
+  TaskFilter,
+  TaskQueueBody,
   TaskReadView,
+  TaskStartBody,
 } from "./types.ts";
 
 export class ApiError extends Error {
@@ -35,7 +41,13 @@ export type ClientOptions = { fetchImpl?: typeof fetch; timeoutMs?: number };
 export type OlympusClient = {
   session(): Promise<SessionState>;
   listProjects(): Promise<ProjectSummary[]>;
-  listTasks(projectId: string): Promise<TaskReadView[]>;
+  listTasks(projectId: string, filter?: TaskFilter): Promise<TaskReadView[]>;
+  createTask(projectId: string, title: string): Promise<TaskReadView>;
+  editTask(projectId: string, taskId: string, body: TaskEditBody): Promise<TaskReadView>;
+  queueTask(projectId: string, taskId: string, body: TaskQueueBody): Promise<TaskReadView>;
+  startTask(projectId: string, taskId: string, body: TaskStartBody, idempotencyKey: string): Promise<StartRunResult>;
+  cancelRun(projectId: string, runId: string, reason: string): Promise<RunCancelResult>;
+  rerunFromStep(projectId: string, runId: string, nodeKey: string): Promise<RerunResult>;
   getTask(projectId: string, taskId: string): Promise<TaskReadView>;
   startRun(projectId: string, body: StartRunBody, idempotencyKey: string): Promise<StartRunResult>;
   getRun(projectId: string, runId: string): Promise<RunDetail>;
@@ -45,6 +57,15 @@ export type OlympusClient = {
 };
 
 const enc = encodeURIComponent;
+
+// The client's method set is closed, so the task cancel is a function beside it.
+const taskCancels = new WeakMap<OlympusClient, (projectId: string, taskId: string) => Promise<TaskReadView>>();
+
+export function cancelTask(client: OlympusClient, projectId: string, taskId: string): Promise<TaskReadView> {
+  const cancel = taskCancels.get(client);
+  if (!cancel) return Promise.reject(new Error("not a client of createClient"));
+  return cancel(projectId, taskId);
+}
 
 export function createClient(opts: ClientOptions = {}): OlympusClient {
   const fetchImpl: typeof fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
@@ -102,8 +123,21 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
   }
 
   const project = (id: string) => `/api/v1/projects/${enc(id)}`;
+  const task = (projectId: string, taskId: string) => `${project(projectId)}/tasks/${enc(taskId)}`;
 
-  return {
+  async function post<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
+    if (csrf === null) {
+      const session = await request<SessionState>("/api/v1/auth/session");
+      csrf = session.csrf_token;
+    }
+    return request<T>(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers, "X-CSRF-Token": csrf },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const client: OlympusClient = {
     async session() {
       const result = await request<SessionState>("/api/v1/auth/session");
       csrf = result.csrf_token;
@@ -112,23 +146,36 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
     async listProjects() {
       return (await request<{ projects: ProjectSummary[] }>("/api/v1/projects")).projects;
     },
-    async listTasks(projectId) {
-      return (await request<{ tasks: TaskReadView[] }>(`${project(projectId)}/tasks`)).tasks;
+    async listTasks(projectId, filter = {}) {
+      const query = new URLSearchParams(
+        Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1])),
+      ).toString();
+      const path = `${project(projectId)}/tasks${query && `?${query}`}`;
+      return (await request<{ tasks: TaskReadView[] }>(path)).tasks;
     },
     async getTask(projectId, taskId) {
-      return (await request<{ task: TaskReadView }>(`${project(projectId)}/tasks/${enc(taskId)}`)).task;
+      return (await request<{ task: TaskReadView }>(task(projectId, taskId))).task;
     },
-    async startRun(projectId, body, idempotencyKey) {
-      if (csrf === null) csrf = (await this.session()).csrf_token;
-      return request<StartRunResult>(`${project(projectId)}/runs`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": idempotencyKey,
-          "X-CSRF-Token": csrf,
-        },
-        body: JSON.stringify(body),
-      });
+    async createTask(projectId, title) {
+      return (await post<{ task: TaskReadView }>(`${project(projectId)}/tasks`, { title })).task;
+    },
+    async editTask(projectId, taskId, body) {
+      return (await post<{ task: TaskReadView }>(`${task(projectId, taskId)}/edit`, body)).task;
+    },
+    async queueTask(projectId, taskId, body) {
+      return (await post<{ task: TaskReadView }>(`${task(projectId, taskId)}/queue`, body)).task;
+    },
+    startTask(projectId, taskId, body, idempotencyKey) {
+      return post<StartRunResult>(`${task(projectId, taskId)}/start`, body, { "Idempotency-Key": idempotencyKey });
+    },
+    cancelRun(projectId, runId, reason) {
+      return post<RunCancelResult>(`${project(projectId)}/runs/${enc(runId)}/cancel`, { reason });
+    },
+    rerunFromStep(projectId, runId, nodeKey) {
+      return post<RerunResult>(`${project(projectId)}/runs/${enc(runId)}/rerun`, { node_key: nodeKey });
+    },
+    startRun(projectId, body, idempotencyKey) {
+      return post<StartRunResult>(`${project(projectId)}/runs`, body, { "Idempotency-Key": idempotencyKey });
     },
     getRun(projectId, runId) {
       return request<RunDetail>(`${project(projectId)}/runs/${enc(runId)}`);
@@ -143,4 +190,8 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
       return `${project(projectId)}/artifacts/${enc(artifactId)}`;
     },
   };
+  taskCancels.set(client, async (projectId, taskId) => {
+    return (await post<{ task: TaskReadView }>(`${task(projectId, taskId)}/cancel`, {})).task;
+  });
+  return client;
 }
