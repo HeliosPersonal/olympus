@@ -116,6 +116,8 @@ async fn execution_tables_carry_project_id() {
             "session",
             "login_attempt",
             "webhook_delivery",
+            "capacity",
+            "orchestrator_instance",
         ]
         .contains(table)
         {
@@ -124,6 +126,12 @@ async fn execution_tables_carry_project_id() {
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'olympus' AND table_name = $1 AND column_name = 'project_id' AND data_type = 'uuid' AND is_nullable = 'NO'")
             .bind(table).fetch_one(&db.admin).await.unwrap();
         assert_eq!(count, 1, "{table}");
+    }
+    for table in ["capacity", "orchestrator_instance"] {
+        assert!(MUTABLE_TABLES.contains(&table), "{table} is mutable");
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'olympus' AND table_name = $1 AND column_name = 'project_id'")
+            .bind(table).fetch_one(&db.admin).await.unwrap();
+        assert_eq!(count, 0, "{table} is installation-wide");
     }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'olympus' AND column_name LIKE '%workspace%'")
         .fetch_one(&db.admin).await.unwrap();
