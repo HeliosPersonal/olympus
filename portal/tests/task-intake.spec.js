@@ -361,3 +361,91 @@ test("focus_stays_on_row_control_after_priority_change", async ({ page }) => {
   await expect(items(page).first()).toContainText(title);
   await expect(queue).toBeFocused();
 });
+
+// Answers every task list with the real one padded to `size` entries.
+async function padTaskList(page, size) {
+  await page.route(
+    (url) => /\/projects\/[^/]+\/tasks$/.test(url.pathname),
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const { tasks } = await response.json();
+      const template = tasks.find((task) => !task.latest_run);
+      const padding = Array.from({ length: size - tasks.length }, (_, n) => ({
+        ...template,
+        id: `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`,
+        task_key: `T-${1000 + n}`,
+      }));
+      await route.fulfill({ response, json: { tasks: [...tasks, ...padding] } });
+    },
+  );
+}
+
+const CAP_NOTICE = /Showing the first 100 tasks/;
+
+test("full_task_list_says_there_may_be_more", async ({ page }) => {
+  await padTaskList(page, 100);
+  await openPoc(page);
+  await expect(items(page)).toHaveCount(100);
+  await expect(page.locator(".poc-intake").getByText(CAP_NOTICE)).toBeVisible();
+  // The run panel's task picker is cut at the same size and says so too.
+  await expect(page.locator(".poc-run").getByText(CAP_NOTICE)).toHaveCount(2);
+});
+
+test("shorter_task_list_has_no_cap_notice", async ({ page }) => {
+  await padTaskList(page, 99);
+  await openPoc(page);
+  await expect(items(page)).toHaveCount(99);
+  await expect(page.getByText(CAP_NOTICE)).toHaveCount(0);
+});
+
+test("saved_but_not_reloaded_is_reported", async ({ page }) => {
+  await openPoc(page);
+  await expect(items(page)).toHaveCount(2);
+  const lists = (url) => /\/projects\/[^/]+\/tasks$/.test(url.pathname);
+  const offline = (route) => (route.request().method() === "GET" ? route.abort("connectionreset") : route.fallback());
+  await page.route(lists, offline);
+
+  const created = posted(page, /\/tasks$/);
+  await page.getByRole("textbox", { name: "Task sentence" }).fill("Saved while offline");
+  await button(page, "Create draft").click();
+  expect((await created).status()).toBe(201);
+  const notice = alertWith(page, "Saved, but the list could not be reloaded");
+  await expect(notice).toBeVisible();
+
+  await page.unroute(lists, offline);
+  await page.getByRole("combobox", { name: "State filter" }).selectOption({ label: "Draft" });
+  await expect(item(page, "T-3")).toContainText("Saved while offline");
+  await expect(notice).toHaveCount(0);
+});
+
+test("started_task_with_cancelled_run_offers_no_queue", async ({ page }) => {
+  await openPoc(page);
+  const title = "Started then cancelled";
+  const created = posted(page, /\/tasks$/);
+  await page.getByRole("textbox", { name: "Task sentence" }).fill(title);
+  await button(page, "Create draft").click();
+  const { task } = await (await created).json();
+  const row = item(page, "T-3");
+  await expect(row).toContainText(title);
+
+  const session = await (await page.request.get("/api/v1/auth/session")).json();
+  const brief = { schema_version: 1, expected_result: "It runs", acceptance_criteria: ["It does"], notes: "" };
+  const edited = await page.request.post(`/api/v1/projects/${seed.project_main}/tasks/${task.id}/edit`, {
+    headers: { "X-CSRF-Token": session.csrf_token, Origin: ORIGIN },
+    data: { expected_revision: 1, title, brief },
+  });
+  expect(edited.status()).toBe(200);
+
+  const queued = posted(page, /\/tasks\/[^/]+\/queue$/);
+  await button(row, "Queue T-3").click();
+  expect((await queued).status()).toBe(200);
+  await button(row, "Start T-3").click();
+  await expect(row).toContainText("Running");
+  await button(page, "Cancel run").click();
+  await expect(page.locator(".poc-run").getByText("latest run: cancelled")).toBeVisible();
+
+  await expect(row).toContainText("Backlog");
+  await expect(button(row, "Start T-3")).toBeVisible();
+  await expect(button(row, "Queue T-3")).toHaveCount(0);
+});

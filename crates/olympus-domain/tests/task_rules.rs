@@ -2,7 +2,10 @@
 
 use olympus_domain::{
     domain::status::{RunStatus, StepStatus},
-    tasks::{TaskLifecycle, TaskState, can_transition_task, derive, rerun_allowed},
+    tasks::{
+        Brief, TaskLifecycle, TaskState, can_transition_task, derive, invalid_brief_fields,
+        is_valid_title, rerun_allowed,
+    },
 };
 
 const LIFECYCLES: [TaskLifecycle; 4] = [
@@ -124,5 +127,42 @@ fn rerun_rules() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn title_with_nul_is_invalid() {
+    for title in ["\u{0}", "Fix\u{0}login", "Fix login\u{0}"] {
+        assert!(!is_valid_title(title), "{title:?}");
+    }
+}
+
+#[test]
+fn brief_text_with_nul_is_invalid() {
+    let nul = || "a\u{0}b".to_owned();
+    for (brief, field) in [
+        (
+            Brief {
+                expected_result: nul(),
+                ..Brief::default()
+            },
+            "brief.expected_result",
+        ),
+        (
+            Brief {
+                acceptance_criteria: vec!["fine".to_owned(), nul()],
+                ..Brief::default()
+            },
+            "brief.acceptance_criteria",
+        ),
+        (
+            Brief {
+                notes: nul(),
+                ..Brief::default()
+            },
+            "brief.notes",
+        ),
+    ] {
+        assert_eq!(invalid_brief_fields(&brief), [field]);
     }
 }

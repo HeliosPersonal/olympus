@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use olympus_domain::workflow::{failure::FailureClass, step_result::StepResult};
 use serde_json::{Value, json};
 
-use crate::support::{REVISION, World, refusal};
+use crate::support::{REVISION, World, field_names, refusal};
 
 fn start_body(revision: i32) -> Value {
     json!({"expected_task_revision":revision,"source_revision":REVISION})
@@ -120,6 +120,28 @@ async fn cancel_run_route() {
     );
     let response = w.post(&cancel, json!({"reason":"stop"})).await;
     assert_eq!(refusal(&response), (409, "already_terminal"));
+}
+
+#[tokio::test]
+async fn nul_in_cancel_reason_is_422() {
+    let w = World::new().await;
+    let (_, run) = w.running("Fix login", "first").await;
+    let before = (w.rows("step", &run).await, w.count("audit_event").await);
+
+    let response = w
+        .post(
+            &format!("/runs/{run}/cancel"),
+            json!({"reason":"stop\u{0}now"}),
+        )
+        .await;
+    assert_eq!(refusal(&response), (422, "invalid_request"));
+    assert_eq!(field_names(&response.1), ["reason"]);
+
+    let (status, read) = w.get(&format!("/runs/{run}")).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["run"]["status"], "running");
+    let after = (w.rows("step", &run).await, w.count("audit_event").await);
+    assert_eq!(after, before, "a refused cancel changes nothing");
 }
 
 #[tokio::test]
