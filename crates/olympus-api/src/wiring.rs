@@ -26,7 +26,7 @@ impl AppState {
             reads: reads(&pool),
             runs: runs(&pool, clock.clone()),
             tasks: tasks(&pool, clock.clone()),
-            webhooks: webhooks(&pool),
+            webhooks: webhooks(&pool, clock.clone()),
             work_queue: work_queue(&pool, clock.clone()),
             artifact_catalog: artifact_catalog(&pool),
             attempt_directory: attempt_directory(&pool),
@@ -58,8 +58,8 @@ pub fn identity(pool: &PgPool) -> Arc<dyn IdentityStore> {
 pub fn reads(pool: &PgPool) -> Arc<dyn PortalReads> {
     Arc::new(PgPortalReads::new(pool.clone()))
 }
-pub fn webhooks(pool: &PgPool) -> Arc<dyn WebhookLedger> {
-    Arc::new(PgWebhookLedger::new(pool.clone()))
+pub fn webhooks(pool: &PgPool, clock: SharedClock) -> Arc<dyn WebhookLedger> {
+    Arc::new(PgWebhookLedger::new(pool.clone(), clock))
 }
 pub fn members(pool: &PgPool) -> Arc<dyn MemberAdmin> {
     Arc::new(PgMemberAdmin::new(pool.clone()))

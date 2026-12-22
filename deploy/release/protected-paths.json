@@ -1,0 +1,4 @@
+["/.github/**", "/deploy/**", "/deployment/**", "/k8s/**", "/kubernetes/**", "/helm/**", "/terraform/**", "/images/**",
+ "**/Dockerfile", "**/Dockerfile.*", "**/*.Dockerfile", "**/docker-compose*.yml", "**/docker-compose*.yaml",
+ "**/compose.yml", "**/compose.yaml", "**/compose.*.yml", "**/compose.*.yaml",
+ "**/AGENTS.md", "**/CLAUDE.md", "**/.claude/**", "**/.mcp.json"]

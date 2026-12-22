@@ -1,0 +1,145 @@
+//! `git push` over the smart HTTP protocol, served by `git receive-pack`.
+
+use std::{io::Write, process::Stdio, sync::Arc};
+
+use axum::{
+    body::{Body, Bytes},
+    http::{HeaderMap, Method, header},
+    response::Response,
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde_json::Value;
+
+use super::{
+    Endpoint,
+    rest::{broken, failure, injected},
+    state::{Shared, git_command},
+};
+
+const ADVERTISEMENT: &str = "application/x-git-receive-pack-advertisement";
+const RESULT: &str = "application/x-git-receive-pack-result";
+
+/// The token of a `Basic` header for the user `x-access-token`.
+fn password(headers: &HeaderMap) -> Option<String> {
+    let encoded = headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Basic ")?;
+    let decoded = String::from_utf8(STANDARD.decode(encoded).ok()?).ok()?;
+    decoded.strip_prefix("x-access-token:").map(str::to_owned)
+}
+
+fn receive_pack(shared: &Shared, repository: &str, advertise: bool, input: &[u8]) -> Vec<u8> {
+    let mut command = git_command();
+    command.args(["receive-pack", "--stateless-rpc"]);
+    if advertise {
+        command.arg("--advertise-refs");
+    }
+    let mut child = command
+        .arg(shared.repo_dir(repository))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("run git receive-pack");
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    // A refused push may close the pipe before it has read everything.
+    let _ = stdin.write_all(input);
+    drop(stdin);
+    child
+        .wait_with_output()
+        .expect("git receive-pack ends")
+        .stdout
+}
+
+fn pack_response(content_type: &str, body: Vec<u8>) -> Response {
+    Response::builder()
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(Body::from(body))
+        .expect("a valid response")
+}
+
+pub(super) async fn handle(
+    shared: Arc<Shared>,
+    method: &Method,
+    path: &str,
+    headers: &HeaderMap,
+    body: Bytes,
+) -> Response {
+    let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let ["git", owner, name, rest @ ..] = segments.as_slice() else {
+        return failure(404);
+    };
+    let Some(name) = name.strip_suffix(".git") else {
+        return failure(404);
+    };
+    let repository = format!("{owner}/{name}");
+    let advertise = *method == Method::GET && rest == ["info", "refs"];
+    let push = *method == Method::POST && rest == ["git-receive-pack"];
+    if !advertise && !push {
+        return failure(404);
+    }
+    let refuse = |status: u16| {
+        shared
+            .lock()
+            .record(Endpoint::Push, &repository, status, Value::Null);
+        let mut response = failure(status);
+        if status == 401 {
+            response.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                "Basic realm=\"fake\"".parse().expect("a header value"),
+            );
+        }
+        response
+    };
+    // An injected failure meets the advertisement, so that nothing is applied.
+    let fault = advertise
+        .then(|| shared.lock().fault(Endpoint::Push))
+        .flatten();
+    if let Some(fault) = fault {
+        shared
+            .lock()
+            .record(Endpoint::Push, &repository, 0, Value::Null);
+        return injected(fault).await;
+    }
+    if !shared.has_repository(&repository) {
+        return refuse(404);
+    }
+    let token = password(headers);
+    if let Some(status) = shared.refusal(token.as_deref(), &repository, ("contents", "write")) {
+        return refuse(status);
+    }
+    let worker = shared.clone();
+    let target = repository.clone();
+    // A large push starts with a probe that changes nothing.
+    let probe = push && body.as_ref() == b"0000";
+    let output = tokio::task::spawn_blocking(move || {
+        let output = receive_pack(&worker, &target, advertise, &body);
+        if !advertise {
+            worker.refresh(&target);
+        }
+        output
+    })
+    .await
+    .expect("git receive-pack finished");
+    if advertise {
+        let mut framed = b"001f# service=git-receive-pack\n0000".to_vec();
+        framed.extend(output);
+        return pack_response(ADVERTISEMENT, framed);
+    }
+    if probe {
+        return pack_response(RESULT, output);
+    }
+    let lost = {
+        let mut inner = shared.lock();
+        inner.record(Endpoint::Push, &repository, 200, Value::Null);
+        inner.loses(Endpoint::Push)
+    };
+    if lost {
+        broken(200, RESULT)
+    } else {
+        pack_response(RESULT, output)
+    }
+}

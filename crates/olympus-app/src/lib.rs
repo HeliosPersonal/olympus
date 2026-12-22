@@ -12,6 +12,7 @@ pub mod reads;
 pub mod run_graph;
 pub mod runs;
 pub mod tasks;
+pub mod tools;
 pub mod webhooks;
 pub mod workflow;
 pub mod worktrees;

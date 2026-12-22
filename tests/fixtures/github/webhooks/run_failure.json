@@ -1,0 +1,11 @@
+{
+  "action": "completed",
+  "workflow_run": {
+    "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "status": "completed",
+    "conclusion": "timed_out"
+  },
+  "repository": {
+    "full_name": "Acme/Widgets"
+  }
+}

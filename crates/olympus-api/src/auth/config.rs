@@ -26,6 +26,8 @@ pub enum AuthConfigError {
 pub struct AuthConfig {
     pub allowed_hosts: Vec<String>,
     pub github_webhook_secret: Option<String>,
+    /// Accepted beside the current one while the secret is changed.
+    pub github_webhook_secret_previous: Option<String>,
     pub agent_token_key: Option<Vec<u8>>,
     pub github_issuer: String,
     pub github_audience: Option<String>,
@@ -138,6 +140,8 @@ impl AuthConfig {
         Ok(Self {
             allowed_hosts,
             github_webhook_secret: lookup("OLYMPUS_GITHUB_WEBHOOK_SECRET")
+                .filter(|secret| !secret.trim().is_empty()),
+            github_webhook_secret_previous: lookup("OLYMPUS_GITHUB_WEBHOOK_SECRET_PREVIOUS")
                 .filter(|secret| !secret.trim().is_empty()),
             agent_token_key,
             github_issuer: lookup("OLYMPUS_GITHUB_OIDC_ISSUER")

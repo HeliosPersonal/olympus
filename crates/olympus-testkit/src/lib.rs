@@ -13,6 +13,7 @@ pub mod artifact_contract;
 pub mod artifact_service;
 pub mod azurite;
 pub mod git;
+pub mod github;
 
 pub use olympus_blobstore::PvcStore;
 

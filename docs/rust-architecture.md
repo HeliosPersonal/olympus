@@ -12,9 +12,9 @@ Normative rules for every agent and developer who writes Rust here. [Rust conven
 | `olympus-app` | Use cases, port traits (`async` traits for storage and external systems), application errors | `olympus-domain` | `sqlx`, `axum`, `reqwest` |
 | `olympus-postgres` | `sqlx` adapters that implement ports, all SQL, migrations runner, pool and role setup | `olympus-domain`, `olympus-app` | `axum` |
 | `olympus-blobstore` | Artifact byte stores (Helios PVC) | `olympus-domain`, `olympus-app` | `sqlx`, `axum` |
-| `olympus-integrations` | Adapters to external programs and services: `git`, the Claude Code CLI, the Kubernetes API and the agent API; later the other HTTP clients of ARCH-44 | `olympus-domain`, `olympus-app` | `sqlx`, `axum` (both allowed in its tests) |
+| `olympus-integrations` | Adapters to external programs and services: `git`, the Claude Code CLI, the Kubernetes API, the agent API and the GitHub API; later the other HTTP clients of ARCH-44 | `olympus-domain`, `olympus-app` | `sqlx`, `axum` (both allowed in its tests) |
 | `olympus-platform` | Process plumbing: telemetry, shutdown, settings from the environment, `SystemClock` | `olympus-domain` | `sqlx`, `axum` |
-| `olympus-testkit` | Test-only: disposable database, `ManualClock`, fixtures, Azurite store | `olympus-domain`, `olympus-app`, `olympus-postgres`, `olympus-blobstore` | production use (dev-dependency only) |
+| `olympus-testkit` | Test-only: disposable database, `ManualClock`, fixtures, Azurite store, fake GitHub server | `olympus-domain`, `olympus-app`, `olympus-postgres`, `olympus-blobstore` | production use (dev-dependency only) |
 | `olympus-api` | HTTP only: routes, auth middleware, request and response mapping, one error shape | `olympus-domain`, `olympus-app`, `olympus-platform`; `olympus-postgres` and `olympus-blobstore` in the composition root only (`main.rs`, `wiring.rs`) | `sqlx`, use of adapter crates anywhere else |
 | `olympus-orchestrator` | Scheduler and dispatch loop calling use cases | `olympus-domain`, `olympus-app`, `olympus-platform`; `olympus-postgres` in the composition root only (`main.rs`, `wiring.rs`) | `sqlx`, `axum`, use of `olympus-postgres` anywhere else |
 | `olympus-runner` | Agent Job entrypoint: the job flow on ports and its composition root | `olympus-domain`, `olympus-app`, `olympus-platform`; `olympus-integrations` in the composition root only (`main.rs`, `wiring.rs`) | `sqlx`, `axum`, `olympus-postgres` |
@@ -53,7 +53,7 @@ A port groups the operations one consumer area needs (for example `StepEngine` f
 | `dep-allowlist` | A crate depends on something outside its allow-list in `tools/arch/rules.toml`. Remove the dependency or move the code to the crate that may have it. |
 | `dep-unlisted-crate` | A workspace crate has no entry in `tools/arch/rules.toml`. Adding a crate is an architecture decision; ask the owner. |
 | `src-no-sqlx` | `sqlx` appears outside `olympus-postgres` and `olympus-testkit`. Add a port and an adapter. |
-| `src-no-axum-outside-api` | `axum` appears outside `olympus-api`. |
+| `src-no-axum-outside-api` | `axum` appears outside `olympus-api` and `olympus-testkit`. |
 | `src-wall-clock` | `Utc::now`, `SystemTime::now` or `Instant::now` outside `olympus-platform` and `olympus-testkit`. Inject a `Clock`. |
 | `src-env-read` | `std::env::var` outside `olympus-platform`, `olympus-testkit`, `main.rs` and `wiring.rs`. Take a lookup function. |
 | `src-weak-error` | `Result<_, String>`, `Result<_, ()>`, `Box<dyn Error>` or `type Error = ()`, outside `olympus-testkit`. Return a `thiserror` enum. |
