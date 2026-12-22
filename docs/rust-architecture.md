@@ -37,7 +37,7 @@ Normative rules for every agent and developer who writes Rust here. [Rust conven
 | Add an HTTP route | `olympus-api`: parse the request, call a use case, map the result. No SQL, no business rule |
 | Return an HTTP error | the single `ApiError` type in `olympus-api`. Never build `json!({"error": …})` by hand |
 | Write a test helper that needs a database | `olympus-testkit` |
-| Inject a failure inside a transaction for a test | `olympus-postgres`, behind `#[cfg(feature = "testing")]`. Never in a port or in `olympus-app` |
+| Inject a failure into a storage step for a test | `olympus-postgres`, behind `#[cfg(feature = "testing")]`. Never in a port or in `olympus-app` |
 
 ## Ports and transactions
 
@@ -62,7 +62,7 @@ A port groups the operations one consumer area needs (for example `StepEngine` f
 | `src-handmade-error-body` | An HTTP error body is built with `json!` outside the `ApiError` module. |
 | `src-detached-spawn` | `tokio::spawn`, `std::thread::spawn` or similar outside a permitted owner and `olympus-testkit`. A task needs an owner that cancels it. |
 | `src-adapter-use` | `olympus_postgres` or `olympus_blobstore` is named outside the adapter crates, `olympus-testkit`, `main.rs` and `wiring.rs`. The entire `olympus-core` crate is temporarily exempt until its deletion in T21; remove the exemption then. Take the port as `Arc<dyn Port>` and let the composition root build the adapter. |
-| `src-test-api-in-prod` | A production crate other than `olympus-postgres` exports `pub` items behind `cfg(feature = "testing")`. Test hooks live in `olympus-testkit`, behind `cfg(test)`, or in `olympus-postgres` when they act inside a transaction. |
+| `src-test-api-in-prod` | A production crate other than `olympus-postgres` exports `pub` items behind `cfg(feature = "testing")`. Test hooks live in `olympus-testkit`, behind `cfg(test)`, or in `olympus-postgres` when they fail a storage step. |
 | `baseline-stale` | A baseline entry no longer matches a violation. Lower or delete it with `cargo xtask arch --shrink-baseline`. |
 | `baseline-grown` | The baseline grew against `origin/main`. Fix the new violation instead. |
 

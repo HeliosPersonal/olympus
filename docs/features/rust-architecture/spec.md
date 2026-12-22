@@ -71,7 +71,7 @@ No production signature returns `String`, `()` or a boxed error as its error. Te
 
 ### AC-12 — Production code has no test hooks
 
-No port, use case or binary carries a test hook. Failpoints that act inside a transaction and fixture-only role setup live in `olympus-postgres` behind its `testing` feature, which only dev-dependencies and `olympus-testkit` enable.
+No port, use case or binary carries a test hook. Failpoints for storage steps and fixture-only role setup live in `olympus-postgres` behind its `testing` feature, which only dev-dependencies and `olympus-testkit` enable.
 
 ### AC-13 — The migration is finished and documented
 
@@ -87,7 +87,7 @@ No port, use case or binary carries a test hook. Failpoints that act inside a tr
 
 The open cards T10 to T21 follow these rules. The cards link here instead of repeating them.
 
-- **Behavior is preserved.** HTTP status codes and bodies, SQL semantics, log fields, metric names and span names do not change. No test assertion changes. Imports, constructor calls and type names that a move forces change in the RED commit and are listed in the pull request.
+- **Behavior is preserved.** HTTP status codes and bodies, SQL semantics, log fields, metric names and span names do not change. No test assertion changes; T21 deletes the three facade test files. Imports, constructor calls and type names that a move forces change in the RED commit and are listed in the pull request.
 - **RED is a tightened baseline.** The test author deletes the baseline entries the card names and updates the forced call sites, so `cargo xtask arch` or the build fails. A card adds new tests only where its Test cases say so. The implementer does not edit the test author's files.
 - **Move first, then wire.** T10 and T11 move files unchanged (`git mv`), so the reviewer can check them with `git diff -M`. T12, T15 and T16 add ports.
 - **Facade.** `olympus-core` re-exports moved items at their old paths until T21, without logic, so untouched tests keep compiling.
