@@ -60,3 +60,9 @@ impl ClaimConfig {
         Ok(cfg)
     }
 }
+
+#[derive(Debug, Clone)]
+pub struct ClaimRef {
+    pub step_id: crate::ids::StepId,
+    pub fencing_token: i64,
+}

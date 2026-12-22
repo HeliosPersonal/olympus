@@ -10,17 +10,10 @@ use crate::{
     },
     ids::{RunId, StepId, new_id},
 };
-use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TimerKind {
-    Retry,
-    Wake,
-    WaitTimeout,
-}
+pub use olympus_domain::workflow::timers::TimerKind;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimerOutcome {
     Resumed,

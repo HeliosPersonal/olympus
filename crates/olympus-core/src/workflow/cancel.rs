@@ -6,12 +6,7 @@ use crate::{
 use sqlx::{PgConnection, PgPool, Row};
 
 pub const CANCEL_GRACE_MS: i64 = 60_000;
-#[derive(Debug, PartialEq, Eq)]
-pub enum CancelOutcome {
-    Requested { cancelling: bool },
-    AlreadyTerminal,
-    AlreadyRequested,
-}
+pub use olympus_domain::workflow::cancel::CancelOutcome;
 #[derive(Debug, thiserror::Error)]
 pub enum CancelError {
     #[error("run not found")]
