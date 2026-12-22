@@ -1694,6 +1694,7 @@ dependencies = [
  "chrono",
  "futures",
  "hex",
+ "jsonwebtoken",
  "nix",
  "olympus-app",
  "olympus-blobstore",
