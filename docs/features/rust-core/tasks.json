@@ -593,7 +593,7 @@
         "docs/features/rust-core/evidence/queue-load.md",
         "tools/arch/rules.toml"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t11.md",
       "dod": "Run the concurrency fixture on PostgreSQL with 20 active tasks, at least two workers, and a smaller shared Job cap. Repeat with the cap set to zero and with a rolling upgrade to a fixture build that raises the execution-semantics version. Capture observed high-water mark, queue latency, restarts, duplicate counts and pool usage. Record actual evidence and close after independent review.",
       "agents": [
