@@ -297,3 +297,85 @@ async fn login_attempt_is_consumed_once() {
         "a login attempt can be consumed only once"
     );
 }
+
+#[tokio::test]
+async fn claim_owner_refuses_unusable_sessions() {
+    let now = fixed_now();
+
+    // A revoked pending session cannot claim the owner role.
+    let db = TestDb::fresh().await;
+    insert_session(
+        &db,
+        &token(20),
+        None,
+        Some("owner-revoked"),
+        now + Duration::hours(1),
+        Some(now - Duration::minutes(1)),
+    )
+    .await;
+    assert_claim_refused(&db, &token(20), now, "a revoked pending session").await;
+
+    // An expired pending session cannot claim the owner role.
+    let db = TestDb::fresh().await;
+    insert_session(
+        &db,
+        &token(21),
+        None,
+        Some("owner-expired"),
+        now - Duration::seconds(1),
+        None,
+    )
+    .await;
+    assert_claim_refused(&db, &token(21), now, "an expired pending session").await;
+
+    // A session already linked to a member cannot claim the owner role again.
+    let db = TestDb::fresh().await;
+    let observer = insert_member(&db, "observer-subject", "observer", "active").await;
+    insert_session(
+        &db,
+        &token(22),
+        Some(observer),
+        None,
+        now + Duration::hours(1),
+        None,
+    )
+    .await;
+    assert_claim_refused(&db, &token(22), now, "an already linked session").await;
+}
+
+async fn assert_claim_refused(db: &TestDb, hash: &[u8], now: DateTime<Utc>, case: &str) {
+    let members_before: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.member")
+        .fetch_one(&db.admin)
+        .await
+        .expect("member count before");
+
+    let result = identity(db)
+        .claim_owner(hash, now)
+        .await
+        .expect("a refused claim is a valid operation");
+    assert_eq!(
+        result,
+        ClaimOwner::NoPendingSession,
+        "{case} must not claim the owner role"
+    );
+
+    let members_after: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.member")
+        .fetch_one(&db.admin)
+        .await
+        .expect("member count after");
+    assert_eq!(
+        members_after, members_before,
+        "{case} must not create a member"
+    );
+
+    let audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM olympus.audit_event WHERE event_name = 'auth.owner.claimed'",
+    )
+    .fetch_one(&db.admin)
+    .await
+    .expect("audit count");
+    assert_eq!(
+        audits, 0,
+        "{case} must not write an owner claim audit event"
+    );
+}
