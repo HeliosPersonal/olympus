@@ -102,7 +102,7 @@ async fn newest_iteration(
 
 /// Adds the next iteration of the steps between the rework target and the gate, with the
 /// target ready. While an iteration of the target is unfinished, the gate joins it instead: only
-/// the steps that already ran are added again, so two gates never leave two open targets.
+/// the steps that already ran are added again, so two gates never open the same target twice.
 /// Returns the new steps; the first list is all of them, the second the ready.
 pub(crate) async fn start_rework(
     conn: &mut PgConnection,
