@@ -940,7 +940,7 @@
         "docs/rust-conventions.md",
         "docs/architecture-map.md"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/rust-architecture/tasks/t21.md",
       "dod": "The Verification commands pass with unchanged assertions, the named baseline entries are gone, and an independent review is recorded.",
       "agents": [
