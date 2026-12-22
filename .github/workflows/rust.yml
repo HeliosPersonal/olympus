@@ -18,6 +18,9 @@ on:
       - .editorconfig
       - AGENTS.md
       - .github/**
+      - images/**
+      - tests/fixtures/agent-clients/**
+      - .dockerignore
   push:
     branches: [main]
 
