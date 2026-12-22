@@ -116,6 +116,7 @@ mod tests {
             (Blocked, Cancelling),
             (Blocked, Failed),
             (Cancelling, Cancelled),
+            (Failed, Running),
         ];
         for &from in &states {
             for &to in &states {

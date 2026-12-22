@@ -247,3 +247,38 @@ async fn auth_precedes_oversized_body_rejection() {
         assert_eq!(result["error"]["code"], code);
     }
 }
+
+#[tokio::test]
+async fn post_runs_refuses_second_live_run_and_cancelled_task() {
+    let (db, project, task) = setup().await;
+    let (status, first) = send(&db, project, Some(owner()), Some("first"), body(task)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let run = &first["run"]["id"];
+
+    let (status, result) = send(&db, project, Some(owner()), Some("second"), body(task)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{result}");
+    assert_eq!(result["error"]["code"], "run_already_active");
+    assert_eq!(&result["error"]["run_id"], run);
+
+    sqlx::query("UPDATE olympus.run SET status='cancelled'")
+        .execute(&db.admin)
+        .await
+        .expect("finish the run");
+    sqlx::query("UPDATE olympus.task SET lifecycle='cancelled', cancelled_at=now()")
+        .execute(&db.admin)
+        .await
+        .expect("cancel the task");
+    let (status, result) = send(&db, project, Some(owner()), Some("third"), body(task)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{result}");
+    assert_eq!(result["error"]["code"], "task_cancelled");
+
+    let (status, replay) = send(&db, project, Some(owner()), Some("first"), body(task)).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(&replay["run"]["id"], run);
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.run")
+        .fetch_one(&db.admin)
+        .await
+        .expect("count runs");
+    assert_eq!(runs, 1);
+}
