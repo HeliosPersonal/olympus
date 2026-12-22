@@ -16,6 +16,10 @@ mod lifecycle;
 mod ordering;
 #[path = "task_state/rerun.rs"]
 mod rerun;
+#[path = "task_state/rerun_recovery.rs"]
+mod rerun_recovery;
+#[path = "task_state/schema.rs"]
+mod schema;
 #[path = "task_state/start.rs"]
 mod start;
 #[path = "task_state/state.rs"]

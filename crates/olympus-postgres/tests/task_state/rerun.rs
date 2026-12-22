@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::stranded::{Node, World, owner};
 
-fn agent(key: &'static str) -> Node {
+pub(crate) fn agent(key: &'static str) -> Node {
     (key, "agent", json!({}))
 }
 
@@ -20,7 +20,7 @@ fn gate() -> Node {
     ("gate", "gate", json!({}))
 }
 
-fn permanent() -> StepResult {
+pub(crate) fn permanent() -> StepResult {
     StepResult::Failed {
         class: FailureClass::Permanent,
         message: "broken".into(),
@@ -33,11 +33,11 @@ fn reject() -> StepResult {
     }
 }
 
-fn board(world: &World) -> PgTaskBoard {
+pub(crate) fn board(world: &World) -> PgTaskBoard {
     PgTaskBoard::new(world.db.app.clone(), world.clock.clone())
 }
 
-async fn ids(world: &World) -> (ProjectId, TaskId) {
+pub(crate) async fn ids(world: &World) -> (ProjectId, TaskId) {
     let (project, task): (uuid::Uuid, uuid::Uuid) =
         sqlx::query_as("SELECT project_id, task_id FROM olympus.run WHERE id=$1")
             .bind(world.run.0)
@@ -48,13 +48,13 @@ async fn ids(world: &World) -> (ProjectId, TaskId) {
 }
 
 /// Claims the one ready step of `node` and commits `result`.
-async fn finish(world: &World, node: &str, result: StepResult) {
+pub(crate) async fn finish(world: &World, node: &str, result: StepResult) {
     let claim = world.claim().await.expect("a ready step");
     assert_eq!(claim.node_key, node);
     world.commit(&claim, result).await;
 }
 
-async fn latest(world: &World, node: &str) -> (StepId, i32, String, i32) {
+pub(crate) async fn latest(world: &World, node: &str) -> (StepId, i32, String, i32) {
     let (id, iteration, status, max): (uuid::Uuid, i32, String, i32) = sqlx::query_as("SELECT id, iteration, status::text, max_attempts FROM olympus.step WHERE run_id=$1 AND node_key=$2 ORDER BY iteration DESC LIMIT 1")
         .bind(world.run.0)
         .bind(node)
@@ -64,7 +64,7 @@ async fn latest(world: &World, node: &str) -> (StepId, i32, String, i32) {
     (StepId(id), iteration, status, max)
 }
 
-fn running() -> (String, Option<String>) {
+pub(crate) fn running() -> (String, Option<String>) {
     ("running".into(), None)
 }
 
