@@ -14,7 +14,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use olympus_app::artifacts::{
     ArtifactCatalog, ArtifactView, AttemptDirectory, AttemptRecord, CatalogError, NewArtifact,
-    RunDirectory, UploadFailpoint, store::StoredObject,
+    RunDirectory, store::StoredObject,
 };
 use olympus_domain::{
     artifacts::key::StorageKey,
@@ -48,7 +48,37 @@ macro_rules! adapter {
         }
     };
 }
-adapter!(PgArtifactCatalog);
+/// Storage step of [`PgArtifactCatalog::insert`] that a test makes fail.
+#[cfg(feature = "testing")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UploadFailpoint {
+    /// The object is already stored and the transaction has not begun.
+    AfterRename,
+    /// The row and its history event are written and not yet committed.
+    BeforeInsertCommit,
+}
+
+pub struct PgArtifactCatalog {
+    pool: PgPool,
+    #[cfg(feature = "testing")]
+    failpoint: Option<UploadFailpoint>,
+}
+impl PgArtifactCatalog {
+    pub fn new(pool: PgPool) -> Self {
+        Self {
+            pool,
+            #[cfg(feature = "testing")]
+            failpoint: None,
+        }
+    }
+    #[cfg(feature = "testing")]
+    pub fn with_failpoint(pool: PgPool, at: UploadFailpoint) -> Self {
+        Self {
+            pool,
+            failpoint: Some(at),
+        }
+    }
+}
 adapter!(PgAttemptDirectory);
 adapter!(PgRunDirectory);
 fn view(row: &PgRow) -> Result<ArtifactView, sqlx::Error> {
@@ -114,8 +144,11 @@ impl ArtifactCatalog for PgArtifactCatalog {
         key: &StorageKey,
         object: &StoredObject,
         now: DateTime<Utc>,
-        fail: Option<UploadFailpoint>,
     ) -> Result<ArtifactView, CatalogError> {
+        #[cfg(feature = "testing")]
+        if self.failpoint == Some(UploadFailpoint::AfterRename) {
+            return Err(CatalogError::Injected);
+        }
         let size = i64::try_from(object.size).map_err(CatalogError::new)?;
         let mut tx = self.pool.begin().await.map_err(CatalogError::new)?;
         let row = sqlx::query(query!("insert"))
@@ -135,7 +168,8 @@ impl ArtifactCatalog for PgArtifactCatalog {
             .await
             .map_err(CatalogError::new)?;
         sqlx::query(query!("history")).bind(uuid::Uuid::now_v7()).bind(m.project_id.as_uuid()).bind(m.run_id.as_uuid()).bind(m.step_id.map(|x| x.as_uuid())).bind(m.attempt_id.map(|x| x.as_uuid())).bind(m.created_by.as_history_string()).bind(serde_json::json!({"schema_version":1,"artifact_id":id,"size_bytes":size,"sha256":encode_hex(object.sha256)})).bind(now).execute(&mut *tx).await.map_err(CatalogError::new)?;
-        if fail == Some(UploadFailpoint::BeforeInsertCommit) {
+        #[cfg(feature = "testing")]
+        if self.failpoint == Some(UploadFailpoint::BeforeInsertCommit) {
             return Err(CatalogError::Injected);
         }
         tx.commit().await.map_err(CatalogError::new)?;
