@@ -1688,6 +1688,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures",
+ "nix",
  "olympus-app",
  "olympus-blobstore",
  "olympus-domain",
@@ -1699,8 +1700,10 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
+ "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]

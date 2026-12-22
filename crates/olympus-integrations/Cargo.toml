@@ -13,6 +13,11 @@ olympus-app = { path = "../olympus-app" }
 olympus-domain = { path = "../olympus-domain" }
 async-trait.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
+chrono.workspace = true
+nix.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true

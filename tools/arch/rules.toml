@@ -30,7 +30,7 @@ dev_external = ["tempfile", "tokio"]
 
 [crate.olympus-integrations]
 workspace = ["olympus-domain", "olympus-app"]
-external = ["async-trait", "tokio"]
+external = ["async-trait", "chrono", "nix", "serde_json", "tokio", "tracing", "uuid"]
 dev_workspace = ["olympus-blobstore", "olympus-postgres", "olympus-testkit"]
 dev_external = ["chrono", "futures", "opentelemetry", "opentelemetry_sdk", "serde_json", "sqlx", "tempfile", "tokio", "tracing-opentelemetry", "tracing-subscriber"]
 
