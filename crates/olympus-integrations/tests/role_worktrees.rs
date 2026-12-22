@@ -7,8 +7,9 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::Arc,
+    time::Duration,
 };
 
 use async_trait::async_trait;
@@ -20,7 +21,7 @@ use olympus_app::{
             BranchLedgerError, DirState, NewRoleBranch, RoleBranchRow, RoleBranches,
             RunWorkspaceFacts, WorktreeGitError, WorktreeRepository,
         },
-        roles::{RoleWorktree, RoleWorktreeSpec, RoleWorktrees, WorktreeError},
+        roles::{HeadLimits, RoleWorktree, RoleWorktreeSpec, RoleWorktrees, WorktreeError},
     },
 };
 use olympus_domain::{
@@ -1437,5 +1438,511 @@ fn settings_rules() {
         assert_eq!(settings.bundle_max_bytes, expected);
         assert_eq!(settings.repo_cache, Path::new("/srv/cache"));
         assert_eq!(settings.worktree_root, Path::new("/srv/trees"));
+    }
+}
+
+/// Commits a symlink at `path` that points at a file outside the QA paths.
+fn commit_symlink(dir: &Path, path: &str) -> String {
+    let link = dir.join(path);
+    std::fs::create_dir_all(link.parent().expect("a file has a parent"))
+        .expect("create a directory");
+    std::os::unix::fs::symlink("../../src/lib.rs", link).expect("create a symlink");
+    commit_all(dir)
+}
+
+/// Commits a submodule entry at `path` without a `.gitmodules` file.
+fn commit_gitlink(dir: &Path, path: &str) -> String {
+    let target = head_of(dir);
+    git(
+        dir,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{target},{path}"),
+        ],
+    );
+    git(dir, &["commit", "--quiet", "--message", "gitlink"]);
+    head_of(dir)
+}
+
+#[tokio::test]
+async fn links_under_qa_paths_are_scope_violations() {
+    let f = Fixture::new().await;
+    let qa = f.create(Role::Qa).await;
+    let rules = ScopeRules::default_acceptance();
+
+    for kind in ["symlink", "gitlink"] {
+        let clone = f.agent_clone(&qa).await;
+        let path = "tests/acceptance/link.rs";
+        if kind == "symlink" {
+            commit_symlink(&clone, path);
+        } else {
+            commit_gitlink(&clone, path);
+        }
+        let bundle = f.agent_bundle(&clone, &f.base);
+
+        let error = refused(
+            f.worktrees
+                .import_bundle(&actor(), &qa, &bundle, &rules)
+                .await,
+        );
+
+        assert!(
+            matches!(&error, WorktreeError::Scope(violations) if !violations.is_empty()),
+            "{kind}: {error:?}"
+        );
+        assert_eq!(f.branch_tip(&qa.branch), f.base, "{kind}");
+        assert_eq!(head_of(&qa.path), f.base, "{kind}");
+        assert!(f.heads(Role::Qa).await.is_empty(), "{kind}");
+    }
+
+    commit_symlink(&qa.path, "tests/acceptance/link.rs");
+    let error = refused(f.record(&qa).await);
+    assert!(
+        matches!(&error, WorktreeError::Scope(violations) if !violations.is_empty()),
+        "{error:?}"
+    );
+    assert!(f.heads(Role::Qa).await.is_empty());
+
+    let dev = f.create(Role::Developer).await;
+    commit_symlink(&dev.path, "src/links/link.rs");
+    assert_eq!(
+        f.record(&dev).await.expect("a link outside the QA paths"),
+        1
+    );
+}
+
+impl Fixture {
+    fn limited(&self, max_tree_entries: usize, max_inflated_bytes: u64) -> RoleWorktrees {
+        RoleWorktrees::new(ledger(&self.db), Arc::new(self.trees())).with_head_limits(HeadLimits {
+            max_tree_entries,
+            max_inflated_bytes,
+        })
+    }
+}
+
+#[test]
+fn head_limits_default_to_the_card_values() {
+    let limits = HeadLimits::default();
+
+    assert_eq!(limits.max_tree_entries, 100_000);
+    assert_eq!(limits.max_inflated_bytes, 512 * 1024 * 1024);
+}
+
+#[tokio::test]
+async fn tree_above_the_entry_limit_is_refused() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let limited = f.limited(20, 1 << 20);
+    let rules = ScopeRules::default_acceptance();
+    let clone = f.agent_clone(&dev).await;
+    for i in 0..40 {
+        write(&clone, &format!("many/{i}.txt"), "x\n");
+    }
+    commit_all(&clone);
+    let bundle = f.agent_bundle(&clone, &f.base);
+
+    let error = refused(limited.import_bundle(&actor(), &dev, &bundle, &rules).await);
+    assert!(
+        matches!(error, WorktreeError::TooManyTreeEntries(..)),
+        "{error:?}"
+    );
+    assert_eq!(f.branch_tip(&dev.branch), f.base);
+    assert_eq!(head_of(&dev.path), f.base);
+
+    for i in 0..40 {
+        write(&dev.path, &format!("many/{i}.txt"), "x\n");
+    }
+    commit_all(&dev.path);
+    let error = refused(limited.record_head(&actor(), &dev, &rules).await);
+    assert!(
+        matches!(error, WorktreeError::TooManyTreeEntries(..)),
+        "{error:?}"
+    );
+    assert!(f.heads(Role::Developer).await.is_empty());
+
+    git(&dev.path, &["reset", "--quiet", "--hard", &f.base]);
+    commit_file(&dev.path, "src/new.rs", "// work\n");
+    limited
+        .record_head(&actor(), &dev, &rules)
+        .await
+        .expect("a tree below the limit");
+}
+
+#[tokio::test]
+async fn inflated_blobs_above_the_limit_are_refused() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    // The unchanged files of the base are together larger than this limit.
+    let limited = f.limited(1000, 64);
+    let rules = ScopeRules::default_acceptance();
+    let clone = f.agent_clone(&dev).await;
+    write(&clone, "src/a.txt", &"a".repeat(40));
+    write(&clone, "src/b.txt", &"b".repeat(40));
+    commit_all(&clone);
+    let bundle = f.agent_bundle(&clone, &f.base);
+
+    let error = refused(limited.import_bundle(&actor(), &dev, &bundle, &rules).await);
+    assert!(
+        matches!(error, WorktreeError::InflatedTooLarge(..)),
+        "added blobs are summed: {error:?}"
+    );
+    assert_eq!(f.branch_tip(&dev.branch), f.base);
+    assert_eq!(head_of(&dev.path), f.base);
+
+    commit_file(&dev.path, "src/lib.rs", &"z".repeat(100_000));
+    let error = refused(limited.record_head(&actor(), &dev, &rules).await);
+    assert!(
+        matches!(error, WorktreeError::InflatedTooLarge(..)),
+        "changed blobs count: {error:?}"
+    );
+    assert!(f.heads(Role::Developer).await.is_empty());
+
+    git(&dev.path, &["reset", "--quiet", "--hard", &f.base]);
+    commit_file(&dev.path, "src/new.rs", "// work\n");
+    limited
+        .record_head(&actor(), &dev, &rules)
+        .await
+        .expect("unchanged blobs do not count");
+}
+
+#[tokio::test]
+async fn git_commands_on_a_worktree_time_out() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let trees = f.trees().with_timeout(Duration::ZERO);
+    let dir = format!("{}-developer", f.run);
+
+    assert!(matches!(
+        trees.inspect(&f.slug, &dir).await,
+        Err(WorktreeGitError::Timeout)
+    ));
+    assert!(matches!(
+        trees.changes(&f.slug, &f.base, &f.base).await,
+        Err(WorktreeGitError::Timeout)
+    ));
+    let out = f.scratch.path().join("timeout.bundle");
+    assert!(matches!(
+        trees.create_bundle(&f.slug, &dir, &dev.branch, &out).await,
+        Err(WorktreeGitError::Timeout)
+    ));
+    let slow = RoleWorktrees::new(ledger(&f.db), Arc::new(trees));
+    let error = refused(slow.create(&actor(), &f.spec(Role::Qa, &f.base)).await);
+    assert!(
+        matches!(error, WorktreeError::Git(WorktreeGitError::Timeout)),
+        "{error:?}"
+    );
+}
+
+/// Leaves the lock that a killed `git worktree add` leaves on its registration.
+fn lock_registration(f: &Fixture, role: Role) -> PathBuf {
+    let admin = f
+        .mirror_dir()
+        .join("worktrees")
+        .join(format!("{}-{}", f.run, role.as_str()));
+    std::fs::write(admin.join("locked"), "initializing\n").expect("lock the registration");
+    admin
+}
+
+#[tokio::test]
+async fn remove_clears_a_locked_registration() {
+    let f = Fixture::new().await;
+
+    for (role, directory_left) in [(Role::Developer, false), (Role::Qa, true)] {
+        let branch = f.branch(role);
+        let dir = format!("{}-{}", f.run, role.as_str());
+        f.trees()
+            .add(&f.slug, &dir, &branch, Some(&f.base))
+            .await
+            .expect("add the worktree without a row");
+        let admin = lock_registration(&f, role);
+        if !directory_left {
+            std::fs::remove_dir_all(f.dir(role)).expect("lose the directory");
+        }
+        let killed = RoleWorktree {
+            project_id: f.project,
+            run_id: f.run,
+            path: f.dir(role),
+            branch: branch.clone(),
+            role,
+            base_sha: f.base.clone(),
+        };
+
+        f.worktrees.remove(&killed).await.expect("remove");
+
+        assert!(!admin.exists(), "{role:?}: the registration is gone");
+        assert!(!f.dir(role).exists());
+        let again = f.create(role).await;
+        assert_eq!(head_of(&again.path), f.base);
+    }
+
+    lock_registration(&f, Role::Developer);
+    assert_eq!(f.worktrees.reap_run(f.run).await.expect("reap"), 2);
+    assert_eq!(f.registered().len(), 1, "only the mirror");
+    f.create(Role::Developer).await;
+}
+
+#[tokio::test]
+async fn existing_worktree_at_base_is_adopted() {
+    let f = Fixture::new().await;
+    let branch = f.branch(Role::Developer);
+    let dir = format!("{}-developer", f.run);
+    f.trees()
+        .add(&f.slug, &dir, &branch, Some(&f.base))
+        .await
+        .expect("add the worktree and crash before the insert");
+
+    let dev = f.create(Role::Developer).await;
+
+    assert_eq!(dev.branch, branch);
+    assert_eq!(canonical(&dev.path), canonical(&f.dir(Role::Developer)));
+    assert_eq!(head_of(&dev.path), f.base);
+    assert_eq!(f.rows().await.len(), 1);
+    assert_eq!(f.audit_count("worktree.role_branch.created").await, 1);
+
+    let qa_branch = f.branch(Role::Qa);
+    let qa_dir = format!("{}-qa", f.run);
+    f.trees()
+        .add(&f.slug, &qa_dir, &qa_branch, Some(&f.base))
+        .await
+        .expect("add the QA worktree without a row");
+    let moved = commit_file(&f.dir(Role::Qa), "tests/acceptance/new.rs", "// check\n");
+    let error = refused(
+        f.worktrees
+            .create(&actor(), &f.spec(Role::Qa, &f.base))
+            .await,
+    );
+    assert!(
+        matches!(error, WorktreeError::Conflict(_)),
+        "a worktree above the base is not adopted: {error:?}"
+    );
+    assert_eq!(f.branch_tip(&qa_branch), moved);
+    assert_eq!(f.rows().await.len(), 1);
+}
+
+/// Runs `git` with `input` on its standard input and returns its trimmed output.
+fn git_stdin(dir: &Path, args: &[&str], input: &str) -> String {
+    use std::io::Write;
+    let mut child = Command::new("git")
+        .current_dir(dir)
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn git");
+    child
+        .stdin
+        .take()
+        .expect("standard input is piped")
+        .write_all(input.as_bytes())
+        .expect("write the input");
+    let output = child.wait_with_output().expect("run git");
+    assert!(output.status.success(), "git {args:?} failed");
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+#[tokio::test]
+async fn bundle_with_a_dot_git_tree_entry_is_bad() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let clone = f.agent_clone(&dev).await;
+    let blob = git_stdin(&clone, &["hash-object", "-w", "--stdin"], "hostile\n");
+    let entries = format!(
+        "{}\n100644 blob {blob}\t.git\n",
+        git(&clone, &["ls-tree", "HEAD"])
+    );
+    let tree = git_stdin(&clone, &["mktree"], &entries);
+    let commit = git(&clone, &["commit-tree", &tree, "-p", &f.base, "-m", "bad"]);
+    git(&clone, &["update-ref", "--no-deref", "HEAD", &commit]);
+    let bundle = f.agent_bundle(&clone, &f.base);
+
+    let error = refused(
+        f.worktrees
+            .import_bundle(&actor(), &dev, &bundle, &ScopeRules::default_acceptance())
+            .await,
+    );
+
+    assert!(
+        matches!(error, WorktreeError::Git(WorktreeGitError::BadBundle(_))),
+        "{error:?}"
+    );
+    assert_eq!(f.branch_tip(&dev.branch), f.base);
+    assert!(f.heads(Role::Developer).await.is_empty());
+}
+
+#[tokio::test]
+async fn read_bundle_returns_the_head_of_its_own_bundle() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let mut bundles = Vec::new();
+    for name in ["src/one.rs", "src/two.rs"] {
+        let clone = f.agent_clone(&dev).await;
+        let head = commit_file(&clone, name, "// work\n");
+        bundles.push((f.agent_bundle(&clone, &f.base), head));
+    }
+    let trees = f.trees();
+    let dir = format!("{}-developer", f.run);
+
+    for round in 0..25 {
+        let (first, second) = tokio::join!(
+            trees.read_bundle(&f.slug, &dir, &bundles[0].0),
+            trees.read_bundle(&f.slug, &dir, &bundles[1].0),
+        );
+        assert_eq!(
+            first.expect("read the first"),
+            bundles[0].1,
+            "round {round}"
+        );
+        assert_eq!(
+            second.expect("read the second"),
+            bundles[1].1,
+            "round {round}"
+        );
+    }
+}
+
+/// The real ledger, except that another writer records `competing` just before each head.
+struct RacingLedger {
+    inner: Arc<PgRoleBranches>,
+    competing: String,
+}
+
+#[async_trait]
+impl RoleBranches for RacingLedger {
+    async fn project_slug(&self, project: ProjectId) -> Result<Option<String>, BranchLedgerError> {
+        self.inner.project_slug(project).await
+    }
+
+    async fn branch_run(
+        &self,
+        project: ProjectId,
+        branch: &str,
+    ) -> Result<Option<RunId>, BranchLedgerError> {
+        self.inner.branch_run(project, branch).await
+    }
+
+    async fn run_facts(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<RunWorkspaceFacts>, BranchLedgerError> {
+        self.inner.run_facts(project, run).await
+    }
+
+    async fn find(
+        &self,
+        project: ProjectId,
+        run: RunId,
+        role: Role,
+    ) -> Result<Option<RoleBranchRow>, BranchLedgerError> {
+        self.inner.find(project, run, role).await
+    }
+
+    async fn for_run(&self, run: RunId) -> Result<Vec<(String, RoleBranchRow)>, BranchLedgerError> {
+        self.inner.for_run(run).await
+    }
+
+    async fn insert(
+        &self,
+        actor: &Actor,
+        new: NewRoleBranch,
+    ) -> Result<RoleBranchRow, BranchLedgerError> {
+        self.inner.insert(actor, new).await
+    }
+
+    async fn record_conflict(
+        &self,
+        actor: &Actor,
+        project: ProjectId,
+        run: RunId,
+        role: Role,
+        pinned: &str,
+        requested: &str,
+    ) -> Result<(), BranchLedgerError> {
+        self.inner
+            .record_conflict(actor, project, run, role, pinned, requested)
+            .await
+    }
+
+    async fn record_head(
+        &self,
+        actor: &Actor,
+        branch: &RoleBranchRow,
+        head_sha: &str,
+        files_changed: i32,
+    ) -> Result<bool, BranchLedgerError> {
+        self.inner
+            .record_head(actor, branch, &self.competing, 1)
+            .await?;
+        self.inner
+            .record_head(actor, branch, head_sha, files_changed)
+            .await
+    }
+}
+
+#[tokio::test]
+async fn stale_head_record_is_a_conflict() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let checked = commit_file(&dev.path, "src/new.rs", "// work\n");
+    let newer = commit_file(&dev.path, "src/more.rs", "// more\n");
+    git(&dev.path, &["reset", "--quiet", "--hard", &checked]);
+    let racing = RoleWorktrees::new(
+        Arc::new(RacingLedger {
+            inner: ledger(&f.db),
+            competing: newer.clone(),
+        }),
+        Arc::new(f.trees()),
+    );
+
+    let error = refused(
+        racing
+            .record_head(&actor(), &dev, &ScopeRules::default_acceptance())
+            .await,
+    );
+
+    assert!(matches!(error, WorktreeError::Conflict(_)), "{error:?}");
+    let heads: Vec<String> = f
+        .heads(Role::Developer)
+        .await
+        .into_iter()
+        .map(|head| head.0)
+        .collect();
+    assert_eq!(
+        heads,
+        vec![newer],
+        "the recorded head never moves backwards"
+    );
+}
+
+#[tokio::test]
+async fn concurrent_head_records_have_one_winner() {
+    let f = Fixture::new().await;
+    f.create(Role::Developer).await;
+    let ledger = ledger(&f.db);
+    let actor = actor();
+
+    for round in 0..10 {
+        let row = ledger
+            .find(f.project, f.run, Role::Developer)
+            .await
+            .expect("read the row")
+            .expect("the row exists");
+        let first = format!("{:040x}", 2 * round + 1);
+        let second = format!("{:040x}", 2 * round + 2);
+
+        let (a, b) = tokio::join!(
+            ledger.record_head(&actor, &row, &first, 1),
+            ledger.record_head(&actor, &row, &second, 1),
+        );
+
+        assert!(
+            matches!((&a, &b), (Ok(true), Err(_)) | (Err(_), Ok(true))),
+            "round {round}: one record wins, got {a:?} and {b:?}"
+        );
+        assert_eq!(f.heads(Role::Developer).await.len(), round + 1);
     }
 }

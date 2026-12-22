@@ -225,3 +225,63 @@ fn branch_names_are_scoped_to_run_and_role() {
     );
     assert_eq!(worktree_dir_name(run, Role::Qa), Some(format!("{RUN}-qa")));
 }
+
+#[test]
+fn entries_that_contain_the_qa_directory_are_qa_paths() {
+    let rules = ScopeRules::default_acceptance();
+
+    for path in ["tests", "tests/acceptance"] {
+        assert!(rules.is_qa_path(path), "{path} holds the QA checks");
+        for status in ['A', 'M', 'D', 'T'] {
+            assert_eq!(
+                check_changes(&rules, Role::Developer, &[changed(status, path, None)]),
+                Err(vec![ScopeViolation::DeveloperTouchedQaPath(
+                    path.to_owned()
+                )]),
+                "{status} {path}"
+            );
+        }
+    }
+    for path in ["test", "tests/acc", "tests/unit.rs", "src/tests"] {
+        assert!(!rules.is_qa_path(path), "{path} is not a QA path");
+    }
+
+    let exact = ScopeRules {
+        qa_paths: vec!["docs/qa/checks.md".to_owned()],
+    };
+    for path in ["docs", "docs/qa", "docs/qa/checks.md"] {
+        assert!(exact.is_qa_path(path), "{path}");
+    }
+    assert!(!exact.is_qa_path("docs/q"));
+}
+
+#[test]
+fn developer_match_ignores_ascii_case() {
+    let rules = ScopeRules::default_acceptance();
+
+    for path in [
+        "Tests/Acceptance/existing.rs",
+        "tests/ACCEPTANCE/new.rs",
+        "TESTS",
+        "Tests/acceptance",
+    ] {
+        assert_eq!(
+            check_changes(&rules, Role::Developer, &[changed('A', path, None)]),
+            Err(vec![ScopeViolation::DeveloperTouchedQaPath(
+                path.to_owned()
+            )]),
+            "{path} is the QA directory on a case-insensitive file system"
+        );
+    }
+    assert_eq!(
+        check_changes(
+            &rules,
+            Role::Qa,
+            &[changed('A', "Tests/Acceptance/new.rs", None)]
+        ),
+        Err(vec![ScopeViolation::QaTouchedOutsideScope(
+            "Tests/Acceptance/new.rs".to_owned()
+        )]),
+        "only the developer match ignores case"
+    );
+}
