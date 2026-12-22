@@ -1,6 +1,7 @@
 //! Context packs, analyst briefs and the inputs that role attempts pin.
 
 pub mod analyst_brief;
+pub mod attempt_pin;
 pub mod context_pack;
 pub mod ledger;
 pub mod repo;
