@@ -15,6 +15,36 @@ export type LatestRun = {
   workflow_revision: number;
 };
 
+export type TaskState = "draft" | "backlog" | "running" | "blocked" | "ready_for_release" | "done" | "cancelled";
+
+export type TaskFilter = { state?: TaskState; q?: string; order?: "key" | "backlog" };
+
+export type TaskBrief = {
+  schema_version: number;
+  expected_result: string;
+  acceptance_criteria: string[];
+  notes: string;
+};
+
+export type TaskEditBody = { expected_revision: number; title: string; brief: TaskBrief };
+
+export type TaskQueueBody = { priority: number; before_task_id?: string };
+
+export type TaskStartBody = {
+  expected_task_revision: number;
+  source_revision: string;
+  budget?: StartRunBody["budget"];
+  route?: StartRunBody["route"];
+  role_policy?: StartRunBody["role_policy"];
+};
+
+export type RunCancelResult = {
+  outcome: "requested" | "already_requested";
+  run_status: "cancelling" | "cancelled";
+};
+
+export type RerunResult = { run_id: string; step_id: string; iteration: number };
+
 export type TaskReadView = {
   id: string;
   project_id: string;
@@ -23,6 +53,11 @@ export type TaskReadView = {
   title: string;
   brief: unknown;
   latest_run: LatestRun | null;
+  state: TaskState;
+  priority: number;
+  queue_position: number | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type RunView = {

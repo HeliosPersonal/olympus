@@ -14,6 +14,7 @@ import {
   type TaskReadView,
 } from "../api/types.ts";
 import { tr } from "./i18n.js";
+import { TaskIntake } from "./task-intake.tsx";
 import "../styles/poc-run.css";
 
 type Phase = "loading" | "unauthenticated" | "denied" | "error" | "ready";
@@ -109,6 +110,23 @@ export function PocRun() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [load]);
+
+  const refreshTasks = useCallback(
+    async (project: string, selected?: string) => {
+      try {
+        const found = await client.listTasks(project);
+        if (!alive.current || currentProject.current !== project) return;
+        setTasks(found);
+        setTaskId((current) => {
+          const wanted = selected ?? current;
+          return found.some((t) => t.id === wanted) ? wanted : (found[0]?.id ?? null);
+        });
+      } catch (err) {
+        if (alive.current) fail(err);
+      }
+    },
+    [client, fail],
+  );
 
   const task = tasks.find((t) => t.id === taskId) ?? null;
   const latestRunId = task?.latest_run?.id ?? null;
@@ -372,6 +390,16 @@ export function PocRun() {
               </>
             )}
           </div>
+        )}
+        {projectId && (
+          <TaskIntake
+            key={projectId}
+            client={client}
+            projectId={projectId}
+            observer={observer}
+            changes={[tasks, status]}
+            onChanged={(selected) => void refreshTasks(projectId, selected)}
+          />
         )}
       </>
     );
