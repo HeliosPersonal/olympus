@@ -10,7 +10,7 @@ use olympus_app::artifacts::{
     ArtifactView,
     store::{ArtifactStore, ByteStream, ObjectStream, PutLimits, StoreError, StoredObject},
 };
-use olympus_core::artifacts::key::StorageKey;
+use olympus_domain::artifacts::key::StorageKey;
 use serde_json::json;
 
 use crate::{app::AppState, error::ApiError};

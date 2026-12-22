@@ -10,12 +10,12 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use olympus_app::runs::{StartRunCommand, StartRunError};
-use olympus_core::{
+use olympus_domain::{
     domain::actor::Actor,
     ids::{ProjectId, TaskId},
     workflow::{
+        request_key::RequestKey,
         run_input::{Budget, RolePolicy, Route},
-        start_run::RequestKey,
     },
 };
 use serde::Deserialize;
@@ -146,7 +146,7 @@ pub async fn start(
 
 pub async fn read(
     State(state): State<AppState>,
-    Path((project, run)): Path<(ProjectId, olympus_core::ids::RunId)>,
+    Path((project, run)): Path<(ProjectId, olympus_domain::ids::RunId)>,
     principal: Option<Extension<crate::auth::principal::Principal>>,
 ) -> Response {
     let Some(Extension(principal)) = principal else {

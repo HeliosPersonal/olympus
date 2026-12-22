@@ -2,7 +2,7 @@
 
 #[cfg(feature = "testing")]
 pub mod azure_test;
-pub mod config;
+pub use olympus_blobstore::config;
 pub mod key;
 pub use olympus_postgres::artifact_migration as migrate;
 pub mod pvc;

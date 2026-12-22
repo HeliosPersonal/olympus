@@ -5,6 +5,6 @@ pub async fn healthz() -> Json<Value> {
     Json(json!({
         "status": "ok",
         "service": "olympus-api",
-        "version": olympus_core::VERSION,
+        "version": olympus_platform::VERSION,
     }))
 }

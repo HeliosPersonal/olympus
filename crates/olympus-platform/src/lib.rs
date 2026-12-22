@@ -1,0 +1,8 @@
+//! Process plumbing: telemetry, shutdown, settings from the environment and the system clock.
+
+pub mod clock;
+pub mod config;
+pub mod shutdown;
+pub mod telemetry;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

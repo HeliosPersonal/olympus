@@ -6,12 +6,6 @@ count = 1
 
 [[allow]]
 rule = "dep-allowlist"
-path = "crates/olympus-api/Cargo.toml"
-detail = "olympus-core/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
 detail = "async-trait/normal"
 count = 1
@@ -49,31 +43,13 @@ count = 1
 [[allow]]
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
-detail = "opentelemetry-otlp/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
 detail = "opentelemetry/dev"
 count = 1
 
 [[allow]]
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
-detail = "opentelemetry/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
 detail = "opentelemetry_sdk/dev"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
-detail = "opentelemetry_sdk/normal"
 count = 1
 
 [[allow]]
@@ -151,19 +127,7 @@ count = 1
 [[allow]]
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
-detail = "tracing-opentelemetry/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
 detail = "tracing-subscriber/dev"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
-detail = "tracing-subscriber/normal"
 count = 1
 
 [[allow]]
@@ -189,18 +153,6 @@ rule = "dep-allowlist"
 path = "crates/olympus-orchestrator/Cargo.toml"
 detail = "olympus-core/dev"
 count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-orchestrator/Cargo.toml"
-detail = "olympus-core/normal"
-count = 1
-
-[[allow]]
-rule = "src-env-read"
-path = "crates/olympus-core/src/telemetry/init.rs"
-detail = ""
-count = 2
 
 [[allow]]
 rule = "src-file-size"
@@ -235,47 +187,5 @@ count = 1
 [[allow]]
 rule = "src-test-api-in-prod"
 path = "crates/olympus-core/src/workflow/transitions.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-wall-clock"
-path = "crates/olympus-api/src/auth/jwks.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-wall-clock"
-path = "crates/olympus-api/src/auth/limits.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-wall-clock"
-path = "crates/olympus-api/src/observe.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-wall-clock"
-path = "crates/olympus-core/src/clock.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-wall-clock"
-path = "crates/olympus-core/src/telemetry/logfmt.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-weak-error"
-path = "crates/olympus-api/src/auth/config.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-weak-error"
-path = "crates/olympus-api/src/auth/jwks.rs"
 detail = ""
 count = 1

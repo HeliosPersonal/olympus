@@ -2,11 +2,11 @@
 //! `http.server.request.duration` histogram in seconds (observability standard).
 
 use std::sync::OnceLock;
-use std::time::Instant;
 
 use axum::extract::{MatchedPath, Request};
 use axum::middleware::Next;
 use axum::response::Response;
+use olympus_platform::clock::monotonic_now;
 use opentelemetry::metrics::Histogram;
 use opentelemetry::{KeyValue, global};
 use opentelemetry_http::HeaderExtractor;
@@ -44,7 +44,7 @@ pub async fn observe(request: Request, next: Next) -> Response {
     let parent =
         global::get_text_map_propagator(|p| p.extract(&HeaderExtractor(request.headers())));
     let _ = span.set_parent(parent);
-    let started = Instant::now();
+    let started = monotonic_now();
     let response = next.run(request).instrument(span.clone()).await;
     let status = response.status().as_u16();
     span.record("http.response.status_code", status);

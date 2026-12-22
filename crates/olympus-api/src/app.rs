@@ -1,5 +1,5 @@
 use axum::Router;
-use olympus_core::clock::SharedClock;
+use olympus_domain::clock::SharedClock;
 
 use crate::{error::ApiError, routes};
 

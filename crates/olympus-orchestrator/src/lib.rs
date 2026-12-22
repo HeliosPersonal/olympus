@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use olympus_app::execution::{Housekeeping, WorkQueue};
-use olympus_core::config::OrchestratorSettings;
+use olympus_platform::config::OrchestratorSettings;
 
 pub use wiring::OrchestratorError;
 
@@ -21,7 +21,7 @@ pub async fn run<E: WorkQueue + Housekeeping>(
 ) -> Result<(), OrchestratorError> {
     tokio::pin!(shutdown);
     let worker_id = queue::new_worker_id();
-    let claim_cfg = olympus_core::storage::claims::ClaimConfig::default();
+    let claim_cfg = olympus_domain::storage::claims::ClaimConfig::default();
     let mut ticker = tokio::time::interval(Duration::from_millis(settings.tick_ms));
     loop {
         tokio::select! {

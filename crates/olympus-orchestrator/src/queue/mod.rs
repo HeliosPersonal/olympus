@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use olympus_app::execution::{Claim, ExecutionError, WorkQueue};
-use olympus_core::storage::claims::{ClaimConfig, ClaimRef};
+use olympus_domain::storage::claims::{ClaimConfig, ClaimRef};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 

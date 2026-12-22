@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use olympus_app::runs::{NewSignal, SignalError};
-use olympus_core::{
+use olympus_domain::{
     ids::{ProjectId, RunId},
     workflow::signals::{SignalKind, SignalOutcome},
 };
@@ -78,7 +78,7 @@ pub async fn decide(
         iteration: None,
         correlation_id: "decision".into(),
         kind: SignalKind::Approval,
-        source: olympus_core::domain::actor::Actor::Owner(human.member_id),
+        source: olympus_domain::domain::actor::Actor::Owner(human.member_id),
         payload: serde_json::json!({"decision":body.decision,"subject":body.subject,"comment":body.comment,"auth_time":human.auth_time}),
     };
     match state.runs.record_signal(signal).await {

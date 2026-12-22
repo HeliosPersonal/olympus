@@ -9,7 +9,7 @@ use olympus_app::artifacts::{
     ArtifactError, NewArtifact, UploadArtifact,
     store::{ByteStream, PutLimits},
 };
-use olympus_core::{
+use olympus_domain::{
     domain::actor::Actor,
     ids::{AttemptId, ProjectId, RunId, StepId},
 };

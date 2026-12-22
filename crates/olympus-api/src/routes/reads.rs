@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use olympus_app::reads::ProjectScope;
-use olympus_core::ids::{ProjectId, RunId, TaskId};
+use olympus_domain::ids::{ProjectId, RunId, TaskId};
 use serde_json::json;
 
 fn internal() -> Response {

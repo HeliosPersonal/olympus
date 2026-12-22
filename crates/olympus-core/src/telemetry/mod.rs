@@ -1,7 +1,3 @@
-//! Telemetry setup following the [observability standard](../../../../docs/foundation/observability-standard.md).
-
-mod init;
-pub mod logfmt;
-pub mod resource;
-
-pub use init::{TelemetryGuard, export_enabled, init_tracing};
+pub use olympus_platform::telemetry::{
+    TelemetryGuard, export_enabled, init_tracing, logfmt, resource,
+};

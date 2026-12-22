@@ -1,5 +1,5 @@
 use olympus_app::execution::{ExecutionError, Housekeeping, WorkQueue};
-use olympus_core::storage::claims::ClaimConfig;
+use olympus_domain::storage::claims::ClaimConfig;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SchedulerError {

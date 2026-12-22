@@ -11,4 +11,4 @@ pub mod telemetry;
 pub use olympus_testkit as testing;
 pub mod workflow;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub use olympus_platform::VERSION;
