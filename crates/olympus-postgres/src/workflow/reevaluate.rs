@@ -101,7 +101,9 @@ async fn newest_iteration(
 }
 
 /// Adds the next iteration of the steps between the rework target and the gate, with the
-/// target ready. Returns the new steps; the first list is all of them, the second the ready.
+/// target ready. While an iteration of the target is unfinished, the gate joins it instead: only
+/// the steps that already ran are added again, so two gates never open the same target twice.
+/// Returns the new steps; the first list is all of them, the second the ready.
 pub(crate) async fn start_rework(
     conn: &mut PgConnection,
     run: &RunContext<'_>,
@@ -110,27 +112,37 @@ pub(crate) async fn start_rework(
     edge: &GraphEdge,
 ) -> Result<(Vec<StepId>, Vec<StepId>), StorageError> {
     let nodes = settlement::rework_nodes(graph, &edge.from, &edge.to);
-    // Above every node of the set: a rerun may have taken one of them past the target.
-    let newest: i32 = sqlx::query_scalar(
-        "SELECT max(iteration) FROM olympus.step WHERE run_id=$1 AND node_key = ANY($2)",
-    )
-    .bind(run.run_id.as_uuid())
-    .bind(&nodes)
-    .fetch_one(&mut *conn)
-    .await?;
-    let iteration = newest + 1;
+    let rows: Vec<(String, i32, String)> = sqlx::query_as("SELECT DISTINCT ON (node_key) node_key,iteration,status::text FROM olympus.step WHERE run_id=$1 AND node_key = ANY($2) ORDER BY node_key,iteration DESC")
+        .bind(run.run_id.as_uuid())
+        .bind(&nodes)
+        .fetch_all(&mut *conn)
+        .await?;
+    let open = rows
+        .iter()
+        .find(|(node, _, status)| {
+            *node == edge.to
+                && matches!(status.as_str(), "pending" | "ready" | "claimed" | "blocked")
+        })
+        .map(|(_, iteration, _)| *iteration);
+    let missing: Vec<&(String, i32, String)> = rows
+        .iter()
+        .filter(|(node, _, status)| open.is_none() || (*node != edge.to && status != "pending"))
+        .collect();
+    // Above every node that is added: a rerun may have taken one of them past the target.
+    let above = missing.iter().map(|(_, newest, _)| newest + 1).max();
+    let iteration = above.max(open).unwrap_or(0);
     let mut created = Vec::new();
     let mut ready = Vec::new();
-    for node_key in nodes {
+    for (node_key, _, _) in missing {
         let id = StepId::from_uuid(new_id());
-        let target = node_key == edge.to;
+        let target = *node_key == edge.to;
         sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,project_id,run_id,node_key,node_kind,$2,$3::olympus.step_status,max_attempts,$4,$4,$4 FROM olympus.step WHERE run_id=$5 AND node_key=$6 ORDER BY iteration DESC LIMIT 1")
             .bind(id.as_uuid())
             .bind(iteration)
             .bind(if target { "ready" } else { "pending" })
             .bind(run.now)
             .bind(run.run_id.as_uuid())
-            .bind(&node_key)
+            .bind(node_key)
             .execute(&mut *conn)
             .await?;
         created.push(id);
@@ -198,6 +210,13 @@ pub(crate) async fn settle(
             if newest_iteration(conn, run.run_id, &edge.to).await?
                 >= edge.max_iterations.unwrap_or(0) as i32
             {
+                sqlx::query("UPDATE olympus.step SET status='blocked',updated_at=$2 WHERE id=$1")
+                    .bind(step.as_uuid())
+                    .bind(run.now)
+                    .execute(&mut *conn)
+                    .await?;
+                let event = run.event(Some(step), "workflow.step.blocked", "rejected", "blocked");
+                history::append(conn, &event).await?;
                 return stop_run(conn, run, step, "blocked", "rework_limit_reached").await;
             }
             start_rework(conn, run, &graph, step, edge).await?;
