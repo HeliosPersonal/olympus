@@ -663,6 +663,7 @@
         "crates/olympus-api/src/routes/runs.rs",
         "crates/olympus-api/src/bin/olympus-admin/",
         "crates/olympus-api/tests/task_intake.rs",
+        "crates/olympus-api/tests/task_intake/",
         "crates/olympus-api/tests/admin_register_project.rs",
         "crates/olympus-api/tests/start_run_route.rs",
         "migrations/",
