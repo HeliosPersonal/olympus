@@ -19,6 +19,25 @@ pub struct TickReport {
     pub runs_held: usize,
     pub runs_resumed: usize,
 }
+/// The duties that do not depend on this instance being registered: timers, expired leases and
+/// cancel deadlines.
+pub async fn upkeep(
+    queue: &dyn WorkQueue,
+    housekeeping: &dyn Housekeeping,
+    worker_id: &str,
+    cfg: &ClaimConfig,
+) -> Result<TickReport, SchedulerError> {
+    let timers_fired = housekeeping.fire_due_timers(100).await?;
+    let steps_reclaimed = queue.reclaim_expired(worker_id, cfg).await?.len();
+    let runs_cancelled = housekeeping.enforce_deadlines().await?;
+    Ok(TickReport {
+        timers_fired,
+        steps_reclaimed,
+        runs_cancelled,
+        ..TickReport::default()
+    })
+}
+/// [`upkeep`] followed by the hold rule.
 pub async fn tick(
     queue: &dyn WorkQueue,
     housekeeping: &dyn Housekeeping,
@@ -26,16 +45,12 @@ pub async fn tick(
     worker_id: &str,
     cfg: &ClaimConfig,
 ) -> Result<TickReport, SchedulerError> {
-    let timers_fired = housekeeping.fire_due_timers(100).await?;
-    let steps_reclaimed = queue.reclaim_expired(worker_id, cfg).await?.len();
-    let runs_cancelled = housekeeping.enforce_deadlines().await?;
+    let report = upkeep(queue, housekeeping, worker_id, cfg).await?;
     let actor = Actor::Orchestrator(worker_id.to_owned());
     let holds = instances.hold_unsupported_runs(&actor).await?;
     Ok(TickReport {
-        timers_fired,
-        steps_reclaimed,
-        runs_cancelled,
         runs_held: holds.held,
         runs_resumed: holds.resumed,
+        ..report
     })
 }

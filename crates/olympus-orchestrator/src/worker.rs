@@ -19,6 +19,7 @@ use tokio::time::MissedTickBehavior;
 use crate::dispatch::{DispatchOutcome, Dispatcher, StepExecutor};
 use crate::queue::{QueueWorker, new_worker_id};
 use crate::scheduler;
+use crate::wiring::OrchestratorError;
 
 const ENV_VAR: &str = "OLYMPUS_ENV";
 const WORKER_ID_VAR: &str = "OLYMPUS_ORCH_WORKER_ID";
@@ -147,35 +148,40 @@ async fn slot_loop(dispatcher: Dispatcher, idle: Duration, mut stop: watch::Rece
     }
 }
 
-async fn heartbeat(instances: &dyn InstanceRegistry, instance: &Instance) {
-    if let Err(error) = instances.heartbeat(instance).await {
+/// Whether the instance row was written.
+async fn heartbeat(instances: &dyn InstanceRegistry, instance: &Instance) -> bool {
+    let result = instances.heartbeat(instance).await;
+    if let Err(error) = &result {
         tracing::warn!(%error, "orchestrator heartbeat failed");
     }
+    result.is_ok()
 }
 
 async fn tick(ports: &WorkerPorts, instance: &Instance, claim: &ClaimConfig) {
-    heartbeat(ports.instances.as_ref(), instance).await;
-    let result = scheduler::tick(
-        ports.queue.as_ref(),
-        ports.housekeeping.as_ref(),
-        ports.instances.as_ref(),
-        &instance.worker_id,
-        claim,
-    )
-    .await;
+    // Without its own row this instance would not count as live and could hold the runs it
+    // supports, so the hold rule waits for a heartbeat.
+    let queue = ports.queue.as_ref();
+    let housekeeping = ports.housekeeping.as_ref();
+    let result = if heartbeat(ports.instances.as_ref(), instance).await {
+        let instances = ports.instances.as_ref();
+        scheduler::tick(queue, housekeeping, instances, &instance.worker_id, claim).await
+    } else {
+        scheduler::upkeep(queue, housekeeping, &instance.worker_id, claim).await
+    };
     if let Err(error) = result {
         tracing::warn!(%error, "orchestrator tick failed");
     }
 }
 
 /// Runs `slots` dispatch loops and the tick loop until `shutdown` resolves and every slot
-/// has finished its step, then marks the instance stopped.
+/// has finished its step, then marks the instance stopped. A panicked slot stops the others
+/// the same way and is returned as an error.
 pub async fn run(
     ports: WorkerPorts,
     executor: Arc<dyn StepExecutor>,
     settings: WorkerSettings,
     shutdown: impl Future<Output = ()>,
-) {
+) -> Result<(), OrchestratorError> {
     let instance = Instance {
         worker_id: settings.worker_id.clone(),
         current_semantics: settings.policy.current.0,
@@ -200,6 +206,7 @@ pub async fn run(
     }
 
     tokio::pin!(shutdown);
+    let mut outcome = Ok(());
     let mut ticker = tokio::time::interval(Duration::from_millis(settings.tick_ms));
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
@@ -210,7 +217,11 @@ pub async fn run(
             }
             joined = slots.join_next() => match joined {
                 None => break,
-                Some(Err(error)) => tracing::error!(%error, "dispatch slot failed"),
+                Some(Err(error)) => {
+                    tracing::error!(%error, "dispatch slot failed");
+                    outcome = Err(OrchestratorError::SlotFailed);
+                    stop.send_replace(true);
+                }
                 Some(Ok(())) => {}
             },
             _ = ticker.tick() => tick(&ports, &instance, &settings.claim).await,
@@ -219,4 +230,5 @@ pub async fn run(
     if let Err(error) = ports.instances.stop(&settings.worker_id).await {
         tracing::warn!(%error, "cannot mark the orchestrator instance stopped");
     }
+    outcome
 }

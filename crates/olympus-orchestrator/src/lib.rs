@@ -24,8 +24,7 @@ pub async fn run(
     shutdown: impl Future<Output = ()>,
 ) -> Result<(), OrchestratorError> {
     if let Some((ports, executor, worker_settings)) = worker {
-        worker::run(ports, executor, worker_settings, shutdown).await;
-        return Ok(());
+        return worker::run(ports, executor, worker_settings, shutdown).await;
     }
     tokio::pin!(shutdown);
     let mut ticker = tokio::time::interval(Duration::from_millis(settings.tick_ms));

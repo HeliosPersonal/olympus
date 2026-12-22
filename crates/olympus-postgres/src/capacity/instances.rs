@@ -12,7 +12,10 @@ use olympus_domain::{
 };
 use sqlx::{PgConnection, Row};
 
-use super::{PgCapacity, other};
+use super::{
+    PgCapacity, other,
+    settle::{self, Resumed},
+};
 use crate::{
     ids::new_id,
     storage::history::{self, NewHistory},
@@ -186,7 +189,13 @@ async fn resume(
         now,
     );
     history::append(conn, &event).await.map_err(other)?;
-    Ok(())
+    let resumed = Resumed {
+        project_id: run.project_id,
+        run_id: run.id,
+        actor,
+        now,
+    };
+    settle::settle(conn, &resumed).await
 }
 
 fn transition(

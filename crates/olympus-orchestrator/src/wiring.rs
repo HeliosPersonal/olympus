@@ -23,6 +23,8 @@ pub enum OrchestratorError {
     Pool(StorageError),
     #[error("invalid worker configuration: {0}")]
     Worker(#[from] WorkerConfigError),
+    #[error("a dispatch slot panicked")]
+    SlotFailed,
 }
 
 /// Builds the worker's ports on one pool, or `None` when no database is configured.

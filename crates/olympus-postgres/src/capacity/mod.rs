@@ -1,6 +1,7 @@
 //! PostgreSQL adapter of the capacity ports.
 
 mod instances;
+mod settle;
 
 use async_trait::async_trait;
 use olympus_app::capacity::{AgentCap, CapacityControl, CapacityError};

@@ -74,6 +74,9 @@ pub async fn claim_next(
     sqlx::query("SET LOCAL statement_timeout = '2s'")
         .execute(&mut *tx)
         .await?;
+    // An idle poll takes no lock: only kinds with a ready step go on.
+    let ready_kinds: Vec<String> = sqlx::query_scalar("SELECT DISTINCT s.node_kind::text FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id AND r.project_id=s.project_id WHERE s.status='ready' AND s.available_at <= $1 AND s.node_kind::text = ANY($2) AND r.status='running' AND r.semantics_version = ANY($3)").bind(clock.now()).bind(&kinds).bind(&cfg.supported_semantics).fetch_all(&mut *tx).await?;
+    kinds.retain(|kind| ready_kinds.contains(kind));
     if kinds.iter().any(|kind| is_capped(kind)) {
         // The capacity row lock serializes capped claims across processes until commit.
         // It is the only extra lock and is always taken first.
@@ -87,11 +90,11 @@ pub async fn claim_next(
             .await?;
         if active >= i64::from(max_active) {
             kinds.retain(|kind| !is_capped(kind));
-            if kinds.is_empty() {
-                tx.commit().await?;
-                return Ok(None);
-            }
         }
+    }
+    if kinds.is_empty() {
+        tx.commit().await?;
+        return Ok(None);
     }
     // Read the clock after the lock, so an attempt never starts before the end of the
     // attempt that freed its slot.
@@ -287,29 +290,35 @@ pub async fn reclaim_expired(
     sqlx::query("SET LOCAL statement_timeout = '2s'")
         .execute(&mut *tx)
         .await?;
-    let candidates: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as("SELECT s.id,s.run_id FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id WHERE s.status='claimed' AND s.lease_expires_at <= $1 AND r.status='running' ORDER BY s.lease_expires_at,s.id LIMIT $2").bind(now).bind(cfg.reclaim_batch).fetch_all(&mut *tx).await?;
+    let candidates: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as("SELECT s.id,s.run_id FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id WHERE s.status='claimed' AND s.lease_expires_at <= $1 ORDER BY s.lease_expires_at,s.id LIMIT $2").bind(now).bind(cfg.reclaim_batch).fetch_all(&mut *tx).await?;
     let mut reclaimed = Vec::new();
     for (id, run) in candidates {
-        let locked: Option<uuid::Uuid> = sqlx::query_scalar(
-            "SELECT id FROM olympus.run WHERE id=$1 AND status='running' FOR UPDATE SKIP LOCKED",
+        let run_status: Option<String> = sqlx::query_scalar(
+            "SELECT status::text FROM olympus.run WHERE id=$1 FOR UPDATE SKIP LOCKED",
         )
         .bind(run)
         .fetch_optional(&mut *tx)
         .await?;
-        if locked.is_none() {
+        let Some(run_status) = run_status else {
             continue;
-        }
+        };
+        // A cancelling or finished run never gets its step back.
+        let resumable = matches!(run_status.as_str(), "running" | "blocked");
         let row = sqlx::query("SELECT id,project_id,run_id,fencing_token,attempt_count,max_attempts FROM olympus.step WHERE id=$1 AND status='claimed' AND lease_expires_at <= $2 FOR UPDATE SKIP LOCKED").bind(id).bind(now).fetch_optional(&mut *tx).await?;
         let Some(row) = row else { continue };
         let step_id = StepId(row.try_get("id")?);
         let project_id = ProjectId(row.try_get("project_id")?);
         let run_id = RunId(row.try_get("run_id")?);
         let token: i64 = row.try_get("fencing_token")?;
-        let ceiling =
-            row.try_get::<i32, _>("attempt_count")? >= row.try_get::<i32, _>("max_attempts")?;
+        let ceiling = resumable
+            && row.try_get::<i32, _>("attempt_count")? >= row.try_get::<i32, _>("max_attempts")?;
         let attempt_id: Option<uuid::Uuid> = sqlx::query_scalar("UPDATE olympus.attempt SET status='abandoned',finished_at=$3 WHERE step_id=$1 AND fencing_token=$2 AND status='started' RETURNING id").bind(step_id.as_uuid()).bind(token).bind(now).fetch_optional(&mut *tx).await?;
-        let status = if ceiling { "failed" } else { "ready" };
-        sqlx::query("UPDATE olympus.step SET status=$3::olympus.step_status,available_at=$2,lease_owner=NULL,lease_expires_at=NULL,updated_at=$2,finished_at=CASE WHEN $3='failed' THEN $2 ELSE NULL END WHERE id=$1").bind(step_id.as_uuid()).bind(now).bind(status).execute(&mut *tx).await?;
+        let status = match (resumable, ceiling) {
+            (false, _) => "cancelled",
+            (true, true) => "failed",
+            (true, false) => "ready",
+        };
+        sqlx::query("UPDATE olympus.step SET status=$3::olympus.step_status,available_at=$2,lease_owner=NULL,lease_expires_at=NULL,updated_at=$2,finished_at=CASE WHEN $3='ready' THEN NULL ELSE $2 END WHERE id=$1").bind(step_id.as_uuid()).bind(now).bind(status).execute(&mut *tx).await?;
         if ceiling {
             sqlx::query("UPDATE olympus.run SET status='failed',status_reason='attempt_ceiling',updated_at=$2,finished_at=$2 WHERE id=$1").bind(run_id.as_uuid()).bind(now).execute(&mut *tx).await?;
             sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,'attempt_ceiling','blocking','attempt_ceiling',$6)").bind(new_id()).bind(project_id.as_uuid()).bind(run_id.as_uuid()).bind(step_id.as_uuid()).bind(attempt_id).bind(now).execute(&mut *tx).await?;
