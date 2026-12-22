@@ -242,7 +242,7 @@ count = 2
 rule = "src-no-sqlx"
 path = "crates/olympus-api/src/routes/members.rs"
 detail = ""
-count = 9
+count = 8
 
 [[allow]]
 rule = "src-no-sqlx"
