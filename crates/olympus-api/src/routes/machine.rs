@@ -11,8 +11,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use hmac::{Hmac, KeyInit, Mac};
-use olympus_app::execution::ExecutionError;
-use olympus_domain::storage::claims::{ClaimConfig, ClaimRef};
+use olympus_app::{execution::ExecutionError, webhooks::GithubDelivery};
+use olympus_domain::{
+    storage::claims::{ClaimConfig, ClaimRef},
+    tools::parse_event,
+};
 use sha2::{Digest, Sha256};
 fn source_key(
     config: &AuthConfig,
@@ -90,6 +93,14 @@ pub async fn ingress_limit(
     }
     next.run(request).await
 }
+/// Whether `signature` is the HMAC of the body with the secret, compared in constant time.
+fn signed_with(secret: &str, body: &[u8], signature: &[u8]) -> bool {
+    let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
+        return false;
+    };
+    mac.update(body);
+    mac.verify_slice(signature).is_ok()
+}
 pub async fn webhook(
     State(state): State<AppState>,
     config: Option<axum::Extension<AuthConfig>>,
@@ -110,11 +121,11 @@ pub async fn webhook(
     let Some(signature) = signature else {
         return error(StatusCode::UNAUTHORIZED, "invalid_signature");
     };
-    let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
-        return error(StatusCode::UNAUTHORIZED, "invalid_signature");
-    };
-    mac.update(&body);
-    if mac.verify_slice(&signature).is_err() {
+    let previous = config.github_webhook_secret_previous.as_deref();
+    let verified = std::iter::once(secret)
+        .chain(previous)
+        .any(|secret| signed_with(secret, &body, &signature));
+    if !verified {
         return error(StatusCode::UNAUTHORIZED, "invalid_signature");
     }
     let Some(delivery) = headers
@@ -132,7 +143,17 @@ pub async fn webhook(
         return error(StatusCode::BAD_REQUEST, "invalid_event");
     };
     let hash = Sha256::digest(&body).to_vec();
-    match state.webhooks.record_github(delivery, event, &hash).await {
+    // A body that is not JSON is stored and changes nothing.
+    let change = serde_json::from_slice(&body)
+        .ok()
+        .and_then(|payload| parse_event(event, &payload));
+    let received = GithubDelivery {
+        id: delivery,
+        event,
+        payload_sha256: &hash,
+        change: change.as_ref(),
+    };
+    match state.webhooks.receive_github(&received).await {
         Ok(true) => (
             StatusCode::ACCEPTED,
             Json(serde_json::json!({"status":"accepted"})),

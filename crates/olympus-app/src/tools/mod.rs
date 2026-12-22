@@ -4,6 +4,7 @@ mod execute;
 mod github;
 mod ports;
 mod prepare;
+mod reconcile;
 
 pub use execute::{CallEnd, ToolError, ToolExecutor, ToolPorts};
 pub use github::{
@@ -15,3 +16,4 @@ pub use ports::{
     ToolLedger, ToolLedgerError, WriteResult,
 };
 pub use prepare::{PrepareError, Prepared};
+pub use reconcile::{PullRequestReconciler, RECONCILE_EVERY, ReconcileReport};
