@@ -32,7 +32,7 @@
         "migrations/",
         "tests/fixtures/analyst-brief/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t1.md",
       "dod": "Run analyst_brief fixtures for incomplete briefs, independent role feeds, revised requirements and stale verification denial. Add a context pack that cites a missing path and assert rejection, and assert Developer and QA attempts pin the same context pack revision. Record actual evidence and close after independent review.",
       "agents": [

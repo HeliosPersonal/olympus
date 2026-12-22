@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Prepare a context pack and an immutable analyst brief](t1.md) | `olympus` | `fixture-only` | in_progress | |
+| T1 | [Prepare a context pack and an immutable analyst brief](t1.md) | `olympus` | `fixture-only` | done | [PR 113](https://github.com/HeliosPersonal/olympus/pull/113): context pack and immutable brief revisions; gate 750 passed, arch 0 |
 | T2 | [Pin separate worktrees and role-owned revisions](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Validate one scoped task packet and result contract for the agent runtime](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Render an isolated Kubernetes agent Job from a scoped grant](t4.md) | `olympus` | `fixture-only` | todo | |
