@@ -669,7 +669,7 @@
         "portal/tests/task-intake.spec.js",
         "portal/tests/rust-client.test.js"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/rust-core/tasks/t12.md",
       "dod": "Run task_intake PostgreSQL cases for draft, revision during a run, priority order, repeated Start, cancel and rerun from a step, and the task-intake Playwright specification for quick intake and backlog filters. Record actual evidence and close after independent review.",
       "agents": [
