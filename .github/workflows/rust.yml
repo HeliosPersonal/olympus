@@ -87,7 +87,8 @@ jobs:
           shared-key: check
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the workspace without test features
-        run: cargo build --workspace --locked
+        # olympus-testkit enables olympus-postgres/testing, so it stays out of this build.
+        run: cargo build --workspace --locked --exclude olympus-testkit
   test:
     name: Test with PostgreSQL and Azurite
     runs-on: ubuntu-latest
