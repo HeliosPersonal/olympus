@@ -152,3 +152,30 @@ async fn gate_at_its_rework_limit_on_a_parked_run_blocks_it_after_resume() {
     world.resume().await;
     assert_eq!(world.run_state().await, blocked("rework_limit_reached"));
 }
+
+#[tokio::test]
+async fn second_gate_failure_on_a_parked_run_counts_the_first_rework() {
+    let nodes = [
+        agent("quota"),
+        agent("implement"),
+        ("lint", "gate", json!({})),
+        ("tests", "gate", json!({})),
+    ];
+    let world = World::start_with_rework(
+        &nodes,
+        &[("implement", "lint"), ("implement", "tests")],
+        &[("lint", "implement", 1), ("tests", "implement", 1)],
+    )
+    .await;
+    let claims = world.claim_all().await;
+    world
+        .commit(&claims["implement"], StepResult::Succeeded)
+        .await;
+    let gates = world.claim_all().await;
+    park(&world, &claims["quota"]).await;
+    world.commit(&gates["lint"], rejected_by_gate()).await;
+    world.commit(&gates["tests"], rejected_by_gate()).await;
+
+    world.resume().await;
+    assert_eq!(world.run_state().await, blocked("rework_limit_reached"));
+}
