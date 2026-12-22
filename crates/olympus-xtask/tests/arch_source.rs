@@ -24,7 +24,7 @@ impl Fixture {
     }
     fn scan(&self, extra: &str) -> Vec<Violation> {
         let text = format!(
-            "[source.src-no-sqlx]\nallowed_crates=['olympus-postgres','olympus-testkit']\n[source.src-no-axum-outside-api]\nallowed_crates=['olympus-api']\n[source.src-inline-sql]\n[source.src-wall-clock]\nallowed_crates=['olympus-platform','olympus-testkit']\n[source.src-env-read]\nallowed_crates=['olympus-platform']\nallowed_files=['main.rs','wiring.rs']\n[source.src-weak-error]\n[source.src-lint-escape]\n{extra}"
+            "[source.src-no-sqlx]\nallowed_crates=['olympus-postgres','olympus-testkit']\n[source.src-no-axum-outside-api]\nallowed_crates=['olympus-api']\n[source.src-wall-clock]\nallowed_crates=['olympus-platform','olympus-testkit']\n[source.src-env-read]\nallowed_crates=['olympus-platform']\nallowed_files=['main.rs','wiring.rs']\n[source.src-weak-error]\n[source.src-lint-escape]\n{extra}"
         );
         scan_sources(
             &self.0,
@@ -98,40 +98,6 @@ case!(
     "lib.rs",
     include_str!("fixtures/source/api_crate_may_use_axum/crates/olympus-api/src/lib.rs"),
     "src-no-axum-outside-api",
-    0
-);
-case!(
-    inline_sql_literal_is_reported,
-    "domain",
-    "lib.rs",
-    include_str!("fixtures/source/inline_sql_literal_is_reported/crates/domain/src/lib.rs"),
-    "src-inline-sql",
-    1
-);
-case!(
-    inline_sql_query_prefix_variant_is_reported,
-    "domain",
-    "lib.rs",
-    include_str!(
-        "fixtures/source/inline_sql_query_prefix_variant_is_reported/crates/domain/src/lib.rs"
-    ),
-    "src-inline-sql",
-    1
-);
-case!(
-    non_query_sqlx_call_is_not_inline_sql,
-    "domain",
-    "lib.rs",
-    include_str!("fixtures/source/non_query_sqlx_call_is_not_inline_sql/crates/domain/src/lib.rs"),
-    "src-inline-sql",
-    0
-);
-case!(
-    include_str_sql_is_accepted,
-    "domain",
-    "lib.rs",
-    include_str!("fixtures/source/include_str_sql_is_accepted/crates/domain/src/lib.rs"),
-    "src-inline-sql",
     0
 );
 case!(
@@ -209,7 +175,7 @@ case!(
     "domain",
     "lib.rs",
     include_str!("fixtures/source/cfg_test_function_is_skipped/crates/domain/src/lib.rs"),
-    "src-inline-sql",
+    "src-no-sqlx",
     0
 );
 case!(

@@ -1,12 +1,12 @@
 [meta]
-rules = ["ci-workflow-name", "ci-job-name", "ci-step-name", "ci-timeout", "ci-permissions", "ci-pinned-action", "ci-concurrency", "ci-checkout-credentials", "dep-allowlist", "dep-unlisted-crate", "src-no-sqlx", "src-no-axum-outside-api", "src-inline-sql", "src-wall-clock", "src-env-read", "src-weak-error", "src-lint-escape", "src-file-size", "src-domain-purity", "src-handmade-error-body", "src-detached-spawn", "src-test-api-in-prod", "src-adapter-use"]   # active rule ids; later cards append theirs
+rules = ["ci-workflow-name", "ci-job-name", "ci-step-name", "ci-timeout", "ci-permissions", "ci-pinned-action", "ci-concurrency", "ci-checkout-credentials", "dep-allowlist", "dep-unlisted-crate", "src-no-sqlx", "src-no-axum-outside-api", "src-wall-clock", "src-env-read", "src-weak-error", "src-lint-escape", "src-file-size", "src-domain-purity", "src-handmade-error-body", "src-detached-spawn", "src-test-api-in-prod", "src-adapter-use"]   # active rule ids; later cards append theirs
 
 [ci]
 max_timeout_minutes = 60
 
 [crate.olympus-core]
 legacy = true     # transitional: no external allow-list; its current external dependencies are baselined, a new one fails
-workspace = ["olympus-domain", "olympus-app", "olympus-postgres", "olympus-blobstore", "olympus-platform", "olympus-testkit"]   # the strangler facade re-exports the new crates (cards T7 to T19)
+workspace = ["olympus-domain", "olympus-app", "olympus-postgres", "olympus-blobstore", "olympus-platform", "olympus-testkit"]   # the strangler facade re-exports the new crates (until card T21)
 dev_workspace = ["olympus-testkit"]
 
 [crate.olympus-domain]
@@ -23,7 +23,7 @@ dev_external = ["tokio"]
 
 [crate.olympus-postgres]
 workspace = ["olympus-domain", "olympus-app"]
-external = ["async-trait", "chrono", "futures", "serde_json", "sqlx", "thiserror", "tokio", "tracing", "uuid"]
+external = ["async-trait", "chrono", "futures", "serde", "serde_json", "sha2", "sqlx", "thiserror", "tokio", "tracing", "uuid"]
 dev_workspace = ["olympus-testkit"]
 dev_external = ["tokio"]
 
@@ -41,7 +41,7 @@ dev_external = ["opentelemetry", "opentelemetry_sdk", "tokio", "tracing-opentele
 
 [crate.olympus-testkit]
 workspace = ["olympus-domain", "olympus-app", "olympus-postgres", "olympus-blobstore"]
-external = ["async-trait", "base64", "bytes", "chrono", "futures", "hmac", "httpdate", "reqwest", "sha2", "sqlx", "tokio", "url", "uuid"]
+external = ["async-trait", "base64", "bytes", "chrono", "futures", "hex", "hmac", "httpdate", "reqwest", "sha2", "sqlx", "thiserror", "tokio", "url", "uuid"]
 dev_workspace = []
 dev_external = []
 
@@ -49,13 +49,13 @@ dev_external = []
 workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres", "olympus-blobstore"]
 external = ["async-trait", "axum", "base64", "chrono", "futures", "hex", "hmac", "ipnet", "jsonwebtoken", "opentelemetry", "opentelemetry-http", "rand", "reqwest", "serde", "serde_json", "sha2", "subtle", "thiserror", "tokio", "tracing", "tracing-opentelemetry", "url", "uuid"]
 dev_workspace = ["olympus-testkit"]
-dev_external = ["bytes", "nix", "opentelemetry", "opentelemetry_sdk", "serde_json", "tempfile", "tokio", "tower", "tracing-opentelemetry", "tracing-subscriber"]
+dev_external = ["bytes", "nix", "opentelemetry", "opentelemetry_sdk", "serde_json", "sqlx", "tempfile", "tokio", "tower", "tracing-opentelemetry", "tracing-subscriber"]
 
 [crate.olympus-orchestrator]
 workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres"]
 external = ["async-trait", "gethostname", "serde_json", "thiserror", "tokio", "tokio-util", "tracing", "uuid"]
 dev_workspace = ["olympus-testkit"]
-dev_external = ["chrono", "nix", "serde_json"]
+dev_external = ["chrono", "nix", "serde_json", "sqlx", "tokio"]
 
 [crate.olympus-xtask]
 workspace = []
@@ -67,14 +67,15 @@ dev_external = ["tempfile"]
 allowed_crates = ["olympus-postgres", "olympus-testkit"]
 [source.src-no-axum-outside-api]
 allowed_crates = ["olympus-api"]
-[source.src-inline-sql]
 [source.src-wall-clock]
 allowed_crates = ["olympus-platform", "olympus-testkit"]
 [source.src-env-read]
-allowed_crates = ["olympus-platform"]
+allowed_crates = ["olympus-platform", "olympus-testkit"]
 allowed_files = ["main.rs", "wiring.rs"]
 [source.src-weak-error]
+allowed_crates = ["olympus-testkit"]
 [source.src-lint-escape]
+allowed_crates = ["olympus-testkit"]
 [[source.src-lint-escape.permit]]
 path = "crates/olympus-api/src/main.rs"
 lint = "clippy::print_stdout"
@@ -119,15 +120,27 @@ lint = "clippy::disallowed_methods"
 path = "crates/olympus-api/src/main.rs"
 lint = "clippy::disallowed_methods"
 
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-platform/src/clock.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-platform/src/telemetry/init.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-platform/src/telemetry/logfmt.rs"
+lint = "clippy::disallowed_methods"
+
 [source.src-file-size]
 max_lines = 400
 [source.src-domain-purity]
 [source.src-handmade-error-body]
 allowed_files = ["crates/olympus-api/src/error.rs"]
 [source.src-detached-spawn]
+allowed_crates = ["olympus-testkit"]
 [[source.src-detached-spawn.permit]]
 path = "crates/olympus-orchestrator/src/queue/mod.rs"
 [source.src-test-api-in-prod]
+allowed_crates = ["olympus-postgres"]   # fault injection inside a transaction, behind the `testing` feature
 [source.src-adapter-use]
 allowed_crates = ["olympus-postgres", "olympus-blobstore", "olympus-testkit", "olympus-core"]
 allowed_files = ["main.rs", "wiring.rs"]

@@ -3,10 +3,7 @@ mod ci;
 mod source;
 pub use arch::*;
 pub use ci::check_workflows;
-pub use source::{
-    ByteSpan, ItemSpanError, SourceFinding, extract_movable_item, scan_source_findings,
-    scan_sources,
-};
+pub use source::scan_sources;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Summary {
@@ -84,7 +81,6 @@ impl Summary {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Violation {
     pub rule: String,
     pub path: String,

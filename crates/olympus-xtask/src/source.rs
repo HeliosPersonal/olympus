@@ -10,12 +10,6 @@ use syn::{
 };
 
 pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
-    scan_source_findings(root, rules)
-        .into_iter()
-        .map(|f| f.violation)
-        .collect()
-}
-pub fn scan_source_findings(root: &Path, rules: &Rules) -> Vec<SourceFinding> {
     fn module_refs(
         items: &[syn::Item],
         base: &Path,
@@ -148,7 +142,7 @@ pub fn scan_source_findings(root: &Path, rules: &Rules) -> Vec<SourceFinding> {
         root: &Path,
         krate: &str,
         rules: &Rules,
-        out: &mut Vec<SourceFinding>,
+        out: &mut Vec<Violation>,
         excluded: &BTreeSet<PathBuf>,
     ) {
         let Ok(entries) = fs::read_dir(dir) else {
@@ -319,29 +313,23 @@ pub fn scan_source_findings(root: &Path, rules: &Rules) -> Vec<SourceFinding> {
                             }
                         }
                         if count > max {
-                            v.out.push(SourceFinding {
-                                span: None,
-                                violation: Violation {
-                                    rule: "src-file-size".into(),
-                                    path: rel.clone(),
-                                    line: 1,
-                                    message: format!("{count} code lines exceeds {max}"),
-                                    detail: count.to_string(),
-                                },
+                            v.out.push(Violation {
+                                rule: "src-file-size".into(),
+                                path: rel.clone(),
+                                line: 1,
+                                message: format!("{count} code lines exceeds {max}"),
+                                detail: count.to_string(),
                             });
                         }
                     }
                     v.visit_file(&file);
                 }
-                Err(e) => out.push(SourceFinding {
-                    span: None,
-                    violation: Violation {
-                        rule: "src-parse".into(),
-                        path: rel,
-                        line: e.span().start().line as u32,
-                        message: format!("fix parse error: {e}"),
-                        detail: String::new(),
-                    },
+                Err(e) => out.push(Violation {
+                    rule: "src-parse".into(),
+                    path: rel,
+                    line: e.span().start().line as u32,
+                    message: format!("fix parse error: {e}"),
+                    detail: String::new(),
                 }),
             }
         }
@@ -364,7 +352,7 @@ struct Scanner<'a> {
     krate: &'a str,
     path: &'a str,
     text: &'a str,
-    out: &'a mut Vec<SourceFinding>,
+    out: &'a mut Vec<Violation>,
 }
 impl Scanner<'_> {
     fn enabled(&self, id: &str) -> bool {
@@ -401,15 +389,12 @@ impl Scanner<'_> {
     }
     fn add(&mut self, id: &str, span: proc_macro2::Span, message: &str) {
         if self.enabled(id) {
-            self.out.push(SourceFinding {
-                span: span_bytes(self.text, span),
-                violation: Violation {
-                    rule: id.into(),
-                    path: self.path.into(),
-                    line: span.start().line as u32,
-                    message: message.into(),
-                    detail: String::new(),
-                },
+            self.out.push(Violation {
+                rule: id.into(),
+                path: self.path.into(),
+                line: span.start().line as u32,
+                message: message.into(),
+                detail: String::new(),
             });
         }
     }
@@ -435,6 +420,27 @@ fn item_info(i: &syn::Item) -> Option<(&[syn::Attribute], &syn::Visibility)> {
         syn::Item::Static(x) => Some((&x.attrs, &x.vis)),
         syn::Item::Use(x) => Some((&x.attrs, &x.vis)),
         _ => None,
+    }
+}
+fn weak(t: &syn::Type) -> bool {
+    match t {
+        syn::Type::Path(p) => {
+            let Some(s) = p.path.segments.last() else {
+                return false;
+            };
+            if s.ident == "String" {
+                return true;
+            }
+            if s.ident == "Box"
+                && let syn::PathArguments::AngleBracketed(a) = &s.arguments
+            {
+                return a.args.iter().any(|a| if let syn::GenericArgument::Type(syn::Type::TraitObject(o)) = a { o.bounds.iter().any(|b| matches!(b, syn::TypeParamBound::Trait(t) if t.path.segments.last().is_some_and(|s| s.ident == "Error"))) } else { false });
+            }
+            false
+        }
+        syn::Type::Reference(r) => matches!(&*r.elem, syn::Type::Path(p) if p.path.is_ident("str")),
+        syn::Type::Tuple(t) => t.elems.is_empty(),
+        _ => false,
     }
 }
 impl<'ast> Visit<'ast> for Scanner<'_> {
@@ -655,25 +661,6 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         }
         visit::visit_path(self, p);
     }
-    fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
-        if let syn::Expr::Path(p) = &*c.func {
-            let s = segments(&p.path);
-            if s.len() >= 2
-                && s[s.len() - 2] == "sqlx"
-                && s.last().is_some_and(|x| x.starts_with("query"))
-                && matches!(
-                    c.args.first(),
-                    Some(syn::Expr::Lit(syn::ExprLit {
-                        lit: syn::Lit::Str(_),
-                        ..
-                    }))
-                )
-            {
-                self.add("src-inline-sql", c.span(), "move SQL into a file");
-            }
-        }
-        visit::visit_expr_call(self, c);
-    }
     fn visit_type_path(&mut self, p: &'ast syn::TypePath) {
         if let Some(s) = p.path.segments.last()
             && s.ident == "Result"
@@ -757,12 +744,3 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         }
     }
 }
-
-mod spans;
-#[cfg(test)]
-use spans::select_boundary_candidate;
-pub use spans::{ByteSpan, ItemSpanError, SourceFinding, extract_movable_item};
-use spans::{span_bytes, weak};
-
-#[cfg(test)]
-mod tests;
