@@ -12,12 +12,6 @@ count = 1
 
 [[allow]]
 rule = "dep-allowlist"
-path = "crates/olympus-api/Cargo.toml"
-detail = "sqlx/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
 detail = "async-trait/normal"
 count = 1
@@ -219,42 +213,6 @@ rule = "src-file-size"
 path = "crates/olympus-xtask/src/source.rs"
 detail = ""
 limit = 744
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/app.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/routes/decisions.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/routes/machine.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/routes/members.rs"
-detail = ""
-count = 8
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/routes/reads.rs"
-detail = ""
-count = 6
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/routes/runs.rs"
-detail = ""
-count = 6
 
 [[allow]]
 rule = "src-test-api-in-prod"
