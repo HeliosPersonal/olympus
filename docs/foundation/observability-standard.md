@@ -46,7 +46,7 @@ Set from `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`; code supplies defau
 
 | Stack | Layer | Location |
 |---|---|---|
-| Rust | `olympus_core::telemetry::init_tracing(service)` and `olympus-api` `observe` middleware | `crates/olympus-core/src/telemetry/`, `crates/olympus-api/src/observe.rs` |
+| Rust | `olympus_platform::telemetry::init_tracing(service)` and `olympus-api` `observe` middleware | `crates/olympus-platform/src/telemetry/`, `crates/olympus-api/src/observe.rs` |
 | .NET | ServiceDefaults-style project with one `Program.cs` call | planned in the Constant Learning repository |
 
 ## Environment variables

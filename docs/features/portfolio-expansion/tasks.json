@@ -412,7 +412,9 @@
         "AC-12"
       ],
       "files_hint": [
-        "crates/olympus-core/src/profiles/",
+        "crates/olympus-domain/src/profiles/",
+        "crates/olympus-app/src/profiles/",
+        "crates/olympus-postgres/src/profiles/",
         "portal/src/"
       ],
       "status": "todo",
@@ -481,7 +483,9 @@
         "AC-14"
       ],
       "files_hint": [
-        "crates/olympus-core/src/projects/",
+        "crates/olympus-domain/src/projects/",
+        "crates/olympus-app/src/projects/",
+        "crates/olympus-postgres/src/projects/",
         "crates/olympus-api/src/projects/"
       ],
       "status": "todo",
