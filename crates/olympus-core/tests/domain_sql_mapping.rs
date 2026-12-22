@@ -157,3 +157,99 @@ async fn approval_decisions_round_trip_through_signal() {
         assert_eq!(actual, decision);
     }
 }
+
+async fn operation_step(
+    db: &TestDb,
+    clock: &ManualClock,
+    project: olympus_core::ids::ProjectId,
+    run: olympus_core::ids::RunId,
+) -> olympus_core::workflow::transitions::StepRow {
+    use olympus_core::{
+        domain::status::{NodeKind, StepStatus},
+        workflow::transitions::StepRow,
+    };
+    let claim = claim_approval(db, clock, run).await;
+    StepRow {
+        id: claim.step_id,
+        project_id: project,
+        run_id: run,
+        node_key: "approval".into(),
+        node_kind: NodeKind::Gate,
+        iteration: 0,
+        status: StepStatus::Claimed,
+        fencing_token: claim.fencing_token,
+        attempt_count: 1,
+        max_attempts: 3,
+        available_at: clock.now(),
+    }
+}
+
+#[tokio::test]
+async fn operation_state_variants_round_trip_through_reserve() {
+    use olympus_core::workflow::operations::reserve;
+    use olympus_domain::workflow::operations::OperationState;
+    let (db, clock, project, run) = signal_fixture(false, false).await;
+    let step = operation_step(&db, &clock, project, run).await;
+    let mut conn = db.app.acquire().await.unwrap();
+    let initial = reserve(
+        &mut conn,
+        &clock,
+        &step,
+        "test",
+        serde_json::json!({"input":1}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(initial.state, OperationState::Reserved);
+    for (wire, expected) in [
+        ("reserved", OperationState::Reserved),
+        ("dispatched", OperationState::Dispatched),
+        ("confirmed", OperationState::Confirmed),
+        ("uncertain", OperationState::Uncertain),
+        ("failed", OperationState::Failed),
+    ] {
+        sqlx::query(
+            "UPDATE olympus.operation SET state=$1::text::olympus.operation_state WHERE id=$2",
+        )
+        .bind(wire)
+        .bind(initial.id)
+        .execute(&db.admin)
+        .await
+        .unwrap();
+        let actual = reserve(&mut conn, &clock, &step, "different", serde_json::json!({}))
+            .await
+            .unwrap();
+        assert_eq!(actual.state, expected);
+        assert_eq!(actual.id, initial.id);
+        assert_eq!(actual.kind, "test");
+        assert_eq!(actual.request, serde_json::json!({"input":1}));
+        let stored: String =
+            sqlx::query_scalar("SELECT state::text FROM olympus.operation WHERE id=$1")
+                .bind(initial.id)
+                .fetch_one(&db.admin)
+                .await
+                .unwrap();
+        assert_eq!(stored, wire);
+    }
+}
+
+#[tokio::test]
+async fn operation_reserve_database_error_is_preserved() {
+    use olympus_core::workflow::operations::{OperationError, reserve};
+    let (db, clock, project, run) = signal_fixture(false, false).await;
+    let step = operation_step(&db, &clock, project, run).await;
+    sqlx::query("DROP TABLE olympus.operation CASCADE")
+        .execute(&db.admin)
+        .await
+        .unwrap();
+    let err = reserve(
+        &mut db.app.acquire().await.unwrap(),
+        &clock,
+        &step,
+        "test",
+        serde_json::json!({}),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, OperationError::Database(_)));
+}

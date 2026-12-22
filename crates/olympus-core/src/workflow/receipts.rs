@@ -6,61 +6,16 @@ use crate::{
         actor::Actor,
         status::{AttemptStatus, NodeKind},
     },
-    ids::{ArtifactId, AttemptId, new_id},
-    storage::claims::{self, ClaimError, ClaimRef},
+    ids::{AttemptId, new_id},
+    storage::claims::{self, ClaimError},
 };
-use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FailureClass {
-    Transient,
-    Permanent,
-    QuotaExhausted,
-    AuthExpired,
-}
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StepResult {
-    Succeeded,
-    Failed {
-        class: FailureClass,
-        message: String,
-    },
-    Rejected {
-        reason: String,
-    },
-    GatePassed,
-    GateFailed {
-        reason: String,
-    },
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ArtifactRef {
-    pub artifact_id: ArtifactId,
-    pub name: String,
-}
-#[derive(Debug, Clone)]
-pub struct StepReceipt {
-    pub claim: ClaimRef,
-    pub result: StepResult,
-    pub artifacts: Vec<ArtifactRef>,
-    pub detail: serde_json::Value,
-}
-#[derive(Debug)]
-pub enum CommitOutcome {
-    Committed {
-        receipt_id: Uuid,
-        unblocked: Vec<crate::ids::StepId>,
-        run_status: crate::domain::status::RunStatus,
-    },
-    Duplicate {
-        receipt_id: Uuid,
-    },
-    Stale,
-}
+pub use olympus_domain::workflow::{
+    failure::FailureClass,
+    step_result::{ArtifactRef, CommitOutcome, StepReceipt, StepResult},
+};
 #[derive(Debug, thiserror::Error)]
 pub enum CommitError {
     #[error("receipt conflicts with prior result")]

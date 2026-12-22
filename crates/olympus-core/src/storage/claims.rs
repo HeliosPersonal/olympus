@@ -21,11 +21,7 @@ pub struct Claim {
     pub worker_id: String,
     pub lease_expires_at: DateTime<Utc>,
 }
-#[derive(Debug, Clone)]
-pub struct ClaimRef {
-    pub step_id: StepId,
-    pub fencing_token: i64,
-}
+pub use olympus_domain::storage::claims::ClaimRef;
 #[derive(Debug, thiserror::Error)]
 pub enum ClaimError {
     #[error("stale claim")]

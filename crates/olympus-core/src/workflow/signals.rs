@@ -13,16 +13,10 @@ use crate::{
     storage::claims::{Claim, ClaimRef, require_current},
 };
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{Acquire, PgConnection, PgPool, Row};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SignalKind {
-    Approval,
-    Callback,
-}
+pub use olympus_domain::workflow::signals::{RejectReason, SignalKind, SignalOutcome};
 #[derive(Debug, Clone)]
 pub struct NewSignal {
     pub project_id: ProjectId,
@@ -33,22 +27,6 @@ pub struct NewSignal {
     pub kind: SignalKind,
     pub source: Actor,
     pub payload: serde_json::Value,
-}
-#[derive(Debug, PartialEq, Eq)]
-pub enum SignalOutcome {
-    Recorded { signal_id: SignalId, consumed: bool },
-    Duplicate { signal_id: SignalId },
-    AlreadySettled,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RejectReason {
-    SourceNotPermitted,
-    UnknownRun,
-    ForeignProject,
-    UnknownNode,
-    WrongNodeKind,
-    UnknownCorrelation,
 }
 #[derive(Debug, thiserror::Error)]
 pub enum SignalError {

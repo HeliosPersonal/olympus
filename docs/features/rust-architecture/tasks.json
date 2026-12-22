@@ -1022,8 +1022,7 @@
       "title": "Move shared workflow values and retry decisions into olympus-domain",
       "layer": "domain",
       "deps": [
-        "T22",
-        "T27"
+        "T22"
       ],
       "acs": [
         "AC-06"
@@ -1036,7 +1035,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/rust-architecture/tasks/t23.md",
       "dod": "All baseline entries named in the card are cleared, the Verification commands pass with unchanged assertions, and behavior is preserved. Record actual evidence and close after independent review.",
       "agents": [
@@ -1061,7 +1060,7 @@
         "ARCH-01",
         "ARCH-02"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T24",

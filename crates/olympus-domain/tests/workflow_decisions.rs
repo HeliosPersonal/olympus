@@ -168,3 +168,97 @@ fn claim_config_lookup_errors() {
         Err(ClaimConfigError::InvalidConfiguration)
     ));
 }
+
+use olympus_domain::workflow::{
+    cancel::CancelOutcome,
+    failure::FailureClass,
+    operations::OperationState,
+    retry::{RetryDecision, decide_retry},
+    signals::{RejectReason, SignalKind, SignalOutcome},
+    step_result::{ArtifactRef, CommitOutcome, StepReceipt, StepResult},
+    timers::TimerKind,
+};
+
+macro_rules! wire_test { ($name:ident, $($value:expr => $wire:expr),+ $(,)?) => { #[test] fn $name() { $(let value = $value; let json = serde_json::to_value(&value).unwrap(); assert_eq!(json, serde_json::json!($wire)); let decoded = serde_json::from_value(json).unwrap(); assert_eq!(value, decoded);)+ } }; }
+wire_test!(failure_class_wire_values, FailureClass::Transient => "transient", FailureClass::Permanent => "permanent", FailureClass::QuotaExhausted => "quota_exhausted", FailureClass::AuthExpired => "auth_expired");
+wire_test!(step_result_wire_values, StepResult::Succeeded => "succeeded", StepResult::GatePassed => "gate_passed", StepResult::Failed { class: FailureClass::Transient, message: "oops".into() } => serde_json::json!({"failed":{"class":"transient","message":"oops"}}), StepResult::Rejected {reason:"no".into()} => serde_json::json!({"rejected":{"reason":"no"}}), StepResult::GateFailed {reason:"no".into()} => serde_json::json!({"gate_failed":{"reason":"no"}}));
+wire_test!(signal_kind_wire_values, SignalKind::Approval => "approval", SignalKind::Callback => "callback");
+wire_test!(timer_kind_wire_values, TimerKind::Retry => "retry", TimerKind::Wake => "wake", TimerKind::WaitTimeout => "wait_timeout");
+wire_test!(operation_state_wire_values, OperationState::Reserved => "reserved", OperationState::Dispatched => "dispatched", OperationState::Confirmed => "confirmed", OperationState::Uncertain => "uncertain", OperationState::Failed => "failed");
+#[test]
+fn reject_reason_wire_values() {
+    for (value, wire) in [
+        (RejectReason::SourceNotPermitted, "source_not_permitted"),
+        (RejectReason::UnknownRun, "unknown_run"),
+        (RejectReason::ForeignProject, "foreign_project"),
+        (RejectReason::UnknownNode, "unknown_node"),
+        (RejectReason::WrongNodeKind, "wrong_node_kind"),
+        (RejectReason::UnknownCorrelation, "unknown_correlation"),
+    ] {
+        assert_eq!(serde_json::to_value(value).unwrap(), wire);
+    }
+}
+#[test]
+fn artifact_ref_wire_values() {
+    let id = olympus_domain::ids::ArtifactId::from_uuid(
+        "12345678-1234-1234-1234-123456789abc".parse().unwrap(),
+    );
+    let value = ArtifactRef {
+        artifact_id: id,
+        name: "file".into(),
+    };
+    let json = serde_json::to_value(&value).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({"artifact_id":"12345678-1234-1234-1234-123456789abc","name":"file"})
+    );
+    let decoded: ArtifactRef = serde_json::from_value(json).unwrap();
+    assert_eq!(decoded.artifact_id, id);
+    assert_eq!(decoded.name, "file");
+}
+#[test]
+fn retry_decision_boundaries() {
+    for (attempt, max, expected) in [
+        (i32::MIN, 1, 5000),
+        (0, 1, 5000),
+        (1, 2, 5000),
+        (2, 3, 10000),
+        (7, 8, 300000),
+        (i32::MAX - 1, i32::MAX, 300000),
+    ] {
+        assert_eq!(
+            decide_retry(FailureClass::Transient, attempt, max),
+            RetryDecision::Retry { delay_ms: expected }
+        );
+    }
+    assert_eq!(
+        decide_retry(FailureClass::Transient, 3, 3),
+        RetryDecision::Fail
+    );
+    assert_eq!(
+        decide_retry(FailureClass::Permanent, 0, 3),
+        RetryDecision::Fail
+    );
+    assert_eq!(
+        decide_retry(FailureClass::QuotaExhausted, 3, 3),
+        RetryDecision::Park {
+            delay_ms: Some(900000),
+            reason: "quota_exhausted"
+        }
+    );
+    assert_eq!(
+        decide_retry(FailureClass::AuthExpired, 3, 3),
+        RetryDecision::Park {
+            delay_ms: None,
+            reason: "auth_expired"
+        }
+    );
+}
+#[test]
+fn receipt_and_outcome_values_compile() {
+    let _: Option<StepReceipt> = None;
+    let _: CommitOutcome = CommitOutcome::Stale;
+    let _: SignalOutcome = SignalOutcome::AlreadySettled;
+    let _: CancelOutcome = CancelOutcome::AlreadyTerminal;
+    let _: Option<olympus_domain::storage::claims::ClaimRef> = None;
+}
