@@ -1,6 +1,7 @@
 //! Shared fixture of the queue load and recovery tests: database, project, graph, runs and
 //! approvals. Tests query through `db.admin`; only orchestrators and `app` use `olympus_app`.
 
+pub mod doubles;
 pub mod load;
 pub mod measure;
 pub mod process;

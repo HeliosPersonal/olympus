@@ -4,12 +4,18 @@
 #[allow(dead_code)]
 mod support;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Duration as TimeDelta;
 use olympus_app::capacity::CapacityControl;
 use olympus_domain::{clock::Clock, workflow::semantics::SemanticsPolicy};
+use olympus_orchestrator::{
+    executor,
+    worker::{WorkerConfigError, WorkerSettings},
+};
 use olympus_platform::clock::SystemClock;
+use support::doubles::{PanickingExecutor, Ports, Recorder, SlowExecutor};
 use support::{Cluster, Profile, load::standard_load, process};
 
 #[tokio::test]
@@ -163,5 +169,117 @@ fn evidence_states_fixture_scope() {
     }
     assert!(text.contains(
         "These numbers describe the local fixture only and make no claim about Helios capacity."
+    ));
+}
+
+#[tokio::test]
+async fn failed_heartbeat_skips_the_hold_rule() {
+    for (heartbeat_fails, expect_hold) in [(true, false), (false, true)] {
+        let ports = Ports::with(Recorder {
+            heartbeat_fails,
+            ..Recorder::default()
+        });
+        let executor = Arc::new(SlowExecutor(Duration::ZERO));
+        ports
+            .run(executor, 1, Duration::from_millis(150))
+            .await
+            .unwrap();
+        let seen = ports.seen();
+        assert!(seen.heartbeats >= 2, "the tick loop ran");
+        assert_eq!(
+            seen.holds > 0,
+            expect_hold,
+            "heartbeat_fails={heartbeat_fails}, holds={}",
+            seen.holds
+        );
+    }
+}
+
+#[tokio::test]
+async fn panicked_slot_is_reported_as_an_error() {
+    for slots in [1, 2] {
+        let ports = Ports::with(Recorder {
+            claims_left: 1,
+            ..Recorder::default()
+        });
+        let result = ports
+            .run(
+                Arc::new(PanickingExecutor),
+                slots,
+                Duration::from_millis(200),
+            )
+            .await;
+        assert_eq!(ports.seen().claimed, 1);
+        assert!(result.is_err(), "{slots} slots: a panicked slot exits Ok");
+    }
+}
+
+#[tokio::test]
+async fn graceful_stop_commits_the_running_step() {
+    let ports = Ports::with(Recorder {
+        claims_left: 100,
+        ..Recorder::default()
+    });
+    let executor = Arc::new(SlowExecutor(Duration::from_millis(300)));
+    ports
+        .run(executor, 1, Duration::from_millis(100))
+        .await
+        .unwrap();
+    let seen = ports.seen();
+    assert_eq!(seen.claimed, 1, "no claim after the stop request");
+    assert_eq!(seen.events, ["commit succeeded", "stop"]);
+}
+
+fn settings(vars: &[(&str, &str)]) -> Result<WorkerSettings, WorkerConfigError> {
+    let lookup = |key: &str| {
+        vars.iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| (*value).to_owned())
+    };
+    WorkerSettings::from_lookup(&lookup, 100)
+}
+
+#[test]
+fn slot_count_is_limited() {
+    assert_eq!(settings(&[]).unwrap().slots, 4);
+    for slots in ["1", "10"] {
+        assert!(settings(&[("OLYMPUS_ORCH_SLOTS", slots)]).is_ok());
+    }
+    for slots in ["0", "11", "-1", "abc"] {
+        assert!(matches!(
+            settings(&[("OLYMPUS_ORCH_SLOTS", slots)]),
+            Err(WorkerConfigError::Invalid("OLYMPUS_ORCH_SLOTS"))
+        ));
+    }
+}
+
+#[test]
+fn semantics_variables_are_validated() {
+    const ENV: (&str, &str) = ("OLYMPUS_ENV", "development");
+    const CURRENT: &str = "OLYMPUS_SEMANTICS_CURRENT";
+    const SUPPORTED: &str = "OLYMPUS_SEMANTICS_SUPPORTED";
+    assert!(settings(&[ENV, (CURRENT, "2"), (SUPPORTED, "1,2")]).is_ok());
+    for vars in [
+        vec![ENV, (CURRENT, "1")],
+        vec![ENV, (SUPPORTED, "1")],
+        vec![ENV, (CURRENT, "3"), (SUPPORTED, "1,2")],
+    ] {
+        assert!(
+            matches!(settings(&vars), Err(WorkerConfigError::Invalid(_))),
+            "{vars:?}"
+        );
+    }
+}
+
+#[test]
+fn fixture_delay_needs_development_env() {
+    let result = executor::from_lookup(&|key| {
+        (key == "OLYMPUS_FIXTURE_EXECUTOR_MS").then(|| "300".to_owned())
+    });
+    assert!(matches!(
+        result,
+        Err(WorkerConfigError::DevelopmentOnly(
+            "OLYMPUS_FIXTURE_EXECUTOR_MS"
+        ))
     ));
 }
