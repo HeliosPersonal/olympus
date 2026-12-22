@@ -43,7 +43,7 @@ A single `olympus-telegram` process long-polls the Bot API as one replica that i
 
 ### AC-05 — Apply process-control actions with single-use tokens
 
-Each button carries an opaque token for a server-side action with an expiry and the expected state revision. Accepting or rejecting a waiting human step, other than a production decision, becomes one signal in the signal inbox. Retrying a blocked step, pausing, resuming and cancelling are applied through the core run-control functions and are recorded by a bot action row, an audit event and a history entry, not by a signal (owner ruling, ARCH-34). A run paused by the owner is a run blocked with reason `paused_by_owner`: the core has no separate pause state. The first valid decision from any channel wins, and the other channel shows who decided, where and when. An expired, used or stale token changes nothing and replies with the current state. Configuration, secrets, members and policies remain portal-only. Clarification replies, `/new`, starting a task, quota failover and budget changes are also portal-only in release 1 (ARCH-42). Text from Telegram carries its channel in provenance, and the approval page shows when a run was steered from Telegram.
+Each button carries an opaque token for a server-side action with an expiry and the expected state revision. Retrying a blocked step, pausing, resuming and cancelling are applied through the core run-control functions and are recorded by a bot action row, an audit event and a history entry, not by a signal (owner ruling, ARCH-34). A run paused by the owner is a run blocked with reason `paused_by_owner`: the core has no separate pause state. The first valid decision from any channel wins, and the other channel shows who decided, where and when. An expired, used or stale token changes nothing and replies with the current state. Configuration, secrets, members and policies remain portal-only. Decisions on waiting human steps, clarification replies, `/new`, starting a task, quota failover and budget changes are also portal-only in release 1 (ARCH-42, ARCH-43). Text from Telegram carries its channel in provenance, and the approval page shows when a run was steered from Telegram.
 
 ### AC-06 — Link production and rollback decisions to the portal
 
@@ -51,7 +51,7 @@ A pending production or rollback decision sends a message with the target, short
 
 ### AC-07 — Steer a browser-closed run only from Telegram
 
-Start a synthetic task, close the browser and drive it with the fake Bot API only through an accept and a reject of a waiting step, a quota park, and a pause and resume. The run reaches its waiting production approval step. AC-06 covers the message link. Record the decision timeline and confirm that no production action was possible from the bot.
+Start a synthetic task, close the browser and drive it with the fake Bot API only through a quota park, a retry of a blocked step, and a pause and resume. The run reaches its waiting production approval step. AC-06 covers the message link. Record the decision timeline and confirm that no production action was possible from the bot.
 
 ### AC-08 — Enable the owner bot in production
 

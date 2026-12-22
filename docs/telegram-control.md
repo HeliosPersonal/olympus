@@ -55,9 +55,9 @@ The bot is separate from the alert bot behind the OpenObserve destination `teleg
 | Production | Approve a candidate, approve a rollback | A link to the exact approval page in the portal ([ARCH-25a](#production-decisions)) |
 | Portal only | Workflows, profiles, integrations, secrets, members, policies, environment bindings and budget policy | The bot replies with a portal link. |
 
-Release 1 offers a part of the process-control tier: retry, resume, accept and reject. The other examples stay in the portal ([ARCH-42](architecture-decisions.md)). What accept and reject decide is open (ARCH-43).
+Release 1 offers a part of the process-control tier: retry and resume. The other examples stay in the portal ([ARCH-42 and ARCH-43](architecture-decisions.md)).
 
-Accepting or rejecting a waiting step becomes a signal in the [signal inbox](features/rust-core/spec.md). Every other action goes through the run-control functions and is recorded as a bot action with an audit event (ARCH-34, ruling 2). The first valid decision from any channel wins. The other channel shows who decided, where and when. Audit records include the channel and Telegram update ID.
+In release 1 the bot writes no signal to the [signal inbox](features/rust-core/spec.md). Every action goes through the run-control functions and is recorded as a bot action with an audit event (ARCH-34, ruling 2). The first valid decision from any channel wins. The other channel shows who decided, where and when. Audit records include the channel and Telegram update ID.
 
 ## Production decisions
 

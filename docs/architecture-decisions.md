@@ -94,6 +94,7 @@ Rulings under ARCH-37, given by the owner on 2026-12-19:
 | ID | Owner decision | Consequences |
 |---|---|---|
 | ARCH-42 | Scope and authority of release 1 after the review of the unfinished packages. Rulings 1 to 5 below. | Release 1 runs live Developer and QA agents, Olympus merges verified pull requests, Helios holds the only Olympus manifests, Codex is deferred and the Telegram bot is minimal but live. This amends ARCH-16, ARCH-17, ARCH-23 and ARCH-25 where stated. |
+| ARCH-43 | The Telegram bot has no accept and reject buttons in release 1. | The only step of the delivery graph that waits for a person is the production approval, which the bot never decides (ARCH-25a). The bot therefore writes no signal in release 1, and any other waiting step is decided in the portal. This narrows ARCH-34, ruling 2. A later step that needs an answer can bring the buttons back. |
 
 Rulings under ARCH-42:
 
@@ -106,17 +107,13 @@ Rulings under ARCH-42:
    - A merge prepares a candidate and is never production authority (ARCH-09, ARCH-10 and ARCH-25a hold). It stays disabled for Constant Learning until constant-learning-poc T13 proves that a push to `main` cannot reach production.
 3. **Manifests.** `infrastructure-helios` is the only source of the Kubernetes objects that run Olympus and its agent namespace. The Olympus repository supplies images, their digests and the backup scripts. Olympus still renders the per-attempt Job and its Secret at run time.
 4. **Codex.** The Codex adapter moves out of release 1. This amends ARCH-16 and ARCH-17: the runtime interface stays and Claude Code is its only release 1 adapter. The clients that develop Olympus itself are unaffected.
-5. **Telegram.** Release 1 has a live bot of its own, separate from the alert bot of `telegram-olympus`. It sends notifications and portal links and offers the read commands, pause, resume, cancel, retry, accept and reject. Clarification replies, `/new`, starting a task, quota failover and budget changes stay in the portal. This narrows ARCH-25 and ARCH-34, ruling 2, for release 1. Owner-channel T8 enables the bot.
+5. **Telegram.** Release 1 has a live bot of its own, separate from the alert bot of `telegram-olympus`. It sends notifications and portal links and offers the read commands, pause, resume, cancel and retry. Accept and reject (ARCH-43), clarification replies, `/new`, starting a task, quota failover and budget changes stay in the portal. This narrows ARCH-25 and ARCH-34, ruling 2, for release 1. Owner-channel T8 enables the bot.
 
 ## Open decisions
 
 Open as of 2026-12-17, after the rulings of 2026-12-16 from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12):
 
-| ID | Question | Must precede |
-|---|---|---|
-| ARCH-43 | Which waiting step do the accept and reject buttons of the bot decide? The delivery graph has one `human` step, the production approval, which the bot must not decide. Options: drop both buttons from release 1, or add a brief acceptance step to the graph. Recommended: drop them. | owner-channel/T5 |
-
-The former open decision on branch protection of `olympus` is settled in ARCH-36, ruling 1.
+None. The former open decision on branch protection of `olympus` is settled in ARCH-36, ruling 1.
 
 New proposals are added here with the card they must precede.
 
