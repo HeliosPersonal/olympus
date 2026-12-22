@@ -10,9 +10,6 @@ use toml::Value;
 
 const THIS_FILE: &str = "crates/olympus-xtask/tests/arch_final.rs";
 
-/// Names that keep the old crate prefix on purpose: they are log targets, not imports.
-const RECORDED_NAMES: [&str; 1] = ["olympus_core::telemetry::init"];
-
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -82,9 +79,6 @@ fn olympus_core_is_gone() {
                 }
                 let text = std::fs::read_to_string(&file)
                     .unwrap_or_else(|e| panic!("cannot read {relative}: {e}"));
-                let text = RECORDED_NAMES
-                    .iter()
-                    .fold(text, |text, name| text.replace(name, ""));
                 if text.contains("olympus_core::") {
                     offenders.push(relative);
                 }

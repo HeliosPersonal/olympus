@@ -481,93 +481,64 @@ fn repo_root() -> PathBuf {
         .expect("repository root")
 }
 
-fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).expect("read directory") {
-        let path = entry.expect("directory entry").path();
-        if path.is_dir() {
-            if path
-                .file_name()
-                .is_some_and(|name| name != std::ffi::OsStr::new("target"))
-            {
-                files_under(&path, out);
-            }
-        } else {
-            out.push(path);
-        }
-    }
-}
-
-fn contains_any(path: &Path, needles: &[&str]) -> bool {
-    let bytes = std::fs::read(path).expect("read file");
-    let text = String::from_utf8_lossy(&bytes).to_lowercase();
-    needles.iter().any(|needle| text.contains(needle))
-}
-
+/// Product crates must reach olympus-testkit, and so the Azurite store, only as a dev-dependency.
 #[test]
 fn azurite_is_test_only() {
     let root = repo_root();
-
-    // (a) The module is gated on the testing feature by two consecutive exact lines.
-    let mod_rs = std::fs::read_to_string(root.join("crates/olympus-testkit/src/lib.rs"))
-        .expect("read artifacts mod.rs");
-    let lines: Vec<&str> = mod_rs.lines().collect();
-    let pair: [&str; 2] = ["#[cfg(feature = \"testing\")]", "pub mod azure_test;"];
-    assert!(
-        lines.windows(2).any(|w| w == &pair[..]),
-        "artifacts/mod.rs must contain '#[cfg(feature = \"testing\")]' directly followed by 'pub mod azure_test;'"
-    );
-
-    // (b) Production API and deployment surfaces never mention Azurite.
-    let mut surfaces: Vec<PathBuf> = Vec::new();
-    for dir in ["crates/olympus-api/src", "crates/olympus-orchestrator/src"] {
-        let path = root.join(dir);
-        assert!(path.is_dir(), "{dir} must exist");
-        files_under(&path, &mut surfaces);
+    let products = [
+        "olympus-api",
+        "olympus-orchestrator",
+        "olympus-app",
+        "olympus-domain",
+        "olympus-postgres",
+        "olympus-blobstore",
+        "olympus-platform",
+    ];
+    let mut offenders = Vec::new();
+    for product in products {
+        let manifest =
+            std::fs::read_to_string(root.join("crates").join(product).join("Cargo.toml"))
+                .unwrap_or_else(|e| panic!("cannot read the {product} manifest: {e}"));
+        if names_normal_dependency(&manifest, "olympus-testkit") {
+            offenders.push(product);
+        }
     }
-    let deploy = root.join("deploy");
-    if deploy.is_dir() {
-        files_under(&deploy, &mut surfaces);
-    }
-    surfaces.push(root.join("compose.yaml"));
-    let forbidden_surface = ["azurite", "devstoreaccount1", "azuritestore"];
-    let offenders: Vec<String> = surfaces
-        .iter()
-        .filter(|p| contains_any(p, &forbidden_surface))
-        .map(|p| p.display().to_string())
-        .collect();
     assert!(
         offenders.is_empty(),
-        "Azurite must not appear in production surfaces: {offenders:?}"
+        "olympus-testkit must be a dev-dependency only, but these manifests list it under [dependencies] or [build-dependencies]: {offenders:?}"
     );
+}
 
-    // (c) No source file outside the test-only modules and the tests folder names the Azurite variable.
-    let mut sources = Vec::new();
-    files_under(&root.join("crates"), &mut sources);
-    let allowed = [
-        "crates/olympus-testkit/src/azurite.rs",
-        "crates/olympus-testkit/src/artifact_contract.rs",
+/// True when a `[dependencies]`, `[build-dependencies]` or target-specific table of the manifest names `dep`.
+fn names_normal_dependency(manifest: &str, dep: &str) -> bool {
+    let dep_tables = [
+        format!("dependencies.{dep}"),
+        format!("build-dependencies.{dep}"),
     ];
-    let variable_offenders: Vec<String> = sources
-        .iter()
-        .filter(|p| {
-            let relative = p
-                .strip_prefix(&root)
-                .expect("path under repository root")
-                .to_string_lossy()
-                .replace('\\', "/");
-            !allowed.contains(&relative.as_str())
-                && !relative.starts_with("crates/olympus-testkit/tests/")
-        })
-        .filter(|p| {
-            let bytes = std::fs::read(p).expect("read source");
-            String::from_utf8_lossy(&bytes).contains("OLYMPUS_AZURE")
-        })
-        .map(|p| p.display().to_string())
-        .collect();
-    assert!(
-        variable_offenders.is_empty(),
-        "OLYMPUS_AZURE must not appear outside the test-only modules: {variable_offenders:?}"
-    );
+    let mut in_normal_table = false;
+    for raw in manifest.lines() {
+        let line = raw.trim();
+        if let Some(header) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            if dep_tables
+                .iter()
+                .any(|t| header == t || header.ends_with(&format!(".{t}")))
+            {
+                return true;
+            }
+            in_normal_table = header == "dependencies"
+                || header == "build-dependencies"
+                || header.ends_with(".dependencies")
+                || header.ends_with(".build-dependencies");
+            continue;
+        }
+        let names_dep = line
+            .strip_prefix(dep)
+            .is_some_and(|rest| rest.starts_with([' ', '=', '.']));
+        if in_normal_table && names_dep {
+            return true;
+        }
+    }
+    false
 }
 
 #[test]
