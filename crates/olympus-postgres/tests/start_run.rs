@@ -76,7 +76,7 @@ use olympus_postgres::{
     workflow::start_run::StartRunCommand, workflow::start_run::StartRunError,
     workflow::start_run::start_run, workflow::start_run::start_run_with_failpoint,
 };
-use olympus_testkit::{TestDb, new_id};
+use olympus_testkit::{TestDb, fixtures::insert_task, new_id};
 use sqlx::Row;
 
 async fn setup() -> (TestDb, ProjectId, TaskId) {
@@ -272,19 +272,17 @@ async fn failpoint_leaves_no_rows() {
         ));
         assert_eq!(counts(&db).await, [0, 0, 0, 0]);
     }
-    start_run(&db.app, &SystemClock, command(project, task, "after-run"))
-        .await
-        .unwrap();
-    start_run(&db.app, &SystemClock, command(project, task, "after-step"))
-        .await
-        .unwrap();
-    start_run(
-        &db.app,
-        &SystemClock,
-        command(project, task, "before-commit"),
-    )
-    .await
-    .unwrap();
+    let second = insert_task(&db, project, "T-2", "Task").await.id;
+    let third = insert_task(&db, project, "T-3", "Task").await.id;
+    for (key, task) in [
+        ("after-run", task),
+        ("after-step", second),
+        ("before-commit", third),
+    ] {
+        start_run(&db.app, &SystemClock, command(project, task, key))
+            .await
+            .unwrap();
+    }
     assert_eq!(counts(&db).await, [3, 30, 6, 3]);
 }
 
@@ -333,7 +331,8 @@ async fn new_revision_affects_only_future_runs() {
     .await
     .unwrap();
     assert_eq!(revision.revision, 2);
-    let second = start_run(&db.app, &SystemClock, command(project, task, "second"))
+    let other = insert_task(&db, project, "T-2", "Task").await.id;
+    let second = start_run(&db.app, &SystemClock, command(project, other, "second"))
         .await
         .unwrap();
     assert_eq!(first.run.workflow_revision, 1);
@@ -346,7 +345,8 @@ async fn new_revision_affects_only_future_runs() {
             .unwrap();
     assert_eq!(pinned, first.run.workflow_revision_id.0);
     assert_ne!(pinned, second.run.workflow_revision_id.0);
-    let mut stale = command(project, task, "stale");
+    let idle = insert_task(&db, project, "T-3", "Task").await.id;
+    let mut stale = command(project, idle, "stale");
     stale.expected_workflow_revision = Some(1);
     assert!(matches!(
         start_run(&db.app, &SystemClock, stale).await,

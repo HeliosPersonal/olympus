@@ -10,6 +10,7 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "artifact",
     "finding",
     "webhook_delivery",
+    "task_revision",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",

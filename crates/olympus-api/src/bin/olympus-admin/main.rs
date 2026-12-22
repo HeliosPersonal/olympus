@@ -1,22 +1,29 @@
 //! `olympus-admin`: operator commands that write to the Olympus database.
 
+mod register_project;
+
 use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use olympus_app::capacity::{CapacityControl, CapacityError};
+use olympus_app::{
+    capacity::{CapacityControl, CapacityError},
+    projects::ProjectError,
+};
 use olympus_domain::domain::actor::Actor;
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
-    PgCapacity,
+    PgCapacity, PgPool, PgProjectRegistry,
     storage::{
         StorageError, pool,
         settings::{DbSettings, SettingsError},
     },
 };
+use register_project::{RegisterError, Registration};
 use serde_json::json;
 
-const USAGE: &str = "usage: olympus-admin set-job-cap <max_active, 0..=1000>";
+const USAGE: &str = "usage: olympus-admin set-job-cap <max_active, 0..=1000>
+       olympus-admin register-project --slug <slug> --name <name>";
 
 #[derive(Debug, thiserror::Error)]
 enum AdminError {
@@ -26,6 +33,8 @@ enum AdminError {
     Pool(#[from] StorageError),
     #[error(transparent)]
     Capacity(#[from] CapacityError),
+    #[error(transparent)]
+    Register(#[from] RegisterError),
     #[error("cannot write the result: {0}")]
     Output(#[from] std::io::Error),
 }
@@ -36,24 +45,42 @@ fn env_lookup(key: &str) -> Option<String> {
     std::env::var(key).ok()
 }
 
-fn parse(args: &[String]) -> Option<i32> {
+enum Command {
+    SetJobCap(i32),
+    RegisterProject(Registration),
+}
+
+fn parse(args: &[String]) -> Option<Command> {
     match args {
         [command, value] if command == "set-job-cap" => value
             .parse()
             .ok()
-            .filter(|value| (0..=1000).contains(value)),
+            .filter(|value| (0..=1000).contains(value))
+            .map(Command::SetJobCap),
+        [command, flags @ ..] if command == "register-project" => {
+            register_project::parse(flags).map(Command::RegisterProject)
+        }
         _ => None,
     }
 }
 
-async fn set_job_cap(max_active: i32) -> Result<(), AdminError> {
+async fn connect() -> Result<PgPool, AdminError> {
     let settings = DbSettings::from_lookup(&env_lookup)?;
-    let pool = pool::connect(&settings).await?;
-    let capacity = PgCapacity::new(pool, Arc::new(SystemClock));
+    Ok(pool::connect(&settings).await?)
+}
+
+async fn set_job_cap(max_active: i32) -> Result<(), AdminError> {
+    let capacity = PgCapacity::new(connect().await?, Arc::new(SystemClock));
     let actor = Actor::Machine("olympus-admin".into());
     let previous = capacity.set_max_active(&actor, max_active).await?;
     let line = json!({"event":"job_cap_set","previous":previous,"max_active":max_active});
     writeln!(std::io::stdout(), "{line}")?;
+    Ok(())
+}
+
+async fn register(registration: &Registration) -> Result<(), AdminError> {
+    let registry = PgProjectRegistry::new(connect().await?, Arc::new(SystemClock));
+    register_project::run(&registry, registration).await?;
     Ok(())
 }
 
@@ -63,14 +90,28 @@ fn fail(message: &str, code: u8) -> ExitCode {
     ExitCode::from(code)
 }
 
+/// A refused value is a usage error, everything else a failure.
+fn exit_code(error: &AdminError) -> u8 {
+    match error {
+        AdminError::Register(RegisterError::Project(
+            ProjectError::InvalidSlug | ProjectError::InvalidName,
+        )) => 2,
+        _ => 1,
+    }
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some(max_active) = parse(&args) else {
+    let Some(command) = parse(&args) else {
         return fail(USAGE, 2);
     };
-    match set_job_cap(max_active).await {
+    let done = match command {
+        Command::SetJobCap(max_active) => set_job_cap(max_active).await,
+        Command::RegisterProject(registration) => register(&registration).await,
+    };
+    match done {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => fail(&format!("olympus-admin: {error}"), 1),
+        Err(error) => fail(&format!("olympus-admin: {error}"), exit_code(&error)),
     }
 }

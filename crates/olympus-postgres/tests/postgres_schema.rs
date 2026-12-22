@@ -501,7 +501,7 @@ async fn upgraded_database_keeps_rows() {
     let mut before = Vec::new();
     for table in ["project", "task", "workflow_revision"] {
         let rows: Vec<String> = sqlx::query_scalar(&format!(
-            "SELECT row_to_json(t)::text FROM olympus.{table} t ORDER BY id"
+            "SELECT (to_jsonb(t) - ARRAY['lifecycle','priority','queue_position','cancelled_at'])::text FROM olympus.{table} t ORDER BY id"
         ))
         .fetch_all(&db.admin)
         .await
@@ -512,7 +512,7 @@ async fn upgraded_database_keeps_rows() {
     let mut after = Vec::new();
     for table in ["project", "task", "workflow_revision"] {
         let rows: Vec<String> = sqlx::query_scalar(&format!(
-            "SELECT row_to_json(t)::text FROM olympus.{table} t ORDER BY id"
+            "SELECT (to_jsonb(t) - ARRAY['lifecycle','priority','queue_position','cancelled_at'])::text FROM olympus.{table} t ORDER BY id"
         ))
         .fetch_all(&db.admin)
         .await
@@ -667,7 +667,7 @@ async fn backup_restore_parity() {
       INSERT INTO olympus.workflow_revision (id,project_id,workflow_key,revision,schema_version,graph,graph_sha256,published_by,published_at)
       SELECT ('00000000-0000-7000-8002-' || lpad(i::text,12,'0'))::uuid,'00000000-0000-7000-8000-000000000001','flow',i,1,'{}',decode(repeat('00',32),'hex'),'system',now() FROM generate_series(1,3) i;
       INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at)
-      SELECT ('00000000-0000-7000-8003-' || lpad(i::text,12,'0'))::uuid,'00000000-0000-7000-8000-000000000001','00000000-0000-7000-8001-000000000001',1,'{}','00000000-0000-7000-8002-000000000001',repeat('a',40),'{}','{}','{}',1,'running','system',now(),now() FROM generate_series(1,5) i;
+      SELECT ('00000000-0000-7000-8003-' || lpad(i::text,12,'0'))::uuid,'00000000-0000-7000-8000-000000000001','00000000-0000-7000-8001-000000000001',1,'{}','00000000-0000-7000-8002-000000000001',repeat('a',40),'{}','{}','{}',1,(CASE WHEN i=1 THEN 'running' ELSE 'succeeded' END)::olympus.run_status,'system',now(),now() FROM generate_series(1,5) i;
       INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,status,available_at,created_at,updated_at)
       SELECT ('00000000-0000-7000-8004-' || lpad(i::text,12,'0'))::uuid,'00000000-0000-7000-8000-000000000001',('00000000-0000-7000-8003-' || lpad(((i-1)/5+1)::text,12,'0'))::uuid,'node_'||i,'agent','ready',now(),now(),now() FROM generate_series(1,25) i;
       INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,actor,occurred_at)
@@ -824,7 +824,7 @@ async fn cross_project_foreign_keys_are_rejected() {
     let (p, t, w, r, s, a) = (id(1), id(11), id(21), id(31), id(41), id(51));
     let bad_run = |task: &str, workflow: &str| {
         format!(
-            "INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES (gen_random_uuid(),'{p}','{task}',1,'{{}}','{workflow}',repeat('a',40),'{{}}','{{}}','{{}}',1,'running','system',now(),now())"
+            "INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES (gen_random_uuid(),'{p}','{task}',1,'{{}}','{workflow}',repeat('a',40),'{{}}','{{}}','{{}}',1,'succeeded','system',now(),now())"
         )
     };
     let statements = [

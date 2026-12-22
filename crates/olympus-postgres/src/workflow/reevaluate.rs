@@ -109,10 +109,19 @@ pub(crate) async fn start_rework(
     gate_step: StepId,
     edge: &GraphEdge,
 ) -> Result<(Vec<StepId>, Vec<StepId>), StorageError> {
-    let iteration = newest_iteration(conn, run.run_id, &edge.to).await? + 1;
+    let nodes = settlement::rework_nodes(graph, &edge.from, &edge.to);
+    // Above every node of the set: a rerun may have taken one of them past the target.
+    let newest: i32 = sqlx::query_scalar(
+        "SELECT max(iteration) FROM olympus.step WHERE run_id=$1 AND node_key = ANY($2)",
+    )
+    .bind(run.run_id.as_uuid())
+    .bind(&nodes)
+    .fetch_one(&mut *conn)
+    .await?;
+    let iteration = newest + 1;
     let mut created = Vec::new();
     let mut ready = Vec::new();
-    for node_key in settlement::rework_nodes(graph, &edge.from, &edge.to) {
+    for node_key in nodes {
         let id = StepId::from_uuid(new_id());
         let target = node_key == edge.to;
         sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,project_id,run_id,node_key,node_kind,$2,$3::olympus.step_status,max_attempts,$4,$4,$4 FROM olympus.step WHERE run_id=$5 AND node_key=$6 ORDER BY iteration DESC LIMIT 1")

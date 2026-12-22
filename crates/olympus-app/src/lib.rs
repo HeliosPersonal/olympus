@@ -3,6 +3,8 @@ pub mod capacity;
 pub mod execution;
 pub mod identity;
 pub mod members;
+pub mod projects;
 pub mod reads;
 pub mod runs;
+pub mod tasks;
 pub mod webhooks;
