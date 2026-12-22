@@ -14,6 +14,8 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "context_pack",
     "analyst_brief",
     "attempt_input_pin",
+    "role_branch",
+    "role_branch_head",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",

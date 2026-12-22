@@ -11,3 +11,4 @@ pub mod runs;
 pub mod tasks;
 pub mod webhooks;
 pub mod workflow;
+pub mod worktrees;
