@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "source_revision": "{{SOURCE_REVISION}}",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "start_line": 1,
+      "end_line": 40,
+      "why": "Crate root that the developer extends for the new workflow module."
+    },
+    {
+      "path": "AGENTS.md",
+      "start_line": 1,
+      "end_line": 12,
+      "why": "Repository rules that every role must follow."
+    }
+  ],
+  "conventions": [
+    {
+      "text": "Keep one thiserror enum per module.",
+      "source_path": "AGENTS.md",
+      "line": 3
+    },
+    {
+      "text": "Name history events with three lowercase segments.",
+      "source_path": "AGENTS.md",
+      "line": 7
+    }
+  ],
+  "test_commands": [
+    "cargo test -p olympus-postgres --test analyst_brief",
+    "cargo test -p olympus-integrations --test repo_reader"
+  ],
+  "decisions": [
+    "ARCH-08",
+    "ARCH-44"
+  ],
+  "prior_findings": [
+    "0196a5c0-0000-7000-8000-00000000f001"
+  ],
+  "similar_tasks": [
+    "{{TASK_ID}}"
+  ]
+}

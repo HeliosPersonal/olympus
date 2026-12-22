@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "source_revision": "{{SOURCE_REVISION}}",
+  "files": [
+    {
+      "path": "src/missing.rs",
+      "start_line": 1,
+      "end_line": 10,
+      "why": "A file that the explorer cites but the repository does not contain."
+    }
+  ],
+  "conventions": [],
+  "test_commands": [
+    "cargo test -p olympus-postgres --test analyst_brief"
+  ],
+  "decisions": [
+    "ARCH-08"
+  ],
+  "prior_findings": [],
+  "similar_tasks": []
+}
