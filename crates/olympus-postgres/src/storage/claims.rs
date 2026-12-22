@@ -100,7 +100,7 @@ pub async fn claim_next(
     // Select candidates without locks, then lock run before step. Inserting an
     // attempt takes a foreign-key lock on the run, so step-first locking can
     // deadlock against cancellation, which locks the run before its steps.
-    let candidates: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as("SELECT s.id,s.run_id FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id AND r.project_id=s.project_id WHERE s.status='ready' AND s.available_at <= $1 AND s.node_kind::text = ANY($2) AND r.status='running' ORDER BY s.available_at,s.id LIMIT 100").bind(now).bind(&kinds).fetch_all(&mut *tx).await?;
+    let candidates: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as("SELECT s.id,s.run_id FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id AND r.project_id=s.project_id WHERE s.status='ready' AND s.available_at <= $1 AND s.node_kind::text = ANY($2) AND r.status='running' AND r.semantics_version = ANY($3) ORDER BY s.available_at,s.id LIMIT 100").bind(now).bind(&kinds).bind(&cfg.supported_semantics).fetch_all(&mut *tx).await?;
     let mut selected = None;
     for (candidate, run) in candidates {
         let locked: Option<uuid::Uuid> = sqlx::query_scalar(

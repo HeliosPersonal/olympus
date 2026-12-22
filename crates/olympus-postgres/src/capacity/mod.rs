@@ -1,5 +1,7 @@
 //! PostgreSQL adapter of the capacity ports.
 
+mod instances;
+
 use async_trait::async_trait;
 use olympus_app::capacity::{AgentCap, CapacityControl, CapacityError};
 use olympus_domain::{clock::SharedClock, domain::actor::Actor};
@@ -16,7 +18,7 @@ fn other<E: std::error::Error + Send + Sync + 'static>(error: E) -> CapacityErro
     CapacityError::Other(Box::new(error))
 }
 
-/// Implements [`CapacityControl`] on one pool.
+/// Implements [`CapacityControl`] and the instance registry on one pool.
 pub struct PgCapacity {
     pool: PgPool,
     clock: SharedClock,
