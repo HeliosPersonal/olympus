@@ -7,6 +7,7 @@ use crate::{error::ApiError, routes};
 #[derive(Clone)]
 pub struct AppState {
     pub clock: SharedClock,
+    pub identity: std::sync::Arc<dyn olympus_app::identity::IdentityStore>,
     pub pool: sqlx::PgPool,
     pub artifacts: std::sync::Arc<dyn olympus_app::artifacts::store::ArtifactStore>,
     pub artifact_max_bytes: u64,
@@ -18,6 +19,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(pool: sqlx::PgPool, clock: SharedClock) -> Self {
         Self {
+            identity: crate::wiring::identity(&pool),
             artifact_catalog: crate::wiring::artifact_catalog(&pool),
             attempt_directory: crate::wiring::attempt_directory(&pool),
             run_directory: crate::wiring::run_directory(&pool),
