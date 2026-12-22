@@ -270,12 +270,6 @@ limit = 477
 
 [[allow]]
 rule = "src-file-size"
-path = "crates/olympus-core/src/workflow/signals.rs"
-detail = ""
-limit = 419
-
-[[allow]]
-rule = "src-file-size"
 path = "crates/olympus-xtask/src/arch.rs"
 detail = ""
 limit = 493
