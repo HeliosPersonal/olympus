@@ -247,7 +247,7 @@
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t4.md",
       "dod": "Run job_boundaries against a fake cluster API and disposable PostgreSQL. Simulate an accepted create followed by a lost response after restart and assert no duplicate Job; include cross-namespace, cross-project, expired-grant and ambient-token denial fixtures. Add evicted, out-of-memory, image-pull, deadline-exceeded and vanished pod fixtures, and assert the account credential reaches only the assigned Job. Compare the rendered Job with its golden file, including the toleration, resources, DNS and proxy settings and the Pod Security `restricted` fields. Refuse a create over the namespace quota, race two Jobs on one account and expire authentication. Run the runner's agent API client against the real router. Record the live network, DNS and Pod Security probes as not exercised (constant-learning-poc/T14). Record actual evidence and close after independent review.",
       "agents": [
