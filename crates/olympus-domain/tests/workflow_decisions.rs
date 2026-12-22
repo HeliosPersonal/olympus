@@ -1,4 +1,9 @@
+use olympus_domain::domain::status::{RunStatus, StepStatus};
+use olympus_domain::ids::StepId;
+use olympus_domain::workflow::graph::{EdgeKind, GraphEdge, GraphNode, WorkflowGraph};
 use olympus_domain::workflow::request_key::{RequestKey, RequestKeyError};
+use olympus_domain::workflow::settlement::{self, InvalidStepResult, RunAction};
+use std::collections::HashMap;
 
 #[test]
 fn request_key_boundaries() {
@@ -261,4 +266,188 @@ fn receipt_and_outcome_values_compile() {
     let _: SignalOutcome = SignalOutcome::AlreadySettled;
     let _: CancelOutcome = CancelOutcome::AlreadyTerminal;
     let _: Option<olympus_domain::storage::claims::ClaimRef> = None;
+}
+
+#[test]
+fn mapped_step_status_cases() {
+    use StepResult::*;
+    let failed = Failed {
+        class: FailureClass::Permanent,
+        message: "x".into(),
+    };
+    let rejected = Rejected { reason: "x".into() };
+    let gate_failed = GateFailed { reason: "x".into() };
+    for (kind, result, rework, expected) in [
+        (NodeKind::Agent, &Succeeded, None, StepStatus::Succeeded),
+        (NodeKind::Gate, &GatePassed, None, StepStatus::Succeeded),
+        (NodeKind::Agent, &failed, None, StepStatus::Failed),
+        (NodeKind::Gate, &rejected, None, StepStatus::Rejected),
+        (NodeKind::Gate, &gate_failed, None, StepStatus::Rejected),
+        (
+            NodeKind::Gate,
+            &gate_failed,
+            Some((2, 3)),
+            StepStatus::Rejected,
+        ),
+        (
+            NodeKind::Gate,
+            &gate_failed,
+            Some((3, 3)),
+            StepStatus::Blocked,
+        ),
+        (
+            NodeKind::Gate,
+            &gate_failed,
+            Some((4, 3)),
+            StepStatus::Blocked,
+        ),
+    ] {
+        assert_eq!(
+            settlement::mapped_step_status(kind, result, rework).unwrap(),
+            expected
+        );
+    }
+    assert!(matches!(
+        settlement::mapped_step_status(NodeKind::Gate, &Succeeded, None),
+        Err(InvalidStepResult::GateRequiresVerdict)
+    ));
+    for result in [&GatePassed, &gate_failed] {
+        assert!(matches!(
+            settlement::mapped_step_status(NodeKind::Agent, result, None),
+            Err(InvalidStepResult::VerdictRequiresGate)
+        ));
+    }
+}
+#[test]
+fn run_action_cases() {
+    let success = StepResult::Succeeded;
+    let rejected = StepResult::Rejected { reason: "x".into() };
+    let gate = StepResult::GateFailed { reason: "x".into() };
+    assert!(matches!(
+        settlement::run_action(RunStatus::Blocked, StepStatus::Failed, &success, false),
+        RunAction::Noop
+    ));
+    assert!(matches!(
+        settlement::run_action(RunStatus::Running, StepStatus::Failed, &gate, false),
+        RunAction::Fail
+    ));
+    assert!(matches!(
+        settlement::run_action(RunStatus::Running, StepStatus::Blocked, &gate, false),
+        RunAction::BlockLimit
+    ));
+    assert!(matches!(
+        settlement::run_action(RunStatus::Running, StepStatus::Rejected, &rejected, true),
+        RunAction::BlockRejected
+    ));
+    assert!(matches!(
+        settlement::run_action(RunStatus::Running, StepStatus::Rejected, &gate, false),
+        RunAction::BlockRejected
+    ));
+    assert!(matches!(
+        settlement::run_action(RunStatus::Running, StepStatus::Rejected, &gate, true),
+        RunAction::Continue
+    ));
+    assert!(matches!(
+        settlement::run_action(RunStatus::Running, StepStatus::Succeeded, &success, false),
+        RunAction::Continue
+    ));
+}
+
+fn graph(nodes: &[&str], edges: &[(&str, &str)]) -> WorkflowGraph {
+    WorkflowGraph {
+        schema_version: 1,
+        nodes: nodes
+            .iter()
+            .map(|key| GraphNode {
+                key: (*key).into(),
+                kind: NodeKind::Agent,
+                title: (*key).into(),
+                role: None,
+                config: serde_json::json!({}),
+            })
+            .collect(),
+        edges: edges
+            .iter()
+            .map(|(from, to)| GraphEdge {
+                from: (*from).into(),
+                to: (*to).into(),
+                kind: EdgeKind::Next,
+                max_iterations: None,
+            })
+            .collect(),
+    }
+}
+fn id(n: u128) -> StepId {
+    StepId::from_uuid(uuid::Uuid::from_u128(n))
+}
+#[test]
+fn rework_intersection_respects_graph_order() {
+    let g = graph(
+        &["gate", "side", "middle", "start", "other"],
+        &[
+            ("start", "middle"),
+            ("middle", "gate"),
+            ("start", "side"),
+            ("other", "gate"),
+        ],
+    );
+    assert_eq!(
+        settlement::rework_nodes(&g, "gate", "start"),
+        vec!["gate", "middle", "start"]
+    );
+}
+#[test]
+fn ready_nodes_respects_edges_and_predecessors() {
+    let g = graph(
+        &["a", "b", "c", "d"],
+        &[("a", "c"), ("a", "d"), ("b", "c"), ("a", "d")],
+    );
+    let mut latest = HashMap::from([
+        ("a".into(), (id(1), "succeeded".into())),
+        ("b".into(), (id(2), "succeeded".into())),
+        ("c".into(), (id(3), "pending".into())),
+        ("d".into(), (id(4), "pending".into())),
+    ]);
+    assert_eq!(
+        settlement::ready_nodes(&g, "a", &latest),
+        vec![id(3), id(4), id(4)]
+    );
+    latest.remove("b");
+    latest.insert("d".into(), (id(4), "ready".into()));
+    assert!(settlement::ready_nodes(&g, "a", &latest).is_empty());
+    latest.insert("b".into(), (id(2), "failed".into()));
+    latest.remove("d");
+    assert!(settlement::ready_nodes(&g, "a", &latest).is_empty());
+    latest.insert("b".into(), (id(2), "succeeded".into()));
+    assert_eq!(settlement::ready_nodes(&g, "a", &latest), vec![id(3)]);
+}
+#[test]
+fn all_succeeded_including_empty() {
+    let mut latest = HashMap::new();
+    assert!(settlement::all_succeeded(&latest));
+    latest.insert("a".into(), (id(1), "succeeded".into()));
+    assert!(settlement::all_succeeded(&latest));
+    latest.insert("b".into(), (id(2), "pending".into()));
+    assert!(!settlement::all_succeeded(&latest));
+}
+
+#[test]
+fn settlement_rework_limits() {
+    let result = StepResult::GateFailed { reason: "x".into() };
+    for (iteration, limit, expected) in [
+        (0, 0, StepStatus::Blocked),
+        (0, 1, StepStatus::Rejected),
+        (1, 1, StepStatus::Blocked),
+        (2, 1, StepStatus::Blocked),
+    ] {
+        assert_eq!(
+            settlement::mapped_step_status(NodeKind::Gate, &result, Some((iteration, limit)))
+                .unwrap(),
+            expected
+        );
+    }
+    assert_eq!(
+        settlement::mapped_step_status(NodeKind::Gate, &result, None).unwrap(),
+        StepStatus::Rejected
+    );
 }
