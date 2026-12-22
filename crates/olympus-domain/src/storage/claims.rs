@@ -13,6 +13,8 @@ pub struct ClaimConfig {
     pub heartbeat_ms: i64,
     pub reclaim_batch: i64,
     pub kinds: Vec<NodeKind>,
+    /// Semantics versions whose runs this worker may claim.
+    pub supported_semantics: Vec<i32>,
 }
 impl Default for ClaimConfig {
     fn default() -> Self {
@@ -29,6 +31,7 @@ impl Default for ClaimConfig {
                 NodeKind::Join,
                 NodeKind::Operation,
             ],
+            supported_semantics: vec![1],
         }
     }
 }
@@ -39,6 +42,7 @@ impl ClaimConfig {
             || self.heartbeat_ms > self.lease_ms / 3
             || !(1..=500).contains(&self.reclaim_batch)
             || self.kinds.is_empty()
+            || self.supported_semantics.is_empty()
         {
             return Err(ClaimConfigError::InvalidConfiguration);
         }

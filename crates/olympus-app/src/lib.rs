@@ -1,4 +1,5 @@
 pub mod artifacts;
+pub mod capacity;
 pub mod execution;
 pub mod identity;
 pub mod members;

@@ -42,6 +42,13 @@ impl From<sqlx::Error> for ClaimError {
     }
 }
 
+/// Node kinds that occupy an agent slot while claimed.
+fn is_capped(kind: &str) -> bool {
+    matches!(kind, "agent" | "llm" | "operation")
+}
+
+const ACTIVE_SLOTS_SQL: &str = "SELECT count(*) FROM olympus.step WHERE status = 'claimed' AND node_kind IN ('agent', 'llm', 'operation')";
+
 pub async fn claim_next(
     pool: &PgPool,
     clock: &dyn Clock,
@@ -49,9 +56,7 @@ pub async fn claim_next(
     cfg: &ClaimConfig,
 ) -> Result<Option<Claim>, ClaimError> {
     cfg.validate()?;
-    let now = clock.now();
-    let expires = now + Duration::milliseconds(cfg.lease_ms);
-    let kinds: Vec<String> = cfg
+    let mut kinds: Vec<String> = cfg
         .kinds
         .iter()
         .map(|k| {
@@ -69,6 +74,29 @@ pub async fn claim_next(
     sqlx::query("SET LOCAL statement_timeout = '2s'")
         .execute(&mut *tx)
         .await?;
+    if kinds.iter().any(|kind| is_capped(kind)) {
+        // The capacity row lock serializes capped claims across processes until commit.
+        // It is the only extra lock and is always taken first.
+        let max_active: i32 = sqlx::query_scalar(
+            "SELECT max_active FROM olympus.capacity WHERE scope = 'agent_jobs' FOR UPDATE",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let active: i64 = sqlx::query_scalar(ACTIVE_SLOTS_SQL)
+            .fetch_one(&mut *tx)
+            .await?;
+        if active >= i64::from(max_active) {
+            kinds.retain(|kind| !is_capped(kind));
+            if kinds.is_empty() {
+                tx.commit().await?;
+                return Ok(None);
+            }
+        }
+    }
+    // Read the clock after the lock, so an attempt never starts before the end of the
+    // attempt that freed its slot.
+    let now = clock.now();
+    let expires = now + Duration::milliseconds(cfg.lease_ms);
     // Select candidates without locks, then lock run before step. Inserting an
     // attempt takes a foreign-key lock on the run, so step-first locking can
     // deadlock against cancellation, which locks the run before its steps.
@@ -294,6 +322,5 @@ pub async fn reclaim_expired(
 }
 
 pub async fn active_agent_slots(pool: &PgPool) -> Result<i64, ClaimError> {
-    Ok(sqlx::query_scalar("SELECT count(*) FROM olympus.step WHERE status = 'claimed' AND node_kind IN ('agent', 'llm', 'operation')")
-        .fetch_one(pool).await?)
+    Ok(sqlx::query_scalar(ACTIVE_SLOTS_SQL).fetch_one(pool).await?)
 }
