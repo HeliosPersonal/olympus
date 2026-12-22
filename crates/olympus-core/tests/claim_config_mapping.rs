@@ -1,5 +1,7 @@
 use olympus_core::storage::claims::ClaimError;
+use olympus_core::workflow::receipts::CommitError;
 use olympus_domain::storage::claims::ClaimConfigError;
+use olympus_domain::workflow::settlement::InvalidStepResult;
 
 #[test]
 fn claim_config_errors_map_to_core() {
@@ -40,4 +42,21 @@ fn storage_key_facade_reexport() {
     );
     assert!(StorageKey::parse("projects/../artifacts/x").is_err());
     assert!(olympus_core::artifacts::key::StorageKey::parse("projects/../artifacts/x").is_err());
+}
+
+#[test]
+fn invalid_step_results_map_to_core() {
+    for (error, payload) in [
+        (
+            InvalidStepResult::GateRequiresVerdict,
+            "gate requires a gate verdict",
+        ),
+        (
+            InvalidStepResult::VerdictRequiresGate,
+            "gate verdict requires a gate node",
+        ),
+    ] {
+        let mapped = CommitError::from(error);
+        assert!(matches!(mapped, CommitError::InvalidResult(ref actual) if actual == payload));
+    }
 }

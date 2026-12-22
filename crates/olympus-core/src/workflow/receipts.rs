@@ -29,6 +29,18 @@ pub enum CommitError {
     #[error("injected failure")]
     Injected,
 }
+impl From<olympus_domain::workflow::settlement::InvalidStepResult> for CommitError {
+    fn from(value: olympus_domain::workflow::settlement::InvalidStepResult) -> Self {
+        use olympus_domain::workflow::settlement::InvalidStepResult;
+        Self::InvalidResult(
+            match value {
+                InvalidStepResult::GateRequiresVerdict => "gate requires a gate verdict",
+                InvalidStepResult::VerdictRequiresGate => "gate verdict requires a gate node",
+            }
+            .into(),
+        )
+    }
+}
 #[cfg_attr(not(any(test, feature = "testing")), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Failpoint {

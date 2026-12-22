@@ -14,6 +14,19 @@ async fn signal_fixture(
     olympus_core::ids::ProjectId,
     olympus_core::ids::RunId,
 ) {
+    signal_fixture_with_graph(is_wait, timer_wait, None).await
+}
+
+async fn signal_fixture_with_graph(
+    is_wait: bool,
+    timer_wait: bool,
+    custom_graph: Option<olympus_core::workflow::graph::WorkflowGraph>,
+) -> (
+    TestDb,
+    ManualClock,
+    olympus_core::ids::ProjectId,
+    olympus_core::ids::RunId,
+) {
     use olympus_core::{
         domain::{actor::Actor, status::NodeKind},
         ids::{TaskId, new_id},
@@ -35,7 +48,7 @@ async fn signal_fixture(
     )
     .await
     .expect("test operation succeeds");
-    let mut graph = WorkflowGraph::default_graph();
+    let mut graph = custom_graph.unwrap_or_else(WorkflowGraph::default_graph);
     if is_wait {
         let node = graph
             .nodes
@@ -252,4 +265,49 @@ async fn operation_reserve_database_error_is_preserved() {
     .await
     .unwrap_err();
     assert!(matches!(err, OperationError::Database(_)));
+}
+
+#[tokio::test]
+async fn gate_failure_uses_first_matching_rework_edge() {
+    use olympus_core::{
+        domain::status::StepStatus,
+        workflow::{
+            graph::{EdgeKind, GraphEdge, WorkflowGraph},
+            receipts::StepResult,
+            transitions::mapped_step_status,
+        },
+    };
+    let mut graph = WorkflowGraph::default_graph();
+    graph
+        .edges
+        .retain(|e| !(e.kind == EdgeKind::Rework && e.from == "oracle_gate"));
+    let edge = |to: &str, limit| GraphEdge {
+        from: "oracle_gate".into(),
+        to: to.into(),
+        kind: EdgeKind::Rework,
+        max_iterations: Some(limit),
+    };
+    graph.edges.insert(0, edge("developer", 1));
+    graph.edges.insert(1, edge("qa", 2));
+    let result = StepResult::GateFailed {
+        reason: "test".into(),
+    };
+    for expected in [StepStatus::Blocked, StepStatus::Rejected] {
+        let (db, clock, project, run) =
+            signal_fixture_with_graph(false, false, Some(graph.clone())).await;
+        sqlx::query("UPDATE olympus.step SET iteration=1 WHERE run_id=$1 AND node_key='developer'")
+            .bind(run.0)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let mut step = operation_step(&db, &clock, project, run).await;
+        step.node_key = "oracle_gate".into();
+        assert_eq!(
+            mapped_step_status(&mut db.app.acquire().await.unwrap(), &step, &result)
+                .await
+                .unwrap(),
+            expected
+        );
+        graph.edges.swap(0, 1);
+    }
 }
