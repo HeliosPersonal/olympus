@@ -1,4 +1,6 @@
 pub mod agent_contract;
+pub mod agent_jobs;
+pub mod agent_token;
 pub mod artifacts;
 pub mod clock;
 pub mod domain;
