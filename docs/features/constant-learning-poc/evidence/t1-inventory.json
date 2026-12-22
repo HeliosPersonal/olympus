@@ -458,7 +458,7 @@
   {
    "id": "Q8.17",
    "status": "needs_authority",
-   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:246; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:235"
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:246; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:235; live reads of 2026-12-22 by the coordinator: `gh api repos/HeliosPersonal/<repo>/actions/permissions/fork-pr-contributor-approval` for each of the three repositories; `gh api orgs/HeliosPersonal/actions/runner-groups` and `gh api orgs/HeliosPersonal/actions/runner-groups/1/repositories` (group 1 is `HeliosRunners`); `gh api repos/HeliosPersonal/<repo>/contributors` and `gh api \"repos/HeliosPersonal/<repo>/pulls?state=closed&per_page=100\"` for merged authors"
   },
   {
    "id": "Q4.12",
