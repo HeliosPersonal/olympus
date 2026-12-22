@@ -14,6 +14,7 @@ import {
   type TaskReadView,
 } from "../api/types.ts";
 import { tr } from "./i18n.js";
+import { RunAction, canRerun, useRunActions } from "./run-actions.tsx";
 import { TaskIntake } from "./task-intake.tsx";
 import "../styles/poc-run.css";
 
@@ -140,6 +141,13 @@ export function PocRun() {
   }, [latestRunId, taskId]);
 
   const status = detail?.run.status ?? null;
+  // Bumped after a run action, so an earlier poll cannot overwrite what the action changed.
+  const [pollEpoch, setPollEpoch] = useState(0);
+  const readRun = useCallback(
+    (project: string, run: string) =>
+      Promise.all([client.getRun(project, run), client.listAttempts(project, run), client.listArtifacts(project, run)]),
+    [client],
+  );
   useEffect(() => {
     if (!projectId || !runId) return;
     if (status !== null && !shouldPoll(status)) return;
@@ -148,11 +156,7 @@ export function PocRun() {
     let misses = 0;
     const poll = async () => {
       try {
-        const [d, a, f] = await Promise.all([
-          client.getRun(projectId, runId),
-          client.listAttempts(projectId, runId),
-          client.listArtifacts(projectId, runId),
-        ]);
+        const [d, a, f] = await readRun(projectId, runId);
         if (stopped) return;
         misses = 0;
         setDetail(d);
@@ -175,7 +179,7 @@ export function PocRun() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [client, projectId, runId, status === null || shouldPoll(status), fail]);
+  }, [readRun, projectId, runId, status === null || shouldPoll(status), pollEpoch, fail]);
 
   useEffect(() => {
     if (lastOkAt === null) return;
@@ -184,6 +188,23 @@ export function PocRun() {
   }, [lastOkAt === null]);
 
   const observer = session?.state === "member" && session.member.role === "observer";
+
+  async function reloadRun() {
+    if (!projectId || !runId) return;
+    const [[d, a, f]] = await Promise.all([readRun(projectId, runId), refreshTasks(projectId)]);
+    if (!alive.current || currentRun.current !== runId) return;
+    setDetail(d);
+    setAttempts(a);
+    setArtifacts(f);
+    setFailures(0);
+    setLastOkAt(Date.now());
+    setPollEpoch((epoch) => epoch + 1);
+  }
+  const currentRun = useRef<string | null>(null);
+  currentRun.current = runId;
+  const actions = useRunActions(runId, observer, reloadRun);
+  // The polled run is newer than the task list's copy of it.
+  const latestStatus = detail && detail.run.id === latestRunId ? detail.run.status : task?.latest_run?.status;
 
   async function start() {
     if (!task || !projectId || observer || starting) return;
@@ -301,7 +322,7 @@ export function PocRun() {
                 {tr("revision", "ревізія")} {task.revision}
               </span>
               <span className="poc-muted">
-                {tr("latest run", "останній запуск")}: {task.latest_run?.status ?? tr("none", "немає")}
+                {tr("latest run", "останній запуск")}: {latestStatus ?? tr("none", "немає")}
               </span>
             </div>
             <div className="poc-row">
@@ -337,6 +358,18 @@ export function PocRun() {
               </div>
             )}
             {failures > 0 && <div role="status">{tr("Reconnecting to Olympus core…", "Перепідключення до Olympus core…")}</div>}
+            {actions.error && <div role="alert">{actions.error}</div>}
+            {projectId && (status === "running" || status === "blocked") && (
+              <div className="poc-row">
+                <RunAction
+                  label={tr("Cancel run", "Скасувати запуск")}
+                  observer={observer}
+                  onPress={() =>
+                    void actions.act(() => client.cancelRun(projectId, runId, "Cancelled from the portal"))
+                  }
+                />
+              </div>
+            )}
             {stale && lastOkAt !== null && (
               <p className="poc-muted">
                 {tr("Stale", "Застарілі")} · {tr("last update", "останнє оновлення")} {clock(lastOkAt)}
@@ -353,6 +386,7 @@ export function PocRun() {
                         <th>{tr("Iteration", "Ітерація")}</th>
                         <th>{tr("Status", "Статус")}</th>
                         <th>{tr("Reason", "Причина")}</th>
+                        <th>{tr("Actions", "Дії")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -363,6 +397,17 @@ export function PocRun() {
                           <td>{s.iteration} </td>
                           <td>{s.status} </td>
                           <td>{s.status_reason ?? "—"}</td>
+                          <td>
+                            {projectId && detail.run.id === latestRunId && canRerun(detail.run, s, detail.steps) && (
+                              <RunAction
+                                label={`${tr("Rerun", "Перезапустити")} ${s.node_key}`}
+                                observer={observer}
+                                onPress={() =>
+                                  void actions.act(() => client.rerunFromStep(projectId, runId, s.node_key))
+                                }
+                              />
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
