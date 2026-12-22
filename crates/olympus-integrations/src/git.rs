@@ -11,6 +11,9 @@ use olympus_app::workflow::repo::{RepoError, RepoReader};
 use olympus_domain::workflow::context_pack::PathFact;
 use tokio::process::Command;
 
+/// A larger blob is not read into memory and counts as not a readable file.
+const MAX_BLOB_BYTES: u64 = 8 * 1024 * 1024;
+
 /// Read-only [`RepoReader`] over a bare repository or a `.git` directory.
 pub struct GitRepoReader {
     git_dir: PathBuf,
@@ -43,10 +46,12 @@ impl GitRepoReader {
             .arg("--git-dir")
             .arg(&self.git_dir)
             .args(["--no-pager", "-c", "core.hooksPath=/dev/null"])
-            .args(["-c", "core.quotePath=false"])
             .args([subcommand, mode, object])
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
+            // Replace refs would change the pinned revision; a lazy fetch would write.
+            .env("GIT_NO_REPLACE_OBJECTS", "1")
+            .env("GIT_NO_LAZY_FETCH", "1")
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .output()
@@ -54,8 +59,8 @@ impl GitRepoReader {
     }
 
     /// The content of an object that is known to exist.
-    async fn content(&self, object: &str) -> Result<Vec<u8>, RepoError> {
-        let output = self.cat_file("-p", object).await?;
+    async fn content(&self, mode: &str, object: &str) -> Result<Vec<u8>, RepoError> {
+        let output = self.cat_file(mode, object).await?;
         if !output.status.success() {
             let message = String::from_utf8_lossy(&output.stderr);
             return Err(RepoError::Git(message.trim().to_owned()));
@@ -69,14 +74,33 @@ impl GitRepoReader {
             Some((parent, name)) => (format!("{rev}:{parent}"), name),
             None => (format!("{rev}^{{tree}}"), path),
         };
-        let listing = self.content(&tree).await?;
-        // Each line is `<mode> <type> <id>\t<name>`.
-        let entry = listing
-            .split(|byte| *byte == b'\n')
-            .find(|line| line.splitn(2, |byte| *byte == b'\t').nth(1) == Some(name.as_bytes()))
+        // The raw tree: `cat-file -p` would quote unusual names.
+        let listing = self.content("tree", &tree).await?;
+        let mode = entry_mode(&listing, rev.len() / 2, name.as_bytes())
             .ok_or_else(|| RepoError::Git(format!("no tree entry for {path:?}")))?;
-        Ok(entry.starts_with(b"100644 ") || entry.starts_with(b"100755 "))
+        Ok(matches!(mode, b"100644" | b"100755"))
     }
+
+    async fn size(&self, object: &str) -> Result<u64, RepoError> {
+        let output = self.content("-s", object).await?;
+        String::from_utf8_lossy(&output)
+            .trim()
+            .parse()
+            .map_err(|_| RepoError::Git("git printed no object size".to_owned()))
+    }
+}
+
+/// The mode of `name` in a raw tree of `<mode> <name>\0<binary id>` entries.
+fn entry_mode<'a>(mut tree: &'a [u8], id_len: usize, name: &[u8]) -> Option<&'a [u8]> {
+    while let Some(end) = tree.iter().position(|byte| *byte == 0) {
+        let (header, rest) = tree.split_at(end);
+        let space = header.iter().position(|byte| *byte == b' ')?;
+        if &header[space + 1..] == name {
+            return Some(&header[..space]);
+        }
+        tree = rest.get(1 + id_len..)?;
+    }
+    None
 }
 
 /// Newlines, plus one when the last line has none.
@@ -95,6 +119,10 @@ impl RepoReader for GitRepoReader {
     }
 
     async fn path_fact(&self, rev: &str, path: &str) -> Result<PathFact, RepoError> {
+        // A tree path has no such segments, and git answers them inconsistently.
+        if path.split('/').any(|segment| matches!(segment, "" | ".")) {
+            return Ok(PathFact::Absent);
+        }
         let object = format!("{rev}:{path}");
         let kind = self.cat_file("-t", &object).await?;
         if !kind.status.success() {
@@ -103,7 +131,10 @@ impl RepoReader for GitRepoReader {
         if kind.stdout.trim_ascii() != b"blob" || !self.is_regular(rev, path).await? {
             return Ok(PathFact::NotAFile);
         }
-        let lines = count_lines(&self.content(&object).await?)?;
+        if self.size(&object).await? > MAX_BLOB_BYTES {
+            return Ok(PathFact::NotAFile);
+        }
+        let lines = count_lines(&self.content("-p", &object).await?)?;
         Ok(PathFact::File { lines })
     }
 }

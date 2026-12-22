@@ -22,7 +22,7 @@ use crate::{
     storage::history::{self, NewHistory},
 };
 
-const MAX_SUMMARY_CHARS: usize = 500;
+const MAX_MESSAGE_CHARS: usize = 500;
 const MAX_DETAIL_ERRORS: usize = 20;
 
 pub struct PgBriefLedger {
@@ -306,13 +306,13 @@ impl BriefLedger for PgBriefLedger {
                 errors.iter().map(ToString::to_string).collect(),
             ),
         };
-        let summary: String = errors
-            .first()
-            .map_or(kind, String::as_str)
-            .chars()
-            .take(MAX_SUMMARY_CHARS)
+        // Messages echo submitted text, so each stored one is cut.
+        let errors: Vec<String> = errors
+            .iter()
+            .take(MAX_DETAIL_ERRORS)
+            .map(|error| error.chars().take(MAX_MESSAGE_CHARS).collect())
             .collect();
-        let errors = &errors[..errors.len().min(MAX_DETAIL_ERRORS)];
+        let summary = errors.first().map_or(kind, String::as_str).to_owned();
         let finding = new_id();
         let now = self.clock.now();
         let mut tx = self.pool.begin().await.map_err(adapter)?;

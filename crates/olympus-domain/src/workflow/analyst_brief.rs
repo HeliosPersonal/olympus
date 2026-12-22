@@ -259,9 +259,13 @@ pub fn validate_brief(
         });
     }
     let len = chars(reason);
+    // The database cannot store every control character.
+    let printable = !reason
+        .trim()
+        .contains(|c: char| c.is_control() && !matches!(c, '\n' | '\t'));
     let allowed = match facts.current_revision {
         None => reason.trim() == FIRST_REASON,
-        Some(_) => REASON_CHARS.contains(&len),
+        Some(_) => REASON_CHARS.contains(&len) && printable,
     };
     if !allowed {
         errors.push(BriefError::InvalidReason { len });
