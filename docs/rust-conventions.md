@@ -13,6 +13,7 @@ The workspace has eleven crates. [Rust architecture rules](rust-architecture.md)
 - `olympus-testkit`: test-only harness and fixtures, used as a dev-dependency.
 - `olympus-api`: the HTTP process.
 - `olympus-orchestrator`: the scheduler and dispatch process.
+- `olympus-runner`: the agent Job entrypoint.
 - `olympus-xtask`: `cargo xtask` developer commands.
 
 The reserved names are `olympus-telegram` and `olympus-migrate`. Keep `lib.rs` to module declarations and re-exports, and each `main.rs` thin, calling `run()`. Domain modules must not import `sqlx` or `axum`. Keep one concern per module.
