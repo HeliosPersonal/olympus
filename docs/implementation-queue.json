@@ -83,58 +83,6 @@
           "repository": "olympus",
           "execution": "fixture-only"
         },
-        "T9": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T10": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T11": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T12": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T13": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T14": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T15": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T16": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T17": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T18": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T19": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T20": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
-        "T21": {
-          "repository": "olympus",
-          "execution": "fixture-only"
-        },
         "T22": {
           "repository": "olympus",
           "execution": "fixture-only"
@@ -151,11 +99,39 @@
           "repository": "olympus",
           "execution": "fixture-only"
         },
-        "T26": {
+        "T9": {
           "repository": "olympus",
           "execution": "fixture-only"
         },
-        "T27": {
+        "T10": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T11": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T12": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T17": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T15": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T16": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T18": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T21": {
           "repository": "olympus",
           "execution": "fixture-only"
         }

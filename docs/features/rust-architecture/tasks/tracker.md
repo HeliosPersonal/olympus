@@ -10,22 +10,18 @@
 | T6 | [Tell agents to use the architecture check and report violations at edit time](t6.md) | `olympus` | `fixture-only` | done | [PR #66](https://github.com/HeliosPersonal/olympus/pull/66) — architecture instructions, hook and checks verified; owner merge required. |
 | T7 | [Create olympus-domain with sqlx-free ids, statuses, actors and the clock trait](t7.md) | `olympus` | `fixture-only` | done | [PR #83](https://github.com/HeliosPersonal/olympus/pull/83) — SQLx-free domain types and persistence mappings verified; independent review approved. |
 | T8 | [Move graph, validation and request keys into olympus-domain](t8.md) | `olympus` | `fixture-only` | done | [PR #84](https://github.com/HeliosPersonal/olympus/pull/84) — graph, validation and request-key extraction verified; independent review approved. |
-| T9 | [Add olympus-app and olympus-blobstore and move artifact upload and read as the reference slice](t9.md) | `olympus` | `fixture-only` | done | [PR #89](https://github.com/HeliosPersonal/olympus/pull/89) — artifact use cases, PostgreSQL and PVC adapters extracted. |
-| T10 | [Move storage infrastructure to olympus-postgres and the test harness to olympus-testkit](t10.md) | `olympus` | `fixture-only` | todo | |
-| T11 | [Move run start, workflow revisions and project seed to use cases and adapters](t11.md) | `olympus` | `fixture-only` | todo | |
-| T12 | [Move claims, queue and dispatch behind a claim port](t12.md) | `olympus` | `fixture-only` | todo | |
-| T13 | [Move result commit, transitions, operations and retry behind a commit port](t13.md) | `olympus` | `fixture-only` | todo | |
-| T14 | [Move signals, timers and cancel behind ports](t14.md) | `olympus` | `fixture-only` | todo | |
-| T15 | [Move login, sessions and the authorization middleware behind identity ports](t15.md) | `olympus` | `fixture-only` | todo | |
-| T16 | [Move members, grants, read models and machine routes behind ports](t16.md) | `olympus` | `fixture-only` | todo | |
-| T17 | [Give the API one error shape and one error type](t17.md) | `olympus` | `fixture-only` | todo | |
-| T18 | [Replace weak error types and create olympus-platform and the composition roots](t18.md) | `olympus` | `fixture-only` | todo | |
-| T19 | [Remove test hooks from production crates](t19.md) | `olympus` | `fixture-only` | todo | |
-| T20 | [Delete olympus-core, rewrite test imports and empty the baseline](t20.md) | `olympus` | `fixture-only` | todo | |
-| T21 | [Finish the conventions and the agent contract](t21.md) | `olympus` | `fixture-only` | todo | |
 | T22 | [Move artifact validation and claim configuration into olympus-domain](t22.md) | `olympus` | `fixture-only` | done | [PR #85](https://github.com/HeliosPersonal/olympus/pull/85) — artifact and claim extraction verified; independent review approved. |
 | T23 | [Move shared workflow values and retry decisions into olympus-domain](t23.md) | `olympus` | `fixture-only` | done | [PR #87](https://github.com/HeliosPersonal/olympus/pull/87) — shared values and retry extracted; receipts/transitions cycle remains for T24. |
 | T24 | [Extract phased workflow settlement decisions](t24.md) | `olympus` | `fixture-only` | done | [PR #88](https://github.com/HeliosPersonal/olympus/pull/88) — pure settlement extracted; receipts/transitions cycle deferred to T13. |
-| T25 | [Extract exact source finding and item spans](t25.md) | `olympus` | `fixture-only` | done | [PR #86](https://github.com/HeliosPersonal/olympus/pull/86) — source span extraction verified and reviewed; owner merges protected changes. |
-| T26 | [Scan immutable trees and validate source context](t26.md) | `olympus` | `fixture-only` | todo | Requires T25; preparation and audit pending; owner merges. |
-| T27 | [Verify relocation of count-based source findings](t27.md) | `olympus` | `fixture-only` | todo | Requires T26; preparation and audit pending; owner merges. |
+| T25 | [Extract exact source finding and item spans](t25.md) | `olympus` | `fixture-only` | done | [PR #86](https://github.com/HeliosPersonal/olympus/pull/86) — source span extraction verified and reviewed; owner merges protected changes. The code was removed under ARCH-41: nothing used it. |
+| T9 | [Add olympus-app and olympus-blobstore and move artifact upload and read as the reference slice](t9.md) | `olympus` | `fixture-only` | done | [PR #89](https://github.com/HeliosPersonal/olympus/pull/89) — artifact use cases, PostgreSQL and PVC adapters extracted. |
+| T10 | [Move storage infrastructure to olympus-postgres and the test harness to olympus-testkit](t10.md) | `olympus` | `fixture-only` | todo | |
+| T11 | [Move the workflow SQL modules to olympus-postgres unchanged](t11.md) | `olympus` | `fixture-only` | todo | |
+| T12 | [Run the orchestrator on ports](t12.md) | `olympus` | `fixture-only` | todo | |
+| T17 | [Give the API one error type](t17.md) | `olympus` | `fixture-only` | todo | |
+| T15 | [Move login, sessions and the authorization middleware behind one identity port](t15.md) | `olympus` | `fixture-only` | todo | |
+| T16 | [Move the remaining API SQL behind ports](t16.md) | `olympus` | `fixture-only` | todo | |
+| T18 | [Create olympus-platform and replace the weak error types](t18.md) | `olympus` | `fixture-only` | todo | |
+| T21 | [Delete olympus-core and finish the documents](t21.md) | `olympus` | `fixture-only` | todo | |
+
+T13, T14, T19, T20, T26 and T27 were dropped on 2026-12-22 (ARCH-41) and their ids are not reused. T11 and T12 cover T13 and the orchestrator part of T14, T16 the API part of T14, T10 and T11 cover T19, and T21 covers T20. T26 and T27 (baseline relocation proof) have no replacement because the remaining moves leave `olympus-core`.
