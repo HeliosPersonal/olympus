@@ -8,6 +8,7 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 use olympus_app::workflow::repo::RepoReader;
@@ -232,5 +233,165 @@ async fn unknown_commit_is_false() {
             "has_commit"
         ),
         "a commit that the repository does not contain is not there"
+    );
+}
+
+/// Runs `git` against `git_dir` and returns its trimmed standard output.
+fn git(git_dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("--git-dir")
+        .arg(git_dir)
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .expect("run git");
+    assert!(
+        output.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+#[tokio::test]
+async fn dot_and_empty_segments_are_absent() {
+    require_git();
+    let (git_dir, sha) = temp_git_repo(&fixture_root());
+    let reader = GitRepoReader::new(git_dir.path.clone());
+
+    for path in [
+        "./AGENTS.md",
+        "docs//decisions.md",
+        "docs/./decisions.md",
+        "a//b",
+        "a/./b",
+    ] {
+        assert!(
+            matches!(
+                expect_ok(reader.path_fact(&sha, path).await, "path_fact"),
+                PathFact::Absent
+            ),
+            "{path:?} is absent at the pinned revision, not an error"
+        );
+    }
+}
+
+#[tokio::test]
+async fn bare_repository_reads_pinned_revision() {
+    require_git();
+    let (work, sha) = temp_git_repo(&fixture_root());
+    let scratch = Scratch::new();
+    let bare = scratch.0.join("bare.git");
+    let output = Command::new("git")
+        .arg("clone")
+        .arg("--bare")
+        .arg(work.path.parent().expect("work tree"))
+        .arg(&bare)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .expect("clone bare");
+    assert!(output.status.success(), "the bare clone is made");
+    let reader = GitRepoReader::new(bare);
+
+    assert!(expect_ok(reader.has_commit(&sha).await, "has_commit"));
+    match expect_ok(reader.path_fact(&sha, "src/lib.rs").await, "path_fact") {
+        PathFact::File { lines } => assert_eq!(lines, 40, "bare repository line count"),
+        _ => panic!("src/lib.rs is a file in the bare repository"),
+    }
+    for path in ["./AGENTS.md", "a//b", "a/./b"] {
+        assert!(
+            matches!(
+                expect_ok(reader.path_fact(&sha, path).await, "path_fact"),
+                PathFact::Absent
+            ),
+            "{path:?} is absent in the bare repository"
+        );
+    }
+}
+
+#[tokio::test]
+async fn quoted_and_tab_names_read_at_revision() {
+    require_git();
+    let scratch = Scratch::new();
+    copy_fixture(&scratch.0);
+    std::fs::write(scratch.0.join("say \"hi\".rs"), "one\ntwo\nthree\n")
+        .expect("write quoted name");
+    std::fs::write(scratch.0.join("tab\tname.txt"), "first\nsecond").expect("write tab name");
+    let (git_dir, sha) = temp_git_repo(&scratch.0);
+    let reader = GitRepoReader::new(git_dir.path.clone());
+
+    match expect_ok(reader.path_fact(&sha, "say \"hi\".rs").await, "path_fact") {
+        PathFact::File { lines } => assert_eq!(lines, 3, "quoted name line count"),
+        _ => panic!("a committed file with a double quote in its name is a file"),
+    }
+    match expect_ok(reader.path_fact(&sha, "tab\tname.txt").await, "path_fact") {
+        PathFact::File { lines } => assert_eq!(lines, 2, "tab name line count"),
+        _ => panic!("a committed file with a tab in its name is a file"),
+    }
+}
+
+#[tokio::test]
+async fn replaced_blob_keeps_committed_lines() {
+    require_git();
+    let (git_dir, sha) = temp_git_repo(&fixture_root());
+    let committed = git(&git_dir.path, &["rev-parse", &format!("{sha}:src/lib.rs")]);
+    let replacement = {
+        let output = Command::new("git")
+            .arg("--git-dir")
+            .arg(&git_dir.path)
+            .args(["hash-object", "-w", "--stdin"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn hash-object");
+        let mut output = output;
+        use std::io::Write;
+        output
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(b"only one line\n")
+            .expect("write replacement");
+        let out = output.wait_with_output().expect("hash-object");
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    git(&git_dir.path, &["replace", &committed, &replacement]);
+    let reader = GitRepoReader::new(git_dir.path.clone());
+
+    match expect_ok(reader.path_fact(&sha, "src/lib.rs").await, "path_fact") {
+        PathFact::File { lines } => assert_eq!(
+            lines, 40,
+            "a git replace ref must not change the pinned revision"
+        ),
+        _ => panic!("src/lib.rs is a file at the pinned revision"),
+    }
+}
+
+#[tokio::test]
+async fn blob_over_cap_is_not_a_file() {
+    require_git();
+    const CAP: usize = 8 * 1024 * 1024;
+    let scratch = Scratch::new();
+    copy_fixture(&scratch.0);
+    let at_cap: Vec<u8> = (0..CAP)
+        .map(|i| if i % 80 == 79 { b'\n' } else { b'a' })
+        .collect();
+    std::fs::write(scratch.0.join("at_cap.txt"), &at_cap).expect("write the cap-sized file");
+    let mut over = at_cap.clone();
+    over.extend_from_slice(b"a\n");
+    std::fs::write(scratch.0.join("over_cap.txt"), &over).expect("write the over-cap file");
+    let (git_dir, sha) = temp_git_repo(&scratch.0);
+    let reader = GitRepoReader::new(git_dir.path.clone());
+
+    match expect_ok(reader.path_fact(&sha, "at_cap.txt").await, "path_fact") {
+        PathFact::File { .. } => {}
+        _ => panic!("a blob of exactly 8 MiB is read"),
+    }
+    let fact = reader.path_fact(&sha, "over_cap.txt").await;
+    assert!(
+        matches!(fact, Ok(PathFact::NotAFile)),
+        "a blob over 8 MiB is reported as not a readable file, so the pack is rejected and no error is raised"
     );
 }

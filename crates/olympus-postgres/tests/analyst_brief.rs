@@ -1286,3 +1286,198 @@ async fn append_only_tables_deny_update_delete() {
         );
     }
 }
+
+/// A pack mutation, the rejection it must cause, and a label for failures.
+type PackCase = (&'static str, fn(&mut Value), fn(&PackError) -> bool);
+
+/// A brief mutation, the rejection it must cause, and a label for failures.
+type BriefMutation = (&'static str, fn(&mut Value), fn(&BriefError) -> bool);
+
+#[tokio::test]
+async fn pack_rejects_invalid_references() {
+    let w = World::start().await;
+    let cases: [PackCase; 5] = [
+        (
+            "convention source_path that does not exist",
+            |v: &mut Value| v["conventions"][0]["source_path"] = json!("docs/none.md"),
+            |e: &PackError| matches!(e, PackError::MissingPath(p) if p == "docs/none.md"),
+        ),
+        (
+            "convention line past the end of its file",
+            |v: &mut Value| v["conventions"][0]["line"] = json!(13),
+            |e: &PackError| matches!(e, PackError::RangeOutsideFile { path, line_count: 12, .. } if path == "AGENTS.md"),
+        ),
+        (
+            "range whose start is after its end",
+            |v: &mut Value| {
+                v["files"][0]["start_line"] = json!(5);
+                v["files"][0]["end_line"] = json!(3);
+            },
+            |e: &PackError| {
+                matches!(
+                    e,
+                    PackError::InvalidRange {
+                        start: 5,
+                        end: 3,
+                        ..
+                    }
+                )
+            },
+        ),
+        (
+            "decision that is not an ARCH reference",
+            |v: &mut Value| v["decisions"][0] = json!("ARCH-8"),
+            |e: &PackError| matches!(e, PackError::BadDecisionRef(d) if d == "ARCH-8"),
+        ),
+        (
+            "file entry that names a directory",
+            |v: &mut Value| v["files"][0]["path"] = json!("src"),
+            |e: &PackError| matches!(e, PackError::NotARegularFile(p) if p == "src"),
+        ),
+    ];
+    for (name, mutate, expected) in cases {
+        let mut value = w.fixture("pack_valid.json", None);
+        mutate(&mut value);
+        let errors = w.reject_pack(FakeRepo::shared(), pack_doc(value)).await;
+        assert!(errors.iter().any(expected), "{name} is rejected");
+    }
+    assert_eq!(
+        w.count("SELECT count(*) FROM olympus.context_pack WHERE run_id = $1")
+            .await,
+        0,
+        "no pack is stored"
+    );
+}
+
+#[tokio::test]
+async fn brief_rejects_invalid_fields() {
+    let w = World::start().await;
+    let pack = w.accept_pack().await;
+    let cases: [BriefMutation; 6] = [
+        (
+            "case description that is empty",
+            |v: &mut Value| v["cases"][0]["description"] = json!(""),
+            |e: &BriefError| matches!(e, BriefError::CaseLength(_)),
+        ),
+        (
+            "malformed criterion id",
+            |v: &mut Value| v["criteria"][0]["id"] = json!("AC-0"),
+            |e: &BriefError| matches!(e, BriefError::InvalidId(_)),
+        ),
+        (
+            "criterion id used twice",
+            |v: &mut Value| {
+                let first = v["criteria"][0].clone();
+                v["criteria"]
+                    .as_array_mut()
+                    .expect("criteria is an array")
+                    .push(first);
+            },
+            |e: &BriefError| matches!(e, BriefError::DuplicateId(_)),
+        ),
+        (
+            "brief for another task",
+            |v: &mut Value| v["task_id"] = json!(new_id().to_string()),
+            |e: &BriefError| matches!(e, BriefError::TaskMismatch),
+        ),
+        (
+            "interface with an unknown kind",
+            |v: &mut Value| v["interfaces"][0]["kind"] = json!("bogus"),
+            |e: &BriefError| matches!(e, BriefError::InvalidInterface(0)),
+        ),
+        (
+            "brief without cases",
+            |v: &mut Value| v["cases"] = json!([]),
+            |e: &BriefError| matches!(e, BriefError::NoCases),
+        ),
+    ];
+    for (name, mutate, expected) in cases {
+        let mut value = w.fixture("brief_valid.json", Some(pack.id));
+        mutate(&mut value);
+        let errors = w.reject_brief(None, "initial", brief_doc(value)).await;
+        assert!(errors.iter().any(expected), "{name} is rejected");
+    }
+    assert_eq!(
+        w.count("SELECT count(*) FROM olympus.analyst_brief WHERE run_id = $1")
+            .await,
+        0,
+        "no brief is stored"
+    );
+}
+
+#[tokio::test]
+async fn rejection_messages_are_bounded() {
+    let w = World::start().await;
+    let huge = format!("{}../escape", "x/".repeat(1200));
+    let files: Vec<Value> = (0..60)
+        .map(|index| {
+            json!({
+                "path": format!("{huge}{index}"),
+                "start_line": 1,
+                "end_line": 1,
+                "why": "an echoed path"
+            })
+        })
+        .collect();
+    let mut value = w.fixture("pack_valid.json", None);
+    value["files"] = json!(files);
+
+    let errors = w.reject_pack(FakeRepo::shared(), pack_doc(value)).await;
+    assert_eq!(errors.len(), 60, "every unsafe path is reported in memory");
+
+    let (summary, detail): (String, Value) = sqlx::query_as(
+        "SELECT summary, detail FROM olympus.finding WHERE run_id = $1 AND kind = 'context_pack_rejected'",
+    )
+    .bind(w.run.as_uuid())
+    .fetch_one(&w.db.admin)
+    .await
+    .expect("read the rejection finding");
+    assert!(
+        summary.chars().count() <= 500,
+        "the summary is at most 500 characters, got {}",
+        summary.chars().count()
+    );
+    assert_eq!(
+        detail["errors"]
+            .as_array()
+            .expect("errors is an array")
+            .len(),
+        20,
+        "the detail keeps at most 20 errors"
+    );
+}
+
+#[tokio::test]
+async fn reason_with_control_character_is_rejected() {
+    let w = World::start().await;
+    let pack = w.accept_pack().await;
+    let _first = w.accept_brief(&pack).await;
+    let artifacts_before = w
+        .count("SELECT count(*) FROM olympus.artifact WHERE run_id = $1")
+        .await;
+
+    for reason in [
+        "requirement\u{0}changed here",
+        "requirement\u{7}changed here",
+    ] {
+        let errors = w
+            .reject_brief(Some(1), reason, revised_brief(&w, pack.id, 2))
+            .await;
+        assert!(
+            !errors.is_empty(),
+            "a control character in the reason is rejected"
+        );
+        assert_eq!(
+            w.count("SELECT count(*) FROM olympus.artifact WHERE run_id = $1")
+                .await,
+            artifacts_before,
+            "the rejected reason leaves no artifact behind"
+        );
+    }
+    assert_eq!(
+        w.count("SELECT count(*) FROM olympus.analyst_brief WHERE run_id = $1")
+            .await,
+        1,
+        "only revision 1 is stored"
+    );
+}
