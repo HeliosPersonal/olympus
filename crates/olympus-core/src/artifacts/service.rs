@@ -6,9 +6,9 @@ use crate::ids::{ArtifactId, ProjectId, RunId};
 use olympus_postgres::PgArtifactCatalog;
 use olympus_postgres::PgPool;
 
-#[cfg(any(test, feature = "testing"))]
-pub use olympus_app::artifacts::UploadFailpoint;
 pub use olympus_app::artifacts::{ArtifactError, ArtifactView, NewArtifact, validate_name};
+#[cfg(any(test, feature = "testing"))]
+pub use olympus_postgres::UploadFailpoint;
 
 pub async fn upload(
     pool: &PgPool,
@@ -25,7 +25,6 @@ pub async fn upload(
         meta,
         body,
         limits,
-        None,
     )
     .await
 }
@@ -41,13 +40,12 @@ pub async fn upload_with_failpoint(
     at: UploadFailpoint,
 ) -> Result<ArtifactView, ArtifactError> {
     olympus_app::artifacts::upload(
-        &PgArtifactCatalog::new(pool.clone()),
+        &PgArtifactCatalog::with_failpoint(pool.clone(), at),
         store,
         clock,
         meta,
         body,
         limits,
-        Some(at),
     )
     .await
 }

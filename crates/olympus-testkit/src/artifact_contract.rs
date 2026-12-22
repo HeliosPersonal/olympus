@@ -4,9 +4,9 @@ use bytes::Bytes;
 use futures::{StreamExt, stream};
 use sha2::{Digest, Sha256};
 
-use super::key::StorageKey;
-use super::store::{ArtifactStore, ByteStream, PutLimits, StoreError};
 use crate::ids::{ArtifactId, ProjectId, new_id};
+use olympus_app::artifacts::store::{ArtifactStore, ByteStream, PutLimits, StoreError};
+use olympus_domain::artifacts::key::StorageKey;
 
 fn body(chunks: &[&'static [u8]]) -> ByteStream {
     let items: Vec<Result<Bytes, std::io::Error>> =

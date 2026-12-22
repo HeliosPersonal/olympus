@@ -119,12 +119,6 @@ pub fn validate_name(name: &str) -> Result<(), ArtifactError> {
     validation::validate_name(name).map_err(Into::into)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UploadFailpoint {
-    AfterRename,
-    BeforeInsertCommit,
-}
-
 #[async_trait]
 pub trait ArtifactCatalog: Send + Sync {
     async fn check_scope(&self, meta: &NewArtifact) -> Result<(), CatalogError>;
@@ -135,7 +129,6 @@ pub trait ArtifactCatalog: Send + Sync {
         key: &StorageKey,
         object: &StoredObject,
         now: DateTime<Utc>,
-        failpoint: Option<UploadFailpoint>,
     ) -> Result<ArtifactView, CatalogError>;
     async fn find(
         &self,
@@ -180,15 +173,6 @@ impl UploadArtifact {
         body: ByteStream,
         limits: PutLimits,
     ) -> Result<ArtifactView, ArtifactError> {
-        self.execute_with_failpoint(meta, body, limits, None).await
-    }
-    pub async fn execute_with_failpoint(
-        &self,
-        meta: NewArtifact,
-        body: ByteStream,
-        limits: PutLimits,
-        failpoint: Option<UploadFailpoint>,
-    ) -> Result<ArtifactView, ArtifactError> {
         upload(
             self.catalog.as_ref(),
             self.store.as_ref(),
@@ -196,7 +180,6 @@ impl UploadArtifact {
             meta,
             body,
             limits,
-            failpoint,
         )
         .await
     }
@@ -268,7 +251,6 @@ pub async fn upload(
     meta: NewArtifact,
     body: ByteStream,
     limits: PutLimits,
-    failpoint: Option<UploadFailpoint>,
 ) -> Result<ArtifactView, ArtifactError> {
     validate_name(&meta.name)?;
     validation::validate_media_type(&meta.media_type).map_err(ArtifactError::from)?;
@@ -276,14 +258,11 @@ pub async fn upload(
     let id = ArtifactId(uuid::Uuid::now_v7());
     let key = StorageKey::new(meta.project_id, id);
     let stored = store.put(&key, body, limits).await?;
-    if failpoint == Some(UploadFailpoint::AfterRename) {
-        return Err(ArtifactError::Injected);
-    }
     let result = if i64::try_from(stored.size).is_err() {
         Err(ArtifactError::TooLarge)
     } else {
         catalog
-            .insert(&meta, id, &key, &stored, clock.now(), failpoint)
+            .insert(&meta, id, &key, &stored, clock.now())
             .await
             .map_err(ArtifactError::from)
     };

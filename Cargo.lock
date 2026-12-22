@@ -1523,22 +1523,19 @@ name = "olympus-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64 0.23.1",
  "bytes",
  "chrono",
  "futures",
  "hex",
- "hmac 0.13.0",
- "httpdate",
  "olympus-app",
  "olympus-blobstore",
  "olympus-core",
  "olympus-domain",
  "olympus-postgres",
+ "olympus-testkit",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
- "reqwest 0.12.28",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1591,10 +1588,36 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "futures",
  "olympus-app",
  "olympus-domain",
  "serde_json",
  "sqlx",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
+name = "olympus-testkit"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "futures",
+ "hex",
+ "hmac 0.13.0",
+ "httpdate",
+ "olympus-app",
+ "olympus-domain",
+ "olympus-postgres",
+ "reqwest 0.12.28",
+ "sha2 0.11.3",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "url",
  "uuid",
 ]
 

@@ -65,7 +65,6 @@ impl ArtifactCatalog for Fake {
         key: &StorageKey,
         object: &StoredObject,
         now: DateTime<Utc>,
-        _: Option<olympus_app::artifacts::UploadFailpoint>,
     ) -> Result<ArtifactView, CatalogError> {
         self.record("insert");
         if self.fail_insert {
