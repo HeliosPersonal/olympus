@@ -10,7 +10,7 @@
 | T6 | [Tell agents to use the architecture check and report violations at edit time](t6.md) | `olympus` | `fixture-only` | done | [PR #66](https://github.com/HeliosPersonal/olympus/pull/66) — architecture instructions, hook and checks verified; owner merge required. |
 | T7 | [Create olympus-domain with sqlx-free ids, statuses, actors and the clock trait](t7.md) | `olympus` | `fixture-only` | done | [PR #83](https://github.com/HeliosPersonal/olympus/pull/83) — SQLx-free domain types and persistence mappings verified; independent review approved. |
 | T8 | [Move graph, validation and request keys into olympus-domain](t8.md) | `olympus` | `fixture-only` | done | [PR #84](https://github.com/HeliosPersonal/olympus/pull/84) — graph, validation and request-key extraction verified; independent review approved. |
-| T9 | [Add olympus-app and olympus-blobstore and move artifact upload and read as the reference slice](t9.md) | `olympus` | `fixture-only` | in_progress | |
+| T9 | [Add olympus-app and olympus-blobstore and move artifact upload and read as the reference slice](t9.md) | `olympus` | `fixture-only` | done | [PR #89](https://github.com/HeliosPersonal/olympus/pull/89) — artifact use cases, PostgreSQL and PVC adapters extracted. |
 | T10 | [Move storage infrastructure to olympus-postgres and the test harness to olympus-testkit](t10.md) | `olympus` | `fixture-only` | todo | |
 | T11 | [Move run start, workflow revisions and project seed to use cases and adapters](t11.md) | `olympus` | `fixture-only` | todo | |
 | T12 | [Move claims, queue and dispatch behind a claim port](t12.md) | `olympus` | `fixture-only` | todo | |
