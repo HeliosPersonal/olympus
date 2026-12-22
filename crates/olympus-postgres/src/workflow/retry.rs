@@ -1,3 +1,6 @@
+use super::reevaluate::{self, RunContext};
+use crate::storage::StorageError;
+
 pub use olympus_domain::workflow::retry::{RetryDecision, decide_retry};
 #[derive(Debug, thiserror::Error)]
 pub enum RetryError {
@@ -7,6 +10,8 @@ pub enum RetryError {
     NotParked,
     #[error(transparent)]
     Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    Storage(#[from] StorageError),
 }
 pub async fn resume_parked_run(
     pool: &sqlx::PgPool,
@@ -15,12 +20,13 @@ pub async fn resume_parked_run(
     actor: &crate::domain::actor::Actor,
 ) -> Result<(), RetryError> {
     let mut tx = pool.begin().await?;
-    let row: Option<(String, Option<String>)> =
-        sqlx::query_as("SELECT status::text,status_reason FROM olympus.run WHERE id=$1 FOR UPDATE")
-            .bind(run.as_uuid())
-            .fetch_optional(&mut *tx)
-            .await?;
-    let Some((status, reason)) = row else {
+    let row: Option<(String, Option<String>, uuid::Uuid)> = sqlx::query_as(
+        "SELECT status::text,status_reason,project_id FROM olympus.run WHERE id=$1 FOR UPDATE",
+    )
+    .bind(run.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((status, reason, project)) = row else {
         return Err(RetryError::RunNotFound);
     };
     if status != "blocked"
@@ -42,6 +48,13 @@ pub async fn resume_parked_run(
     .execute(&mut *tx)
     .await?;
     sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) SELECT $1,project_id,id,'workflow.run.resumed',1,'blocked','running',$2,'{}',$3 FROM olympus.run WHERE id=$4").bind(crate::ids::new_id()).bind(actor.as_history_string()).bind(clock.now()).bind(run.as_uuid()).execute(&mut *tx).await?;
+    let resumed = RunContext {
+        project_id: crate::ids::ProjectId::from_uuid(project),
+        run_id: run,
+        actor,
+        now: clock.now(),
+    };
+    reevaluate::settle(&mut tx, &resumed).await?;
     tx.commit().await?;
     Ok(())
 }

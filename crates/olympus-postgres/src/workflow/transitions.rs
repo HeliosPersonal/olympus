@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use super::{
     commit_error::CommitError,
     graph::{EdgeKind, WorkflowGraph},
+    reevaluate::{self, RunContext},
 };
 
 use crate::{
@@ -200,23 +201,15 @@ pub async fn settle_and_unblock(
             .iter()
             .find(|e| e.kind == EdgeKind::Rework && e.from == step.node_key)
             .expect("rework edge checked");
-        let iteration: i32 = sqlx::query_scalar(
-            "SELECT max(iteration)+1 FROM olympus.step WHERE run_id=$1 AND node_key=$2",
-        )
-        .bind(step.run_id.as_uuid())
-        .bind(&edge.to)
-        .fetch_one(&mut *conn)
-        .await?;
-        for node_key in settlement::rework_nodes(&g, &edge.from, &edge.to) {
-            let id = StepId(new_id());
-            let ready = node_key == edge.to;
-            sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,project_id,run_id,node_key,node_kind,$2,$3::olympus.step_status,max_attempts,$4,$4,$4 FROM olympus.step WHERE run_id=$5 AND node_key=$6 ORDER BY iteration DESC LIMIT 1").bind(id.as_uuid()).bind(iteration).bind(if ready {"ready"}else{"pending"}).bind(clock.now()).bind(step.run_id.as_uuid()).bind(&node_key).execute(&mut *conn).await?;
-            out.created.push(id);
-            if ready {
-                out.ready.push(id);
-            }
-        }
-        history(&mut *conn,(step, None),actor,clock,"workflow.rework.started",(Some("rejected"),Some("rejected")),serde_json::json!({"schema_version":1,"gate":edge.from,"target":edge.to,"iteration":iteration})).await?;
+        let run = RunContext {
+            project_id: step.project_id,
+            run_id: step.run_id,
+            actor,
+            now: clock.now(),
+        };
+        (out.created, out.ready) = reevaluate::start_rework(&mut *conn, &run, &g, step.id, edge)
+            .await
+            .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
         return Ok(out);
     }
     let rows = sqlx::query("SELECT DISTINCT ON (node_key) id,node_key,status::text AS status FROM olympus.step WHERE run_id=$1 ORDER BY node_key,iteration DESC").bind(step.run_id.as_uuid()).fetch_all(&mut *conn).await?;

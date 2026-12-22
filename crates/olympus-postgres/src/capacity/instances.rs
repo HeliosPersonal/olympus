@@ -12,13 +12,11 @@ use olympus_domain::{
 };
 use sqlx::{PgConnection, Row};
 
-use super::{
-    PgCapacity, other,
-    settle::{self, Resumed},
-};
+use super::{PgCapacity, other};
 use crate::{
     ids::new_id,
     storage::history::{self, NewHistory},
+    workflow::reevaluate::{self, RunContext},
 };
 
 #[async_trait]
@@ -189,13 +187,13 @@ async fn resume(
         now,
     );
     history::append(conn, &event).await.map_err(other)?;
-    let resumed = Resumed {
+    let resumed = RunContext {
         project_id: run.project_id,
         run_id: run.id,
         actor,
         now,
     };
-    settle::settle(conn, &resumed).await
+    reevaluate::settle(conn, &resumed).await.map_err(other)
 }
 
 fn transition(
