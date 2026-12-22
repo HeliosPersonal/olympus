@@ -354,18 +354,6 @@ count = 7
 
 [[allow]]
 rule = "src-inline-sql"
-path = "crates/olympus-api/src/artifacts/read.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/artifacts/upload.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-inline-sql"
 path = "crates/olympus-api/src/auth/middleware.rs"
 detail = ""
 count = 3
@@ -417,12 +405,6 @@ rule = "src-inline-sql"
 path = "crates/olympus-core/src/artifacts/migrate.rs"
 detail = ""
 count = 1
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/artifacts/service.rs"
-detail = ""
-count = 3
 
 [[allow]]
 rule = "src-inline-sql"
@@ -528,18 +510,6 @@ count = 2
 
 [[allow]]
 rule = "src-no-sqlx"
-path = "crates/olympus-api/src/artifacts/read.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/artifacts/upload.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-no-sqlx"
 path = "crates/olympus-api/src/auth/middleware.rs"
 detail = ""
 count = 4
@@ -591,12 +561,6 @@ rule = "src-no-sqlx"
 path = "crates/olympus-core/src/artifacts/migrate.rs"
 detail = ""
 count = 6
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/artifacts/service.rs"
-detail = ""
-count = 14
 
 [[allow]]
 
