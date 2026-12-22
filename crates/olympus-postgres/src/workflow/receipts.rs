@@ -1,5 +1,5 @@
 pub use super::commit_error::CommitError;
-use super::retry::{RetryDecision, decide_retry};
+use super::retry::{RetryDecision, decide_retry, is_park_reason, park_reason};
 use super::transitions::{Settlement, StepRow, mapped_step_status, settle_and_unblock};
 use crate::{
     clock::Clock,
@@ -194,12 +194,15 @@ async fn execute_once(
     if fail == Some(Failpoint::AfterReceipt) {
         return Err(CommitError::Injected);
     }
-    let run_status: String = sqlx::query_scalar("SELECT status::text FROM olympus.run WHERE id=$1")
-        .bind(step.run_id.as_uuid())
-        .fetch_one(&mut *tx)
-        .await?;
+    let (run_status, run_reason): (String, Option<String>) =
+        sqlx::query_as("SELECT status::text,status_reason FROM olympus.run WHERE id=$1")
+            .bind(step.run_id.as_uuid())
+            .fetch_one(&mut *tx)
+            .await?;
+    // A parallel step can fail after another one parked the run.
+    let parked = run_status == "blocked" && is_park_reason(run_reason.as_deref());
     let retry = match &receipt.result {
-        StepResult::Failed { class, .. } if run_status == "running" => {
+        StepResult::Failed { class, .. } if run_status == "running" || parked => {
             Some(decide_retry(*class, step.attempt_count, step.max_attempts))
         }
         _ => None,
@@ -246,7 +249,7 @@ async fn execute_once(
                 .bind(reason)
                 .execute(&mut *tx)
                 .await?;
-                sqlx::query("UPDATE olympus.run SET status='blocked',status_reason=$2,updated_at=$3 WHERE id=$1").bind(step.run_id.as_uuid()).bind(reason).bind(now).execute(&mut *tx).await?;
+                sqlx::query("UPDATE olympus.run SET status='blocked',status_reason=$2,updated_at=$3 WHERE id=$1").bind(step.run_id.as_uuid()).bind(park_reason(run_reason.as_deref(), reason)).bind(now).execute(&mut *tx).await?;
                 let kind = if *reason == "auth_expired" {
                     "auth_expired"
                 } else {
@@ -277,7 +280,7 @@ async fn execute_once(
             ) {
                 return Err(CommitError::Injected);
             }
-            let status = if matches!(decision, RetryDecision::Park { .. }) {
+            let status = if parked || matches!(decision, RetryDecision::Park { .. }) {
                 crate::domain::status::RunStatus::Blocked
             } else {
                 crate::domain::status::RunStatus::Running

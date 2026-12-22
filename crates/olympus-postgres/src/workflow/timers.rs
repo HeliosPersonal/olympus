@@ -1,6 +1,7 @@
 use super::{
     receipts::{FailureClass, StepResult},
     reevaluate::{self, RunContext},
+    retry::resumes_on_timer,
     transitions::{Settlement, StepRow, settle_and_unblock},
 };
 use crate::{
@@ -98,9 +99,7 @@ where
                 sqlx::query("UPDATE olympus.step SET status='ready',available_at=$2,updated_at=$2,status_reason=NULL WHERE id=$1").bind(step_id.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
                 let run_status: String = run.try_get("status")?;
                 let reason: Option<String> = run.try_get("status_reason")?;
-                if run_status == "blocked"
-                    && matches!(reason.as_deref(), Some("quota_exhausted" | "auth_expired"))
-                {
+                if run_status == "blocked" && resumes_on_timer(reason.as_deref()) {
                     sqlx::query("UPDATE olympus.run SET status='running',status_reason=NULL,updated_at=$2 WHERE id=$1").bind(run_id.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
                     sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) SELECT $1,project_id,id,'workflow.run.resumed',1,'blocked','running','system','{}',$2 FROM olympus.run WHERE id=$3").bind(new_id()).bind(clock.now()).bind(run_id.as_uuid()).execute(&mut *tx).await?;
                     let resumed = RunContext {
