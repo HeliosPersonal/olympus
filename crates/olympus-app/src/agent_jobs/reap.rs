@@ -112,7 +112,8 @@ impl JobReaper {
         }
     }
 
-    /// A row is written before its Job, so a Job without one belongs to nobody.
+    /// A row is written before its Job, so a Job without one belongs to nobody. Neither does a
+    /// Job that appeared after its row was closed.
     async fn delete_unknown(&self, report: &mut ReapReport) {
         let Some(names) = report.note("job_names", self.cluster.job_names().await) else {
             return;

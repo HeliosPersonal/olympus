@@ -67,7 +67,8 @@ pub async fn execute_envelope(
         outcome.result = Err(AdapterFailure::InvalidOutput(error.to_string()));
         Vec::new()
     });
-    // From here on nothing unredacted is written or returned.
+    // From here on this process writes and returns nothing unredacted. A test command can read
+    // the attempt token and upload past this, so readers treat every artifact as untrusted.
     redact_outcome(&ports.redactor, &mut outcome);
 
     let transcript: String = outcome

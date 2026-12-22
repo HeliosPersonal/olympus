@@ -137,7 +137,8 @@ pub struct ResultRequest<'a> {
     pub tree: &'a Path,
     pub start: &'a str,
     pub message: &'a str,
-    /// Values that no added or changed file or path may hold.
+    /// Values that no added or changed file or path may hold. Covers this result only, not what
+    /// the agent's commands upload themselves.
     pub registry: &'a SecretRegistry,
     pub out: &'a Path,
 }
