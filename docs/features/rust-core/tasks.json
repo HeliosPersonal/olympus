@@ -651,6 +651,7 @@
         "crates/olympus-postgres/src/workflow/transitions.rs",
         "crates/olympus-postgres/src/workflow/reevaluate.rs",
         "crates/olympus-postgres/tests/task_state.rs",
+        "crates/olympus-postgres/tests/task_state/",
         "crates/olympus-postgres/tests/start_run.rs",
         "crates/olympus-postgres/tests/postgres_schema.rs",
         "crates/olympus-api/src/tasks/",
