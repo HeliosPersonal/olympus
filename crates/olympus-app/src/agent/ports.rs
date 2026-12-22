@@ -10,6 +10,7 @@ use olympus_domain::{
         TaskEnvelope,
     },
     ids::{AttemptId, ProjectId},
+    redact::SecretRegistry,
     workflow::step_result::ArtifactRef,
 };
 
@@ -35,6 +36,9 @@ pub enum WorkspaceError {
     HeadMismatch { expected: String, actual: String },
     #[error("git: {0}")]
     Git(String),
+    /// What the agent left behind must not be published.
+    #[error("refused: {0}")]
+    Rejected(String),
     #[error("workspace i/o: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -125,6 +129,19 @@ pub trait WorkspaceFiles: Send + Sync {
     ) -> Result<Vec<u8>, WorkspaceError>;
 }
 
+/// What [`JobWorkspace::bundle_result`] needs. Nothing of the repository of `tree` is read.
+pub struct ResultRequest<'a> {
+    /// The bundle the workspace was cloned from; it holds `start`.
+    pub input_bundle: &'a Path,
+    /// The files the agent left behind.
+    pub tree: &'a Path,
+    pub start: &'a str,
+    pub message: &'a str,
+    /// Values that no added or changed file or path may hold.
+    pub registry: &'a SecretRegistry,
+    pub out: &'a Path,
+}
+
 #[async_trait]
 pub trait JobWorkspace: Send + Sync {
     /// Leaves a detached `HEAD` at `sha`, verified.
@@ -134,16 +151,12 @@ pub trait JobWorkspace: Send + Sync {
         dir: &Path,
         sha: &str,
     ) -> Result<(), WorkspaceError>;
-    /// `None` when nothing changed.
-    async fn commit_all(&self, dir: &Path, message: &str)
-    -> Result<Option<String>, WorkspaceError>;
-    /// Bundles `HEAD ^start`; `false` when `HEAD` is `start`.
-    async fn bundle_since(
+    /// Commits the files of `tree` on top of `start` outside the workspace and bundles that
+    /// commit into `out`. Returns its id, or `None` when nothing changed.
+    async fn bundle_result(
         &self,
-        dir: &Path,
-        start: &str,
-        out: &Path,
-    ) -> Result<bool, WorkspaceError>;
+        request: ResultRequest<'_>,
+    ) -> Result<Option<String>, WorkspaceError>;
 }
 
 #[async_trait]

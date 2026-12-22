@@ -94,6 +94,16 @@ impl SecretRegistry {
         self.len() == 0
     }
 
+    /// Whether raw bytes, text or not, hold any registered form of a value.
+    pub fn found_in(&self, bytes: &[u8]) -> bool {
+        let secrets = self.secrets.read().unwrap_or_else(PoisonError::into_inner);
+        secrets.iter().flat_map(|secret| &secret.forms).any(|form| {
+            bytes
+                .windows(form.len())
+                .any(|window| window == form.as_bytes())
+        })
+    }
+
     /// Replaces every registered form; overlapping matches become one marker, so that no part
     /// of either value survives.
     fn replace(&self, text: &str) -> String {

@@ -120,8 +120,19 @@ fn settings(flags: &Flags, env: &Env) -> Result<EntrypointSettings, UsageError> 
 async fn run_command(args: &[String], env: Env) -> u8 {
     let _telemetry = telemetry::init_tracing(SERVICE);
     let clock: SharedClock = Arc::new(SystemClock);
+    let search_path = env
+        .iter()
+        .find(|(name, _)| name == "PATH")
+        .map(|(_, value)| value.clone());
     let prepared = flags(args, &RUN_FLAGS).and_then(|flags| {
         let settings = settings(&flags, &env)?;
+        // The CLI finds its credentials where they were installed.
+        let mut env = env;
+        env.retain(|(name, _)| name != "HOME");
+        env.push((
+            "HOME".to_owned(),
+            settings.home.to_string_lossy().into_owned(),
+        ));
         let client = client(&flags, settings.workdir.join("state"), env, clock.clone())?;
         Ok((flags, settings, client))
     });
@@ -162,7 +173,7 @@ async fn run_command(args: &[String], env: Env) -> u8 {
             clock,
         },
         api: artifacts,
-        workspace: Arc::new(GitJobWorkspace),
+        workspace: Arc::new(GitJobWorkspace::default().with_search_path(search_path)),
         registry,
     };
     exit_status(run_job(&settings, &ports).await)

@@ -104,18 +104,18 @@ fn run_args(env: &TaskEnvelope, system_prompt: &Path) -> Vec<String> {
     if let Some(effort) = env.effort {
         args.extend(["--effort".to_owned(), effort.as_str().to_owned()]);
     }
-    if env.mode == StepMode::Agent {
+    // Reads inside the working directory need no rule, and edits are confined to it.
+    let mut rules = Vec::new();
+    if tools.contains(&"Edit") {
+        rules.push("Edit(./**)".to_owned());
+    }
+    if tools.contains(&"Bash") {
+        rules.extend(env.test_commands.iter().map(|c| format!("Bash({c})")));
+    }
+    if !rules.is_empty() {
         // Last, because it takes every following argument.
         args.push("--allowedTools".to_owned());
-        args.extend(
-            tools
-                .iter()
-                .filter(|name| **name != "Bash")
-                .map(|name| (*name).to_owned()),
-        );
-        if tools.contains(&"Bash") {
-            args.extend(env.test_commands.iter().map(|c| format!("Bash({c})")));
-        }
+        args.append(&mut rules);
     }
     args
 }

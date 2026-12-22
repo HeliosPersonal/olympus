@@ -1,6 +1,10 @@
 //! Runs one envelope: validate, run the client, redact, store, report spans.
 
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::Arc,
+};
 
 use olympus_domain::{
     agent_contract::{
@@ -19,6 +23,9 @@ use super::ports::{
 
 const TRANSCRIPT_MEDIA_TYPE: &str = "application/x-olympus-transcript";
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
+/// Names and media types under which the runtime stores its own artifacts.
+const RESERVED_NAMES: [&str; 2] = ["result.bundle", "agent-result.json"];
+const RESERVED_MEDIA_TYPES: [&str; 2] = ["application/x-git-bundle", TRANSCRIPT_MEDIA_TYPE];
 
 pub struct ExecutionPorts {
     pub client: Arc<dyn AgentClient>,
@@ -99,18 +106,50 @@ pub async fn execute_envelope(
     })
 }
 
+/// Why the produced files cannot be stored.
+#[derive(Debug, thiserror::Error)]
+enum Unusable {
+    #[error(transparent)]
+    Unreadable(#[from] WorkspaceError),
+    #[error("a binary produced file holds a secret")]
+    Secret,
+    #[error("a produced file name repeats or is reserved, or its media type is reserved")]
+    Name,
+}
+
+/// Whether a produced file poses as an artifact of the runtime or hides another one.
+fn takes_a_name(listed: &[ProducedFile]) -> bool {
+    let mut names = BTreeSet::new();
+    listed.iter().any(|file| {
+        let name = file.name.as_str();
+        let media_type = file.media_type.as_str();
+        !names.insert(name)
+            || RESERVED_NAMES.contains(&name)
+            || (name.starts_with("transcript-") && name.ends_with(".jsonl"))
+            || RESERVED_MEDIA_TYPES.contains(&media_type)
+            || media_type.starts_with("application/vnd.olympus.")
+    })
+}
+
 /// Every listed file, or why the result is not usable. Paths are the unredacted ones.
 async fn read_files(
     ports: &ExecutionPorts,
     listed: &[ProducedFile],
     workdir: &Path,
-) -> Result<Vec<(ProducedFile, Vec<u8>)>, WorkspaceError> {
+) -> Result<Vec<(ProducedFile, Vec<u8>)>, Unusable> {
+    if takes_a_name(listed) {
+        return Err(Unusable::Name);
+    }
     let mut produced = Vec::new();
     for file in listed {
         let bytes = ports
             .files
             .read(workdir, &file.path, MAX_FILE_BYTES)
             .await?;
+        // Text is redacted before it is stored; other bytes cannot be, so they are refused.
+        if std::str::from_utf8(&bytes).is_err() && ports.redactor.registry.found_in(&bytes) {
+            return Err(Unusable::Secret);
+        }
         produced.push((file.clone(), bytes));
     }
     Ok(produced)
