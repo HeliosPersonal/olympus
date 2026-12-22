@@ -88,6 +88,18 @@ fn rework_edge<'a>(graph: &'a WorkflowGraph, gate: &str) -> Option<&'a GraphEdge
         .find(|edge| edge.kind == EdgeKind::Rework && edge.from == gate)
 }
 
+async fn newest_iteration(
+    conn: &mut PgConnection,
+    run_id: RunId,
+    node_key: &str,
+) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar("SELECT max(iteration) FROM olympus.step WHERE run_id=$1 AND node_key=$2")
+        .bind(run_id.as_uuid())
+        .bind(node_key)
+        .fetch_one(conn)
+        .await
+}
+
 /// Adds the next iteration of the steps between the rework target and the gate, with the
 /// target ready. Returns the new steps; the first list is all of them, the second the ready.
 pub(crate) async fn start_rework(
@@ -97,13 +109,7 @@ pub(crate) async fn start_rework(
     gate_step: StepId,
     edge: &GraphEdge,
 ) -> Result<(Vec<StepId>, Vec<StepId>), StorageError> {
-    let iteration: i32 = sqlx::query_scalar(
-        "SELECT max(iteration)+1 FROM olympus.step WHERE run_id=$1 AND node_key=$2",
-    )
-    .bind(run.run_id.as_uuid())
-    .bind(&edge.to)
-    .fetch_one(&mut *conn)
-    .await?;
+    let iteration = newest_iteration(conn, run.run_id, &edge.to).await? + 1;
     let mut created = Vec::new();
     let mut ready = Vec::new();
     for node_key in settlement::rework_nodes(graph, &edge.from, &edge.to) {
@@ -179,6 +185,12 @@ pub(crate) async fn settle(
     }
     if !reworks.is_empty() {
         for (step, edge) in reworks {
+            // An earlier gate of this pass may have used up the iterations of a shared target.
+            if newest_iteration(conn, run.run_id, &edge.to).await?
+                >= edge.max_iterations.unwrap_or(0) as i32
+            {
+                return stop_run(conn, run, step, "blocked", "rework_limit_reached").await;
+            }
             start_rework(conn, run, &graph, step, edge).await?;
         }
         state = latest(conn, run.run_id).await?;
