@@ -400,9 +400,23 @@ async fn lease_guard_lost_is_cancelled_on_stale() {
     let claim = worker.poll_once().await.unwrap().unwrap();
     let guard = worker.start_heartbeat(&claim);
     clock.advance(Duration::milliseconds(30_001));
-    reclaim_expired(&db.app, clock.as_ref(), "reclaimer", &worker.cfg)
-        .await
-        .unwrap();
+    // The running heartbeat takes FOR UPDATE on the step, and reclaim_expired
+    // uses FOR UPDATE SKIP LOCKED, so a reclaim that overlaps a heartbeat tick
+    // skips the step. Retry until the lock is released and the step is reclaimed.
+    let mut reclaimed = Vec::new();
+    for _ in 0..100 {
+        reclaimed = reclaim_expired(&db.app, clock.as_ref(), "reclaimer", &worker.cfg)
+            .await
+            .unwrap();
+        if !reclaimed.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert!(
+        !reclaimed.is_empty(),
+        "reclaim_expired never reclaimed the step after 100 attempts while the heartbeat held its lock"
+    );
     claim_next(&db.app, clock.as_ref(), "other", &worker.cfg)
         .await
         .unwrap()
