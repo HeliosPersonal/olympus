@@ -14,6 +14,19 @@ async fn signal_fixture(
     olympus_core::ids::ProjectId,
     olympus_core::ids::RunId,
 ) {
+    signal_fixture_with_graph(is_wait, timer_wait, None).await
+}
+
+async fn signal_fixture_with_graph(
+    is_wait: bool,
+    timer_wait: bool,
+    custom_graph: Option<olympus_core::workflow::graph::WorkflowGraph>,
+) -> (
+    TestDb,
+    ManualClock,
+    olympus_core::ids::ProjectId,
+    olympus_core::ids::RunId,
+) {
     use olympus_core::{
         domain::{actor::Actor, status::NodeKind},
         ids::{TaskId, new_id},
@@ -35,7 +48,7 @@ async fn signal_fixture(
     )
     .await
     .expect("test operation succeeds");
-    let mut graph = WorkflowGraph::default_graph();
+    let mut graph = custom_graph.unwrap_or_else(WorkflowGraph::default_graph);
     if is_wait {
         let node = graph
             .nodes
@@ -264,27 +277,31 @@ async fn gate_failure_uses_first_matching_rework_edge() {
             transitions::mapped_step_status,
         },
     };
-    let (db, clock, project, run) = signal_fixture(false, false).await;
-    let step = operation_step(&db, &clock, project, run).await;
-    let mut graph: WorkflowGraph = serde_json::from_value(sqlx::query_scalar::<_, serde_json::Value>("SELECT w.graph FROM olympus.run r JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1").bind(run.0).fetch_one(&db.admin).await.unwrap()).unwrap();
-    let targets: Vec<String> = sqlx::query_scalar("SELECT node_key FROM olympus.step WHERE run_id=$1 AND node_key <> 'approval' ORDER BY node_key LIMIT 2").bind(run.0).fetch_all(&db.admin).await.unwrap();
-    assert_eq!(targets.len(), 2);
+    let mut graph = WorkflowGraph::default_graph();
     graph
         .edges
-        .retain(|e| !(e.kind == EdgeKind::Rework && e.from == "approval"));
+        .retain(|e| !(e.kind == EdgeKind::Rework && e.from == "oracle_gate"));
     let edge = |to: &str, limit| GraphEdge {
-        from: "approval".into(),
+        from: "oracle_gate".into(),
         to: to.into(),
         kind: EdgeKind::Rework,
         max_iterations: Some(limit),
     };
-    graph.edges.insert(0, edge(&targets[0], 1));
-    graph.edges.insert(1, edge(&targets[1], 0));
+    graph.edges.insert(0, edge("developer", 1));
+    graph.edges.insert(1, edge("qa", 2));
     let result = StepResult::GateFailed {
         reason: "test".into(),
     };
-    for expected in [StepStatus::Rejected, StepStatus::Blocked] {
-        sqlx::query("UPDATE olympus.workflow_revision SET graph=$1 WHERE id=(SELECT workflow_revision_id FROM olympus.run WHERE id=$2)").bind(serde_json::to_value(&graph).unwrap()).bind(run.0).execute(&db.admin).await.unwrap();
+    for expected in [StepStatus::Blocked, StepStatus::Rejected] {
+        let (db, clock, project, run) =
+            signal_fixture_with_graph(false, false, Some(graph.clone())).await;
+        sqlx::query("UPDATE olympus.step SET iteration=1 WHERE run_id=$1 AND node_key='developer'")
+            .bind(run.0)
+            .execute(&db.admin)
+            .await
+            .unwrap();
+        let mut step = operation_step(&db, &clock, project, run).await;
+        step.node_key = "oracle_gate".into();
         assert_eq!(
             mapped_step_status(&mut db.app.acquire().await.unwrap(), &step, &result)
                 .await
