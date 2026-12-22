@@ -10,9 +10,11 @@
         "AC-01"
       ],
       "files_hint": [
-        "crates/olympus-core/src/inbox/",
-        "crates/olympus-core/src/lib.rs",
-        "crates/olympus-core/tests/inbox_rules.rs",
+        "crates/olympus-domain/src/inbox/",
+        "crates/olympus-postgres/src/inbox/",
+        "crates/olympus-domain/src/lib.rs",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-domain/tests/inbox_rules.rs",
         "crates/olympus-api/src/inbox/",
         "crates/olympus-api/src/routes/mod.rs",
         "crates/olympus-api/tests/decision_inbox.rs",
@@ -60,9 +62,11 @@
         "AC-02"
       ],
       "files_hint": [
-        "crates/olympus-core/src/owner_channel/",
-        "crates/olympus-core/src/lib.rs",
-        "crates/olympus-core/tests/owner_channel_text.rs",
+        "crates/olympus-domain/src/owner_channel/",
+        "crates/olympus-postgres/src/owner_channel/",
+        "crates/olympus-domain/src/lib.rs",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-domain/tests/owner_channel_text.rs",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/src/auth/",
         "crates/olympus-api/src/routes/mod.rs",
@@ -75,7 +79,7 @@
         "portal/tests/telegram-binding.spec.js",
         "portal/playwright.config.js",
         "tests/fixtures/rust-api/launch.mjs",
-        "crates/olympus-core/src/storage/schema.rs"
+        "crates/olympus-postgres/src/storage/schema.rs"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t2.md",
@@ -115,16 +119,18 @@
       "files_hint": [
         "Cargo.toml",
         "Cargo.lock",
-        "crates/olympus-core/Cargo.toml",
+        "crates/olympus-domain/Cargo.toml",
         "crates/olympus-telegram/",
         "tests/fixtures/telegram-api/",
-        "crates/olympus-core/src/outbox/",
-        "crates/olympus-core/src/owner_channel/",
-        "crates/olympus-core/src/storage/roles.rs",
-        "crates/olympus-core/src/testing.rs",
-        "crates/olympus-core/src/lib.rs",
-        "crates/olympus-core/tests/owner_channel_render.rs",
-        "crates/olympus-core/tests/workspace_layout.rs",
+        "crates/olympus-postgres/src/outbox/",
+        "crates/olympus-domain/src/owner_channel/",
+        "crates/olympus-postgres/src/owner_channel/",
+        "crates/olympus-postgres/src/storage/roles.rs",
+        "crates/olympus-testkit/src/lib.rs",
+        "crates/olympus-domain/src/lib.rs",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-domain/tests/owner_channel_render.rs",
+        "crates/olympus-xtask/tests/workspace_layout.rs",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/src/app.rs",
         "crates/olympus-api/src/routes/mod.rs",
@@ -133,7 +139,8 @@
         "crates/olympus-orchestrator/src/scheduler.rs",
         "crates/olympus-orchestrator/tests/metrics.rs",
         "migrations/",
-        "crates/olympus-core/src/storage/schema.rs"
+        "crates/olympus-postgres/src/storage/schema.rs",
+        "tools/arch/rules.toml"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t3.md",
@@ -171,10 +178,11 @@
         "AC-04"
       ],
       "files_hint": [
-        "crates/olympus-core/Cargo.toml",
-        "crates/olympus-core/src/owner_channel/",
-        "crates/olympus-core/src/outbox/project.rs",
-        "crates/olympus-core/tests/owner_channel_commands.rs",
+        "crates/olympus-domain/Cargo.toml",
+        "crates/olympus-domain/src/owner_channel/",
+        "crates/olympus-postgres/src/owner_channel/",
+        "crates/olympus-postgres/src/outbox/project.rs",
+        "crates/olympus-domain/tests/owner_channel_commands.rs",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/src/app.rs",
         "crates/olympus-api/src/routes/mod.rs",
@@ -187,7 +195,8 @@
         "portal/src/api/",
         "portal/tests/telegram-preferences.spec.js",
         "portal/playwright.config.js",
-        "crates/olympus-core/src/storage/schema.rs"
+        "crates/olympus-postgres/src/storage/schema.rs",
+        "tools/arch/rules.toml"
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t4.md",
@@ -225,7 +234,8 @@
         "AC-05"
       ],
       "files_hint": [
-        "crates/olympus-core/src/owner_channel/",
+        "crates/olympus-domain/src/owner_channel/",
+        "crates/olympus-postgres/src/owner_channel/",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/tests/telegram_actions.rs",
         "migrations/",
@@ -234,7 +244,7 @@
         "portal/src/ui/provenance-banner.tsx",
         "portal/src/ui/poc-run.tsx",
         "portal/tests/provenance-banner.test.js",
-        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-postgres/src/storage/schema.rs",
         "crates/olympus-api/src/routes/mod.rs"
       ],
       "status": "todo",
@@ -275,8 +285,9 @@
         "AC-06"
       ],
       "files_hint": [
-        "crates/olympus-core/src/owner_channel/",
-        "crates/olympus-core/tests/owner_channel_production.rs",
+        "crates/olympus-domain/src/owner_channel/",
+        "crates/olympus-postgres/src/owner_channel/",
+        "crates/olympus-domain/tests/owner_channel_production.rs",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/tests/telegram_production.rs",
         "migrations/",
@@ -287,7 +298,7 @@
         "portal/playwright.config.js",
         "tests/fixtures/rust-api/",
         "crates/olympus-api/examples/poc_fixture.rs",
-        "crates/olympus-core/src/storage/schema.rs",
+        "crates/olympus-postgres/src/storage/schema.rs",
         "crates/olympus-api/src/routes/mod.rs"
       ],
       "status": "todo",
