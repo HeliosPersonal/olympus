@@ -363,12 +363,17 @@
         "AC-06"
       ],
       "files_hint": [
-        "crates/olympus-orchestrator/src/tools/",
-        "crates/olympus-orchestrator/tests/tool_reconciliation.rs",
-        "crates/olympus-orchestrator/src/lib.rs",
-        "crates/olympus-orchestrator/src/main.rs",
-        "crates/olympus-orchestrator/Cargo.toml",
-        "migrations/"
+        "crates/olympus-domain/src/tools/",
+        "crates/olympus-domain/tests/tool_recovery.rs",
+        "crates/olympus-app/src/tools/",
+        "crates/olympus-postgres/src/tools/",
+        "crates/olympus-api/tests/tool_reconciliation.rs",
+        "crates/olympus-api/tests/tool_reconciliation/",
+        "migrations/",
+        "docs/task-inventory.md",
+        "docs/features/agent-delivery/tasks/t6.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t6.md",
@@ -392,9 +397,12 @@
       ],
       "traces": [
         "PA-03",
-        "ARCH-23"
+        "ARCH-03",
+        "ARCH-23",
+        "ARCH-42",
+        "ARCH-44"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
