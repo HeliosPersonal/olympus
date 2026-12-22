@@ -326,7 +326,12 @@ pub async fn verify(
         .await?
         .ok_or(ArtifactError::NotFound)?;
     let stored = store.head(&key).await?.ok_or(ArtifactError::Gone)?;
-    if hex::encode(stored.sha256) != view.sha256
+    if stored
+        .sha256
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>()
+        != view.sha256
         || i64::try_from(stored.size).ok() != Some(view.size_bytes)
     {
         return Err(ArtifactError::ChecksumMismatch);
