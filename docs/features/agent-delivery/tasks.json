@@ -202,6 +202,7 @@
         "AC-04"
       ],
       "files_hint": [
+        "crates/olympus-app/Cargo.toml",
         "crates/olympus-domain/src/agent_jobs/",
         "crates/olympus-domain/src/agent_token.rs",
         "crates/olympus-domain/src/lib.rs",
