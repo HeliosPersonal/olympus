@@ -122,6 +122,8 @@
         "AC-03"
       ],
       "files_hint": [
+        "docs/architecture-map.md",
+        "docs/rust-conventions.md",
         "crates/olympus-domain/src/agent_contract/",
         "crates/olympus-domain/src/profiles/",
         "crates/olympus-domain/src/redact/",
