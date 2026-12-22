@@ -21,7 +21,7 @@
 | T17 | [Give the API one error type](t17.md) | `olympus` | `fixture-only` | done | [PR #95](https://github.com/HeliosPersonal/olympus/pull/95) — one ApiError produces every error body; 572 tests passed; independent review approved. |
 | T15 | [Move login, sessions and the authorization middleware behind one identity port](t15.md) | `olympus` | `fixture-only` | done | [PR #96](https://github.com/HeliosPersonal/olympus/pull/96) — login, sessions and authorization behind IdentityStore; 577 tests; security review approved. |
 | T16 | [Move the remaining API SQL behind ports](t16.md) | `olympus` | `fixture-only` | done | [PR #97](https://github.com/HeliosPersonal/olympus/pull/97) — olympus-api has no SQL; 578 tests passed; independent review approved. |
-| T18 | [Create olympus-platform and replace the weak error types](t18.md) | `olympus` | `fixture-only` | todo | |
+| T18 | [Create olympus-platform and replace the weak error types](t18.md) | `olympus` | `fixture-only` | in_progress | |
 | T21 | [Delete olympus-core and finish the documents](t21.md) | `olympus` | `fixture-only` | todo | |
 
 T13, T14, T19, T20, T26 and T27 were dropped on 2026-12-22 (ARCH-41) and their ids are not reused. T11 and T12 cover T13 and the orchestrator part of T14, T16 the API part of T14, T10 and T11 cover T19, and T21 covers T20. T26 and T27 (baseline relocation proof) have no replacement because the remaining moves leave `olympus-core`.
