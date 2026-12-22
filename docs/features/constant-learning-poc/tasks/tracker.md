@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Inventory Constant Learning production bindings and alternate release paths](t1.md) | `olympus` | `metadata-only` | todo | |
+| T1 | [Inventory Constant Learning production bindings and alternate release paths](t1.md) | `olympus` | `metadata-only` | in_progress | |
 | T2 | [Separate candidate build from production on Constant Learning CI](t2.md) | `constant-learning` | `fixture-only` | todo | |
 | T3 | [Smoke-test the exact built image in a disposable fixture](t3.md) | `constant-learning` | `fixture-only` | todo | |
 | T4 | [Attach authenticated CI and QA evidence to the release candidate](t4.md) | `olympus` | `fixture-only` | todo | |
