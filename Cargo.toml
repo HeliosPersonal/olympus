@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/olympus-app", "crates/olympus-postgres", "crates/olympus-testkit", "crates/olympus-blobstore", "crates/olympus-domain", "crates/olympus-core", "crates/olympus-api", "crates/olympus-orchestrator", "crates/olympus-xtask"]
+members = ["crates/olympus-app", "crates/olympus-postgres", "crates/olympus-testkit", "crates/olympus-blobstore", "crates/olympus-domain", "crates/olympus-core", "crates/olympus-api", "crates/olympus-orchestrator", "crates/olympus-xtask", "crates/olympus-platform"]
 
 [workspace.package]
 edition = "2024"
