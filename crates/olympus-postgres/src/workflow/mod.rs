@@ -1,3 +1,4 @@
+mod commit_error;
 pub mod revisions;
 pub mod seed;
 
