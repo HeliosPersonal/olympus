@@ -4,7 +4,22 @@ pub struct GithubPin {
     pub git_ref: String,
     pub workflow: String,
     pub environment: Option<String>,
-    pub project_id: olympus_core::ids::ProjectId,
+    pub project_id: olympus_domain::ids::ProjectId,
+}
+
+/// Why the identity settings were rejected. The text reaches the startup log.
+#[derive(Debug, thiserror::Error)]
+pub enum AuthConfigError {
+    #[error("invalid {0}")]
+    Invalid(&'static str),
+    #[error("missing {0}")]
+    Missing(&'static str),
+    #[error("missing or invalid {0}")]
+    MissingOrInvalid(&'static str),
+    #[error("invalid HTTPS URL for {0}")]
+    InvalidHttpsUrl(&'static str),
+    #[error("invalid agent token key length")]
+    AgentTokenKeyLength,
 }
 
 #[derive(Clone)]
@@ -33,19 +48,21 @@ pub struct AuthConfig {
 }
 
 impl AuthConfig {
-    pub fn from_lookup<F>(lookup: F) -> Result<Self, String>
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, AuthConfigError>
     where
         F: Fn(&str) -> Option<String>,
     {
         let env = lookup("OLYMPUS_ENV").unwrap_or_else(|| "production".to_owned());
         if env != "production" && env != "development" {
-            return Err("invalid OLYMPUS_ENV".into());
+            return Err(AuthConfigError::Invalid("OLYMPUS_ENV"));
         }
         if env == "production" {
             if lookup("OLYMPUS_WEBHOOK_INGRESS_ATTESTATION").as_deref()
                 != Some("authenticated-source-and-protected-headers")
             {
-                return Err("missing or invalid OLYMPUS_WEBHOOK_INGRESS_ATTESTATION".into());
+                return Err(AuthConfigError::MissingOrInvalid(
+                    "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION",
+                ));
             }
             for key in [
                 "OLYMPUS_PUBLIC_ORIGIN",
@@ -62,7 +79,7 @@ impl AuthConfig {
                 "OLYMPUS_TRUSTED_PROXY_CIDRS",
             ] {
                 if lookup(key).is_none_or(|value| value.trim().is_empty()) {
-                    return Err(format!("missing {key}"));
+                    return Err(AuthConfigError::Missing(key));
                 }
             }
             for key in [
@@ -84,7 +101,7 @@ impl AuthConfig {
                             && url.password().is_none()
                     });
                     if !valid {
-                        return Err(format!("invalid HTTPS URL for {key}"));
+                        return Err(AuthConfigError::InvalidHttpsUrl(key));
                     }
                 }
             }
@@ -102,7 +119,7 @@ impl AuthConfig {
             .map(|s| {
                 s.trim()
                     .parse()
-                    .map_err(|_| "invalid trusted proxy CIDR".to_owned())
+                    .map_err(|_| AuthConfigError::Invalid("trusted proxy CIDR"))
             })
             .collect::<Result<Vec<_>, _>>()?;
         let agent_token_key = match lookup("OLYMPUS_AGENT_TOKEN_KEY") {
@@ -110,9 +127,9 @@ impl AuthConfig {
                 use base64::Engine;
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(key)
-                    .map_err(|_| "invalid agent token key".to_owned())?;
+                    .map_err(|_| AuthConfigError::Invalid("agent token key"))?;
                 if bytes.len() != 32 {
-                    return Err("invalid agent token key length".into());
+                    return Err(AuthConfigError::AgentTokenKeyLength);
                 }
                 Some(bytes)
             }
@@ -130,7 +147,7 @@ impl AuthConfig {
             github_pins: serde_json::from_str(
                 &lookup("OLYMPUS_GITHUB_PINS").unwrap_or_else(|| "[]".into()),
             )
-            .map_err(|_| "invalid GitHub pins".to_owned())?,
+            .map_err(|_| AuthConfigError::Invalid("GitHub pins"))?,
             trusted_proxy_cidrs,
             rate_limits: std::sync::Arc::new(crate::auth::limits::TokenBucket::default()),
             production: env == "production",

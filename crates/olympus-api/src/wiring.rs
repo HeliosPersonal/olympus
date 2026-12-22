@@ -7,7 +7,7 @@ use olympus_app::members::MemberAdmin;
 use olympus_app::reads::PortalReads;
 use olympus_app::runs::RunCommands;
 use olympus_app::webhooks::WebhookLedger;
-use olympus_core::clock::SharedClock;
+use olympus_domain::clock::SharedClock;
 use olympus_postgres::PgPool;
 use olympus_postgres::{
     PgArtifactCatalog, PgAttemptDirectory, PgExecution, PgIdentity, PgMemberAdmin, PgPortalReads,

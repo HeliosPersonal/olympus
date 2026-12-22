@@ -1,9 +1,9 @@
 use crate::queue::QueueWorker;
 use olympus_app::execution::{Claim, ExecutionError, StepEngine};
-use olympus_core::{
+use olympus_domain::{
     domain::{actor::Actor, status::NodeKind},
     storage::claims::ClaimRef,
-    workflow::receipts::{self, ArtifactRef, CommitOutcome, StepResult},
+    workflow::step_result::{ArtifactRef, CommitOutcome, StepReceipt, StepResult},
 };
 use std::sync::Arc;
 
@@ -56,7 +56,7 @@ impl Dispatcher {
             self.executor.execute(&claim).await
         };
         let actor = Actor::Orchestrator(self.queue.worker_id.clone());
-        let receipt = receipts::StepReceipt {
+        let receipt = StepReceipt {
             claim: ClaimRef {
                 step_id: claim.step_id,
                 fencing_token: claim.fencing_token,

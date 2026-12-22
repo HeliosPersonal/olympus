@@ -1,8 +1,8 @@
 use std::process::ExitCode;
 
-use olympus_core::config::OrchestratorSettings;
-use olympus_core::{shutdown, telemetry};
 use olympus_orchestrator::{run, wiring};
+use olympus_platform::config::OrchestratorSettings;
+use olympus_platform::{shutdown, telemetry};
 use serde_json::json;
 
 const SERVICE: &str = "olympus-orchestrator";

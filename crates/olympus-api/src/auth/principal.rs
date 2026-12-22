@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use olympus_core::{
+use olympus_domain::{
     domain::actor::Actor,
     ids::{AttemptId, MemberId, ProjectId, RunId},
 };

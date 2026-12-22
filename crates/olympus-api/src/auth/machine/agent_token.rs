@@ -1,7 +1,7 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
-use olympus_core::ids::AttemptId;
+use olympus_domain::ids::AttemptId;
 use sha2::Sha256;
 pub fn mint_agent_token(
     key: &[u8],

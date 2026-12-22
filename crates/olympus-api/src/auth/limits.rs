@@ -60,7 +60,7 @@ impl TokenBucket {
             .buckets
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = std::time::Instant::now();
+        let now = olympus_platform::clock::monotonic_now();
         let class = |key: &str| {
             if key.starts_with("webhook:") {
                 1

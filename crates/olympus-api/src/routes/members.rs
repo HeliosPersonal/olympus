@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use olympus_app::members::{MemberError, NewObserver};
-use olympus_core::ids::{MemberId, ProjectId};
+use olympus_domain::ids::{MemberId, ProjectId};
 use serde::Deserialize;
 use subtle::ConstantTimeEq;
 

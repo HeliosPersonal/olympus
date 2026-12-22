@@ -11,7 +11,8 @@ workspace = true
 [dependencies]
 async-trait = { workspace = true }
 olympus-app = { path = "../olympus-app" }
-olympus-core = { path = "../olympus-core" }
+olympus-domain = { path = "../olympus-domain" }
+olympus-platform = { path = "../olympus-platform" }
 olympus-postgres = { path = "../olympus-postgres" }
 gethostname = { workspace = true }
 tokio-util = { workspace = true }

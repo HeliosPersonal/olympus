@@ -54,7 +54,7 @@ pub async fn resolve(
     }
     request
         .extensions_mut()
-        .remove::<olympus_core::domain::actor::Actor>();
+        .remove::<olympus_domain::domain::actor::Actor>();
     let value = request
         .headers()
         .get("cookie")

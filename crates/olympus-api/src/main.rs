@@ -6,10 +6,10 @@ use olympus_api::{
     auth::config::AuthConfig,
 };
 use olympus_blobstore::PvcStore;
-use olympus_core::artifacts::config::ArtifactSettings;
-use olympus_core::clock::SystemClock;
-use olympus_core::config::ApiSettings;
-use olympus_core::{shutdown, telemetry};
+use olympus_blobstore::config::ArtifactSettings;
+use olympus_platform::clock::SystemClock;
+use olympus_platform::config::ApiSettings;
+use olympus_platform::{shutdown, telemetry};
 use serde_json::json;
 
 const SERVICE: &str = "olympus-api";
@@ -78,7 +78,7 @@ async fn main() -> ExitCode {
         json!({"event": "started", "service": SERVICE, "addr": addr.to_string()})
     );
 
-    let db_settings = match olympus_core::storage::settings::DbSettings::from_lookup(&|key| {
+    let db_settings = match olympus_postgres::storage::settings::DbSettings::from_lookup(&|key| {
         env_lookup(key).or_else(|| {
             if key == "OLYMPUS_DATABASE_URL" {
                 tracing::warn!("database URL is unconfigured");
@@ -94,7 +94,7 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let pool = match olympus_core::storage::pool::connect_lazy(&db_settings) {
+    let pool = match olympus_postgres::storage::pool::connect_lazy(&db_settings) {
         Ok(pool) => pool,
         Err(err) => {
             tracing::error!(error = %err, "invalid database URL");

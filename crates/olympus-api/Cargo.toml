@@ -24,8 +24,9 @@ ipnet = { workspace = true }
 jsonwebtoken = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
+thiserror = { workspace = true }
 axum = { workspace = true }
-olympus-core = { path = "../olympus-core" }
+olympus-platform = { path = "../olympus-platform" }
 olympus-app = { path = "../olympus-app" }
 olympus-domain = { path = "../olympus-domain" }
 olympus-postgres = { path = "../olympus-postgres" }

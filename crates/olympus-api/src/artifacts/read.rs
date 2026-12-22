@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use olympus_app::artifacts::{ArtifactError, ListRunArtifacts, OpenArtifact};
-use olympus_core::ids::{ArtifactId, ProjectId, RunId};
+use olympus_domain::ids::{ArtifactId, ProjectId, RunId};
 use serde_json::json;
 
 use super::{internal, percent_encode, view_json};

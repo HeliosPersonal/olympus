@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use olympus_core::clock::SystemClock;
+use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
     PgExecution,
     storage::{

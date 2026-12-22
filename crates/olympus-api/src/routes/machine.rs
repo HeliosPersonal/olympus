@@ -12,7 +12,7 @@ use axum::{
 };
 use hmac::{Hmac, KeyInit, Mac};
 use olympus_app::execution::ExecutionError;
-use olympus_core::storage::claims::{ClaimConfig, ClaimRef};
+use olympus_domain::storage::claims::{ClaimConfig, ClaimRef};
 use sha2::{Digest, Sha256};
 fn source_key(
     config: &AuthConfig,
@@ -145,7 +145,7 @@ pub async fn webhook(
 
 #[derive(serde::Deserialize)]
 pub struct CiBody {
-    run_id: olympus_core::ids::RunId,
+    run_id: olympus_domain::ids::RunId,
     node_key: String,
     correlation_id: String,
     payload: serde_json::Value,
@@ -227,7 +227,7 @@ pub async fn ci_results(
         Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
     };
     use olympus_app::runs::{NewSignal, SignalError};
-    use olympus_core::workflow::signals::{SignalKind, SignalOutcome};
+    use olympus_domain::workflow::signals::{SignalKind, SignalOutcome};
     let signal = NewSignal {
         project_id: pin.project_id,
         run_id: body.run_id,
@@ -235,7 +235,7 @@ pub async fn ci_results(
         iteration: None,
         correlation_id: body.correlation_id,
         kind: SignalKind::Callback,
-        source: olympus_core::domain::actor::Actor::Machine(format!(
+        source: olympus_domain::domain::actor::Actor::Machine(format!(
             "github-oidc:{}",
             pin.repository
         )),
@@ -264,7 +264,7 @@ pub async fn ci_results(
 pub async fn heartbeat(
     State(state): State<AppState>,
     config: Option<axum::Extension<AuthConfig>>,
-    axum::extract::Path(attempt): axum::extract::Path<olympus_core::ids::AttemptId>,
+    axum::extract::Path(attempt): axum::extract::Path<olympus_domain::ids::AttemptId>,
     headers: HeaderMap,
 ) -> Response {
     let Some(config) = config else {
