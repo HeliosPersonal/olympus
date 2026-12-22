@@ -1,9 +1,38 @@
 //! Composition of the API ports with PostgreSQL adapters.
+use crate::app::AppState;
 use olympus_app::artifacts::{ArtifactCatalog, AttemptDirectory, RunDirectory};
+use olympus_app::execution::WorkQueue;
 use olympus_app::identity::IdentityStore;
+use olympus_app::members::MemberAdmin;
+use olympus_app::reads::PortalReads;
+use olympus_app::runs::RunCommands;
+use olympus_app::webhooks::WebhookLedger;
+use olympus_core::clock::SharedClock;
 use olympus_postgres::PgPool;
-use olympus_postgres::{PgArtifactCatalog, PgAttemptDirectory, PgIdentity, PgRunDirectory};
+use olympus_postgres::{
+    PgArtifactCatalog, PgAttemptDirectory, PgExecution, PgIdentity, PgMemberAdmin, PgPortalReads,
+    PgRunCommands, PgRunDirectory, PgWebhookLedger,
+};
 use std::sync::Arc;
+
+impl AppState {
+    pub fn new(pool: PgPool, clock: SharedClock) -> Self {
+        Self {
+            identity: identity(&pool),
+            members: members(&pool),
+            reads: reads(&pool),
+            runs: runs(&pool, clock.clone()),
+            webhooks: webhooks(&pool),
+            work_queue: work_queue(&pool, clock.clone()),
+            artifact_catalog: artifact_catalog(&pool),
+            attempt_directory: attempt_directory(&pool),
+            run_directory: run_directory(&pool),
+            clock,
+            artifacts: Arc::new(crate::artifacts::UnconfiguredStore),
+            artifact_max_bytes: 268_435_456,
+        }
+    }
+}
 
 pub fn artifact_catalog(pool: &PgPool) -> Arc<dyn ArtifactCatalog> {
     Arc::new(PgArtifactCatalog::new(pool.clone()))
@@ -16,4 +45,19 @@ pub fn run_directory(pool: &PgPool) -> Arc<dyn RunDirectory> {
 }
 pub fn identity(pool: &PgPool) -> Arc<dyn IdentityStore> {
     Arc::new(PgIdentity::new(pool.clone()))
+}
+pub fn reads(pool: &PgPool) -> Arc<dyn PortalReads> {
+    Arc::new(PgPortalReads::new(pool.clone()))
+}
+pub fn webhooks(pool: &PgPool) -> Arc<dyn WebhookLedger> {
+    Arc::new(PgWebhookLedger::new(pool.clone()))
+}
+pub fn members(pool: &PgPool) -> Arc<dyn MemberAdmin> {
+    Arc::new(PgMemberAdmin::new(pool.clone()))
+}
+pub fn runs(pool: &PgPool, clock: SharedClock) -> Arc<dyn RunCommands> {
+    Arc::new(PgRunCommands::new(pool.clone(), clock))
+}
+pub fn work_queue(pool: &PgPool, clock: SharedClock) -> Arc<dyn WorkQueue> {
+    Arc::new(PgExecution::new(pool.clone(), clock))
 }

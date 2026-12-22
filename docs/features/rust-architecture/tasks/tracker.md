@@ -20,7 +20,7 @@
 | T12 | [Run the orchestrator on ports](t12.md) | `olympus` | `fixture-only` | done | [PR #94](https://github.com/HeliosPersonal/olympus/pull/94) — orchestrator runs on three ports; 568 tests passed; independent review approved. |
 | T17 | [Give the API one error type](t17.md) | `olympus` | `fixture-only` | done | [PR #95](https://github.com/HeliosPersonal/olympus/pull/95) — one ApiError produces every error body; 572 tests passed; independent review approved. |
 | T15 | [Move login, sessions and the authorization middleware behind one identity port](t15.md) | `olympus` | `fixture-only` | done | [PR #96](https://github.com/HeliosPersonal/olympus/pull/96) — login, sessions and authorization behind IdentityStore; 577 tests; security review approved. |
-| T16 | [Move the remaining API SQL behind ports](t16.md) | `olympus` | `fixture-only` | todo | |
+| T16 | [Move the remaining API SQL behind ports](t16.md) | `olympus` | `fixture-only` | done | [PR #97](https://github.com/HeliosPersonal/olympus/pull/97) — olympus-api has no SQL; 578 tests passed; independent review approved. |
 | T18 | [Create olympus-platform and replace the weak error types](t18.md) | `olympus` | `fixture-only` | todo | |
 | T21 | [Delete olympus-core and finish the documents](t21.md) | `olympus` | `fixture-only` | todo | |
 

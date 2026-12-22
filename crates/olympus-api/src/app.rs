@@ -8,7 +8,11 @@ use crate::{error::ApiError, routes};
 pub struct AppState {
     pub clock: SharedClock,
     pub identity: std::sync::Arc<dyn olympus_app::identity::IdentityStore>,
-    pub pool: sqlx::PgPool,
+    pub runs: std::sync::Arc<dyn olympus_app::runs::RunCommands>,
+    pub work_queue: std::sync::Arc<dyn olympus_app::execution::WorkQueue>,
+    pub members: std::sync::Arc<dyn olympus_app::members::MemberAdmin>,
+    pub reads: std::sync::Arc<dyn olympus_app::reads::PortalReads>,
+    pub webhooks: std::sync::Arc<dyn olympus_app::webhooks::WebhookLedger>,
     pub artifacts: std::sync::Arc<dyn olympus_app::artifacts::store::ArtifactStore>,
     pub artifact_max_bytes: u64,
     pub artifact_catalog: std::sync::Arc<dyn olympus_app::artifacts::ArtifactCatalog>,
@@ -17,19 +21,6 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(pool: sqlx::PgPool, clock: SharedClock) -> Self {
-        Self {
-            identity: crate::wiring::identity(&pool),
-            artifact_catalog: crate::wiring::artifact_catalog(&pool),
-            attempt_directory: crate::wiring::attempt_directory(&pool),
-            run_directory: crate::wiring::run_directory(&pool),
-            pool,
-            clock,
-            artifacts: std::sync::Arc::new(crate::artifacts::UnconfiguredStore),
-            artifact_max_bytes: 268_435_456,
-        }
-    }
-
     /// Installs the artifact store and the upload size limit.
     #[must_use]
     pub fn with_artifacts(

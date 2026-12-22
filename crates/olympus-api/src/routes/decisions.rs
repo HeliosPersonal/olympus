@@ -9,12 +9,10 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use olympus_app::runs::{NewSignal, SignalError};
 use olympus_core::{
     ids::{ProjectId, RunId},
-    workflow::{
-        graph::WorkflowGraph,
-        signals::{NewSignal, SignalError, SignalKind, SignalOutcome, record_signal},
-    },
+    workflow::signals::{SignalKind, SignalOutcome},
 };
 use serde::Deserialize;
 pub fn requires_fresh_auth(approval_scope: Option<&str>) -> bool {
@@ -54,12 +52,8 @@ pub async fn decide(
     {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request");
     }
-    let graph:Result<Option<serde_json::Value>,_>=sqlx::query_scalar("SELECT w.graph FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2").bind(run.as_uuid()).bind(project.as_uuid()).fetch_optional(&state.pool).await;
-    let graph: WorkflowGraph = match graph {
-        Ok(Some(graph)) => match serde_json::from_value(graph) {
-            Ok(graph) => graph,
-            Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
-        },
+    let graph = match state.runs.workflow_graph(project, run).await {
+        Ok(Some(graph)) => graph,
         Ok(None) => return error(StatusCode::NOT_FOUND, "unknown_correlation"),
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
@@ -87,7 +81,7 @@ pub async fn decide(
         source: olympus_core::domain::actor::Actor::Owner(human.member_id),
         payload: serde_json::json!({"decision":body.decision,"subject":body.subject,"comment":body.comment,"auth_time":human.auth_time}),
     };
-    match record_signal(&state.pool, state.clock.as_ref(), signal).await {
+    match state.runs.record_signal(signal).await {
         Ok(SignalOutcome::Recorded { .. }) => {
             Json(serde_json::json!({"status":"recorded"})).into_response()
         }

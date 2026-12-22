@@ -1,7 +1,11 @@
 pub mod artifact_migration;
 mod execution;
 pub mod identity;
+mod members;
+mod reads;
+mod runs;
 pub mod storage;
+mod webhooks;
 pub mod workflow;
 
 pub(crate) use olympus_domain::{clock, domain};
@@ -17,6 +21,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 pub use execution::PgExecution;
 pub use identity::PgIdentity;
+pub use members::PgMemberAdmin;
 use olympus_app::artifacts::{
     ArtifactCatalog, ArtifactView, AttemptDirectory, AttemptRecord, CatalogError, NewArtifact,
     RunDirectory, store::StoredObject,
@@ -25,8 +30,11 @@ use olympus_domain::{
     artifacts::key::StorageKey,
     ids::{ArtifactId, AttemptId, ProjectId, RunId, StepId},
 };
+pub use reads::PgPortalReads;
+pub use runs::PgRunCommands;
 pub use sqlx::PgPool;
 use sqlx::{Row, postgres::PgRow};
+pub use webhooks::PgWebhookLedger;
 
 fn encode_hex(bytes: impl AsRef<[u8]>) -> String {
     use std::fmt::Write;
@@ -230,6 +238,8 @@ impl AttemptDirectory for PgAttemptDirectory {
                 step_id: StepId::from_uuid(r.try_get("step_id")?),
                 fencing_token: r.try_get("fencing_token")?,
                 status: r.try_get("status")?,
+                attempt_fencing_token: r.try_get("attempt_fencing_token")?,
+                attempt_status: r.try_get("attempt_status")?,
             })
         })
         .transpose()

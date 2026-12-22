@@ -9,12 +9,13 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
+use olympus_app::runs::{StartRunCommand, StartRunError};
 use olympus_core::{
     domain::actor::Actor,
     ids::{ProjectId, TaskId},
     workflow::{
         run_input::{Budget, RolePolicy, Route},
-        start_run::{RequestKey, StartRunCommand, StartRunError, start_run},
+        start_run::RequestKey,
     },
 };
 use serde::Deserialize;
@@ -91,7 +92,7 @@ pub async fn start(
         route: body.route,
         actor,
     };
-    match start_run(&state.pool, state.clock.as_ref(), cmd).await {
+    match state.runs.start(cmd).await {
         Ok(result) => (
             if result.replayed {
                 StatusCode::OK
@@ -132,14 +133,11 @@ pub async fn start(
                 .message("idempotency key conflict")
                 .into_response()
         }
-        Err(StartRunError::Database(
-            sqlx::Error::PoolTimedOut
-            | sqlx::Error::PoolClosed
-            | sqlx::Error::Io(_)
-            | sqlx::Error::Tls(_),
-        )) => ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
-            .message("database unavailable")
-            .into_response(),
+        Err(StartRunError::Unavailable) => {
+            ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
+                .message("database unavailable")
+                .into_response()
+        }
         Err(_) => ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal")
             .message("internal error")
             .into_response(),
@@ -157,16 +155,14 @@ pub async fn read(
     if !principal.can_read_project(project) {
         return error(StatusCode::NOT_FOUND, "project_not_found");
     }
-    let result: Result<Option<serde_json::Value>,_> = sqlx::query_scalar("SELECT json_build_object('id',r.id,'project_id',r.project_id,'task_id',r.task_id,'task_revision',r.task_revision,'workflow_key',w.workflow_key,'workflow_revision',w.revision,'workflow_revision_id',r.workflow_revision_id,'source_revision',r.source_revision,'semantics_version',r.semantics_version,'status',r.status,'status_reason',r.status_reason,'created_at',r.created_at,'updated_at',r.updated_at) FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2").bind(run.as_uuid()).bind(project.as_uuid()).fetch_optional(&state.pool).await;
-    let run_value = match result {
+    let run_value = match state.reads.run(project, run).await {
         Ok(Some(run)) => run,
         Ok(None) => return error(StatusCode::NOT_FOUND, "run_not_found"),
         Err(_) => {
             return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error");
         }
     };
-    let steps: Result<Vec<serde_json::Value>,_> = sqlx::query_scalar("SELECT json_build_object('id',id,'node_key',node_key,'node_kind',node_kind,'iteration',iteration,'status',status,'status_reason',status_reason) FROM step WHERE run_id=$1 AND project_id=$2 ORDER BY created_at,id").bind(run.as_uuid()).bind(project.as_uuid()).fetch_all(&state.pool).await;
-    match steps {
+    match state.reads.steps(project, run).await {
         Ok(steps) => Json(json!({"run":run_value,"steps":steps})).into_response(),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     }
