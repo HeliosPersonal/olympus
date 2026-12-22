@@ -21,6 +21,7 @@ thiserror.workspace = true
 serde.workspace = true
 sha2.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 olympus-platform = { path = "../olympus-platform" }
