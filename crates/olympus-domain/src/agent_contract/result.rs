@@ -81,10 +81,18 @@ fn unfenced(message: &str) -> &str {
         .map_or(message, str::trim)
 }
 
+/// Draft 2020-12 also for a schema without `$schema`, which the library would read as draft 7.
+pub(super) fn compile(schema: &Value) -> Option<jsonschema::Validator> {
+    jsonschema::options()
+        .with_draft(jsonschema::Draft::Draft202012)
+        .build(schema)
+        .ok()
+}
+
 /// Checks `value` without quoting it: the error names only the rule of the schema.
 fn check(schema: &Value, value: &Value) -> Result<(), OutputError> {
-    let validator = jsonschema::validator_for(schema)
-        .map_err(|_| OutputError::new("the output schema does not compile"))?;
+    let validator =
+        compile(schema).ok_or_else(|| OutputError::new("the output schema does not compile"))?;
     let Err(mut errors) = validator.validate(value) else {
         return Ok(());
     };

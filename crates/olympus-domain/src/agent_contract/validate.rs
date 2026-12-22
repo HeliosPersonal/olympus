@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 
-use super::{ConfigProblem, SCHEMA_VERSION, StepMode, TaskEnvelope, ToolName};
+use super::{ConfigProblem, SCHEMA_VERSION, StepMode, TaskEnvelope, ToolName, result::compile};
 use crate::workflow::roles::Role;
 
 const MAX_TEXT_BYTES: usize = 200_000;
@@ -109,7 +109,7 @@ pub fn validate_envelope(env: &TaskEnvelope, now: DateTime<Utc>) -> Result<(), V
             match &env.output_schema {
                 None => require(false, MissingField("output_schema")),
                 Some(schema) => require(
-                    schema.is_object() && jsonschema::validator_for(schema).is_ok(),
+                    schema.is_object() && compile(schema).is_some(),
                     Invalid("output_schema"),
                 ),
             }
