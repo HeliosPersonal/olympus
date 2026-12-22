@@ -1,0 +1,464 @@
+{
+ "schema_version": 1,
+ "captured_at": "2026-12-22T14:31:00Z",
+ "repository": "HeliosPersonal/constant-learning",
+ "approved_ref": "refs/heads/main",
+ "base_sha": "64921a1ea235ef22885e7dd922d87205abd05ea7",
+ "deployed": {
+  "digest": "sha256:cc08431b57506f004fccdf966618ee831d9f9ff9fee1fa3cd44f58a6498c718b",
+  "commit": "1805979c483f96b3767ae951f73bf68d81af5d5a",
+  "generation": 34
+ },
+ "claims": [
+  {
+   "id": "Q1.1",
+   "status": "verified",
+   "evidence": "`git -C $CL ls-remote origin refs/heads/main` (2026-12-22, command log)"
+  },
+  {
+   "id": "Q1.2",
+   "status": "verified",
+   "evidence": "`git -C $CL ls-remote origin refs/heads/main` (2026-12-22) returns this SHA"
+  },
+  {
+   "id": "Q1.3",
+   "status": "verified",
+   "evidence": "`git -C $CL rev-parse origin/main` (2026-12-22, command log)"
+  },
+  {
+   "id": "Q1.4",
+   "status": "needs_authority",
+   "evidence": "Public page read by the coordinator (2026-12-22, not run by this explorer); `git -C $CL diff --stat 0eaf068 1134177` (command log)"
+  },
+  {
+   "id": "Q1.5",
+   "status": "verified",
+   "evidence": "`git -C $CL rev-parse --abbrev-ref HEAD` and `git -C $CL status --short` (command log)"
+  },
+  {
+   "id": "Q2.1",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:211; olympus@c8efdb3:docs/features/platform-foundation/tasks/tracker.md:14"
+  },
+  {
+   "id": "Q2.2",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:211"
+  },
+  {
+   "id": "Q2.3",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:211"
+  },
+  {
+   "id": "Q2.4",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:256"
+  },
+  {
+   "id": "Q3.1",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/overlays/production/kustomization.yaml:3; constant-learning@1134177:tools/deployment/deploy.py:16"
+  },
+  {
+   "id": "Q3.2",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:4; constant-learning@1134177:k8s/base/deployment.yaml:10; constant-learning@1134177:k8s/base/deployment.yaml:13"
+  },
+  {
+   "id": "Q3.3",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/base/service.yaml:4; constant-learning@1134177:k8s/base/service.yaml:10; constant-learning@1134177:k8s/base/service.yaml:12"
+  },
+  {
+   "id": "Q3.4",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/overlays/production/ingress.yaml:4; constant-learning@1134177:k8s/overlays/production/ingress.yaml:6; constant-learning@1134177:k8s/overlays/production/ingress.yaml:22"
+  },
+  {
+   "id": "Q3.5",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:23; constant-learning@1134177:k8s/base/deployment.yaml:32; constant-learning@1134177:k8s/base/deployment.yaml:37; constant-learning@1134177:k8s/base/deployment.yaml:53"
+  },
+  {
+   "id": "Q3.6",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/overlays/production/ingress.yaml:10; constant-learning@1134177:k8s/overlays/production/ingress.yaml:13; constant-learning@1134177:tools/deployment/deploy.py:121"
+  },
+  {
+   "id": "Q3.7",
+   "status": "needs_authority",
+   "evidence": "constant-learning@1134177:docs/deployment.md:54; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:216"
+  },
+  {
+   "id": "Q3.8",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/overlays/production/ingress.yaml:11; constant-learning@1134177:tools/deployment/deploy.py:185"
+  },
+  {
+   "id": "Q3.9",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:27; constant-learning@1134177:k8s/base/deployment.yaml:30"
+  },
+  {
+   "id": "Q3.10",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:209; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:210"
+  },
+  {
+   "id": "Q3.11",
+   "status": "needs_authority",
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:25"
+  },
+  {
+   "id": "Q3.12",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:21"
+  },
+  {
+   "id": "Q3.13",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:24; constant-learning@1134177:tools/deployment/deploy.py:124"
+  },
+  {
+   "id": "Q3.14",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/delivery/constant-learning-production.json:7; infrastructure-helios@70f0b34:terraform/delivery/constant-learning-production.json:8"
+  },
+  {
+   "id": "Q4.1",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:201"
+  },
+  {
+   "id": "Q4.2",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:109; constant-learning@1134177:tools/deployment/deploy.py:199"
+  },
+  {
+   "id": "Q4.3",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:terraform/main.tf:49; overflow@efcd30a:terraform/main.tf:52; infrastructure-helios@70f0b34:terraform/ingress.tf:80; constant-learning@1134177:k8s/overlays/production/ingress.yaml:11"
+  },
+  {
+   "id": "Q4.4",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:k8s/base/profile-svc/deployment.yaml:4; overflow@efcd30a:k8s/base/stats-svc/deployment.yaml:11; overflow@efcd30a:k8s/base/chat-svc/deployment.yaml:10; overflow@efcd30a:k8s/base/estimation-svc/deployment.yaml:12; overflow@efcd30a:k8s/base/notification-svc/deployment.yaml:4; overflow@efcd30a:k8s/base/overflow-webapp/deployment.yaml:11; overflow@efcd30a:k8s/base/searxng/deployment.yaml:13"
+  },
+  {
+   "id": "Q4.5",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:k8s/overlays/production/kustomization.yaml:53; overflow@efcd30a:k8s/base/infisical/secret.yaml:12"
+  },
+  {
+   "id": "Q4.6",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/namespaces.tf:32; infrastructure-helios@70f0b34:terraform/namespaces.tf:34; constant-learning@1134177:k8s/base/deployment.yaml:21"
+  },
+  {
+   "id": "Q4.7",
+   "status": "needs_authority",
+   "evidence": "infrastructure-helios@70f0b34:terraform/delivery/constant-learning-production.json:15; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:210"
+  },
+  {
+   "id": "Q4.8",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:209"
+  },
+  {
+   "id": "Q4.9",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/delivery/constant-learning-production.json:3; infrastructure-helios@70f0b34:terraform/delivery_targets.tf:2"
+  },
+  {
+   "id": "Q4.10",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/delivery/constant-learning-production.json:10; infrastructure-helios@70f0b34:terraform/delivery/constant-learning-production.json:14"
+  },
+  {
+   "id": "Q4.11",
+   "status": "needs_authority",
+   "evidence": "infrastructure-helios@70f0b34:terraform/delivery/constant-learning-production.json:12; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:212"
+  },
+  {
+   "id": "Q5.1",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:253; olympus@c8efdb3:docs/architecture-decisions.md:71"
+  },
+  {
+   "id": "Q5.2",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:254"
+  },
+  {
+   "id": "Q5.3",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:docs/deployment.md:52; constant-learning@1134177:docs/deployment.md:60"
+  },
+  {
+   "id": "Q5.4",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:.github/workflows/ci-cd.yml:74; constant-learning@1134177:.github/workflows/ci-cd.yml:76; constant-learning@1134177:.github/workflows/ci-cd.yml:78"
+  },
+  {
+   "id": "Q5.5",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:.github/workflows/ci-cd.yml:97; constant-learning@1134177:.github/workflows/ci-cd.yml:100"
+  },
+  {
+   "id": "Q5.6",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:91; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:93; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:94"
+  },
+  {
+   "id": "Q5.7",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:235"
+  },
+  {
+   "id": "Q5.8",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:234"
+  },
+  {
+   "id": "Q5.9",
+   "status": "verified",
+   "evidence": "`git ls-tree -r --name-only 1134177 .github` and `git ls-tree -r --name-only 70f0b34 .github` (command log)"
+  },
+  {
+   "id": "Q5.10",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:tests/delivery/protected_files.json:7; infrastructure-helios@70f0b34:tests/delivery/protected_files.json:11; infrastructure-helios@70f0b34:tests/delivery/protected_files.json:12; infrastructure-helios@70f0b34:tests/delivery/protected_files.json:14; infrastructure-helios@70f0b34:tests/delivery/protected_files.json:31"
+  },
+  {
+   "id": "Q5.11",
+   "status": "needs_authority",
+   "evidence": "infrastructure-helios@70f0b34:.github/workflows/deploy.yml:142; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:226"
+  },
+  {
+   "id": "Q5.12",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:230"
+  },
+  {
+   "id": "Q5.13",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:246; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:252"
+  },
+  {
+   "id": "Q6.1",
+   "status": "needs_authority",
+   "evidence": "infrastructure-helios@70f0b34:terraform/values/alloy-values.yaml:593; infrastructure-helios@70f0b34:terraform/values/alloy-values.yaml:665; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:236"
+  },
+  {
+   "id": "Q6.2",
+   "status": "needs_authority",
+   "evidence": "constant-learning@1134177:ConstantLearning/Platform/Telemetry/TelemetryModule.cs:16; constant-learning@1134177:docs/observability.md:48; infrastructure-helios@70f0b34:terraform/values/alloy-values.yaml:48; infrastructure-helios@70f0b34:terraform/values/alloy-fanout.alloy.tftpl:56; olympus@c8efdb3:docs/features/platform-foundation/tasks/tracker.md:14"
+  },
+  {
+   "id": "Q6.3",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:ConstantLearning/Program.cs:23; constant-learning@1134177:docs/observability.md:48"
+  },
+  {
+   "id": "Q6.4",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:docs/observability.md:13; infrastructure-helios@70f0b34:terraform/values/alloy-values.yaml:161; infrastructure-helios@70f0b34:terraform/values/alloy-values.yaml:171"
+  },
+  {
+   "id": "Q6.5",
+   "status": "verified",
+   "evidence": "`git grep` over `terraform/openobserve-config`, `grafana-dashboards` and `tests` at 70f0b34 (command log)"
+  },
+  {
+   "id": "Q6.6",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:8"
+  },
+  {
+   "id": "Q6.7",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:56"
+  },
+  {
+   "id": "Q6.8",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:97; infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:105"
+  },
+  {
+   "id": "Q6.9",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:123; infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:131"
+  },
+  {
+   "id": "Q6.10",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:149; infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:153"
+  },
+  {
+   "id": "Q6.11",
+   "status": "needs_authority",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:182; infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:184; infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:199"
+  },
+  {
+   "id": "Q6.12",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:218"
+  },
+  {
+   "id": "Q6.13",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:244; infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:248"
+  },
+  {
+   "id": "Q6.14",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:292; infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:300"
+  },
+  {
+   "id": "Q6.15",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:318; infrastructure-helios@70f0b34:terraform/openobserve-config/alerts.tf:322"
+  },
+  {
+   "id": "Q6.16",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/architecture-decisions.md:81; olympus@c8efdb3:docs/architecture-decisions.md:87"
+  },
+  {
+   "id": "Q7.1",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:9"
+  },
+  {
+   "id": "Q7.2",
+   "status": "verified",
+   "evidence": "`git ls-tree -r --name-only 1134177 ConstantLearning/Migrations` (command log)"
+  },
+  {
+   "id": "Q7.3",
+   "status": "verified",
+   "evidence": "`git diff --name-only 1805979 1134177 -- ConstantLearning/Migrations` (empty, command log)"
+  },
+  {
+   "id": "Q7.4",
+   "status": "verified",
+   "evidence": "`git log --diff-filter=A` and `git merge-base --is-ancestor` (command log)"
+  },
+  {
+   "id": "Q7.5",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:ConstantLearning/Platform/Telemetry/TelemetryModule.cs:20; constant-learning@1134177:docs/observability.md:48; command log `git diff -U0 1805979 1134177 -- ConstantLearning` (removed lines reviewed)"
+  },
+  {
+   "id": "Q7.6",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:ConstantLearning/Configuration/InfisicalConfigurationExtensions.cs:22; constant-learning@1134177:ConstantLearning/Configuration/InfisicalConfigurationExtensions.cs:51"
+  },
+  {
+   "id": "Q7.7",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:46; constant-learning@1134177:k8s/base/deployment.yaml:48"
+  },
+  {
+   "id": "Q7.8",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:109; constant-learning@1134177:tools/deployment/deploy.py:110"
+  },
+  {
+   "id": "Q7.9",
+   "status": "verified",
+   "evidence": "`git diff --name-only 1805979 1134177` (command log)"
+  },
+  {
+   "id": "Q7.10",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/features/platform-foundation/tasks/tracker.md:14"
+  },
+  {
+   "id": "Q8.1",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:.github/workflows/ci-cd.yml:4; constant-learning@1134177:.github/workflows/ci-cd.yml:74; constant-learning@1134177:.github/workflows/ci-cd.yml:101"
+  },
+  {
+   "id": "Q8.2",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:178; constant-learning@1134177:tools/deployment/deploy.py:190"
+  },
+  {
+   "id": "Q8.3",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:.github/workflows/ci-cd.yml:3; constant-learning@1134177:docs/deployment.md:60"
+  },
+  {
+   "id": "Q8.4",
+   "status": "needs_authority",
+   "evidence": "constant-learning@1134177:.github/workflows/ci-cd.yml:78; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:253"
+  },
+  {
+   "id": "Q8.5",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:.github/workflows/ci-cd.yml:97; constant-learning@1134177:docs/deployment.md:52"
+  },
+  {
+   "id": "Q8.6",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:103; constant-learning@1134177:tools/deployment/deploy.py:105"
+  },
+  {
+   "id": "Q8.7",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:72; constant-learning@1134177:tools/deployment/deploy.py:78; constant-learning@1134177:tools/deployment/deploy.py:49"
+  },
+  {
+   "id": "Q8.8",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:docs/deployment.md:70; constant-learning@1134177:docs/deployment.md:76"
+  },
+  {
+   "id": "Q8.9",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:.github/workflows/deploy.yml:142; infrastructure-helios@70f0b34:.github/workflows/deploy.yml:179; infrastructure-helios@70f0b34:.github/workflows/deploy.yml:219; infrastructure-helios@70f0b34:terraform/namespaces.tf:32"
+  },
+  {
+   "id": "Q8.10",
+   "status": "verified",
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:178; constant-learning@1134177:tools/deployment/deploy.py:190"
+  },
+  {
+   "id": "Q8.11",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:413; overflow@efcd30a:.github/workflows/ci-cd.yml:479; infrastructure-helios@70f0b34:.github/workflows/deploy.yml:58"
+  },
+  {
+   "id": "Q8.12",
+   "status": "verified",
+   "evidence": "infrastructure-helios@70f0b34:.github/workflows/deploy.yml:9; infrastructure-helios@70f0b34:.github/workflows/deploy.yml:61; infrastructure-helios@70f0b34:.github/workflows/deploy.yml:74; infrastructure-helios@70f0b34:.github/workflows/deploy.yml:79"
+  },
+  {
+   "id": "Q8.13",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:15; overflow@efcd30a:.github/workflows/ci-cd.yml:412; overflow@efcd30a:.github/workflows/ci-cd.yml:479"
+  },
+  {
+   "id": "Q8.14",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:215; overflow@efcd30a:.github/workflows/ci-cd.yml:274; overflow@efcd30a:terraform/main.tf:49"
+  },
+  {
+   "id": "Q8.15",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:256"
+  },
+  {
+   "id": "Q8.16",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:225"
+  },
+  {
+   "id": "Q8.17",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:246; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:235"
+  }
+ ]
+}
