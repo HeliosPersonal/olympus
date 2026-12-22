@@ -43,31 +43,13 @@ count = 1
 [[allow]]
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
-detail = "opentelemetry-otlp/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
 detail = "opentelemetry/dev"
 count = 1
 
 [[allow]]
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
-detail = "opentelemetry/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
 detail = "opentelemetry_sdk/dev"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
-detail = "opentelemetry_sdk/normal"
 count = 1
 
 [[allow]]
@@ -145,19 +127,7 @@ count = 1
 [[allow]]
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
-detail = "tracing-opentelemetry/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
 detail = "tracing-subscriber/dev"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
-detail = "tracing-subscriber/normal"
 count = 1
 
 [[allow]]
