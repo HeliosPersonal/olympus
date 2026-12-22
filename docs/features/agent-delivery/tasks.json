@@ -224,6 +224,7 @@
         "crates/olympus-integrations/tests/job_boundaries/",
         "crates/olympus-integrations/tests/job_workspace.rs",
         "crates/olympus-integrations/tests/claude_adapter.rs",
+        "crates/olympus-runner/Cargo.toml",
         "crates/olympus-runner/src/",
         "crates/olympus-runner/tests/job.rs",
         "crates/olympus-runner/tests/hardening.rs",
