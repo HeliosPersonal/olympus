@@ -21,6 +21,11 @@ pub fn can_transition_task(from: TaskLifecycle, to: TaskLifecycle) -> bool {
     TRANSITIONS.contains(&(from, to))
 }
 
+/// Whether the owner may queue the task, or queue it again.
+pub fn is_queueable(lifecycle: TaskLifecycle) -> bool {
+    lifecycle == TaskLifecycle::Queued || can_transition_task(lifecycle, TaskLifecycle::Queued)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("invalid task lifecycle")]
 pub struct ParseLifecycleError;

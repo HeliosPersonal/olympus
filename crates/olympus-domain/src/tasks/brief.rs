@@ -39,13 +39,18 @@ impl Brief {
     }
 }
 
-/// 1..=200 characters after trimming.
-pub fn is_valid_title(title: &str) -> bool {
-    (1..=200).contains(&title.trim().chars().count())
+/// PostgreSQL cannot store a NUL character in text.
+fn has_nul(text: &str) -> bool {
+    text.contains('\0')
 }
 
-fn longer_than(text: &str, limit: usize) -> bool {
-    text.chars().count() > limit
+/// 1..=200 characters after trimming, none of them NUL.
+pub fn is_valid_title(title: &str) -> bool {
+    !has_nul(title) && (1..=200).contains(&title.trim().chars().count())
+}
+
+fn refused(text: &str, limit: usize) -> bool {
+    has_nul(text) || text.chars().count() > limit
 }
 
 /// The names of the brief fields that break a limit.
@@ -57,17 +62,17 @@ pub fn invalid_brief_fields(brief: &Brief) -> Vec<&'static str> {
             "brief.schema_version",
         ),
         (
-            longer_than(&brief.expected_result, 4000),
+            refused(&brief.expected_result, 4000),
             "brief.expected_result",
         ),
         (
             criteria.len() > 20
                 || criteria
                     .iter()
-                    .any(|item| item.is_empty() || longer_than(item, 500)),
+                    .any(|item| item.is_empty() || refused(item, 500)),
             "brief.acceptance_criteria",
         ),
-        (longer_than(&brief.notes, 4000), "brief.notes"),
+        (refused(&brief.notes, 4000), "brief.notes"),
     ]
     .into_iter()
     .filter_map(|(broken, field)| broken.then_some(field))

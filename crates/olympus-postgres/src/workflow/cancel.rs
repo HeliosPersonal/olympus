@@ -39,7 +39,7 @@ pub async fn cancel_run(
     actor: &Actor,
     reason: &str,
 ) -> Result<CancelOutcome, CancelError> {
-    if !(1..=500).contains(&reason.chars().count()) {
+    if !(1..=500).contains(&reason.chars().count()) || reason.contains('\0') {
         return Err(CancelError::InvalidReason);
     }
     let mut tx = pool.begin().await?;

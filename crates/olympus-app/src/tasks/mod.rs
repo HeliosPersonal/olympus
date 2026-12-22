@@ -29,6 +29,8 @@ pub struct TaskView {
     /// As stored.
     pub brief: serde_json::Value,
     pub state: TaskState,
+    /// Whether the owner may queue the task, or queue it again.
+    pub queueable: bool,
     pub priority: i16,
     pub queue_position: Option<i64>,
     pub latest_run: Option<LatestRun>,

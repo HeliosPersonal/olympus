@@ -2,7 +2,7 @@ import { Button } from "@heroui/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, cancelTask, type OlympusClient } from "../api/client.ts";
 import { formatCost } from "../api/graph.ts";
-import { FIXTURE_SOURCE_REVISION, type TaskReadView, type TaskState } from "../api/types.ts";
+import { FIXTURE_SOURCE_REVISION, TASK_LIST_LIMIT, type TaskReadView, type TaskState } from "../api/types.ts";
 import { tr } from "./i18n.js";
 
 const STATES: [TaskState, string, string][] = [
@@ -38,7 +38,7 @@ function TaskRow({ task, observer, busy, onQueue, onStart, onCancel }: RowProps)
   useEffect(() => setPriority(task.priority), [task.priority]);
   // A disabled control drops the focus, so a call in flight only marks the controls.
   const pending = busy ? "true" : undefined;
-  const queueable = task.state === "draft" || task.state === "backlog";
+  const queueable = task.queueable && (task.state === "draft" || task.state === "backlog");
   const cancellable = task.state !== "cancelled" && !LIVE.has(task.latest_run?.status ?? "");
   return (
     <li>
@@ -106,6 +106,9 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
   const [writeError, setWriteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const [written, setWritten] = useState(0);
+  // A write the list on the screen may not show yet.
+  const unseen = useRef(false);
   const startKeys = useRef(new Map<string, string>());
 
   useEffect(() => {
@@ -119,16 +122,25 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
       .listTasks(projectId, { order: "backlog", state: state || undefined, q: q || undefined })
       .then((found) => {
         if (stale) return;
+        unseen.current = false;
         setTasks(found);
         setLoadError(null);
       })
       .catch((err) => {
-        if (!stale) setLoadError(message(err));
+        if (stale) return;
+        setLoadError(
+          unseen.current
+            ? tr(
+                "Saved, but the list could not be reloaded. Reload the page before repeating the action.",
+                "Збережено, але список не вдалося оновити. Перезавантажте сторінку, перш ніж повторювати дію.",
+              )
+            : message(err),
+        );
       });
     return () => {
       stale = true;
     };
-  }, [client, projectId, state, q, ...changes]);
+  }, [client, projectId, state, q, written, ...changes]);
 
   async function write(call: () => Promise<string>) {
     if (observer || inFlight.current) return;
@@ -136,7 +148,10 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
     setBusy(true);
     setWriteError(null);
     try {
-      onChanged(await call());
+      const saved = await call();
+      unseen.current = true;
+      setWritten((count) => count + 1);
+      onChanged(saved);
     } catch (err) {
       setWriteError(message(err));
       // The refusal may come from a list that is out of date.
@@ -235,6 +250,14 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
           />
         ))}
       </ul>
+      {tasks.length >= TASK_LIST_LIMIT && (
+        <p className="poc-muted">
+          {tr(
+            "Showing the first 100 tasks; there may be more. Use the state filter or search to narrow the list.",
+            "Показано перші 100 задач; їх може бути більше. Звузьте список фільтром стану або пошуком.",
+          )}
+        </p>
+      )}
       {tasks.length === 0 && !loadError && <p className="poc-muted">{tr("No matching tasks", "Немає задач")}</p>}
     </div>
   );

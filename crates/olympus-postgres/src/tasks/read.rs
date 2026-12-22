@@ -4,7 +4,7 @@ use olympus_app::tasks::{LatestRun, TaskError, TaskFilter, TaskOrder, TaskView};
 use olympus_domain::{
     domain::status::RunStatus,
     ids::{ProjectId, RunId, TaskId},
-    tasks::{TaskLifecycle, derive, is_startable},
+    tasks::{TaskLifecycle, derive, is_queueable, is_startable},
 };
 use sqlx::{PgConnection, Row, postgres::PgRow};
 
@@ -56,6 +56,7 @@ impl Loaded {
                 latest_run.as_ref().map(|run| run.status),
                 awaiting,
             ),
+            queueable: is_queueable(lifecycle),
             priority: row.try_get("priority").map_err(other)?,
             queue_position: row.try_get("queue_position").map_err(other)?,
             latest_run,

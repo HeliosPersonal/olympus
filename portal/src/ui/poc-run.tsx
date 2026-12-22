@@ -5,6 +5,7 @@ import { classify, runBanner } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs, isStale, shouldPoll } from "../api/poll.ts";
 import {
   FIXTURE_SOURCE_REVISION,
+  TASK_LIST_LIMIT,
   type ArtifactView,
   type AttemptView,
   type ProjectSummary,
@@ -291,6 +292,11 @@ export function PocRun() {
               </Button>
             ))}
           </div>
+        )}
+        {tasks.length >= TASK_LIST_LIMIT && (
+          <p className="poc-muted">
+            {tr("Showing the first 100 tasks; there may be more.", "Показано перші 100 задач; їх може бути більше.")}
+          </p>
         )}
         {tasks
           .filter((t) => t.id !== taskId && t.latest_run?.status === "blocked")
