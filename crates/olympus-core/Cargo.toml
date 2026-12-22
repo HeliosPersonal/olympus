@@ -9,7 +9,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-testing = ["dep:reqwest", "dep:hmac", "dep:base64", "dep:httpdate"]
+testing = ["dep:reqwest", "dep:hmac", "dep:base64", "dep:httpdate", "olympus-postgres/testing"]
 
 [dependencies]
 olympus-domain = { path = "../olympus-domain" }

@@ -7,10 +7,12 @@ use async_trait::async_trait;
 use futures::{StreamExt, stream};
 use sqlx::{PgPool, Row};
 
-use super::key::StorageKey;
-use super::service::ArtifactError;
-use super::store::{ArtifactStore, ByteStream, ObjectStream, PutLimits, StoreError, StoredObject};
 use crate::ids::{ArtifactId, ProjectId};
+use olympus_app::artifacts::ArtifactError;
+use olympus_app::artifacts::store::{
+    ArtifactStore, ByteStream, ObjectStream, PutLimits, StoreError, StoredObject,
+};
+use olympus_domain::artifacts::key::StorageKey;
 
 #[derive(Clone, Debug)]
 pub struct ArtifactRecord {

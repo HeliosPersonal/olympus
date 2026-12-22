@@ -1591,10 +1591,12 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "futures",
  "olympus-app",
  "olympus-domain",
  "serde_json",
  "sqlx",
+ "thiserror",
  "uuid",
 ]
 

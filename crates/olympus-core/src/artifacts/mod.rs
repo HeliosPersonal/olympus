@@ -4,7 +4,7 @@
 pub mod azure_test;
 pub mod config;
 pub mod key;
-pub mod migrate;
+pub use olympus_postgres::artifact_migration as migrate;
 pub mod pvc;
 pub mod service;
 pub mod store;

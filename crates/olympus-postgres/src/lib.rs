@@ -1,3 +1,15 @@
+pub mod artifact_migration;
+pub mod storage;
+
+pub(crate) use olympus_domain::{clock, domain};
+pub(crate) mod ids {
+    pub use olympus_domain::ids::*;
+
+    pub fn new_id() -> uuid::Uuid {
+        uuid::Uuid::now_v7()
+    }
+}
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use olympus_app::artifacts::{

@@ -5,7 +5,7 @@ pub use olympus_domain::domain;
 pub mod error;
 pub mod ids;
 pub mod shutdown;
-pub mod storage;
+pub use olympus_postgres::storage;
 pub mod telemetry;
 #[cfg(feature = "testing")]
 pub mod testing;
