@@ -42,8 +42,12 @@ pub struct AttemptRecord {
     pub project_id: ProjectId,
     pub run_id: RunId,
     pub step_id: StepId,
+    /// Current fence and status of the attempt's step.
     pub fencing_token: i64,
     pub status: String,
+    /// Fence and status of the attempt itself.
+    pub attempt_fencing_token: i64,
+    pub attempt_status: String,
 }
 
 #[derive(Debug, thiserror::Error)]

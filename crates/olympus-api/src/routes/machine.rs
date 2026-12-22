@@ -11,6 +11,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use hmac::{Hmac, KeyInit, Mac};
+use olympus_app::execution::ExecutionError;
+use olympus_core::storage::claims::{ClaimConfig, ClaimRef};
 use sha2::{Digest, Sha256};
 fn source_key(
     config: &AuthConfig,
@@ -224,9 +226,8 @@ pub async fn ci_results(
         },
         Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
     };
-    use olympus_core::workflow::signals::{
-        NewSignal, SignalError, SignalKind, SignalOutcome, record_signal,
-    };
+    use olympus_app::runs::{NewSignal, SignalError};
+    use olympus_core::workflow::signals::{SignalKind, SignalOutcome};
     let signal = NewSignal {
         project_id: pin.project_id,
         run_id: body.run_id,
@@ -240,7 +241,7 @@ pub async fn ci_results(
         )),
         payload: body.payload,
     };
-    match record_signal(&state.pool, state.clock.as_ref(), signal).await {
+    match state.runs.record_signal(signal).await {
         Ok(SignalOutcome::Recorded { signal_id, .. }) => (
             StatusCode::ACCEPTED,
             Json(serde_json::json!({"signal_id":signal_id,"status":"accepted"})),
@@ -289,21 +290,28 @@ pub async fn heartbeat(
     {
         return rate_limited(retry);
     }
-    let step: Result<Option<uuid::Uuid>, _> = sqlx::query_scalar(
-        "SELECT step_id FROM attempt WHERE id=$1 AND fencing_token=$2 AND status='started'",
-    )
-    .bind(attempt.as_uuid())
-    .bind(fencing_token)
-    .fetch_optional(&state.pool)
-    .await;
-    let step = match step {
-        Ok(Some(step)) => olympus_core::ids::StepId::from_uuid(step),
-        Ok(None) => return error(StatusCode::CONFLICT, "stale_fence"),
+    let step = match state.attempt_directory.find(attempt).await {
+        Ok(Some(row))
+            if row.attempt_fencing_token == fencing_token && row.attempt_status == "started" =>
+        {
+            row.step_id
+        }
+        Ok(_) => return error(StatusCode::CONFLICT, "stale_fence"),
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
-    let claim = olympus_core::storage::claims::ClaimRef {
+    let claim = ClaimRef {
         step_id: step,
         fencing_token,
     };
-    match olympus_core::storage::claims::heartbeat(&state.pool,state.clock.as_ref(),&claim,&olympus_core::storage::claims::ClaimConfig::default()).await {Ok(outcome)=>Json(serde_json::json!({"lease_expires_at":outcome.lease_expires_at,"cancel_requested":outcome.cancel_requested})).into_response(),Err(olympus_core::storage::claims::ClaimError::Stale {..}|olympus_core::storage::claims::ClaimError::LeaseExpired)=>error(StatusCode::CONFLICT,"stale_fence"),Err(_)=>error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error")}
+    match state
+        .work_queue
+        .heartbeat(&claim, &ClaimConfig::default())
+        .await
+    {
+        Ok(outcome) => Json(serde_json::json!({"lease_expires_at":outcome.lease_expires_at,"cancel_requested":outcome.cancel_requested})).into_response(),
+        Err(ExecutionError::Stale(_) | ExecutionError::LeaseExpired(_)) => {
+            error(StatusCode::CONFLICT, "stale_fence")
+        }
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
+    }
 }

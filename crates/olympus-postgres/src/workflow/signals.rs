@@ -16,18 +16,8 @@ use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use sqlx::{Acquire, PgConnection, PgPool, Row};
 
+pub use olympus_app::runs::NewSignal;
 pub use olympus_domain::workflow::signals::{RejectReason, SignalKind, SignalOutcome};
-#[derive(Debug, Clone)]
-pub struct NewSignal {
-    pub project_id: ProjectId,
-    pub run_id: RunId,
-    pub node_key: String,
-    pub iteration: Option<i32>,
-    pub correlation_id: String,
-    pub kind: SignalKind,
-    pub source: Actor,
-    pub payload: serde_json::Value,
-}
 #[derive(Debug, thiserror::Error)]
 pub enum SignalError {
     #[error("signal rejected: {0:?}")]

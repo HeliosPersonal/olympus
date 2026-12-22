@@ -9,12 +9,13 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
+use olympus_app::runs::{StartRunCommand, StartRunError};
 use olympus_core::{
     domain::actor::Actor,
     ids::{ProjectId, TaskId},
     workflow::{
         run_input::{Budget, RolePolicy, Route},
-        start_run::{RequestKey, StartRunCommand, StartRunError, start_run},
+        start_run::RequestKey,
     },
 };
 use serde::Deserialize;
@@ -91,7 +92,7 @@ pub async fn start(
         route: body.route,
         actor,
     };
-    match start_run(&state.pool, state.clock.as_ref(), cmd).await {
+    match state.runs.start(cmd).await {
         Ok(result) => (
             if result.replayed {
                 StatusCode::OK
@@ -132,14 +133,11 @@ pub async fn start(
                 .message("idempotency key conflict")
                 .into_response()
         }
-        Err(StartRunError::Database(
-            sqlx::Error::PoolTimedOut
-            | sqlx::Error::PoolClosed
-            | sqlx::Error::Io(_)
-            | sqlx::Error::Tls(_),
-        )) => ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
-            .message("database unavailable")
-            .into_response(),
+        Err(StartRunError::Unavailable) => {
+            ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
+                .message("database unavailable")
+                .into_response()
+        }
         Err(_) => ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal")
             .message("internal error")
             .into_response(),
