@@ -424,7 +424,7 @@
         "ARCH-01",
         "ARCH-02"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T10",
