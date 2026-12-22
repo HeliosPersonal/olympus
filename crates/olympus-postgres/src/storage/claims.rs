@@ -1,27 +1,13 @@
 use crate::{
     clock::Clock,
-    domain::status::NodeKind,
     ids::{AttemptId, ProjectId, RunId, StepId, new_id},
 };
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{PgPool, Row};
 
-pub use olympus_domain::storage::claims::{ClaimConfig, ClaimConfigError};
-#[derive(Debug, Clone)]
-pub struct Claim {
-    pub step_id: StepId,
-    pub run_id: RunId,
-    pub project_id: ProjectId,
-    pub node_key: String,
-    pub node_kind: NodeKind,
-    pub iteration: i32,
-    pub attempt_id: AttemptId,
-    pub attempt_no: i32,
-    pub fencing_token: i64,
-    pub worker_id: String,
-    pub lease_expires_at: DateTime<Utc>,
-}
+pub use olympus_app::execution::{Claim, HeartbeatOutcome};
 pub use olympus_domain::storage::claims::ClaimRef;
+pub use olympus_domain::storage::claims::{ClaimConfig, ClaimConfigError};
 #[derive(Debug, thiserror::Error)]
 pub enum ClaimError {
     #[error("stale claim")]
@@ -136,12 +122,6 @@ pub async fn claim_next(
         worker_id: worker_id.to_owned(),
         lease_expires_at: expires,
     }))
-}
-
-#[derive(Debug, Clone)]
-pub struct HeartbeatOutcome {
-    pub cancel_requested: bool,
-    pub lease_expires_at: DateTime<Utc>,
 }
 
 async fn stale(conn: &mut sqlx::PgConnection, claim: &ClaimRef) -> Result<ClaimError, ClaimError> {

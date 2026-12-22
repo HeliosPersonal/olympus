@@ -640,13 +640,17 @@ async fn dispatcher_reserves_operation_once() {
         .await
         .unwrap();
     assert_eq!(one.id, two.id);
+    let exec = Arc::new(olympus_postgres::PgExecution::new(
+        db.app.clone(),
+        Arc::new(clock),
+    ));
     let dispatcher = Dispatcher {
         queue: QueueWorker {
-            pool: db.app.clone(),
-            clock: Arc::new(clock),
+            queue: exec.clone(),
             worker_id: "dispatcher".into(),
             cfg: ClaimConfig::default(),
         },
+        engine: exec,
         executor: Arc::new(Executor),
     };
     assert!(matches!(
@@ -695,13 +699,17 @@ fn dispatcher(
     fail: bool,
 ) -> olympus_orchestrator::dispatch::Dispatcher {
     use std::sync::Arc;
+    let exec = Arc::new(olympus_postgres::PgExecution::new(
+        db.app.clone(),
+        Arc::new(clock),
+    ));
     olympus_orchestrator::dispatch::Dispatcher {
         queue: olympus_orchestrator::queue::QueueWorker {
-            pool: db.app.clone(),
-            clock: Arc::new(clock),
+            queue: exec.clone(),
             worker_id: "dispatcher".into(),
             cfg: ClaimConfig::default(),
         },
+        engine: exec,
         executor: Arc::new(CountingExecutor { calls, fail }),
     }
 }
@@ -972,13 +980,17 @@ async fn dispatcher_commits_late_result_after_lease_expiry_without_reexecution()
         heartbeat_ms: 1000,
         ..ClaimConfig::default()
     };
+    let exec = Arc::new(olympus_postgres::PgExecution::new(
+        db.app.clone(),
+        clock.clone(),
+    ));
     let dispatcher = Dispatcher {
         queue: QueueWorker {
-            pool: db.app.clone(),
-            clock: clock.clone(),
+            queue: exec.clone(),
             worker_id: "late".into(),
             cfg: cfg.clone(),
         },
+        engine: exec,
         executor: Arc::new(PausedExecutor {
             started: started.clone(),
             release: release.clone(),

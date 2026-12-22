@@ -10,9 +10,10 @@ workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+olympus-app = { path = "../olympus-app" }
 olympus-core = { path = "../olympus-core" }
+olympus-postgres = { path = "../olympus-postgres" }
 gethostname = { workspace = true }
-sqlx = { workspace = true }
 tokio-util = { workspace = true }
 uuid = { workspace = true }
 serde_json = { workspace = true }
@@ -24,6 +25,8 @@ tracing = { workspace = true }
 chrono = { workspace = true }
 olympus-core = { path = "../olympus-core", features = ["testing"] }
 serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 nix = { workspace = true }

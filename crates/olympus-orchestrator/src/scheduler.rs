@@ -1,21 +1,10 @@
-use olympus_core::{
-    clock::Clock,
-    storage::claims::{self, ClaimConfig, ClaimError},
-    workflow::{
-        cancel::{self, CancelError},
-        timers::{self, TimerError},
-    },
-};
-use sqlx::PgPool;
+use olympus_app::execution::{ExecutionError, Housekeeping, WorkQueue};
+use olympus_core::storage::claims::ClaimConfig;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SchedulerError {
     #[error(transparent)]
-    Timer(#[from] TimerError),
-    #[error(transparent)]
-    Claim(#[from] ClaimError),
-    #[error(transparent)]
-    Cancel(#[from] CancelError),
+    Execution(#[from] ExecutionError),
 }
 #[derive(Debug, Default)]
 pub struct TickReport {
@@ -24,16 +13,14 @@ pub struct TickReport {
     pub runs_cancelled: usize,
 }
 pub async fn tick(
-    pool: &PgPool,
-    clock: &dyn Clock,
+    queue: &dyn WorkQueue,
+    housekeeping: &dyn Housekeeping,
     worker_id: &str,
     cfg: &ClaimConfig,
 ) -> Result<TickReport, SchedulerError> {
-    let timers_fired = timers::fire_due(pool, clock, 100).await?.len();
-    let steps_reclaimed = claims::reclaim_expired(pool, clock, worker_id, cfg)
-        .await?
-        .len();
-    let runs_cancelled = cancel::enforce_deadlines(pool, clock).await?.len();
+    let timers_fired = housekeeping.fire_due_timers(100).await?;
+    let steps_reclaimed = queue.reclaim_expired(worker_id, cfg).await?.len();
+    let runs_cancelled = housekeeping.enforce_deadlines().await?;
     Ok(TickReport {
         timers_fired,
         steps_reclaimed,

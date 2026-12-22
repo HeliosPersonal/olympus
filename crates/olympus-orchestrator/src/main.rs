@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use olympus_core::config::OrchestratorSettings;
 use olympus_core::{shutdown, telemetry};
-use olympus_orchestrator::run;
+use olympus_orchestrator::{run, wiring};
 use serde_json::json;
 
 const SERVICE: &str = "olympus-orchestrator";
@@ -31,7 +31,11 @@ async fn main() -> ExitCode {
     let stop = shutdown::signal();
     println!("{}", json!({"event": "started", "service": SERVICE}));
 
-    match run(settings, stop).await {
+    let result = match wiring::execution(&env_lookup) {
+        Ok(execution) => run(settings, execution, stop).await,
+        Err(err) => Err(err),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             tracing::error!(error = %err, "orchestrator failed");

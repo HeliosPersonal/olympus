@@ -1,8 +1,8 @@
+use std::sync::Arc;
 use std::time::Duration;
 
-use olympus_core::clock::SharedClock;
-use olympus_core::storage::claims::{self, Claim, ClaimConfig, ClaimError, ClaimRef};
-use sqlx::PgPool;
+use olympus_app::execution::{Claim, ExecutionError, WorkQueue};
+use olympus_core::storage::claims::{ClaimConfig, ClaimRef};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -16,22 +16,20 @@ pub fn new_worker_id() -> String {
 }
 
 pub struct QueueWorker {
-    pub pool: PgPool,
-    pub clock: SharedClock,
+    pub queue: Arc<dyn WorkQueue>,
     pub worker_id: String,
     pub cfg: ClaimConfig,
 }
 
 impl QueueWorker {
-    pub async fn poll_once(&self) -> Result<Option<Claim>, ClaimError> {
-        claims::claim_next(&self.pool, self.clock.as_ref(), &self.worker_id, &self.cfg).await
+    pub async fn poll_once(&self) -> Result<Option<Claim>, ExecutionError> {
+        self.queue.claim_next(&self.worker_id, &self.cfg).await
     }
 
-    // reason: heartbeat task owned by LeaseGuard; moves with T12
+    // reason: heartbeat task owned by LeaseGuard
     #[allow(clippy::disallowed_methods)]
     pub fn start_heartbeat(&self, claim: &Claim) -> LeaseGuard {
-        let pool = self.pool.clone();
-        let clock = self.clock.clone();
+        let queue = self.queue.clone();
         let cfg = self.cfg.clone();
         let claim = ClaimRef {
             step_id: claim.step_id,
@@ -45,8 +43,8 @@ impl QueueWorker {
             ticker.tick().await;
             loop {
                 ticker.tick().await;
-                match claims::heartbeat(&pool, clock.as_ref(), &claim, &cfg).await {
-                    Err(ClaimError::Stale { .. } | ClaimError::LeaseExpired) => {
+                match queue.heartbeat(&claim, &cfg).await {
+                    Err(ExecutionError::Stale(_) | ExecutionError::LeaseExpired(_)) => {
                         signal.cancel();
                         break;
                     }
