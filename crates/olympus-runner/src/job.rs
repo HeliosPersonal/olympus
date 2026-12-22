@@ -292,7 +292,8 @@ async fn upload(
         .map_err(|e| JobError::Upload(e.to_string()))
 }
 
-/// `Some` when the agent attempt failed; only its transcript is uploaded then.
+/// `Some` when the attempt failed. No result or bundle is uploaded then, but produced files
+/// stored before a refused bundle stay, so callers must go by the exit code.
 async fn flow(
     settings: &EntrypointSettings,
     ports: &JobPorts,
