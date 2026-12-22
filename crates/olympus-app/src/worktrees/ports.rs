@@ -218,6 +218,9 @@ pub trait WorktreeRepository: Send + Sync {
 
     async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError>;
 
+    /// The runs that have a role worktree directory, sorted.
+    async fn run_ids(&self) -> Result<Vec<RunId>, WorktreeGitError>;
+
     /// Returns whether something was removed.
     async fn remove(&self, slug: Option<&str>, dir: &str) -> Result<bool, WorktreeGitError>;
 

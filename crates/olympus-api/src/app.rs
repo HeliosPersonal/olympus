@@ -19,6 +19,7 @@ pub struct AppState {
     pub artifact_catalog: std::sync::Arc<dyn olympus_app::artifacts::ArtifactCatalog>,
     pub attempt_directory: std::sync::Arc<dyn olympus_app::artifacts::AttemptDirectory>,
     pub run_directory: std::sync::Arc<dyn olympus_app::artifacts::RunDirectory>,
+    pub job_inputs: std::sync::Arc<dyn olympus_app::agent_jobs::ports::JobInputs>,
     pub cost: std::sync::Arc<dyn olympus_app::cost::CostSource>,
 }
 

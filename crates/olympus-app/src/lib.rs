@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod agent_jobs;
 pub mod artifacts;
 pub mod capacity;
 pub mod cost;

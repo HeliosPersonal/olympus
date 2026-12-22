@@ -42,6 +42,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 const MODEL: &str = "claude-sonnet-5";
 const ATTEMPT: &str = "0190a000-0000-7000-8000-000000000001";
+const OAUTH_TOKEN: &str = "fake-oauth-token-0123456789abcdef";
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/agent-clients")
@@ -243,6 +244,7 @@ async fn command_lines_are_exact() {
         ("HTTP_PROXY", "http://proxy:2"),
         ("NO_PROXY", "localhost"),
         ("ANTHROPIC_API_KEY", "must-not-pass"),
+        ("CLAUDE_CODE_OAUTH_TOKEN", "must-not-pass"),
         ("LANG", "de_DE"),
     ];
     let fixed = [
@@ -281,6 +283,7 @@ async fn command_lines_are_exact() {
             developer_tail,
             host.clone(),
             600,
+            None,
         ),
         (
             "qa",
@@ -290,6 +293,7 @@ async fn command_lines_are_exact() {
             qa_tail,
             vec![("PATH", "/bin")],
             90,
+            None,
         ),
         (
             "llm",
@@ -299,6 +303,7 @@ async fn command_lines_are_exact() {
             Vec::new(),
             host.clone(),
             600,
+            None,
         ),
         (
             "llm with effort",
@@ -308,16 +313,29 @@ async fn command_lines_are_exact() {
             strings(&["--effort", "low"]),
             host.clone(),
             600,
+            None,
+        ),
+        (
+            "llm with an OAuth token",
+            "llm_valid",
+            &llm,
+            head(MODEL, "1", ""),
+            Vec::new(),
+            host.clone(),
+            600,
+            Some(OAUTH_TOKEN),
         ),
     ];
-    for (label, case, env, head, tail, host, limit) in cases {
+    for (label, case, env, head, tail, host, limit, token) in cases {
         let harness = Harness::new();
         let runner = Recorder::replay(case);
         let host_env = host
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect();
-        let client = harness.client_with(runner.clone(), "/opt/claude", host_env);
+        let client = harness
+            .client_with(runner.clone(), "/opt/claude", host_env)
+            .with_oauth_token(token.map(str::to_owned));
         client.run(env, harness.workdir.path()).await;
 
         let calls = runner.calls();
@@ -363,6 +381,10 @@ async fn command_lines_are_exact() {
                 wanted.insert((*key).to_owned(), (*value).to_owned());
             }
         }
+        if let Some(token) = token {
+            wanted.insert("CLAUDE_CODE_OAUTH_TOKEN".into(), token.into());
+        }
+        assert_eq!(calls[0].spec.env, call.spec.env, "{label}: every call");
         assert_eq!(
             call.spec.env.len(),
             wanted.len(),

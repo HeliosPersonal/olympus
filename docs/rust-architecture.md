@@ -12,7 +12,7 @@ Normative rules for every agent and developer who writes Rust here. [Rust conven
 | `olympus-app` | Use cases, port traits (`async` traits for storage and external systems), application errors | `olympus-domain` | `sqlx`, `axum`, `reqwest` |
 | `olympus-postgres` | `sqlx` adapters that implement ports, all SQL, migrations runner, pool and role setup | `olympus-domain`, `olympus-app` | `axum` |
 | `olympus-blobstore` | Artifact byte stores (Helios PVC) | `olympus-domain`, `olympus-app` | `sqlx`, `axum` |
-| `olympus-integrations` | Adapters to external programs and services: `git`, later the HTTP clients of ARCH-44 | `olympus-domain`, `olympus-app` | `sqlx`, `axum` |
+| `olympus-integrations` | Adapters to external programs and services: `git`, the Claude Code CLI, the Kubernetes API and the agent API; later the other HTTP clients of ARCH-44 | `olympus-domain`, `olympus-app` | `sqlx`, `axum` (both allowed in its tests) |
 | `olympus-platform` | Process plumbing: telemetry, shutdown, settings from the environment, `SystemClock` | `olympus-domain` | `sqlx`, `axum` |
 | `olympus-testkit` | Test-only: disposable database, `ManualClock`, fixtures, Azurite store | `olympus-domain`, `olympus-app`, `olympus-postgres`, `olympus-blobstore` | production use (dev-dependency only) |
 | `olympus-api` | HTTP only: routes, auth middleware, request and response mapping, one error shape | `olympus-domain`, `olympus-app`, `olympus-platform`; `olympus-postgres` and `olympus-blobstore` in the composition root only (`main.rs`, `wiring.rs`) | `sqlx`, use of adapter crates anywhere else |

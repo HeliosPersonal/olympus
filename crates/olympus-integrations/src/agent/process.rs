@@ -15,7 +15,6 @@ use tokio::{
 const MAX_STDOUT_BYTES: usize = 64 * 1024 * 1024;
 const MAX_STDERR_BYTES: usize = 1024 * 1024;
 
-#[derive(Debug)]
 pub struct CommandSpec {
     pub program: String,
     pub args: Vec<String>,
@@ -23,6 +22,19 @@ pub struct CommandSpec {
     pub env: Vec<(String, String)>,
     pub cwd: PathBuf,
     pub stdin: Vec<u8>,
+}
+
+/// Names the variables only: a value may be a credential.
+impl std::fmt::Debug for CommandSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.env.iter().map(|(name, _)| name.as_str()).collect();
+        f.debug_struct("CommandSpec")
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("env", &names)
+            .field("cwd", &self.cwd)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug)]

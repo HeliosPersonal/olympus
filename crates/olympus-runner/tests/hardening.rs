@@ -5,10 +5,16 @@
 #![allow(clippy::disallowed_methods)]
 
 use std::{
+    io::{BufRead, BufReader, Read, Write},
+    net::{SocketAddr, TcpListener, TcpStream},
     os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
-    process::Command,
-    sync::{Arc, Mutex},
+    process::{Command, Output},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::JoinHandle,
     time::Duration,
 };
 
@@ -25,7 +31,7 @@ use olympus_domain::{
     agent_contract::TaskEnvelope,
     clock::Clock,
     ids::ArtifactId,
-    redact::{Redactor, SecretRegistry, Surface},
+    redact::{Redactor, SecretRegistry},
     workflow::step_result::ArtifactRef,
 };
 use olympus_integrations::agent::{
@@ -34,6 +40,7 @@ use olympus_integrations::agent::{
 use olympus_runner::{EntrypointSettings, JobPorts, run_job};
 use olympus_testkit::git::{GitDir, temp_git_repo};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 const SENTINEL: &str = "OLYMPUS_SENTINEL_a1b2c3d4e5f6";
@@ -162,6 +169,8 @@ struct Upload {
 struct Api {
     bundle: PathBuf,
     uploads: Mutex<Vec<Upload>>,
+    /// Where the input bundle was downloaded to.
+    downloads: Mutex<Vec<PathBuf>>,
 }
 
 #[async_trait]
@@ -192,6 +201,7 @@ impl AgentApi for Api {
     ) -> Result<(), ArtifactSinkError> {
         if artifact.name == "workspace.bundle" {
             std::fs::copy(&self.bundle, dest).expect("copy the bundle");
+            self.downloads.lock().expect("lock").push(dest.into());
         } else {
             std::fs::write(dest, "input").expect("write input");
         }
@@ -255,8 +265,6 @@ impl Job {
         let settings = EntrypointSettings {
             envelope_path: root.path().join("envelope.json"),
             workdir: dir("work"),
-            credentials_dir: dir("mounted"),
-            home: dir("home"),
             termination_log: root.path().join("termination-log"),
         };
         std::fs::write(
@@ -272,6 +280,7 @@ impl Job {
             api: Arc::new(Api {
                 bundle: source.bundle.clone(),
                 uploads: Mutex::default(),
+                downloads: Mutex::default(),
             }),
             registry,
             workspace: Arc::new(GitJobWorkspace::default()),
@@ -607,67 +616,69 @@ async fn binary_produced_files_are_checked_on_raw_bytes() {
     assert_eq!(job.upload("dirty.bin"), Some(vec![0xff, 0x00]));
 }
 
-fn assert_installed(path: &Path, content: &str) {
-    let meta = std::fs::symlink_metadata(path).expect("installed");
-    assert!(meta.is_file(), "a regular file, not a link");
-    assert_eq!(meta.permissions().mode() & 0o777, 0o600);
-    assert_eq!(std::fs::read_to_string(path).expect("read"), content);
-}
-
 #[tokio::test]
-async fn mounted_auth_files_are_copied_and_never_written_through_links() {
+async fn result_uses_a_fresh_input_bundle() {
     let source = Source::new();
-    let secret = "mounted-value-0123456789";
-    let content = json!({"accessToken": secret}).to_string();
-    for existing in ["nothing", "link", "open file"] {
+    for planted in ["overwritten", "linked"] {
         let job = Job::new(&source, &source.envelope());
-        // The layout of a Kubernetes secret mount.
-        let mounted = &job.settings.credentials_dir;
-        std::fs::create_dir(mounted.join("..2026")).expect("data dir");
-        std::fs::write(mounted.join("..2026/token.json"), &content).expect("value");
-        symlink("..2026", mounted.join("..data")).expect("data link");
-        symlink("..data/token.json", mounted.join("token.json")).expect("file link");
-
-        let installed = job.settings.home.join(".claude/token.json");
         let victim = job.root.path().join("victim");
         std::fs::write(&victim, "untouched").expect("victim");
-        std::fs::create_dir_all(job.settings.home.join(".claude")).expect("dir");
-        match existing {
-            "link" => symlink(&victim, &installed).expect("planted link"),
-            "open file" => {
-                std::fs::write(&installed, "old").expect("old");
-                std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o644))
-                    .expect("chmod");
-            }
-            _ => {}
-        }
-
-        assert_eq!(job.run(json!([]), |_| {}).await, 0, "{existing}");
-        assert_installed(&installed, &content);
+        let target = victim.clone();
+        let code = job
+            .run(json!([]), move |repo| {
+                std::fs::write(repo.join("app.txt"), "agent\n").expect("edit");
+                let first = repo.with_file_name("workspace.bundle");
+                assert!(!first.exists(), "removed after the clone");
+                if planted == "linked" {
+                    symlink(&target, &first).expect("planted link");
+                } else {
+                    std::fs::write(&first, "not a bundle").expect("planted file");
+                }
+            })
+            .await;
+        assert_eq!(code, 0, "{planted}");
+        source.accept(&job.upload("result.bundle").expect("a result bundle"));
         assert_eq!(
             std::fs::read_to_string(&victim).expect("victim"),
-            "untouched",
-            "{existing}"
+            "untouched"
         );
-        let redactor = Redactor {
-            registry: job.registry.clone(),
+
+        let downloads = job.api.downloads.lock().expect("lock").clone();
+        let [_, second] = downloads.as_slice() else {
+            panic!("{planted}: two downloads, got {downloads:?}");
         };
-        assert!(
-            !redactor
-                .redact(Surface::Transcript, secret)
-                .contains(secret)
-        );
+        let name = |path: &Path| {
+            path.file_name()
+                .expect("a name")
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert_eq!(second.parent(), Some(job.settings.workdir.as_path()));
+        assert!(name(second).starts_with("result-input-"), "{second:?}");
+        assert!(name(second).ends_with(".bundle"), "{second:?}");
+        let left: Vec<String> = std::fs::read_dir(&job.settings.workdir)
+            .expect("workdir")
+            .map(|entry| name(&entry.expect("an entry").path()))
+            .filter(|name| name.starts_with("result-input-"))
+            .collect();
+        assert!(left.is_empty(), "{planted}: {left:?}");
     }
 }
 
-/// The built binary with a fake `claude` and a logging `git` first on its `PATH`.
-struct Binary {
+const OAUTH_TOKEN: &str = "fake-oauth-token-0123456789abcdef";
+const AGENT_TOKEN: &str = "fake-agent-token-0123456789abcdef";
+
+/// Everything the built binary needs, with a fake `claude` and a logging `git` first on its
+/// `PATH`.
+struct Bench {
     root: TempDir,
     source: Source,
+    env: TaskEnvelope,
 }
 
-impl Binary {
-    fn run() -> Self {
+impl Bench {
+    /// `answer` is what the fake `claude` does after it read its prompt; `{root}` is replaced.
+    fn new(answer: &str) -> Self {
         let source = Source::new();
         let root = TempDir::new().expect("root");
         let path = |name: &str| root.path().join(name);
@@ -693,10 +704,15 @@ impl Binary {
                 "#!/bin/sh\n\
                  if [ \"$1\" = --version ]; then echo '2.1.355 (Claude Code)'; exit 0; fi\n\
                  printf '%s' \"$HOME\" > '{log}/claude-home'\n\
-                 cat > /dev/null\n\
-                 echo agent > app.txt\n\
-                 cat '{}'\n",
-                fixtures().join("claude/success.jsonl").display()
+                 env > '{log}/claude-env'\n\
+                 cat > '{log}/claude-stdin'\n\
+                 previous=\n\
+                 for argument in \"$@\"; do\n\
+                 [ \"$previous\" = --append-system-prompt-file ] && cp \"$argument\" '{log}/claude-system'\n\
+                 previous=$argument\n\
+                 done\n\
+                 {}\n",
+                answer.replace("{root}", &log)
             ),
         );
 
@@ -711,34 +727,456 @@ impl Binary {
         let mut raw = serde_json::to_value(&env).expect("value");
         raw["deadline"] = json!(env.deadline.to_rfc3339_opts(SecondsFormat::Secs, true));
         std::fs::write(path("envelope.json"), raw.to_string()).expect("envelope");
+        std::fs::write(path("agent-token"), format!("{AGENT_TOKEN}\n")).expect("agent token");
+        Self { root, source, env }
+    }
 
-        let output = Command::new(env!("CARGO_BIN_EXE_olympus-runner"))
+    /// A `claude` that changes a file and succeeds.
+    fn succeeding() -> Self {
+        Self::new(&format!("echo agent > app.txt\n{}", replay("success")))
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.root.path().join(name)
+    }
+
+    /// Mounts the OAuth token as Kubernetes does: through links to a dated directory.
+    fn mount_token(&self) {
+        self.mount_value(OAUTH_TOKEN);
+    }
+
+    fn mount_value(&self, token: &str) {
+        let mounted = self.path("mounted");
+        std::fs::create_dir(mounted.join("..2026_12_14")).expect("data directory");
+        std::fs::write(
+            mounted.join("..2026_12_14/oauth-token"),
+            format!("{token}\n"),
+        )
+        .expect("token");
+        symlink("..2026_12_14", mounted.join("..data")).expect("data link");
+        symlink("..data/oauth-token", mounted.join("oauth-token")).expect("file link");
+    }
+
+    /// Runs the binary with the flags that select its agent API.
+    fn run(&self, api: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_olympus-runner"))
             .env_clear()
-            .env("PATH", format!("{}:/usr/bin:/bin", path("bin").display()))
-            .env("HOME", path("host-home"))
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", self.path("bin").display()),
+            )
+            .env("HOME", self.path("host-home"))
             .env("OLYMPUS_T3_CANARY", "host-only")
+            .env("CLAUDE_CODE_OAUTH_TOKEN", "fake-token-of-the-host")
+            // Nothing listens there, and the agent API is never behind the proxy.
+            .env("HTTP_PROXY", "http://127.0.0.1:1")
             .arg("run")
             .arg("--envelope")
-            .arg(path("envelope.json"))
+            .arg(self.path("envelope.json"))
             .arg("--workdir")
-            .arg(path("work"))
+            .arg(self.path("work"))
             .arg("--credentials")
-            .arg(path("mounted"))
+            .arg(self.path("mounted"))
             .arg("--home")
-            .arg(path("home"))
+            .arg(self.path("home"))
             .arg("--termination-log")
-            .arg(path("termination-log"))
-            .arg("--api-dir")
-            .arg(path("api"))
+            .arg(self.path("termination-log"))
+            .args(api)
             .output()
-            .expect("run olympus-runner");
-        assert_eq!(
-            output.status.code(),
-            Some(0),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
+            .expect("run olympus-runner")
+    }
+
+    fn run_on_directory(&self) -> Output {
+        self.run(&["--api-dir", self.path("api").to_str().expect("utf-8")])
+    }
+
+    fn run_on_http(&self, api: &AgentServer) -> Output {
+        let token = self.path("agent-token");
+        self.run(&[
+            "--api-url",
+            &api.url(),
+            "--token-file",
+            token.to_str().expect("utf-8"),
+        ])
+    }
+
+    fn assert_exit(&self, output: &Output, code: i32, failure: &str) {
+        assert_eq!(output.status.code(), Some(code), "{}", stderr(output));
+        let log = std::fs::read(self.path("termination-log")).expect("termination log");
+        let log: Value = serde_json::from_slice(&log).expect("termination JSON");
+        assert_eq!(log, json!({"failure": failure, "reset_at": null}));
+    }
+
+    fn input_path(&self) -> String {
+        let bundle = self.env.workspace_bundle.as_ref().expect("bundle");
+        format!(
+            "/api/v1/agent/attempts/{}/inputs/{}",
+            self.env.attempt_id, bundle.artifact_id
+        )
+    }
+}
+
+/// The command that prints a stream fixture.
+fn replay(case: &str) -> String {
+    let path = fixtures().join(format!("claude/{case}.jsonl"));
+    format!("cat '{}'", path.display())
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Every file below `dir`, links followed to files only.
+fn files_below(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("read a directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            files.extend(files_below(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// Knows both tokens and their encoded forms.
+fn tokens() -> SecretRegistry {
+    let registry = SecretRegistry::new();
+    registry.register("credential", OAUTH_TOKEN);
+    registry.register("agent_token", AGENT_TOKEN);
+    registry
+}
+
+#[derive(Debug, Clone)]
+struct Sent {
+    method: String,
+    path: String,
+    /// Names in lower case.
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Sent {
+    fn header(&self, name: &str) -> Option<&str> {
+        let found = self.headers.iter().find(|(known, _)| known == name);
+        found.map(|(_, value)| value.as_str())
+    }
+}
+
+/// The status line, the headers and the body of an answer.
+type Reply = (&'static str, Vec<String>, Vec<u8>);
+
+/// An agent API on a local socket: one request per connection.
+struct AgentServer {
+    address: SocketAddr,
+    sent: Arc<Mutex<Vec<Sent>>>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl AgentServer {
+    fn start(reply: impl Fn(&Sent) -> Reply + Send + 'static) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("address");
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (seen, stopped) = (sent.clone(), stop.clone());
+        let thread = std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                if stopped.load(Ordering::SeqCst) {
+                    return;
+                }
+                let mut stream = stream.expect("a connection");
+                let Some(request) = read_request(&stream) else {
+                    continue;
+                };
+                let (status, headers, body) = reply(&request);
+                seen.lock().expect("lock").push(request);
+                let mut head = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n",
+                    body.len()
+                );
+                for header in headers {
+                    head.push_str(&header);
+                    head.push_str("\r\n");
+                }
+                head.push_str("\r\n");
+                // A client that went away shows in the recorded requests.
+                stream.write_all(head.as_bytes()).ok();
+                stream.write_all(&body).ok();
+            }
+        });
+        Self {
+            address,
+            sent,
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    /// Serves the input bundle and accepts every upload.
+    fn serving(bundle: Vec<u8>) -> Self {
+        Self::start(move |request| {
+            if request.method == "GET" {
+                let digest: String = Sha256::digest(&bundle)
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect();
+                let etag = format!("etag: \"sha256-{digest}\"");
+                return ("200 OK", vec![etag], bundle.clone());
+            }
+            let name = request.header("x-olympus-artifact-name").unwrap_or("");
+            let answer = json!({"artifact": {"id": olympus_testkit::new_id(), "name": name}});
+            (
+                "201 Created",
+                vec!["content-type: application/json".to_owned()],
+                answer.to_string().into_bytes(),
+            )
+        })
+    }
+
+    fn url(&self) -> String {
+        format!("http://{}", self.address)
+    }
+
+    fn sent(&self) -> Vec<Sent> {
+        self.sent.lock().expect("lock").clone()
+    }
+}
+
+impl Drop for AgentServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        // Wakes the accept loop.
+        TcpStream::connect(self.address).ok();
+        if let Some(thread) = self.thread.take() {
+            thread.join().ok();
+        }
+    }
+}
+
+/// `None` for a connection without a request.
+fn read_request(stream: &TcpStream) -> Option<Sent> {
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    reader.read_line(&mut line).ok()?;
+    let mut words = line.split_whitespace();
+    let (method, path) = (words.next()?.to_owned(), words.next()?.to_owned());
+    let mut headers = Vec::new();
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line).ok()?;
+        let Some((name, value)) = line.trim_end().split_once(':') else {
+            break;
+        };
+        headers.push((name.to_ascii_lowercase(), value.trim().to_owned()));
+    }
+    let mut sent = Sent {
+        method,
+        path,
+        headers,
+        body: Vec::new(),
+    };
+    let length = sent.header("content-length").unwrap_or("0");
+    sent.body = vec![0; length.parse().ok()?];
+    reader.read_exact(&mut sent.body).ok()?;
+    Some(sent)
+}
+
+#[test]
+fn binary_gives_the_cli_the_oauth_token() {
+    let bench = Bench::succeeding();
+    bench.mount_token();
+    let output = bench.run_on_directory();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    let seen = std::fs::read_to_string(bench.path("claude-env")).expect("environment");
+    let tokens_seen: Vec<&str> = seen
+        .lines()
+        .filter_map(|line| line.strip_prefix("CLAUDE_CODE_OAUTH_TOKEN="))
+        .collect();
+    assert_eq!(tokens_seen, [OAUTH_TOKEN]);
+
+    let outputs = files_below(&bench.path("api/outputs"));
+    assert!(!outputs.is_empty(), "the Job published something");
+    let copies: Vec<PathBuf> = [bench.path("home"), bench.path("host-home")]
+        .iter()
+        .flat_map(|dir| files_below(dir))
+        .chain(outputs)
+        .filter(|path| tokens().found_in(&std::fs::read(path).expect("read a file")))
+        .collect();
+    assert!(copies.is_empty(), "{copies:?}");
+}
+
+#[test]
+fn binary_never_publishes_the_tokens() {
+    // A leaky client: both tokens go to stderr and into the stream.
+    let leak = "agent=$(cat '{root}/agent-token')\n\
+         echo \"$CLAUDE_CODE_OAUTH_TOKEN $agent\" >&2\n\
+         printf '{\"type\":\"system\",\"subtype\":\"note\",\"text\":\"%s %s\"}\\n' \
+         \"$CLAUDE_CODE_OAUTH_TOKEN\" \"$agent\"\n";
+    for (code, rest) in [
+        (0, format!("echo agent > app.txt\n{}", replay("success"))),
+        (1, "exit 1".to_owned()),
+    ] {
+        let bench = Bench::new(&format!("{leak}{rest}"));
+        bench.mount_token();
+        let bundle = std::fs::read(&bench.source.bundle).expect("input bundle");
+        let api = AgentServer::serving(bundle);
+        let output = bench.run_on_http(&api);
+        assert_eq!(output.status.code(), Some(code), "{}", stderr(&output));
+
+        let sent = api.sent();
+        let expected = format!("Bearer {AGENT_TOKEN}");
+        assert!(
+            sent.iter()
+                .all(|request| request.header("authorization") == Some(&expected))
         );
-        Self { root, source }
+        let uploads: Vec<&Sent> = sent.iter().filter(|r| r.method == "POST").collect();
+        let transcript = uploads
+            .iter()
+            .find(|upload| {
+                let name = upload.header("x-olympus-artifact-name");
+                name.is_some_and(|name| name.starts_with("transcript-"))
+            })
+            .expect("an uploaded transcript");
+        let transcript = String::from_utf8_lossy(&transcript.body);
+        for marker in ["[REDACTED:credential]", "[REDACTED:agent_token]"] {
+            assert!(transcript.contains(marker), "{transcript}");
+        }
+
+        let read = |name: &str| std::fs::read(bench.path(name)).expect("a record");
+        let mut places = vec![
+            ("the prompt".to_owned(), read("claude-stdin")),
+            ("the system prompt".to_owned(), read("claude-system")),
+            ("stdout".to_owned(), output.stdout.clone()),
+            ("stderr".to_owned(), output.stderr.clone()),
+        ];
+        assert!(!places[0].1.is_empty() && !places[1].1.is_empty());
+        if code == 0 {
+            assert!(uploads.len() >= 4, "transcript, report, bundle and result");
+        } else {
+            assert!(!output.stderr.is_empty(), "the failure is logged");
+            places.push(("the termination log".to_owned(), read("termination-log")));
+        }
+        for upload in uploads {
+            let name = upload.header("x-olympus-artifact-name").unwrap_or("?");
+            places.push((name.to_owned(), upload.body.clone()));
+        }
+        for (place, bytes) in places {
+            assert!(
+                !tokens().found_in(&bytes),
+                "exit {code}: a token is in {place}"
+            );
+        }
+    }
+}
+
+#[test]
+fn binary_needs_exactly_one_agent_api() {
+    let bench = Bench::succeeding();
+    let directory = bench.path("api");
+    let directory = directory.to_str().expect("utf-8");
+    let token = bench.path("agent-token");
+    let token = token.to_str().expect("utf-8");
+    let api = AgentServer::serving(Vec::new());
+    let url = api.url();
+    for (label, flags) in [
+        ("neither", vec![]),
+        (
+            "both",
+            vec![
+                "--api-dir",
+                directory,
+                "--api-url",
+                &url,
+                "--token-file",
+                token,
+            ],
+        ),
+        ("no token file", vec!["--api-url", &url]),
+    ] {
+        std::fs::remove_file(bench.path("termination-log")).ok();
+        let output = bench.run(&flags);
+        println!("{label}: {}", stderr(&output));
+        bench.assert_exit(&output, 13, "configuration");
+    }
+    assert!(api.sent().is_empty());
+    assert!(!bench.path("claude-stdin").exists(), "the CLI never ran");
+}
+
+#[test]
+fn binary_refuses_tokens_that_are_too_short_to_redact() {
+    let short = "fake-7b";
+    for (label, oauth, agent) in [
+        ("OAuth token", short, AGENT_TOKEN),
+        ("agent token", OAUTH_TOKEN, short),
+    ] {
+        let bench = Bench::succeeding();
+        bench.mount_value(oauth);
+        std::fs::write(bench.path("agent-token"), format!("{agent}\n")).expect("agent token");
+        let bundle = std::fs::read(&bench.source.bundle).expect("input bundle");
+        let api = AgentServer::serving(bundle);
+        let output = bench.run_on_http(&api);
+        println!("{label}: {}", stderr(&output));
+        bench.assert_exit(&output, 13, "configuration");
+        assert!(!stderr(&output).contains(short), "{label} is in the log");
+        assert!(api.sent().is_empty(), "{label}: nothing is sent");
+        assert!(!bench.path("claude-stdin").exists(), "the CLI never ran");
+    }
+
+    // Eight bytes are enough.
+    let bench = Bench::succeeding();
+    std::fs::write(bench.path("agent-token"), "fake-8by\n").expect("agent token");
+    let bundle = std::fs::read(&bench.source.bundle).expect("input bundle");
+    let api = AgentServer::serving(bundle);
+    let output = bench.run_on_http(&api);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        api.sent()[0].header("authorization"),
+        Some("Bearer fake-8by")
+    );
+}
+
+#[test]
+fn binary_uses_the_http_api() {
+    let bench = Bench::succeeding();
+    let api = AgentServer::start(|_| {
+        (
+            "404 Not Found",
+            vec!["content-type: application/json".to_owned()],
+            br#"{"error":{"code":"artifact_not_found"}}"#.to_vec(),
+        )
+    });
+    let output = bench.run_on_http(&api);
+    bench.assert_exit(&output, 1, "execution");
+    let sent = api.sent();
+    let [request] = sent.as_slice() else {
+        panic!("one request, got {sent:?}");
+    };
+    assert_eq!(request.method, "GET");
+    assert_eq!(request.path, bench.input_path());
+    let bearer = format!("Bearer {AGENT_TOKEN}");
+    assert_eq!(request.header("authorization"), Some(bearer.as_str()));
+    assert!(!tokens().found_in(&output.stderr));
+}
+
+/// A finished run of the built binary on a directory.
+struct Binary {
+    root: TempDir,
+    source: Source,
+}
+
+impl Binary {
+    fn run() -> Self {
+        let bench = Bench::succeeding();
+        let output = bench.run_on_directory();
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        Self {
+            root: bench.root,
+            source: bench.source,
+        }
     }
 
     fn read(&self, name: &str) -> String {

@@ -14,7 +14,11 @@ use async_trait::async_trait;
 use olympus_app::worktrees::ports::{
     Checkout, DirState, TreeScan, WorktreeGitError, WorktreeRepository,
 };
-use olympus_domain::{project::is_valid_slug, workflow::scope::ChangedPath};
+use olympus_domain::{
+    ids::RunId,
+    project::is_valid_slug,
+    workflow::{role_branch::run_of_worktree_dir, scope::ChangedPath},
+};
 
 mod bundle;
 mod diff;
@@ -295,6 +299,21 @@ impl WorktreeRepository for GitWorktrees {
         check_sha(sha)?;
         let path = self.checkout(slug, dir).await?;
         bundle::fast_forward(&self.exec, &path, sha).await
+    }
+
+    async fn run_ids(&self) -> Result<Vec<RunId>, WorktreeGitError> {
+        let mut entries = match tokio::fs::read_dir(&self.root).await {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        };
+        let mut runs = Vec::new();
+        while let Some(entry) = entries.next_entry().await? {
+            runs.extend(entry.file_name().to_str().and_then(run_of_worktree_dir));
+        }
+        runs.sort_unstable_by_key(RunId::as_uuid);
+        runs.dedup();
+        Ok(runs)
     }
 
     async fn remove(&self, slug: Option<&str>, dir: &str) -> Result<bool, WorktreeGitError> {

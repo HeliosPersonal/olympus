@@ -1,0 +1,125 @@
+{
+  "apiVersion": "batch/v1",
+  "kind": "Job",
+  "metadata": {
+    "name": "olympus-agent-0190a000000070008000000000000001",
+    "namespace": "olympus-agents",
+    "labels": {
+      "app.kubernetes.io/managed-by": "olympus",
+      "app.kubernetes.io/name": "olympus-agent",
+      "olympus/role": "agent-job",
+      "olympus.dev/agent-role": "developer",
+      "olympus.dev/attempt-id": "0190a000-0000-7000-8000-000000000001",
+      "olympus.dev/project-id": "0190a000-0000-7000-8000-000000000002",
+      "olympus.dev/run-id": "0190a000-0000-7000-8000-000000000003"
+    },
+    "annotations": {
+      "olympus.dev/operation-key": "0190a000-0000-7000-8000-000000000003:implement:0:1",
+      "olympus.dev/egress-allowlist-revision": "1"
+    }
+  },
+  "spec": {
+    "completions": 1,
+    "parallelism": 1,
+    "backoffLimit": 0,
+    "activeDeadlineSeconds": 4200,
+    "ttlSecondsAfterFinished": 3600,
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/managed-by": "olympus",
+          "app.kubernetes.io/name": "olympus-agent",
+          "olympus/role": "agent-job",
+          "olympus.dev/agent-role": "developer",
+          "olympus.dev/attempt-id": "0190a000-0000-7000-8000-000000000001",
+          "olympus.dev/project-id": "0190a000-0000-7000-8000-000000000002",
+          "olympus.dev/run-id": "0190a000-0000-7000-8000-000000000003"
+        }
+      },
+      "spec": {
+        "restartPolicy": "Never",
+        "terminationGracePeriodSeconds": 30,
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "priorityClassName": "olympus-agent-job",
+        "nodeSelector": { "olympus/agents": "true" },
+        "tolerations": [
+          { "key": "olympus/agents", "operator": "Equal", "value": "true", "effect": "NoSchedule" }
+        ],
+        "dnsPolicy": "None",
+        "dnsConfig": { "nameservers": ["127.0.0.1"] },
+        "hostAliases": [
+          { "ip": "10.43.0.50", "hostnames": ["olympus-api.olympus.svc.cluster.local"] }
+        ],
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": { "type": "RuntimeDefault" }
+        },
+        "containers": [
+          {
+            "name": "agent",
+            "image": "ghcr.io/heliospersonal/olympus-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "imagePullPolicy": "IfNotPresent",
+            "args": [
+              "run",
+              "--envelope", "/var/run/olympus/envelope.json",
+              "--api-url", "http://olympus-api.olympus.svc.cluster.local:8080",
+              "--token-file", "/var/run/olympus/token"
+            ],
+            "env": [
+              { "name": "HOME", "value": "/home/agent" },
+              { "name": "HTTPS_PROXY", "value": "http://10.43.0.51:3128" },
+              { "name": "HTTP_PROXY", "value": "http://10.43.0.51:3128" }
+            ],
+            "resources": {
+              "requests": { "cpu": "500m", "memory": "1Gi", "ephemeral-storage": "1Gi" },
+              "limits": { "cpu": "2", "memory": "4Gi", "ephemeral-storage": "5Gi" }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "privileged": false,
+              "readOnlyRootFilesystem": true,
+              "capabilities": { "drop": ["ALL"] }
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "terminationMessagePolicy": "File",
+            "volumeMounts": [
+              { "name": "workspace", "mountPath": "/work" },
+              { "name": "home", "mountPath": "/home/agent" },
+              { "name": "tmp", "mountPath": "/tmp" },
+              { "name": "attempt", "mountPath": "/var/run/olympus", "readOnly": true },
+              { "name": "credentials", "mountPath": "/credentials", "readOnly": true }
+            ]
+          }
+        ],
+        "volumes": [
+          { "name": "workspace", "emptyDir": { "sizeLimit": "4Gi" } },
+          { "name": "home", "emptyDir": { "sizeLimit": "256Mi" } },
+          { "name": "tmp", "emptyDir": { "sizeLimit": "512Mi" } },
+          {
+            "name": "attempt",
+            "secret": {
+              "secretName": "olympus-attempt-0190a000000070008000000000000001",
+              "defaultMode": 288,
+              "items": [
+                { "key": "envelope.json", "path": "envelope.json" },
+                { "key": "token", "path": "token" }
+              ]
+            }
+          },
+          {
+            "name": "credentials",
+            "secret": {
+              "secretName": "olympus-provider-main",
+              "defaultMode": 288,
+              "items": [{ "key": "oauth-token", "path": "oauth-token" }]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

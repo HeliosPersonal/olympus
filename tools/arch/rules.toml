@@ -6,7 +6,7 @@ max_timeout_minutes = 60
 
 [crate.olympus-domain]
 workspace = []
-external = ["base64", "chrono", "hex", "jsonschema", "regex", "serde", "serde_json", "sha2", "thiserror", "uuid"]
+external = ["base64", "chrono", "hex", "hmac", "jsonschema", "regex", "serde", "serde_json", "sha2", "thiserror", "uuid"]
 dev_workspace = []
 dev_external = ["serde_json"]
 
@@ -30,9 +30,9 @@ dev_external = ["tempfile", "tokio"]
 
 [crate.olympus-integrations]
 workspace = ["olympus-domain", "olympus-app"]
-external = ["async-trait", "chrono", "nix", "serde_json", "tokio", "tracing", "uuid"]
+external = ["async-trait", "base64", "chrono", "hex", "nix", "reqwest", "serde_json", "sha2", "thiserror", "tokio", "tracing", "uuid"]
 dev_workspace = ["olympus-blobstore", "olympus-postgres", "olympus-testkit"]
-dev_external = ["chrono", "futures", "opentelemetry", "opentelemetry_sdk", "serde_json", "sqlx", "tempfile", "tokio", "tracing-opentelemetry", "tracing-subscriber"]
+dev_external = ["axum", "base64", "chrono", "futures", "opentelemetry", "opentelemetry_sdk", "serde_json", "sqlx", "tempfile", "tokio", "tracing-opentelemetry", "tracing-subscriber", "uuid"]
 
 [crate.olympus-platform]
 workspace = ["olympus-domain"]
@@ -49,7 +49,7 @@ dev_external = ["tempfile"]
 [crate.olympus-api]
 workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres", "olympus-blobstore"]
 external = ["async-trait", "axum", "base64", "chrono", "futures", "hex", "hmac", "ipnet", "jsonwebtoken", "opentelemetry", "opentelemetry-http", "rand", "reqwest", "serde", "serde_json", "sha2", "subtle", "thiserror", "tokio", "tracing", "tracing-opentelemetry", "url", "uuid"]
-dev_workspace = ["olympus-testkit"]
+dev_workspace = ["olympus-integrations", "olympus-testkit"]
 dev_external = ["bytes", "nix", "opentelemetry", "opentelemetry_sdk", "serde_json", "sqlx", "tempfile", "tokio", "tower", "tracing-opentelemetry", "tracing-subscriber"]
 
 [crate.olympus-orchestrator]
@@ -60,7 +60,7 @@ dev_external = ["chrono", "nix", "serde_json", "sqlx", "tokio"]
 
 [crate.olympus-runner]
 workspace = ["olympus-app", "olympus-domain", "olympus-integrations", "olympus-platform"]
-external = ["serde_json", "thiserror", "tokio", "tracing"]
+external = ["serde_json", "thiserror", "tokio", "tracing", "uuid"]
 dev_workspace = ["olympus-testkit"]
 dev_external = ["async-trait", "chrono", "serde_json", "sha2", "tempfile", "tokio", "uuid"]
 

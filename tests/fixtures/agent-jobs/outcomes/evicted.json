@@ -1,0 +1,23 @@
+{
+  "job_age_seconds": 300,
+  "job_status": {
+    "conditions": [
+      {
+        "type": "Failed",
+        "status": "True",
+        "reason": "BackoffLimitExceeded"
+      }
+    ]
+  },
+  "pods": [
+    {
+      "age_seconds": 300,
+      "status": {
+        "phase": "Failed",
+        "reason": "Evicted"
+      }
+    }
+  ],
+  "outcome": "evicted",
+  "class": "transient"
+}

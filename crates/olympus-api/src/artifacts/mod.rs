@@ -18,6 +18,8 @@ use crate::{app::AppState, error::ApiError};
 mod read;
 mod upload;
 
+pub(crate) use read::send_artifact;
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(

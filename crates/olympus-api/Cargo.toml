@@ -45,6 +45,7 @@ tracing-opentelemetry = { workspace = true }
 [dev-dependencies]
 bytes = { workspace = true }
 tempfile = { workspace = true }
+olympus-integrations = { path = "../olympus-integrations" }
 olympus-testkit = { path = "../olympus-testkit" }
 serde_json = { workspace = true }
 sqlx = { workspace = true }

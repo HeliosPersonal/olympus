@@ -1,0 +1,35 @@
+{
+  "job_age_seconds": 4200,
+  "job_status": {
+    "conditions": [
+      {
+        "type": "Failed",
+        "status": "True",
+        "reason": "DeadlineExceeded"
+      }
+    ]
+  },
+  "pods": [
+    {
+      "age_seconds": 4200,
+      "status": {
+        "phase": "Failed",
+        "containerStatuses": [
+          {
+            "name": "agent",
+            "state": {
+              "terminated": {
+                "exitCode": 143,
+                "reason": "Error",
+                "startedAt": "2026-12-14T08:50:00Z",
+                "finishedAt": "2026-12-14T10:00:00Z"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "outcome": "deadline_exceeded",
+  "class": "transient"
+}

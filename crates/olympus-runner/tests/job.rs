@@ -6,7 +6,7 @@
 
 use std::{
     collections::BTreeMap,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex},
@@ -32,12 +32,12 @@ use olympus_domain::{
     workflow::step_result::ArtifactRef,
 };
 use olympus_integrations::agent::{ClaudeCodeClient, FsWorkspaceFiles, ReplayRunner};
-use olympus_runner::{EntrypointSettings, JobError, JobPorts, run_job};
+use olympus_runner::{EntrypointSettings, JobError, JobPorts, oauth_token, run_job};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
 
-const TOKEN: &str = "oauth-access-token-0123456789";
+const TOKEN: &str = "fake-oauth-token-0123456789abcdef";
 
 struct FixedClock(DateTime<Utc>);
 
@@ -235,8 +235,6 @@ impl Job {
         let settings = EntrypointSettings {
             envelope_path: root.path().join("envelope.json"),
             workdir: dir("work"),
-            credentials_dir: dir("credentials"),
-            home: dir("home"),
             termination_log: root.path().join("termination-log"),
         };
         std::fs::write(
@@ -431,6 +429,7 @@ async fn job_exit_codes_and_termination_message() {
         (JobError::EnvelopeUnreadable("x".into()), 13),
         (JobError::EnvelopeInvalid(Vec::<ConfigProblem>::new()), 13),
         (JobError::NoAgentApi, 13),
+        (JobError::Credential, 13),
         (
             JobError::HeadMismatch {
                 expected: "a".into(),
@@ -546,17 +545,38 @@ async fn job_exit_codes_and_termination_message() {
     }
 }
 
+/// Files as a Kubernetes Secret volume shows them: links to a dated directory.
+fn mount(files: &[(&str, &str)]) -> TempDir {
+    let dir = TempDir::new().expect("mount");
+    let data = dir.path().join("..2026_12_14");
+    std::fs::create_dir(&data).expect("data directory");
+    symlink("..2026_12_14", dir.path().join("..data")).expect("data link");
+    for (name, content) in files {
+        std::fs::write(data.join(name), content).expect("a value");
+        symlink(format!("..data/{name}"), dir.path().join(name)).expect("a file link");
+    }
+    dir
+}
+
 #[tokio::test]
-async fn job_installs_credentials() {
-    let env = envelope("llm");
-    let job = Job::new(&env);
-    let content =
-        json!({"claudeAiOauth": {"accessToken": TOKEN, "scopes": ["user:inference"]}}).to_string();
-    std::fs::write(
-        job.settings.credentials_dir.join(".credentials.json"),
-        &content,
-    )
-    .expect("credentials");
+async fn job_reads_only_the_oauth_token() {
+    let job = Job::new(&envelope("llm"));
+    let mounted = mount(&[
+        ("oauth-token", &format!("{TOKEN}\n")),
+        ("notes.json", r#"{"scopes":["user:inference"]}"#),
+    ]);
+    let read = oauth_token(mounted.path(), &job.registry).await;
+    assert_eq!(read.expect("a token").as_deref(), Some(TOKEN));
+    assert_eq!(job.registry.len(), 1, "nothing but the token is registered");
+    assert!(job.registry.found_in(TOKEN.as_bytes()));
+    let redactor = Redactor {
+        registry: job.registry.clone(),
+    };
+    assert_eq!(
+        redactor.redact(Surface::Transcript, TOKEN),
+        "[REDACTED:credential]"
+    );
+
     let client = Fixed {
         result: Ok(AgentResultBody {
             schema_version: 1,
@@ -569,36 +589,50 @@ async fn job_installs_credentials() {
         transcript: vec![format!("{{\"text\":\"{TOKEN}\"}}")],
     };
     assert_eq!(job.run(Arc::new(client)).await, 0);
-
-    let installed = job.settings.home.join(".claude/.credentials.json");
-    assert_eq!(
-        std::fs::read_to_string(&installed).expect("installed"),
-        content
-    );
-    let mode = std::fs::metadata(&installed)
-        .expect("metadata")
-        .permissions()
-        .mode();
-    assert_eq!(mode & 0o777, 0o600);
-
-    let redactor = Redactor {
-        registry: job.registry.clone(),
-    };
-    for secret in [TOKEN, content.as_str()] {
-        assert!(
-            !redactor.redact(Surface::Transcript, secret).contains(TOKEN),
-            "the file and its strings are registered"
-        );
-    }
+    assert_eq!(job.registry.len(), 1, "the Job registers nothing itself");
     let uploads = job.uploads();
     assert_eq!(uploads.len(), 2);
     for upload in uploads {
-        assert_ne!(upload.name, ".credentials.json");
         assert!(
             !String::from_utf8_lossy(&upload.bytes).contains(TOKEN),
             "{} holds the token",
             upload.name
         );
+    }
+
+    let registry = SecretRegistry::new();
+    let none = oauth_token(mount(&[]).path(), &registry).await;
+    assert_eq!(none.expect("no file is not an error"), None);
+    assert_eq!(registry.len(), 0);
+
+    let longest = "a".repeat(4_096);
+    let read = oauth_token(mount(&[("oauth-token", &longest)]).path(), &registry).await;
+    assert_eq!(read.expect("4096 bytes"), Some(longest));
+
+    let registry = SecretRegistry::new();
+    let read = oauth_token(mount(&[("oauth-token", "fake-8by")]).path(), &registry).await;
+    assert_eq!(read.expect("8 bytes").as_deref(), Some("fake-8by"));
+    assert!(registry.found_in(b"fake-8by"), "redacted from 8 bytes on");
+
+    let long = "a".repeat(4_097);
+    for (label, content) in [
+        ("empty", ""),
+        ("blank", " \n"),
+        ("4097 bytes", long.as_str()),
+        ("two lines", "fake-first-line\nfake-second-line\n"),
+        ("a space", "fake-first fake-second"),
+        // The registry would not redact it.
+        ("7 bytes", "fake-7b\n"),
+        ("not ASCII", "fake-t\u{f6}ken"),
+    ] {
+        let registry = SecretRegistry::new();
+        let read = oauth_token(mount(&[("oauth-token", content)]).path(), &registry).await;
+        let error = read.expect_err(label);
+        assert!(matches!(error, JobError::Credential), "{label}: {error:?}");
+        assert_eq!(error.exit_code(), 13, "{label}");
+        let told = format!("{error} {error:?}");
+        assert!(!told.contains("fake-") && !told.contains("aaaa"), "{told}");
+        assert_eq!(registry.len(), 0, "{label}");
     }
 }
 
