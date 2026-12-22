@@ -16,11 +16,13 @@ use crate::{
     settings::WorktreeSettings,
 };
 
+mod bundle;
 mod diff;
 
 pub struct GitWorktrees {
     cache: PathBuf,
     root: PathBuf,
+    bundle_max_bytes: u64,
 }
 
 impl GitWorktrees {
@@ -28,6 +30,7 @@ impl GitWorktrees {
         Self {
             cache: settings.repo_cache.clone(),
             root: settings.worktree_root.clone(),
+            bundle_max_bytes: settings.bundle_max_bytes,
         }
     }
 
@@ -71,6 +74,18 @@ impl GitWorktrees {
             return Err(escape(dir));
         }
         Ok(self.root.join(dir))
+    }
+
+    /// The path of a directory that is a worktree of the mirror.
+    async fn checkout(&self, slug: &str, dir: &str) -> Result<PathBuf, WorktreeGitError> {
+        let path = self.dir_path(dir).await?;
+        let mirror = self.mirror(slug).await?;
+        match self.admin_dir(&mirror, &path).await? {
+            Some(_) => Ok(path),
+            None => Err(WorktreeGitError::Git(format!(
+                "{dir:?} is not a worktree of the mirror"
+            ))),
+        }
     }
 
     /// The administrative directory in the mirror that `path` is the worktree of, or `None`
@@ -291,6 +306,34 @@ impl WorktreeRepository for GitWorktrees {
             "--",
         ]);
         diff::parse(&succeed(command).await?.stdout)
+    }
+
+    async fn create_bundle(
+        &self,
+        slug: &str,
+        dir: &str,
+        branch: &str,
+        out: &Path,
+    ) -> Result<u64, WorktreeGitError> {
+        check_branch(branch)?;
+        let path = self.checkout(slug, dir).await?;
+        bundle::create(&path, branch, out, self.bundle_max_bytes).await
+    }
+
+    async fn read_bundle(
+        &self,
+        slug: &str,
+        dir: &str,
+        bundle: &Path,
+    ) -> Result<String, WorktreeGitError> {
+        let path = self.checkout(slug, dir).await?;
+        bundle::read(&path, bundle, self.bundle_max_bytes).await
+    }
+
+    async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError> {
+        check_sha(sha)?;
+        let path = self.checkout(slug, dir).await?;
+        bundle::fast_forward(&path, sha).await
     }
 
     async fn remove(&self, slug: Option<&str>, dir: &str) -> Result<bool, WorktreeGitError> {

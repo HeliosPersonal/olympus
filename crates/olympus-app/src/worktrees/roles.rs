@@ -1,6 +1,9 @@
 //! One worktree and one owned branch for the Developer and the QA role of a run.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use olympus_domain::{
     domain::actor::Actor,
@@ -47,6 +50,14 @@ pub struct HeadRecord {
     pub recorded: bool,
 }
 
+/// A head that came in through a bundle and is now checked out and recorded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedHead {
+    pub head_sha: String,
+    pub changed: Vec<ChangedPath>,
+    pub mirror_dir: PathBuf,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum WorktreeError {
     #[error("the role {} has no worktree", .0.as_str())]
@@ -87,6 +98,7 @@ pub struct RoleWorktrees {
 /// The stored branch of a role whose worktree has it checked out.
 struct OwnedCheckout {
     slug: String,
+    dir: String,
     row: RoleBranchRow,
     head_sha: String,
 }
@@ -202,6 +214,44 @@ impl RoleWorktrees {
             .await
     }
 
+    /// Bundles the role branch at its current commit for an agent Job.
+    pub async fn create_bundle(&self, wt: &RoleWorktree, out: &Path) -> Result<u64, WorktreeError> {
+        let owned = self.owned(wt).await?;
+        Ok(self
+            .git
+            .create_bundle(&owned.slug, &owned.dir, &owned.row.branch, out)
+            .await?)
+    }
+
+    /// Moves the role branch to the head of a bundle from an agent Job. A bundle that fails a
+    /// check moves no branch and records nothing.
+    pub async fn import_bundle(
+        &self,
+        actor: &Actor,
+        wt: &RoleWorktree,
+        bundle: &Path,
+        rules: &ScopeRules,
+    ) -> Result<ImportedHead, WorktreeError> {
+        let owned = self.owned(wt).await?;
+        let head_sha = self
+            .git
+            .read_bundle(&owned.slug, &owned.dir, bundle)
+            .await?;
+        let changed = self
+            .check_head(&owned.slug, &owned.row, &head_sha, rules)
+            .await?;
+        self.git
+            .fast_forward(&owned.slug, &owned.dir, &head_sha)
+            .await?;
+        self.store_head(actor, &owned.row, head_sha.clone(), changed.len())
+            .await?;
+        Ok(ImportedHead {
+            head_sha,
+            changed,
+            mirror_dir: self.git.mirror_dir(&owned.slug),
+        })
+    }
+
     /// Removes the worktree directory. The branch stays in the mirror as evidence.
     pub async fn remove(&self, wt: &RoleWorktree) -> Result<(), WorktreeError> {
         let dir = dir_name(wt.run_id, wt.role)?;
@@ -297,6 +347,7 @@ impl RoleWorktrees {
             {
                 Ok(OwnedCheckout {
                     slug: facts.project_slug,
+                    dir,
                     row,
                     head_sha,
                 })

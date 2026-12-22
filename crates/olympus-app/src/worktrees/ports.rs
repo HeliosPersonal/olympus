@@ -1,6 +1,6 @@
 //! Storage and `git` ports of the role worktrees.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use olympus_domain::{
@@ -171,6 +171,25 @@ pub trait WorktreeRepository: Send + Sync {
         base: &str,
         head: &str,
     ) -> Result<Vec<ChangedPath>, WorktreeGitError>;
+
+    /// Writes `HEAD` and the role branch of the worktree to `out` and returns its size.
+    async fn create_bundle(
+        &self,
+        slug: &str,
+        dir: &str,
+        branch: &str,
+        out: &Path,
+    ) -> Result<u64, WorktreeGitError>;
+
+    /// Adds the objects of a bundle and returns its `HEAD`. Moves no ref.
+    async fn read_bundle(
+        &self,
+        slug: &str,
+        dir: &str,
+        bundle: &Path,
+    ) -> Result<String, WorktreeGitError>;
+
+    async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError>;
 
     /// Returns whether something was removed.
     async fn remove(&self, slug: Option<&str>, dir: &str) -> Result<bool, WorktreeGitError>;
