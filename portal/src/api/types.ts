@@ -62,6 +62,7 @@ export type TaskReadView = {
   queue_position: number | null;
   created_at: string;
   updated_at: string;
+  cost_usd_micros?: number | null;
 };
 
 export type RunView = {
@@ -151,4 +152,49 @@ export type RunDetail = { run: RunView; steps: StepView[] };
 
 export type ApiErrorBody = {
   error: { code: string; message: string; current_revision?: number; reauth_url?: string };
+};
+
+export type NodeStateName =
+  | "pending"
+  | "ready"
+  | "running"
+  | "waiting"
+  | "succeeded"
+  | "failed"
+  | "rejected"
+  | "blocked"
+  | "cancelled";
+
+export type GraphNodeDef = { key: string; kind: string; title: string; role: string | null };
+
+export type GraphEdgeDef = { from: string; to: string; kind: "next" | "rework"; max_iterations: number | null };
+
+export type GraphDef = { schema_version: number; nodes: GraphNodeDef[]; edges: GraphEdgeDef[] };
+
+export type GraphNodeState = {
+  node_key: string;
+  state: NodeStateName;
+  iteration: number;
+  attempt_count: number;
+  is_active: boolean;
+  iterations: { iteration: number; step_id: string; status: string }[];
+  rework: { max_iterations: number; used: number } | null;
+  join: { required: number; succeeded: number } | null;
+};
+
+export type PullRequestCost = { number: number; url: string; usd_micros: number };
+
+export type RunGraph = {
+  run: {
+    id: string;
+    status: RunStatusName;
+    status_reason: string | null;
+    workflow_key: string;
+    workflow_revision: number;
+    semantics_version: number;
+    updated_at: string;
+  };
+  graph: GraphDef;
+  nodes: GraphNodeState[];
+  cost: { task_usd_micros: number | null; run_usd_micros: number | null; pull_requests: PullRequestCost[] };
 };

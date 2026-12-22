@@ -15,19 +15,14 @@ import {
   type TaskReadView,
 } from "../api/types.ts";
 import { tr } from "./i18n.js";
-import { RunAction, canRerun, useRunActions } from "./run-actions.tsx";
+import { useRunActions } from "./run-actions.tsx";
+import { RunPanel } from "./run-panel.tsx";
 import { TaskIntake } from "./task-intake.tsx";
 import "../styles/poc-run.css";
 
 type Phase = "loading" | "unauthenticated" | "denied" | "error" | "ready";
 
 const LOGIN = "/api/v1/auth/login?return_to=%2F%23poc";
-const pad = (n: number) => String(n).padStart(2, "0");
-const clock = (ms: number) => {
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-};
-
 function hashProject(): string | null {
   const [page, id] = location.hash.slice(1).split("/");
   return page === "poc" && id ? id : null;
@@ -349,93 +344,22 @@ export function PocRun() {
           </div>
         )}
         {task && runId && (
-          <div className="poc-panel">
-            {banner && (
-              <div role="alert">
-                {tr("Run blocked", "Запуск заблоковано")}: {banner.reason}
-              </div>
-            )}
-            {failures > 0 && <div role="status">{tr("Reconnecting to Olympus core…", "Перепідключення до Olympus core…")}</div>}
-            {actions.error && <div role="alert">{actions.error}</div>}
-            {projectId && (status === "running" || status === "blocked") && (
-              <div className="poc-row">
-                <RunAction
-                  label={tr("Cancel run", "Скасувати запуск")}
-                  observer={observer}
-                  onPress={() =>
-                    void actions.act(() => client.cancelRun(projectId, runId, "Cancelled from the portal"))
-                  }
-                />
-              </div>
-            )}
-            {stale && lastOkAt !== null && (
-              <p className="poc-muted">
-                {tr("Stale", "Застарілі")} · {tr("last update", "останнє оновлення")} {clock(lastOkAt)}
-              </p>
-            )}
-            {detail && (
-              <>
-                <div className="poc-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{tr("Node", "Вузол")}</th>
-                        <th>{tr("Kind", "Тип")}</th>
-                        <th>{tr("Iteration", "Ітерація")}</th>
-                        <th>{tr("Status", "Статус")}</th>
-                        <th>{tr("Reason", "Причина")}</th>
-                        <th>{tr("Actions", "Дії")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detail.steps.map((s) => (
-                        <tr key={s.id}>
-                          <td>{s.node_key} </td>
-                          <td>{s.node_kind} </td>
-                          <td>{s.iteration} </td>
-                          <td>{s.status} </td>
-                          <td>{s.status_reason ?? "—"}</td>
-                          <td>
-                            {projectId &&
-                              detail.run.id === latestRunId &&
-                              task.state !== "cancelled" &&
-                              canRerun(detail.run, s, detail.steps) && (
-                              <RunAction
-                                label={`${tr("Rerun", "Перезапустити")} ${s.node_key}`}
-                                observer={observer}
-                                onPress={() =>
-                                  void actions.act(() => client.rerunFromStep(projectId, runId, s.node_key))
-                                }
-                              />
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <h3>{tr("Attempts", "Спроби")}</h3>
-                <ul>
-                  {attempts.map((a) => (
-                    <li key={a.id}>
-                      {a.node_key} #{a.attempt_no} {a.status}
-                    </li>
-                  ))}
-                </ul>
-                <h3>{tr("Artifacts", "Артефакти")}</h3>
-                <ul>
-                  {artifacts.map((a) => (
-                    <li key={a.id}>
-                      <a href={client.artifactUrl(a.project_id, a.id)} download>
-                        {a.name}
-                      </a>{" "}
-                      {a.size_bytes} B · {a.sha256.slice(0, 12)}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
+          <RunPanel
+            client={client}
+            projectId={projectId}
+            runId={runId}
+            task={task}
+            latestRunId={latestRunId}
+            detail={detail}
+            attempts={attempts}
+            artifacts={artifacts}
+            failures={failures}
+            lastOkAt={lastOkAt}
+            stale={stale}
+            banner={banner}
+            actions={actions}
+            observer={observer}
+          />
         )}
         {projectId && (
           <TaskIntake

@@ -7,17 +7,61 @@ use axum::{
     extract::{Path, Query, State},
     response::{IntoResponse, Response},
 };
-use olympus_app::tasks::{TaskError, TaskFilter, TaskOrder};
-use olympus_domain::{ids::TaskId, tasks::TaskState};
+use olympus_app::tasks::{TaskError, TaskFilter, TaskOrder, TaskView};
+use olympus_domain::{
+    ids::{ProjectId, TaskId},
+    tasks::TaskState,
+};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{
     error::{invalid, response},
     request::{id, readable},
 };
-use crate::{app::AppState, auth::principal::Principal};
+use crate::{app::AppState, auth::principal::Principal, error::ApiError};
 
 const LIMIT: usize = 100;
+
+/// A task as a read answers it: the board's view and the cost recorded for it.
+#[derive(Serialize)]
+struct Costed {
+    #[serde(flatten)]
+    task: TaskView,
+    cost_usd_micros: Option<u64>,
+}
+
+/// Adds the costs with one read of the cost source.
+async fn costed(
+    state: &AppState,
+    project: ProjectId,
+    tasks: Vec<TaskView>,
+) -> Result<Vec<Costed>, Response> {
+    let ids: Vec<TaskId> = tasks.iter().map(|task| task.id).collect();
+    let costs = state
+        .cost
+        .task_costs(project, &ids)
+        .await
+        .map_err(|failure| {
+            tracing::error!(error = %failure, "cannot read task costs");
+            ApiError::internal().into_response()
+        })?;
+    Ok(tasks
+        .into_iter()
+        .map(|task| Costed {
+            cost_usd_micros: costs.get(&task.id).copied(),
+            task,
+        })
+        .collect())
+}
+
+/// `{"task": …}` with the cost, or `{"task": null}`.
+async fn one(state: &AppState, project: ProjectId, task: Option<TaskView>) -> Response {
+    match costed(state, project, task.into_iter().collect()).await {
+        Ok(tasks) => Json(json!({ "task": tasks.first() })).into_response(),
+        Err(refusal) => refusal,
+    }
+}
 
 fn refused(field: &str) -> Response {
     invalid(field, "invalid value").into_response()
@@ -66,7 +110,10 @@ pub(super) async fn list(
         Err(refusal) => return refusal,
     };
     match state.tasks.list(project, &filter).await {
-        Ok(tasks) => Json(json!({ "tasks": tasks })).into_response(),
+        Ok(tasks) => match costed(&state, project, tasks).await {
+            Ok(tasks) => Json(json!({ "tasks": tasks })).into_response(),
+            Err(refusal) => refusal,
+        },
         Err(error) => response(error),
     }
 }
@@ -81,7 +128,7 @@ pub(super) async fn next(
         Err(refusal) => return refusal,
     };
     match state.tasks.next_ready(project).await {
-        Ok(task) => Json(json!({ "task": task })).into_response(),
+        Ok(task) => one(&state, project, task).await,
         Err(error) => response(error),
     }
 }
@@ -100,7 +147,7 @@ pub(super) async fn get(
         Err(refusal) => return refusal,
     };
     match state.tasks.get(project, task).await {
-        Ok(Some(task)) => Json(json!({ "task": task })).into_response(),
+        Ok(Some(task)) => one(&state, project, Some(task)).await,
         Ok(None) => response(TaskError::TaskNotFound),
         Err(error) => response(error),
     }

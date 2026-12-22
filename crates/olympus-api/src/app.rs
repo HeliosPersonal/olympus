@@ -19,6 +19,7 @@ pub struct AppState {
     pub artifact_catalog: std::sync::Arc<dyn olympus_app::artifacts::ArtifactCatalog>,
     pub attempt_directory: std::sync::Arc<dyn olympus_app::artifacts::AttemptDirectory>,
     pub run_directory: std::sync::Arc<dyn olympus_app::artifacts::RunDirectory>,
+    pub cost: std::sync::Arc<dyn olympus_app::cost::CostSource>,
 }
 
 impl AppState {
@@ -31,6 +32,13 @@ impl AppState {
     ) -> Self {
         self.artifacts = store;
         self.artifact_max_bytes = max_bytes;
+        self
+    }
+
+    /// Installs the source of usage cost.
+    #[must_use]
+    pub fn with_cost(mut self, cost: std::sync::Arc<dyn olympus_app::cost::CostSource>) -> Self {
+        self.cost = cost;
         self
     }
 }

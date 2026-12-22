@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Inventory Constant Learning production bindings and alternate release paths](t1.md) | `olympus` | `metadata-only` | todo | |
+| T1 | [Inventory Constant Learning production bindings and alternate release paths](t1.md) | `olympus` | `metadata-only` | done | [olympus#108](https://github.com/HeliosPersonal/olympus/pull/108): production inventory and denial matrix published at pinned revisions; the owner ruled that entry points E12 to E18 must be closed (E15 and E18 by T13, the rest by T14); live cluster and GitHub claims remain `needs scoped authority evidence`. |
 | T2 | [Separate candidate build from production on Constant Learning CI](t2.md) | `constant-learning` | `fixture-only` | todo | |
 | T3 | [Smoke-test the exact built image in a disposable fixture](t3.md) | `constant-learning` | `fixture-only` | todo | |
 | T4 | [Attach authenticated CI and QA evidence to the release candidate](t4.md) | `olympus` | `fixture-only` | todo | |

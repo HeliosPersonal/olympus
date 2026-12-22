@@ -821,20 +821,41 @@
         "AC-15"
       ],
       "files_hint": [
-        "portal/src/",
-        "portal/tests/run-graph.spec.js",
-        "portal/tests/run-graph.test.js",
-        "crates/olympus-api/src/runs/",
-        "crates/olympus-api/src/lib.rs",
+        "crates/olympus-domain/src/workflow/run_view.rs",
+        "crates/olympus-domain/src/workflow/mod.rs",
+        "crates/olympus-domain/tests/run_view.rs",
+        "crates/olympus-app/src/run_graph.rs",
+        "crates/olympus-app/src/cost.rs",
+        "crates/olympus-app/src/reads.rs",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-postgres/src/reads.rs",
+        "crates/olympus-api/src/run_graph.rs",
+        "crates/olympus-api/src/fixture_cost.rs",
+        "crates/olympus-api/src/main.rs",
         "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
         "crates/olympus-api/src/routes/mod.rs",
-        "crates/olympus-api/src/tasks/",
-        "crates/olympus-api/examples/poc_fixture.rs",
+        "crates/olympus-api/src/tasks/read.rs",
         "crates/olympus-api/Cargo.toml",
         "crates/olympus-api/tests/run_graph.rs",
-        "tests/fixtures/rust-api/"
+        "crates/olympus-api/tests/run_graph/",
+        "portal/src/api/client.ts",
+        "portal/src/api/types.ts",
+        "portal/src/api/graph.ts",
+        "portal/src/ui/run-graph.tsx",
+        "portal/src/ui/run-node-detail.tsx",
+        "portal/src/ui/run-panel.tsx",
+        "portal/src/ui/poc-run.tsx",
+        "portal/src/ui/task-intake.tsx",
+        "portal/src/main.jsx",
+        "portal/src/styles/run-graph.css",
+        "portal/tests/run-graph.spec.js",
+        "portal/tests/run-graph.test.js",
+        "portal/tests/rust-client.test.js",
+        "tests/fixtures/rust-api/launch.mjs"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t15.md",
       "dod": "Run the run-graph Playwright specification for live transitions, a rework loop, a join, reduced motion and keyboard navigation. Record actual evidence and close after independent review.",
       "agents": [
@@ -860,7 +881,7 @@
         "PA-08",
         "ARCH-33"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }

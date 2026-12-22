@@ -1,0 +1,102 @@
+.run-graph {
+  grid-template-columns: minmax(0, 1fr);
+}
+.run-graph > a {
+  justify-self: start;
+  text-decoration: underline;
+}
+.run-graph p {
+  margin: 0;
+}
+.run-graph-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+}
+.run-graph-canvas {
+  position: relative;
+}
+.run-graph-canvas svg {
+  display: block;
+}
+.run-graph-canvas path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.run-graph-canvas .run-edge-rework {
+  stroke-dasharray: 6 4;
+}
+.run-graph-canvas text {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.run-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 6px 10px;
+  text-align: left;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  transition: none;
+}
+.run-node strong,
+.run-node span {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  line-height: 18px;
+}
+.run-node .run-node-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.run-node[aria-current="step"] {
+  border: 2px solid var(--purple);
+  animation: run-node-pulse 1.6s ease-in-out infinite;
+}
+.run-node-active {
+  color: var(--purple);
+}
+/* The shell styles every `aside` as its navigation sidebar; the detail panel stays in the page. */
+.shell .run-graph aside.run-detail {
+  position: static;
+  display: block;
+  width: auto;
+  padding: 14px;
+  overflow: visible;
+  z-index: auto;
+}
+.run-detail p {
+  margin: 4px 0 0;
+}
+.poc-run .run-graph-live:empty {
+  border: 0;
+  padding: 0;
+}
+@keyframes run-node-pulse {
+  50% {
+    border-color: var(--line);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-node[aria-current="step"] {
+    animation: none;
+  }
+}
+.shell[data-motion="reduced"] .run-node[aria-current="step"] {
+  animation: none;
+}

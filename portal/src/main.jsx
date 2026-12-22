@@ -15,6 +15,7 @@ import {
   TaskForm,
 } from "./ui/panels.jsx";
 import { PocRun } from "./ui/poc-run.tsx";
+import { RunGraphPage } from "./ui/run-graph.tsx";
 import { Cluster, Environments, Monitoring, Provision } from "./ui/operations.jsx";
 import { environmentsFor } from "./operations/operations-data.js";
 import React, { useEffect, useState, useRef } from "react";
@@ -1198,7 +1199,16 @@ function App() {
               }
             />
           )}
-          {page === "poc" && <PocRun />}
+          {page === "poc" &&
+            (eventId === "run" ? (
+              <RunGraphPage
+                key={route.split("/")[3]}
+                projectId={scopeId}
+                runId={route.split("/")[3]}
+              />
+            ) : (
+              <PocRun />
+            ))}
           {page === "metrics" && <Metrics tasks={tasks} cards={cards} />}
           {page === "env" && (
             <Environments

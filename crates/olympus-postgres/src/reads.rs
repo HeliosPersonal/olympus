@@ -1,10 +1,16 @@
 //! PostgreSQL adapter of the portal read models.
 
 use async_trait::async_trait;
-use olympus_app::reads::{PortalReads, ProjectScope, ReadError};
-use olympus_domain::ids::{ProjectId, RunId};
+use olympus_app::{
+    reads::{PortalReads, ProjectScope, ReadError},
+    run_graph::{RunHeader, RunSnapshot},
+};
+use olympus_domain::{
+    ids::{ProjectId, RunId, StepId, TaskId},
+    workflow::run_view::StepRecord,
+};
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{PgPool, Row, postgres::PgRow};
 
 /// Implements [`PortalReads`] on one pool.
 pub struct PgPortalReads {
@@ -70,4 +76,76 @@ impl PortalReads for PgPortalReads {
         .await
         .map_err(ReadError::new)
     }
+
+    async fn run_snapshot(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<RunSnapshot>, ReadError> {
+        // One snapshot, so the run status and the step statuses belong to the same moment.
+        let mut tx = self.pool.begin().await.map_err(ReadError::new)?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(&mut *tx)
+            .await
+            .map_err(ReadError::new)?;
+        let Some(row) = sqlx::query("SELECT r.id,r.task_id,r.status::text AS status,r.status_reason,w.workflow_key,w.revision,r.semantics_version,r.updated_at,w.graph FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 AND r.project_id=$2")
+            .bind(run.as_uuid())
+            .bind(project.as_uuid())
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(ReadError::new)?
+        else {
+            return Ok(None);
+        };
+        let steps = sqlx::query("SELECT id,node_key,iteration,status::text AS status,attempt_count FROM step WHERE run_id=$1 AND project_id=$2 ORDER BY node_key,iteration")
+            .bind(run.as_uuid())
+            .bind(project.as_uuid())
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(ReadError::new)?;
+        tx.commit().await.map_err(ReadError::new)?;
+        let graph: Value = row.try_get("graph").map_err(ReadError::new)?;
+        Ok(Some(RunSnapshot {
+            run: run_header(&row).map_err(ReadError::new)?,
+            graph: serde_json::from_value(graph).map_err(ReadError::new)?,
+            steps: steps
+                .iter()
+                .map(step_record)
+                .collect::<Result<_, _>>()
+                .map_err(ReadError::new)?,
+        }))
+    }
+}
+
+fn status<T>(row: &PgRow) -> Result<T, sqlx::Error>
+where
+    T: std::str::FromStr,
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
+    row.try_get::<String, _>("status")?
+        .parse()
+        .map_err(|error: T::Err| sqlx::Error::Decode(Box::new(error)))
+}
+
+fn run_header(row: &PgRow) -> Result<RunHeader, sqlx::Error> {
+    Ok(RunHeader {
+        id: RunId::from_uuid(row.try_get("id")?),
+        task_id: TaskId::from_uuid(row.try_get("task_id")?),
+        status: status(row)?,
+        status_reason: row.try_get("status_reason")?,
+        workflow_key: row.try_get("workflow_key")?,
+        workflow_revision: row.try_get("revision")?,
+        semantics_version: row.try_get("semantics_version")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+fn step_record(row: &PgRow) -> Result<StepRecord, sqlx::Error> {
+    Ok(StepRecord {
+        step_id: StepId::from_uuid(row.try_get("id")?),
+        node_key: row.try_get("node_key")?,
+        iteration: row.try_get("iteration")?,
+        status: status(row)?,
+        attempt_count: row.try_get("attempt_count")?,
+    })
 }

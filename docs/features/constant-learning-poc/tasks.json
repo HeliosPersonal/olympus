@@ -10,9 +10,12 @@
         "AC-01"
       ],
       "files_hint": [
-        "docs/features/constant-learning-poc/evidence/"
+        "docs/features/constant-learning-poc/evidence/",
+        "docs/features/constant-learning-poc/tasks/t1.md",
+        "docs/features/constant-learning-poc/tasks.json",
+        "docs/features/constant-learning-poc/tasks/tracker.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t1.md",
       "dod": "Run a read-only route inventory. Turn the discovered legacy and alternate paths into a denial matrix that covers push, dispatch, retry, stale approvals and neighboring workloads. Record actual evidence and close after independent review.",
       "agents": [
@@ -31,7 +34,7 @@
         "PR-07",
         "ARCH-13"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",

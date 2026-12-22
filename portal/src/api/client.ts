@@ -6,6 +6,7 @@ import type {
   RerunResult,
   RunCancelResult,
   RunDetail,
+  RunGraph,
   SessionState,
   StartRunBody,
   StartRunResult,
@@ -51,6 +52,11 @@ export type OlympusClient = {
   getTask(projectId: string, taskId: string): Promise<TaskReadView>;
   startRun(projectId: string, body: StartRunBody, idempotencyKey: string): Promise<StartRunResult>;
   getRun(projectId: string, runId: string): Promise<RunDetail>;
+  getRunGraph(
+    projectId: string,
+    runId: string,
+    etag?: string,
+  ): Promise<{ status: 200; body: RunGraph; etag: string } | { status: 304 }>;
   listAttempts(projectId: string, runId: string): Promise<AttemptView[]>;
   listArtifacts(projectId: string, runId: string): Promise<ArtifactView[]>;
   artifactUrl(projectId: string, artifactId: string): string;
@@ -72,7 +78,21 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
   const timeoutMs = opts.timeoutMs ?? 5000;
   let csrf: string | null = null;
 
-  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  async function json<T>(response: Response): Promise<T> {
+    if (response.status === 204) return undefined as T;
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new ApiUnreachable("unreadable response body");
+    }
+  }
+
+  // `read` turns a 2xx answer, and a 304 to a conditional request, into the result.
+  async function request<T>(
+    path: string,
+    init: RequestInit = {},
+    read: (response: Response) => Promise<T> = json,
+  ): Promise<T> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
@@ -93,13 +113,8 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
         } catch (err) {
           throw new ApiUnreachable(err instanceof Error ? err.message : "network failure");
         }
-        if (response.ok) {
-          if (response.status === 204) return undefined as T;
-          try {
-            return (await response.json()) as T;
-          } catch {
-            throw new ApiUnreachable("unreadable response body");
-          }
+        if (response.ok || (response.status === 304 && new Headers(init.headers).has("If-None-Match"))) {
+          return read(response);
         }
         let body: Partial<ApiErrorBody> | null = null;
         try {
@@ -179,6 +194,20 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
     },
     getRun(projectId, runId) {
       return request<RunDetail>(`${project(projectId)}/runs/${enc(runId)}`);
+    },
+    getRunGraph(projectId, runId, etag) {
+      return request(
+        `${project(projectId)}/runs/${enc(runId)}/graph`,
+        etag ? { headers: { "If-None-Match": etag } } : {},
+        async (response) => {
+          if (response.status === 304) return { status: 304 as const };
+          return {
+            status: 200 as const,
+            body: await json<RunGraph>(response),
+            etag: response.headers.get("ETag") ?? "",
+          };
+        },
+      );
     },
     async listAttempts(projectId, runId) {
       return (await request<{ attempts: AttemptView[] }>(`${project(projectId)}/runs/${enc(runId)}/attempts`)).attempts;
