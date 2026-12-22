@@ -123,7 +123,9 @@ export function PocRun() {
           return found.some((t) => t.id === wanted) ? wanted : (found[0]?.id ?? null);
         });
       } catch (err) {
-        if (alive.current) fail(err);
+        // The list on the screen stays when the API cannot answer; only lost access replaces it.
+        const outcome = classify(err);
+        if (alive.current && (outcome === "unauthenticated" || outcome === "denied")) fail(err);
       }
     },
     [client, fail],
@@ -141,22 +143,21 @@ export function PocRun() {
   }, [latestRunId, taskId]);
 
   const status = detail?.run.status ?? null;
-  // Bumped after a run action, so an earlier poll cannot overwrite what the action changed.
+  // Bumped after a run action: the run is read at once, also when polling had stopped, and an
+  // earlier poll cannot overwrite what the action changed.
   const [pollEpoch, setPollEpoch] = useState(0);
-  const readRun = useCallback(
-    (project: string, run: string) =>
-      Promise.all([client.getRun(project, run), client.listAttempts(project, run), client.listArtifacts(project, run)]),
-    [client],
-  );
   useEffect(() => {
     if (!projectId || !runId) return;
-    if (status !== null && !shouldPoll(status)) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let misses = 0;
     const poll = async () => {
       try {
-        const [d, a, f] = await readRun(projectId, runId);
+        const [d, a, f] = await Promise.all([
+          client.getRun(projectId, runId),
+          client.listAttempts(projectId, runId),
+          client.listArtifacts(projectId, runId),
+        ]);
         if (stopped) return;
         misses = 0;
         setDetail(d);
@@ -179,7 +180,7 @@ export function PocRun() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [readRun, projectId, runId, status === null || shouldPoll(status), pollEpoch, fail]);
+  }, [client, projectId, runId, pollEpoch, fail]);
 
   useEffect(() => {
     if (lastOkAt === null) return;
@@ -190,18 +191,9 @@ export function PocRun() {
   const observer = session?.state === "member" && session.member.role === "observer";
 
   async function reloadRun() {
-    if (!projectId || !runId) return;
-    const [[d, a, f]] = await Promise.all([readRun(projectId, runId), refreshTasks(projectId)]);
-    if (!alive.current || currentRun.current !== runId) return;
-    setDetail(d);
-    setAttempts(a);
-    setArtifacts(f);
-    setFailures(0);
-    setLastOkAt(Date.now());
     setPollEpoch((epoch) => epoch + 1);
+    if (projectId) await refreshTasks(projectId);
   }
-  const currentRun = useRef<string | null>(null);
-  currentRun.current = runId;
   const actions = useRunActions(runId, observer, reloadRun);
   // The polled run is newer than the task list's copy of it.
   const latestStatus = detail && detail.run.id === latestRunId ? detail.run.status : task?.latest_run?.status;
@@ -398,7 +390,10 @@ export function PocRun() {
                           <td>{s.status} </td>
                           <td>{s.status_reason ?? "—"}</td>
                           <td>
-                            {projectId && detail.run.id === latestRunId && canRerun(detail.run, s, detail.steps) && (
+                            {projectId &&
+                              detail.run.id === latestRunId &&
+                              task.state !== "cancelled" &&
+                              canRerun(detail.run, s, detail.steps) && (
                               <RunAction
                                 label={`${tr("Rerun", "Перезапустити")} ${s.node_key}`}
                                 observer={observer}

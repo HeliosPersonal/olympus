@@ -23,7 +23,10 @@ export function canRerun(run: RunView, step: StepView, steps: StepView[]): boole
   );
 }
 
-/** One run action at a time; `settled` reads the screen again after an accepted one. */
+/**
+ * One run action at a time. `settled` reads the screen again after every answer: a refused or lost
+ * call may still have changed the run.
+ */
 export function useRunActions(runId: string | null, observer: boolean, settled: () => Promise<void>) {
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -35,9 +38,11 @@ export function useRunActions(runId: string | null, observer: boolean, settled: 
     setError(null);
     try {
       await call();
-      await settled();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : tr("Olympus core error", "Помилка Olympus core"));
+    }
+    try {
+      await settled();
     } finally {
       inFlight.current = false;
     }

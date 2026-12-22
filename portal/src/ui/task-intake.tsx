@@ -25,14 +25,18 @@ const message = (err: unknown) =>
 
 type RowProps = {
   task: TaskReadView;
-  locked: boolean;
+  observer: boolean;
+  busy: boolean;
   onQueue: (priority: number) => void;
   onStart: () => void;
   onCancel: () => void;
 };
 
-function TaskRow({ task, locked, onQueue, onStart, onCancel }: RowProps) {
+function TaskRow({ task, observer, busy, onQueue, onStart, onCancel }: RowProps) {
   const [priority, setPriority] = useState(task.priority);
+  useEffect(() => setPriority(task.priority), [task.priority]);
+  // A disabled control drops the focus, so a call in flight only marks the controls.
+  const pending = busy ? "true" : undefined;
   const queueable = task.state === "draft" || task.state === "backlog";
   const cancellable = task.state !== "cancelled" && !LIVE.has(task.latest_run?.status ?? "");
   return (
@@ -48,7 +52,8 @@ function TaskRow({ task, locked, onQueue, onStart, onCancel }: RowProps) {
             <select
               aria-label={`${tr("Priority", "Пріоритет")} ${task.task_key}`}
               value={priority}
-              disabled={locked}
+              disabled={observer}
+              aria-disabled={pending}
               onChange={(e) => setPriority(Number(e.target.value))}
             >
               {[1, 2, 3, 4, 5].map((value) => (
@@ -57,18 +62,18 @@ function TaskRow({ task, locked, onQueue, onStart, onCancel }: RowProps) {
                 </option>
               ))}
             </select>
-            <Button className="btn" isDisabled={locked} onPress={() => onQueue(priority)}>
+            <Button className="btn" isDisabled={observer} aria-disabled={pending} onPress={() => onQueue(priority)}>
               {tr("Queue", "У чергу")} {task.task_key}
             </Button>
           </>
         )}
         {task.state === "backlog" && (
-          <Button className="btn primary" isDisabled={locked} onPress={onStart}>
+          <Button className="btn primary" isDisabled={observer} aria-disabled={pending} onPress={onStart}>
             {tr("Start", "Почати")} {task.task_key}
           </Button>
         )}
         {cancellable && (
-          <Button className="btn" isDisabled={locked} onPress={onCancel}>
+          <Button className="btn" isDisabled={observer} aria-disabled={pending} onPress={onCancel}>
             {tr("Cancel", "Скасувати")} {task.task_key}
           </Button>
         )}
@@ -120,8 +125,6 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
       stale = true;
     };
   }, [client, projectId, state, q, ...changes]);
-
-  const locked = observer || busy;
 
   async function write(call: () => Promise<string>) {
     if (observer || inFlight.current) return;
@@ -179,7 +182,7 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
           disabled={observer}
           onChange={(e) => setSentence(e.target.value)}
         />
-        <Button type="submit" className="btn primary" isDisabled={locked}>
+        <Button type="submit" className="btn primary" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
           {tr("Create draft", "Створити чернетку")}
         </Button>
       </form>
@@ -211,9 +214,10 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
       <ul aria-label={tr("Backlog", "Беклог")}>
         {tasks.map((task) => (
           <TaskRow
-            key={`${task.id}:${task.priority}`}
+            key={task.id}
             task={task}
-            locked={locked}
+            observer={observer}
+            busy={busy}
             onQueue={(priority) =>
               void write(async () => (await client.queueTask(projectId, task.id, { priority })).id)
             }
