@@ -1,5 +1,6 @@
 pub mod artifact_migration;
 mod execution;
+pub mod identity;
 pub mod storage;
 pub mod workflow;
 
@@ -15,6 +16,7 @@ pub(crate) mod ids {
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 pub use execution::PgExecution;
+pub use identity::PgIdentity;
 use olympus_app::artifacts::{
     ArtifactCatalog, ArtifactView, AttemptDirectory, AttemptRecord, CatalogError, NewArtifact,
     RunDirectory, store::StoredObject,

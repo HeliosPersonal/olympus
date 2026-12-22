@@ -28,6 +28,7 @@ sqlx = { workspace = true }
 axum = { workspace = true }
 olympus-core = { path = "../olympus-core" }
 olympus-app = { path = "../olympus-app" }
+olympus-domain = { path = "../olympus-domain" }
 olympus-postgres = { path = "../olympus-postgres" }
 olympus-blobstore = { path = "../olympus-blobstore" }
 serde_json = { workspace = true }

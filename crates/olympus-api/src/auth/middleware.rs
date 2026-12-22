@@ -13,7 +13,6 @@ use axum::{
     response::Response,
 };
 use sha2::{Digest, Sha256};
-use sqlx::Row;
 use subtle::ConstantTimeEq;
 pub async fn resolve(
     State((state, config)): State<(AppState, AuthConfig)>,
@@ -38,10 +37,12 @@ pub async fn resolve(
                 });
             if let Some(cookie) = cookie {
                 let hash = Sha256::digest(cookie.as_bytes()).to_vec();
-                let valid:Result<bool,_>=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM session s JOIN member m ON m.id=s.member_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>$2 AND m.status='active')").bind(hash).bind(state.clock.now()).fetch_one(&state.pool).await;
-                match valid {
-                    Ok(true) => return error(StatusCode::FORBIDDEN, "machine_credential_required"),
-                    Ok(false) => {}
+                match state.identity.session(&hash, state.clock.now()).await {
+                    Ok(session) => {
+                        if session.is_some_and(|s| s.member.is_some_and(|m| m.active)) {
+                            return error(StatusCode::FORBIDDEN, "machine_credential_required");
+                        }
+                    }
                     Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
                 }
             }
@@ -68,20 +69,16 @@ pub async fn resolve(
         return error(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
     let hash = Sha256::digest(value.as_bytes()).to_vec();
-    let result=sqlx::query("SELECT s.id,s.auth_time,s.csrf_token,m.id AS member_id,m.role::text AS role FROM session s LEFT JOIN member m ON m.id=s.member_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>$2 AND (m.status='active' OR s.member_id IS NULL)").bind(hash).bind(state.clock.now()).fetch_optional(&state.pool).await;
-    let row = match result {
-        Ok(Some(row)) => row,
+    let session = match state.identity.session(&hash, state.clock.now()).await {
+        Ok(Some(session)) => session,
         Ok(None) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     };
-    if row
-        .try_get::<Option<uuid::Uuid>, _>("member_id")
-        .ok()
-        .flatten()
-        .is_none()
-    {
-        return error(StatusCode::FORBIDDEN, "no_membership");
-    }
+    let member = match session.member {
+        Some(member) if member.active => member,
+        Some(_) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
+        None => return error(StatusCode::FORBIDDEN, "no_membership"),
+    };
     if request.method() != Method::GET && request.method() != Method::HEAD {
         let origin = config.public_origin.as_deref().is_some_and(|origin| {
             Some(origin)
@@ -90,46 +87,29 @@ pub async fn resolve(
                     .get("origin")
                     .and_then(|v| v.to_str().ok())
         });
-        let csrf: String = row.get("csrf_token");
         let valid = request
             .headers()
             .get("x-csrf-token")
             .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| bool::from(csrf.as_bytes().ct_eq(v.as_bytes())));
+            .is_some_and(|v| bool::from(session.csrf_token.as_bytes().ct_eq(v.as_bytes())));
         if !origin || !valid {
             return error(StatusCode::FORBIDDEN, "csrf_failed");
         }
     }
-    let member_id = olympus_core::ids::MemberId::from_uuid(row.get("member_id"));
-    let role: String = row.get("role");
-    let role = if role == "owner" {
-        MemberRole::Owner
-    } else {
-        MemberRole::Observer
-    };
-    let project_ids = if role == MemberRole::Observer {
-        match sqlx::query_scalar(
-            "SELECT project_id FROM project_grant WHERE member_id=$1 AND revoked_at IS NULL",
-        )
-        .bind(member_id.as_uuid())
-        .fetch_all(&state.pool)
-        .await
-        {
-            Ok(ids) => ids
-                .into_iter()
-                .map(olympus_core::ids::ProjectId::from_uuid)
-                .collect(),
+    let project_ids = if member.role == MemberRole::Observer {
+        match state.identity.project_grants(member.id).await {
+            Ok(ids) => ids,
             Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
         }
     } else {
         vec![]
     };
     let principal = Principal::Human(HumanPrincipal {
-        member_id,
-        role,
+        member_id: member.id,
+        role: member.role,
         project_ids,
-        session_id: row.get("id"),
-        auth_time: row.get("auth_time"),
+        session_id: session.id,
+        auth_time: session.auth_time,
     });
     request.extensions_mut().insert(principal.actor());
     request.extensions_mut().insert(principal);

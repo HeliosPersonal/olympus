@@ -803,7 +803,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/rust-architecture/tasks/t15.md",
       "dod": "The Verification commands pass with unchanged assertions, the named baseline entries are gone, and an independent review is recorded.",
       "agents": [

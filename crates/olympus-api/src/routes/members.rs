@@ -1,4 +1,8 @@
-use crate::{app::AppState, auth::config::AuthConfig, error::error};
+use crate::{
+    app::AppState,
+    auth::{config::AuthConfig, principal::MemberRole},
+    error::error,
+};
 use axum::{
     Json,
     extract::{Path, State},
@@ -30,9 +34,17 @@ async fn owner(
         })
         .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))?;
     let hash = Sha256::digest(value.as_bytes()).to_vec();
-    let row: Option<(uuid::Uuid,String,String)> = sqlx::query_as("SELECT m.id,m.role::text,s.csrf_token FROM session s JOIN member m ON m.id=s.member_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>$2 AND m.status='active'").bind(hash).bind(state.clock.now()).fetch_optional(&state.pool).await.map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error"))?;
-    let (id, role, csrf) = row.ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))?;
-    let id = MemberId::from_uuid(id);
+    let session = state
+        .identity
+        .session(&hash, state.clock.now())
+        .await
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"))?;
+    let (member, csrf) = session
+        .and_then(|s| {
+            let member = s.member.filter(|m| m.active)?;
+            Some((member, s.csrf_token))
+        })
+        .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))?;
     let origin_ok = config
         .and_then(|c| c.public_origin.as_deref())
         .is_some_and(|origin| Some(origin) == headers.get("origin").and_then(|v| v.to_str().ok()));
@@ -43,10 +55,10 @@ async fn owner(
     if !origin_ok || !csrf_ok {
         return Err(error(StatusCode::FORBIDDEN, "csrf_failed"));
     }
-    if role != "owner" {
+    if member.role != MemberRole::Owner {
         return Err(error(StatusCode::FORBIDDEN, "forbidden"));
     }
-    Ok(id)
+    Ok(member.id)
 }
 #[derive(Deserialize)]
 pub struct CreateMember {

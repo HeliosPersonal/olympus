@@ -6,4 +6,3 @@ pub mod limits;
 pub mod machine;
 pub mod middleware;
 pub mod principal;
-pub mod session;

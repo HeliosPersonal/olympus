@@ -21,3 +21,6 @@ thiserror.workspace = true
 serde.workspace = true
 sha2.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+olympus-testkit = { path = "../olympus-testkit" }
