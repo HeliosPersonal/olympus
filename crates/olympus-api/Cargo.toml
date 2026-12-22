@@ -8,6 +8,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Fake cost figures for the portal fixture; never part of a release build.
+fixture = []
+
 [dependencies]
 async-trait = { workspace = true }
 futures = { workspace = true }
