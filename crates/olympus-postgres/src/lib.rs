@@ -3,6 +3,7 @@ mod capacity;
 mod execution;
 pub mod identity;
 mod members;
+mod projects;
 mod reads;
 mod runs;
 pub mod storage;
@@ -33,6 +34,7 @@ use olympus_domain::{
     artifacts::key::StorageKey,
     ids::{ArtifactId, AttemptId, ProjectId, RunId, StepId},
 };
+pub use projects::PgProjectRegistry;
 pub use reads::PgPortalReads;
 pub use runs::PgRunCommands;
 pub use sqlx::PgPool;
