@@ -12,7 +12,7 @@ workspace = true
 olympus-app = { path = "../olympus-app" }
 olympus-domain = { path = "../olympus-domain" }
 async-trait.workspace = true
-tokio = { workspace = true, features = ["fs", "process", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
 
 [dev-dependencies]
 olympus-postgres = { path = "../olympus-postgres" }

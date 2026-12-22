@@ -11,7 +11,7 @@ use olympus_domain::{
     workflow::{
         role_branch::{branch_name, worktree_dir_name},
         roles::Role,
-        scope::{ChangedPath, ScopeRules, ScopeViolation, check_changes},
+        scope::{ChangedPath, ScopeRules, ScopeViolation},
     },
 };
 use uuid::Uuid;
@@ -21,7 +21,9 @@ use super::ports::{
     RunWorkspaceFacts, WorktreeGitError, WorktreeRepository,
 };
 
-const MAX_CHANGES: usize = 5000;
+mod head;
+
+pub use head::HeadLimits;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleWorktreeSpec {
@@ -82,6 +84,10 @@ pub enum WorktreeError {
     NotDescendant,
     #[error("{0} changed paths, above the limit")]
     TooManyChanges(usize),
+    #[error("the head tree has more than {0} entries")]
+    TooManyTreeEntries(usize),
+    #[error("the added and changed files are larger than {0} bytes")]
+    InflatedTooLarge(u64),
     #[error("the role has no commits")]
     NoCommits,
     #[error(transparent)]
@@ -93,6 +99,7 @@ pub enum WorktreeError {
 pub struct RoleWorktrees {
     roles: Arc<dyn RoleBranches>,
     git: Arc<dyn WorktreeRepository>,
+    limits: HeadLimits,
 }
 
 /// The stored branch of a role whose worktree has it checked out.
@@ -105,7 +112,17 @@ struct OwnedCheckout {
 
 impl RoleWorktrees {
     pub fn new(roles: Arc<dyn RoleBranches>, git: Arc<dyn WorktreeRepository>) -> Self {
-        Self { roles, git }
+        Self {
+            roles,
+            git,
+            limits: HeadLimits::default(),
+        }
+    }
+
+    /// Replaces the limits on the head of a role.
+    pub fn with_head_limits(mut self, limits: HeadLimits) -> Self {
+        self.limits = limits;
+        self
     }
 
     /// Returns the worktree of a role, pinned to the base revision of the run. Never falls back
@@ -145,37 +162,48 @@ impl RoleWorktrees {
             role: spec.role,
             base_sha: spec.base_revision.clone(),
         };
-        match self.git.inspect(slug, &dir).await? {
+        let adopted = match self.git.inspect(slug, &dir).await? {
             DirState::Foreign => return Err(conflict("the directory is not this worktree")),
             DirState::Worktree(checkout) => {
-                if row.is_none() || checkout.branch.as_ref() != Some(&branch) {
+                if checkout.branch.as_ref() != Some(&branch) {
                     return Err(conflict("the worktree does not belong to the role branch"));
                 }
-                self.require_descendant(slug, expected, &checkout.head_sha)
-                    .await?;
-                return Ok(worktree(self.git.path(&dir).await?));
-            }
-            DirState::Absent => {}
-        }
-
-        let path = match self.git.branch_head(slug, &branch).await? {
-            Some(head) => {
                 if row.is_some() {
-                    self.require_descendant(slug, expected, &head).await?;
-                } else if head != spec.base_revision {
-                    return Err(conflict("an unrecorded branch is not at the base"));
+                    self.require_descendant(slug, expected, &checkout.head_sha)
+                        .await?;
+                    return Ok(worktree(self.git.path(&dir).await?));
                 }
-                self.git.add(slug, &dir, &branch, None).await?
-            }
-            None => {
-                // Creating the branch again at the base would drop the recorded head.
-                if *expected != spec.base_revision {
-                    return Err(conflict("the branch with recorded work is gone"));
+                // A creation that stopped before the insert left it.
+                if checkout.head_sha != spec.base_revision {
+                    return Err(conflict("an unrecorded worktree is not at the base"));
                 }
-                self.git
-                    .add(slug, &dir, &branch, Some(&spec.base_revision))
-                    .await?
+                Some(self.git.path(&dir).await?)
             }
+            DirState::Absent => None,
+        };
+        let created = adopted.is_none();
+
+        let path = match adopted {
+            Some(path) => path,
+            None => match self.git.branch_head(slug, &branch).await? {
+                Some(head) => {
+                    if row.is_some() {
+                        self.require_descendant(slug, expected, &head).await?;
+                    } else if head != spec.base_revision {
+                        return Err(conflict("an unrecorded branch is not at the base"));
+                    }
+                    self.git.add(slug, &dir, &branch, None).await?
+                }
+                None => {
+                    // Creating the branch again at the base would drop the recorded head.
+                    if *expected != spec.base_revision {
+                        return Err(conflict("the branch with recorded work is gone"));
+                    }
+                    self.git
+                        .add(slug, &dir, &branch, Some(&spec.base_revision))
+                        .await?
+                }
+            },
         };
 
         if row.is_none() {
@@ -189,7 +217,9 @@ impl RoleWorktrees {
             if let Err(error) = self.roles.insert(actor, new).await {
                 // The insert error is the one to report; a leftover directory without a row
                 // is completed or refused by the next `create`.
-                let _ = self.git.remove(Some(slug), &dir).await;
+                if created {
+                    let _ = self.git.remove(Some(slug), &dir).await;
+                }
                 return Err(match error {
                     BranchLedgerError::BranchTaken => WorktreeError::BranchTaken(branch),
                     error => error.into(),
@@ -354,49 +384,6 @@ impl RoleWorktrees {
             }
             _ => Err(conflict("the worktree does not have the role branch")),
         }
-    }
-
-    /// Checks a commit of the mirror against the role branch and writes nothing.
-    async fn check_head(
-        &self,
-        slug: &str,
-        row: &RoleBranchRow,
-        head_sha: &str,
-        rules: &ScopeRules,
-    ) -> Result<Vec<ChangedPath>, WorktreeError> {
-        if !self.git.is_ancestor(slug, &row.head_sha, head_sha).await? {
-            return Err(WorktreeError::NotDescendant);
-        }
-        if head_sha == row.base_sha {
-            return Err(WorktreeError::NoCommits);
-        }
-        let changed = self.git.changes(slug, &row.base_sha, head_sha).await?;
-        if changed.len() > MAX_CHANGES {
-            return Err(WorktreeError::TooManyChanges(changed.len()));
-        }
-        check_changes(rules, row.role, &changed).map_err(WorktreeError::Scope)?;
-        Ok(changed)
-    }
-
-    async fn store_head(
-        &self,
-        actor: &Actor,
-        row: &RoleBranchRow,
-        head_sha: String,
-        changes: usize,
-    ) -> Result<HeadRecord, WorktreeError> {
-        let files_changed =
-            i32::try_from(changes).map_err(|_| WorktreeError::TooManyChanges(changes))?;
-        let recorded = self
-            .roles
-            .record_head(actor, row, &head_sha, files_changed)
-            .await?;
-        Ok(HeadRecord {
-            role_branch_id: row.id,
-            head_sha,
-            files_changed,
-            recorded,
-        })
     }
 }
 

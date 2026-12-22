@@ -1,35 +1,54 @@
-//! Parses `git diff --name-status -z`.
+//! Reads `git diff --name-status -z`.
 
 use olympus_app::worktrees::ports::WorktreeGitError;
 use olympus_domain::workflow::scope::ChangedPath;
+use tokio::process::Command;
 
-pub(super) fn parse(output: &[u8]) -> Result<Vec<ChangedPath>, WorktreeGitError> {
-    let mut fields = output
-        .split(|byte| *byte == 0)
-        .filter(|field| !field.is_empty());
-    let mut changed = Vec::new();
-    while let Some(status) = fields.next() {
-        let status = status.first().map(|byte| char::from(*byte));
-        let status = status.ok_or_else(malformed)?;
-        let first = text(fields.next())?;
-        // A rename or copy lists the source before the destination.
-        let (path, old_path) = if matches!(status, 'R' | 'C') {
-            (text(fields.next())?, Some(first))
-        } else {
-            (first, None)
-        };
-        changed.push(ChangedPath {
-            status,
-            path,
-            old_path,
-        });
-    }
-    Ok(changed)
+use super::exec::{Exec, Listing};
+
+/// The fields of one entry that have been read so far.
+#[derive(Default)]
+struct Pending {
+    status: Option<char>,
+    source: Option<String>,
 }
 
-fn text(field: Option<&[u8]>) -> Result<String, WorktreeGitError> {
-    String::from_utf8(field.ok_or_else(malformed)?.to_vec())
-        .map_err(|_| WorktreeGitError::Git("a changed path is not UTF-8".to_owned()))
+pub(super) async fn read(
+    exec: &Exec,
+    command: Command,
+) -> Result<Vec<ChangedPath>, WorktreeGitError> {
+    let mut changed = Vec::new();
+    let mut pending = Pending::default();
+    let listing = exec
+        .listing(command, |field| {
+            let Some(status) = pending.status else {
+                let status = field.first().ok_or_else(malformed)?;
+                pending.status = Some(char::from(*status));
+                return Ok(true);
+            };
+            let path = String::from_utf8(field.to_vec())
+                .map_err(|_| WorktreeGitError::Git("a changed path is not UTF-8".to_owned()))?;
+            // A rename or copy lists the source before the destination.
+            if matches!(status, 'R' | 'C') && pending.source.is_none() {
+                pending.source = Some(path);
+                return Ok(true);
+            }
+            changed.push(ChangedPath {
+                status,
+                path,
+                old_path: pending.source.take(),
+            });
+            pending.status = None;
+            Ok(true)
+        })
+        .await?;
+    if listing == Listing::Stopped {
+        return Err(WorktreeGitError::Git("the diff is too large".to_owned()));
+    }
+    if pending.status.is_some() {
+        return Err(malformed());
+    }
+    Ok(changed)
 }
 
 fn malformed() -> WorktreeGitError {

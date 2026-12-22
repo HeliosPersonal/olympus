@@ -20,10 +20,12 @@ use crate::{
 
 const BRANCH_CONSTRAINT: &str = "role_branch_project_id_branch_key";
 
-/// The columns of a [`RoleBranchRow`]; `head_sha` is the last recorded head, else the base.
-const COLUMNS: &str = "b.id,b.project_id,b.run_id,b.role,b.branch,b.base_sha,\
-    COALESCE((SELECT h.head_sha FROM olympus.role_branch_head h WHERE h.role_branch_id=b.id \
-    ORDER BY h.seq DESC LIMIT 1),b.base_sha) AS head_sha";
+/// The last recorded head of the branch `b`, else its base.
+const CURRENT_HEAD: &str = "COALESCE((SELECT h.head_sha FROM olympus.role_branch_head h \
+    WHERE h.role_branch_id=b.id ORDER BY h.seq DESC LIMIT 1),b.base_sha)";
+
+/// The columns of a [`RoleBranchRow`] before `head_sha`.
+const COLUMNS: &str = "b.id,b.project_id,b.run_id,b.role,b.branch,b.base_sha";
 
 pub struct PgRoleBranches {
     pool: PgPool,
@@ -114,7 +116,7 @@ impl RoleBranches for PgRoleBranches {
         role: Role,
     ) -> Result<Option<RoleBranchRow>, BranchLedgerError> {
         sqlx::query(&format!(
-            "SELECT {COLUMNS} FROM olympus.role_branch b \
+            "SELECT {COLUMNS},{CURRENT_HEAD} AS head_sha FROM olympus.role_branch b \
              WHERE b.project_id=$1 AND b.run_id=$2 AND b.role=$3"
         ))
         .bind(project.as_uuid())
@@ -130,7 +132,7 @@ impl RoleBranches for PgRoleBranches {
 
     async fn for_run(&self, run: RunId) -> Result<Vec<(String, RoleBranchRow)>, BranchLedgerError> {
         sqlx::query(&format!(
-            "SELECT p.slug,{COLUMNS} FROM olympus.role_branch b \
+            "SELECT p.slug,{COLUMNS},{CURRENT_HEAD} AS head_sha FROM olympus.role_branch b \
              JOIN olympus.project p ON p.id=b.project_id WHERE b.run_id=$1 ORDER BY b.role"
         ))
         .bind(run.as_uuid())
@@ -177,7 +179,7 @@ impl RoleBranches for PgRoleBranches {
         })?
         .rows_affected();
         let row = sqlx::query(&format!(
-            "SELECT {COLUMNS} FROM olympus.role_branch b WHERE b.run_id=$1 AND b.role=$2"
+            "SELECT {COLUMNS},{CURRENT_HEAD} AS head_sha FROM olympus.role_branch b WHERE b.run_id=$1 AND b.role=$2"
         ))
         .bind(new.run_id.as_uuid())
         .bind(new.role.as_str())
@@ -240,6 +242,26 @@ impl RoleBranches for PgRoleBranches {
         head_sha: &str,
         files_changed: i32,
     ) -> Result<bool, BranchLedgerError> {
+        let mut tx = self.pool.begin().await.map_err(adapter)?;
+        // The application role may not lock rows, so the writers of a branch take this lock.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
+            .bind(format!("role_branch:{}", branch.id))
+            .execute(&mut *tx)
+            .await
+            .map_err(adapter)?;
+        let current: String = sqlx::query_scalar(&format!(
+            "SELECT {CURRENT_HEAD} FROM olympus.role_branch b WHERE b.id=$1"
+        ))
+        .bind(branch.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(adapter)?;
+        if current == head_sha {
+            return Ok(false);
+        }
+        if current != branch.head_sha {
+            return Err(BranchLedgerError::HeadMoved);
+        }
         let inserted = sqlx::query(
             "INSERT INTO olympus.role_branch_head \
              (id,project_id,role_branch_id,head_sha,files_changed,recorded_by,recorded_at) \
@@ -252,10 +274,11 @@ impl RoleBranches for PgRoleBranches {
         .bind(files_changed)
         .bind(actor.as_history_string())
         .bind(self.clock.now())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(adapter)?
         .rows_affected();
+        tx.commit().await.map_err(adapter)?;
         Ok(inserted == 1)
     }
 }

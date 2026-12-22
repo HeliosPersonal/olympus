@@ -16,15 +16,27 @@ impl ScopeRules {
         }
     }
 
+    /// Whether `path` is matched by a rule, or is an ancestor of one: replacing such an entry
+    /// replaces what the rule covers.
     pub fn is_qa_path(&self, path: &str) -> bool {
-        self.qa_paths.iter().any(|rule| {
-            if rule.ends_with('/') {
-                path.starts_with(rule.as_str())
-            } else {
-                path == rule
-            }
-        })
+        self.qa_paths.iter().any(|rule| covers(rule, path))
     }
+
+    /// [`Self::is_qa_path`] as a case-insensitive file system sees it.
+    fn is_qa_path_ignoring_case(&self, path: &str) -> bool {
+        let path = path.to_ascii_lowercase();
+        self.qa_paths
+            .iter()
+            .any(|rule| covers(&rule.to_ascii_lowercase(), &path))
+    }
+}
+
+fn covers(rule: &str, path: &str) -> bool {
+    (rule.ends_with('/') && path.starts_with(rule))
+        || rule.trim_end_matches('/') == path
+        || rule
+            .strip_prefix(path)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// One entry of a diff between two commits.
@@ -45,6 +57,8 @@ pub enum ScopeViolation {
     QaTouchedOutsideScope(String),
     #[error("unsafe path {0:?}")]
     UnsafePath(String),
+    #[error("{0:?} is a symlink or submodule in a QA path")]
+    LinkInQaPath(String),
     #[error("{0:?} is not a declared interface")]
     UndeclaredInterfaceRead(String),
 }
@@ -74,7 +88,7 @@ fn violation(rules: &ScopeRules, role: Role, change: &ChangedPath) -> Option<Sco
     }
     match role {
         Role::Developer => paths
-            .find(|path| rules.is_qa_path(path))
+            .find(|path| rules.is_qa_path_ignoring_case(path))
             .map(|path| ScopeViolation::DeveloperTouchedQaPath(path.to_owned())),
         Role::Qa => paths
             .find(|path| !rules.is_qa_path(path))
@@ -83,6 +97,16 @@ fn violation(rules: &ScopeRules, role: Role, change: &ChangedPath) -> Option<Sco
             Some(ScopeViolation::QaTouchedOutsideScope(change.path.clone()))
         }
     }
+}
+
+/// A symlink or submodule that QA puts in its own paths could stand for files outside them.
+/// `links` are the added or changed ones. The developer may change nothing there anyway.
+pub fn check_links(rules: &ScopeRules, role: Role, links: &[String]) -> Vec<ScopeViolation> {
+    links
+        .iter()
+        .filter(|path| role == Role::Qa && rules.is_qa_path(path))
+        .map(|path| ScopeViolation::LinkInQaPath(path.clone()))
+        .collect()
 }
 
 /// QA may read only the files that the brief declares as interfaces.

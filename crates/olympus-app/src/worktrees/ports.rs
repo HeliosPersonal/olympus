@@ -45,6 +45,8 @@ pub struct NewRoleBranch {
 pub enum BranchLedgerError {
     #[error("the branch name is taken")]
     BranchTaken,
+    #[error("the recorded head is no longer the checked one")]
+    HeadMoved,
     #[error(transparent)]
     Adapter(AdapterError),
 }
@@ -94,6 +96,7 @@ pub trait RoleBranches: Send + Sync {
         requested: &str,
     ) -> Result<(), BranchLedgerError>;
 
+    /// Inserts only while the current head is still `branch.head_sha`, else `HeadMoved`.
     /// Returns whether a row was inserted.
     async fn record_head(
         &self,
@@ -109,6 +112,18 @@ pub struct Checkout {
     pub head_sha: String,
     /// `None` when the head is detached.
     pub branch: Option<String>,
+}
+
+/// What the tree of a head holds, compared with the tree of its base.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeScan {
+    /// Entries of the head tree. Counting stops above the limit, and the other fields are
+    /// then empty.
+    pub entries: usize,
+    /// The inflated size of the blobs that the head adds or changes.
+    pub inflated_bytes: u64,
+    /// The symlinks and submodules that the head adds or changes.
+    pub changed_links: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +144,8 @@ pub enum WorktreeGitError {
     BadBundle(String),
     #[error("git failed: {0}")]
     Git(String),
+    #[error("git did not finish in time")]
+    Timeout,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
@@ -164,6 +181,16 @@ pub trait WorktreeRepository: Send + Sync {
         ancestor: &str,
         head: &str,
     ) -> Result<bool, WorktreeGitError>;
+
+    /// Reads the head tree without holding more of it than `max_entries`. Call it before
+    /// `changes`, which `git` computes as a whole.
+    async fn scan_tree(
+        &self,
+        slug: &str,
+        base: &str,
+        head: &str,
+        max_entries: usize,
+    ) -> Result<TreeScan, WorktreeGitError>;
 
     async fn changes(
         &self,

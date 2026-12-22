@@ -3,26 +3,32 @@
 use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
-    process::Output,
+    time::Duration,
 };
-
-use async_trait::async_trait;
-use olympus_app::worktrees::ports::{Checkout, DirState, WorktreeGitError, WorktreeRepository};
-use olympus_domain::{project::is_valid_slug, workflow::scope::ChangedPath};
-use tokio::process::Command;
 
 use crate::{
     command::{git_in, stderr, stdout},
     settings::WorktreeSettings,
 };
+use async_trait::async_trait;
+use olympus_app::worktrees::ports::{
+    Checkout, DirState, TreeScan, WorktreeGitError, WorktreeRepository,
+};
+use olympus_domain::{project::is_valid_slug, workflow::scope::ChangedPath};
 
 mod bundle;
 mod diff;
+mod exec;
+mod registry;
+mod tree;
+
+use exec::Exec;
 
 pub struct GitWorktrees {
     cache: PathBuf,
     root: PathBuf,
     bundle_max_bytes: u64,
+    exec: Exec,
 }
 
 impl GitWorktrees {
@@ -31,7 +37,14 @@ impl GitWorktrees {
             cache: settings.repo_cache.clone(),
             root: settings.worktree_root.clone(),
             bundle_max_bytes: settings.bundle_max_bytes,
+            exec: Exec::default(),
         }
+    }
+
+    /// Replaces the time limit of each `git` call.
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.exec = Exec { timeout };
+        self
     }
 
     /// The mirror of a project, checked to be a bare repository.
@@ -42,7 +55,7 @@ impl GitWorktrees {
         let dir = self.mirror_dir(slug);
         let mut command = git_in(&dir);
         command.args(["rev-parse", "--is-bare-repository"]);
-        if stdout(&succeed(command).await?) != "true" {
+        if stdout(&self.exec.succeed(command).await?) != "true" {
             return Err(WorktreeGitError::Git(
                 "the mirror is not a bare repository".to_owned(),
             ));
@@ -80,64 +93,12 @@ impl GitWorktrees {
     async fn checkout(&self, slug: &str, dir: &str) -> Result<PathBuf, WorktreeGitError> {
         let path = self.dir_path(dir).await?;
         let mirror = self.mirror(slug).await?;
-        match self.admin_dir(&mirror, &path).await? {
+        match registry::admin_dir(&mirror, &path).await? {
             Some(_) => Ok(path),
             None => Err(WorktreeGitError::Git(format!(
                 "{dir:?} is not a worktree of the mirror"
             ))),
         }
-    }
-
-    /// The administrative directory in the mirror that `path` is the worktree of, or `None`
-    /// when the directory is anything else.
-    async fn admin_dir(
-        &self,
-        mirror: &Path,
-        path: &Path,
-    ) -> Result<Option<PathBuf>, WorktreeGitError> {
-        let link = path.join(".git");
-        let Some(content) = read_link_file(&link).await? else {
-            return Ok(None);
-        };
-        let Some(target) = content.strip_prefix("gitdir: ") else {
-            return Ok(None);
-        };
-        let Some(admin) = canonical(Path::new(target.trim_end())).await? else {
-            return Ok(None);
-        };
-        let Some(worktrees) = canonical(&mirror.join("worktrees")).await? else {
-            return Ok(None);
-        };
-        // The mirror must point back, so that a copied `.git` file is not accepted.
-        let Some(back) = read_link_file(&admin.join("gitdir")).await? else {
-            return Ok(None);
-        };
-        let back = canonical(Path::new(back.trim_end())).await?;
-        let linked =
-            admin.parent() == Some(worktrees.as_path()) && back == canonical(&link).await?;
-        Ok(linked.then_some(admin))
-    }
-}
-
-/// The text of a small regular file, `None` for anything else.
-async fn read_link_file(path: &Path) -> Result<Option<String>, WorktreeGitError> {
-    match tokio::fs::symlink_metadata(path).await {
-        Ok(meta) if meta.is_file() && meta.len() <= 8 * 1024 => {
-            Ok(Some(tokio::fs::read_to_string(path).await?))
-        }
-        Ok(_) => Ok(None),
-        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            Ok(None)
-        }
-        Err(error) => Err(error.into()),
-    }
-}
-
-async fn canonical(path: &Path) -> Result<Option<PathBuf>, WorktreeGitError> {
-    match tokio::fs::canonicalize(path).await {
-        Ok(path) => Ok(Some(path)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.into()),
     }
 }
 
@@ -163,35 +124,13 @@ fn check_branch(branch: &str) -> Result<(), WorktreeGitError> {
     }
 }
 
-async fn run(mut command: Command) -> Result<Output, WorktreeGitError> {
-    Ok(command.output().await?)
-}
-
-async fn succeed(command: Command) -> Result<Output, WorktreeGitError> {
-    let output = run(command).await?;
-    if !output.status.success() {
-        return Err(WorktreeGitError::Git(stderr(&output)));
-    }
-    Ok(output)
-}
-
-/// Exit 0 is true and exit 1 is false; anything else is an error.
-async fn answer(command: Command) -> Result<bool, WorktreeGitError> {
-    let output = run(command).await?;
-    match output.status.code() {
-        Some(0) => Ok(true),
-        Some(1) => Ok(false),
-        _ => Err(WorktreeGitError::Git(stderr(&output))),
-    }
-}
-
 #[async_trait]
 impl WorktreeRepository for GitWorktrees {
     async fn has_commit(&self, slug: &str, sha: &str) -> Result<bool, WorktreeGitError> {
         check_sha(sha)?;
         let mut command = git_in(self.mirror(slug).await?);
         command.args(["cat-file", "-e", &format!("{sha}^{{commit}}")]);
-        Ok(run(command).await?.status.success())
+        Ok(self.exec.run(command).await?.status.success())
     }
 
     async fn branch_head(
@@ -203,7 +142,7 @@ impl WorktreeRepository for GitWorktrees {
         let mut command = git_in(self.mirror(slug).await?);
         command.args(["rev-parse", "--verify", "--quiet"]);
         command.arg(format!("refs/heads/{branch}^{{commit}}"));
-        let output = run(command).await?;
+        let output = self.exec.run(command).await?;
         match output.status.code() {
             Some(0) => Ok(Some(stdout(&output))),
             Some(1) => Ok(None),
@@ -220,15 +159,19 @@ impl WorktreeRepository for GitWorktrees {
             Ok(meta) if !meta.is_dir() => return Ok(DirState::Foreign),
             Ok(_) => {}
         }
-        let Some(admin) = self.admin_dir(&mirror, &path).await? else {
+        let Some(admin) = registry::admin_dir(&mirror, &path).await? else {
             return Ok(DirState::Foreign);
         };
+        // A locked registration is a `worktree add` that did not finish.
+        if tokio::fs::try_exists(admin.join("locked")).await? {
+            return Ok(DirState::Foreign);
+        }
         let mut command = git_in(&admin);
         command.args(["rev-parse", "--verify", "HEAD^{commit}"]);
-        let head_sha = stdout(&succeed(command).await?);
+        let head_sha = stdout(&self.exec.succeed(command).await?);
         let mut command = git_in(&admin);
         command.args(["symbolic-ref", "--quiet", "HEAD"]);
-        let output = run(command).await?;
+        let output = self.exec.run(command).await?;
         let branch = match output.status.code() {
             Some(0) => stdout(&output)
                 .strip_prefix("refs/heads/")
@@ -254,16 +197,20 @@ impl WorktreeRepository for GitWorktrees {
         }
         let mirror = self.mirror(slug).await?;
         tokio::fs::create_dir_all(&self.root).await?;
+        // A killed `add` leaves a locked registration, which `prune` keeps.
+        if !tokio::fs::try_exists(&path).await? {
+            registry::forget(&mirror, dir).await?;
+        }
         let mut prune = git_in(&mirror);
         prune.args(["worktree", "prune"]);
-        succeed(prune).await?;
+        self.exec.succeed(prune).await?;
         let mut command = git_in(&mirror);
         command.args(["worktree", "add", "--quiet"]);
         match base {
             Some(base) => command.args(["-b", branch]).arg(&path).arg(base),
             None => command.arg(&path).arg(branch),
         };
-        succeed(command).await?;
+        self.exec.succeed(command).await?;
         self.dir_path(dir).await
     }
 
@@ -281,7 +228,20 @@ impl WorktreeRepository for GitWorktrees {
         check_sha(head)?;
         let mut command = git_in(self.mirror(slug).await?);
         command.args(["merge-base", "--is-ancestor", ancestor, head]);
-        answer(command).await
+        self.exec.answer(command).await
+    }
+
+    async fn scan_tree(
+        &self,
+        slug: &str,
+        base: &str,
+        head: &str,
+        max_entries: usize,
+    ) -> Result<TreeScan, WorktreeGitError> {
+        check_sha(base)?;
+        check_sha(head)?;
+        let mirror = self.mirror(slug).await?;
+        tree::scan(&self.exec, &mirror, base, head, max_entries).await
     }
 
     async fn changes(
@@ -305,7 +265,7 @@ impl WorktreeRepository for GitWorktrees {
             head,
             "--",
         ]);
-        diff::parse(&succeed(command).await?.stdout)
+        diff::read(&self.exec, command).await
     }
 
     async fn create_bundle(
@@ -317,7 +277,7 @@ impl WorktreeRepository for GitWorktrees {
     ) -> Result<u64, WorktreeGitError> {
         check_branch(branch)?;
         let path = self.checkout(slug, dir).await?;
-        bundle::create(&path, branch, out, self.bundle_max_bytes).await
+        bundle::create(&self.exec, &path, branch, out, self.bundle_max_bytes).await
     }
 
     async fn read_bundle(
@@ -327,13 +287,14 @@ impl WorktreeRepository for GitWorktrees {
         bundle: &Path,
     ) -> Result<String, WorktreeGitError> {
         let path = self.checkout(slug, dir).await?;
-        bundle::read(&path, bundle, self.bundle_max_bytes).await
+        let mirror = self.mirror_dir(slug);
+        bundle::read(&self.exec, &mirror, &path, bundle, self.bundle_max_bytes).await
     }
 
     async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError> {
         check_sha(sha)?;
         let path = self.checkout(slug, dir).await?;
-        bundle::fast_forward(&path, sha).await
+        bundle::fast_forward(&self.exec, &path, sha).await
     }
 
     async fn remove(&self, slug: Option<&str>, dir: &str) -> Result<bool, WorktreeGitError> {
@@ -355,7 +316,7 @@ impl WorktreeRepository for GitWorktrees {
             let mut command = git_in(mirror);
             command.args(["worktree", "remove", "--force"]).arg(&path);
             // A directory that git does not know is deleted below.
-            run(command).await?;
+            self.exec.run(command).await?;
         }
         // Neither call follows a symlink.
         match tokio::fs::symlink_metadata(&path).await {
@@ -365,9 +326,10 @@ impl WorktreeRepository for GitWorktrees {
             Err(error) => return Err(error.into()),
         }
         if let Some(mirror) = &mirror {
+            registry::forget(mirror, dir).await?;
             let mut command = git_in(mirror);
             command.args(["worktree", "prune"]);
-            succeed(command).await?;
+            self.exec.succeed(command).await?;
         }
         Ok(present.is_some())
     }
