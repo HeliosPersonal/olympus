@@ -5,9 +5,10 @@
 // reason: test code may read the environment and the wall clock
 #![allow(clippy::disallowed_methods)]
 
-use std::{path::Path, process::Command};
+use std::{path::Path, process::Command, time::Duration};
 
-use olympus_app::agent::ports::{JobWorkspace, WorkspaceError};
+use olympus_app::agent::ports::{JobWorkspace, ResultRequest, WorkspaceError};
+use olympus_domain::redact::SecretRegistry;
 use olympus_integrations::agent::GitJobWorkspace;
 use olympus_testkit::git::temp_git_repo;
 use tempfile::TempDir;
@@ -50,7 +51,7 @@ async fn workspace_roundtrip() {
     let bundle = scratch.path().join("workspace.bundle");
     let bundle_arg = bundle.to_str().expect("utf-8");
     git(source, &["bundle", "create", bundle_arg, "HEAD", "role"]);
-    let workspace = GitJobWorkspace;
+    let workspace = GitJobWorkspace::default();
 
     // `source_revision` and `resume_sha` are both reached through the same call.
     for (name, sha, content) in [("source", &first, "one\n"), ("resume", &tip, "two\n")] {
@@ -80,43 +81,68 @@ async fn workspace_roundtrip() {
         other => panic!("a wrong sha is a head mismatch, got {other:?}"),
     }
 
+    // The result is built from the input bundle and the files of the tree the agent worked in.
     let dir = scratch.path().join("resume");
-    let unchanged = workspace.commit_all(&dir, "nothing").await.expect("commit");
-    assert_eq!(unchanged, None);
+    let registry = SecretRegistry::new();
+    let request = |out| ResultRequest {
+        input_bundle: &bundle,
+        tree: &dir,
+        start: &tip,
+        message: "olympus: implement iteration 0",
+        registry: &registry,
+        out,
+    };
     let empty = scratch.path().join("empty.bundle");
-    assert!(
-        !workspace
-            .bundle_since(&dir, &tip, &empty)
-            .await
-            .expect("bundle")
-    );
+    let unchanged = workspace
+        .bundle_result(request(&empty))
+        .await
+        .expect("no change");
+    assert_eq!(unchanged, None);
+    assert!(!empty.exists(), "nothing is bundled without a change");
 
     std::fs::write(dir.join("app.txt"), "three\n").expect("edit");
     std::fs::write(dir.join("new.txt"), "new\n").expect("add");
-    let sha = workspace
-        .commit_all(&dir, "olympus: implement iteration 0")
-        .await
-        .expect("commit")
-        .expect("something changed");
-    assert_eq!(git(&dir, &["rev-parse", "HEAD"]), sha);
-    assert_eq!(
-        git(&dir, &["log", "-1", "--format=%s"]),
-        "olympus: implement iteration 0"
-    );
-    assert_eq!(git(&dir, &["status", "--porcelain"]), "");
-
     let result_bundle = scratch.path().join("result.bundle");
-    assert!(
-        workspace
-            .bundle_since(&dir, &tip, &result_bundle)
-            .await
-            .expect("bundle")
+    let sha = workspace
+        .bundle_result(request(&result_bundle))
+        .await
+        .expect("result")
+        .expect("something changed");
+    assert_eq!(
+        git(&dir, &["rev-parse", "HEAD"]),
+        tip,
+        "the agent repository is not committed to"
     );
+
     let result_arg = result_bundle.to_str().expect("utf-8");
     git(source, &["bundle", "verify", "--quiet", result_arg]);
     git(source, &["fetch", "--quiet", result_arg, "HEAD"]);
+    assert_eq!(git(source, &["rev-parse", "FETCH_HEAD"]), sha);
     assert_eq!(
         git(source, &["rev-list", &format!("{tip}..FETCH_HEAD")]),
         sha
+    );
+    assert_eq!(git(source, &["rev-parse", "FETCH_HEAD^"]), tip);
+    assert_eq!(
+        git(source, &["log", "-1", "--format=%s", "FETCH_HEAD"]),
+        "olympus: implement iteration 0"
+    );
+    assert_eq!(git(source, &["show", "FETCH_HEAD:app.txt"]), "three");
+    assert_eq!(git(source, &["show", "FETCH_HEAD:new.txt"]), "new");
+
+    let hurried = GitJobWorkspace::with_limits(Duration::from_nanos(1), u64::MAX);
+    let out = scratch.path().join("late.bundle");
+    let late = hurried.bundle_result(request(&out)).await;
+    assert!(
+        matches!(late, Err(WorkspaceError::Git(_))),
+        "a git command over the time limit fails, got {late:?}"
+    );
+
+    let small = GitJobWorkspace::with_limits(Duration::from_secs(600), 16);
+    let out = scratch.path().join("capped.bundle");
+    let capped = small.bundle_result(request(&out)).await;
+    assert!(
+        matches!(capped, Err(WorkspaceError::TooLarge(_))),
+        "a bundle over the cap is refused, got {capped:?}"
     );
 }

@@ -1777,6 +1777,7 @@ dependencies = [
  "olympus-domain",
  "olympus-integrations",
  "olympus-platform",
+ "olympus-testkit",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",

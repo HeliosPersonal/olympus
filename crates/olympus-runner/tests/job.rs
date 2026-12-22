@@ -18,7 +18,7 @@ use olympus_app::agent::{
     execute::ExecutionPorts,
     ports::{
         AgentApi, AgentClient, ArtifactSinkError, AttemptArtifacts, AttemptSpan, JobWorkspace,
-        SpanSink, TurnSpan, WorkspaceError,
+        ResultRequest, SpanSink, TurnSpan, WorkspaceError,
     },
 };
 use olympus_domain::{
@@ -160,24 +160,19 @@ impl JobWorkspace for FakeWorkspace {
         Ok(())
     }
 
-    async fn commit_all(
+    async fn bundle_result(
         &self,
-        dir: &Path,
-        message: &str,
+        request: ResultRequest<'_>,
     ) -> Result<Option<String>, WorkspaceError> {
-        self.push(format!("commit {} {message}", dir.display()));
+        assert!(request.input_bundle.is_file(), "the input bundle is reused");
+        self.push(format!(
+            "result {} {} {}",
+            request.tree.display(),
+            request.start,
+            request.message
+        ));
+        std::fs::write(request.out, b"bundle bytes").expect("bundle");
         Ok(Some("d".repeat(40)))
-    }
-
-    async fn bundle_since(
-        &self,
-        dir: &Path,
-        start: &str,
-        out: &Path,
-    ) -> Result<bool, WorkspaceError> {
-        self.push(format!("bundle {} {start}", dir.display()));
-        std::fs::write(out, b"bundle bytes").expect("bundle");
-        Ok(true)
     }
 }
 
@@ -357,8 +352,7 @@ async fn job_success_uploads_bundle_result_and_transcript() {
             job.calls(),
             [
                 format!("clone {repo} {start}"),
-                format!("commit {repo} olympus: implement iteration 0"),
-                format!("bundle {repo} {start}"),
+                format!("result {repo} {start} olympus: implement iteration 0"),
             ]
         );
         assert_eq!(
@@ -498,7 +492,7 @@ async fn job_exit_codes_and_termination_message() {
             "{label}: only the transcript of a failed attempt"
         );
         assert!(
-            !job.calls().iter().any(|c| c.starts_with("commit")),
+            !job.calls().iter().any(|c| c.starts_with("result")),
             "{label}"
         );
     }

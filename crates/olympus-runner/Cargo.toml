@@ -21,6 +21,7 @@ tracing.workspace = true
 [dev-dependencies]
 async-trait.workspace = true
 chrono.workspace = true
+olympus-testkit = { path = "../olympus-testkit" }
 serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true

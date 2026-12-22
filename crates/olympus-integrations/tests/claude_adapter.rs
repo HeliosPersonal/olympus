@@ -265,15 +265,11 @@ async fn command_lines_are_exact() {
         "--effort",
         "medium",
         "--allowedTools",
-        "Read",
-        "Grep",
-        "Glob",
-        "Edit",
-        "Write",
+        "Edit(./**)",
         "Bash(cargo test -p app)",
         "Bash(node --test)",
     ]);
-    let qa_tail = strings(&["--allowedTools", "Grep", "Glob", "Edit", "Write"]);
+    let qa_tail = strings(&["--allowedTools", "Edit(./**)"]);
     let mut llm_env = envelope("llm");
     llm_env.effort = Some(Effort::Low);
     let cases = [
@@ -409,23 +405,19 @@ async fn tool_restriction_has_no_open_shell() {
             tools.contains(&ToolName::Test),
             "{tools:?}: {csv}"
         );
-        let at = args
+        // Without an edit or test permission the flag may be absent.
+        let allowed: &[String] = args
             .iter()
             .position(|a| a == "--allowedTools")
-            .expect("allow list");
-        let bash: Vec<&String> = args[at + 1..]
-            .iter()
-            .filter(|a| a.starts_with("Bash"))
-            .collect();
-        let expected: Vec<String> = if tools.contains(&ToolName::Test) {
-            env.test_commands
-                .iter()
-                .map(|c| format!("Bash({c})"))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        assert_eq!(bash, expected.iter().collect::<Vec<_>>(), "{tools:?}");
+            .map_or(&[], |at| &args[at + 1..]);
+        let mut expected: Vec<String> = Vec::new();
+        if tools.contains(&ToolName::Edit) {
+            expected.push("Edit(./**)".into());
+        }
+        if tools.contains(&ToolName::Test) {
+            expected.extend(env.test_commands.iter().map(|c| format!("Bash({c})")));
+        }
+        assert_eq!(allowed, expected, "{tools:?}");
     }
 }
 
