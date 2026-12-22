@@ -416,17 +416,25 @@
       ],
       "files_hint": [
         "crates/olympus-domain/src/evidence/",
-        "crates/olympus-postgres/src/evidence/",
-        "crates/olympus-orchestrator/src/verification/",
-        "crates/olympus-orchestrator/tests/paired_verification.rs",
         "crates/olympus-domain/src/lib.rs",
+        "crates/olympus-domain/tests/evidence_rules.rs",
+        "crates/olympus-app/src/verification/",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-app/src/worktrees/roles/head.rs",
+        "crates/olympus-integrations/src/worktrees.rs",
+        "crates/olympus-integrations/src/worktrees/composition.rs",
+        "crates/olympus-integrations/tests/composition.rs",
+        "crates/olympus-postgres/src/evidence/",
         "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-postgres/src/storage/schema.rs",
-        "crates/olympus-orchestrator/src/lib.rs",
-        "crates/olympus-orchestrator/Cargo.toml",
+        "crates/olympus-postgres/src/tools/mod.rs",
+        "crates/olympus-api/tests/paired_verification.rs",
+        "crates/olympus-api/tests/paired_verification/",
         "migrations/",
-        "Cargo.toml",
-        "Cargo.lock"
+        "docs/task-inventory.md",
+        "docs/features/agent-delivery/tasks/t7.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t7.md",
@@ -451,7 +459,7 @@
       "traces": [
         "ARCH-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
