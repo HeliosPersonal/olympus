@@ -742,11 +742,15 @@ impl Bench {
 
     /// Mounts the OAuth token as Kubernetes does: through links to a dated directory.
     fn mount_token(&self) {
+        self.mount_value(OAUTH_TOKEN);
+    }
+
+    fn mount_value(&self, token: &str) {
         let mounted = self.path("mounted");
         std::fs::create_dir(mounted.join("..2026_12_14")).expect("data directory");
         std::fs::write(
             mounted.join("..2026_12_14/oauth-token"),
-            format!("{OAUTH_TOKEN}\n"),
+            format!("{token}\n"),
         )
         .expect("token");
         symlink("..2026_12_14", mounted.join("..data")).expect("data link");
@@ -1100,6 +1104,39 @@ fn binary_needs_exactly_one_agent_api() {
     }
     assert!(api.sent().is_empty());
     assert!(!bench.path("claude-stdin").exists(), "the CLI never ran");
+}
+
+#[test]
+fn binary_refuses_tokens_that_are_too_short_to_redact() {
+    let short = "fake-7b";
+    for (label, oauth, agent) in [
+        ("OAuth token", short, AGENT_TOKEN),
+        ("agent token", OAUTH_TOKEN, short),
+    ] {
+        let bench = Bench::succeeding();
+        bench.mount_value(oauth);
+        std::fs::write(bench.path("agent-token"), format!("{agent}\n")).expect("agent token");
+        let bundle = std::fs::read(&bench.source.bundle).expect("input bundle");
+        let api = AgentServer::serving(bundle);
+        let output = bench.run_on_http(&api);
+        println!("{label}: {}", stderr(&output));
+        bench.assert_exit(&output, 13, "configuration");
+        assert!(!stderr(&output).contains(short), "{label} is in the log");
+        assert!(api.sent().is_empty(), "{label}: nothing is sent");
+        assert!(!bench.path("claude-stdin").exists(), "the CLI never ran");
+    }
+
+    // Eight bytes are enough.
+    let bench = Bench::succeeding();
+    std::fs::write(bench.path("agent-token"), "fake-8by\n").expect("agent token");
+    let bundle = std::fs::read(&bench.source.bundle).expect("input bundle");
+    let api = AgentServer::serving(bundle);
+    let output = bench.run_on_http(&api);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        api.sent()[0].header("authorization"),
+        Some("Bearer fake-8by")
+    );
 }
 
 #[test]

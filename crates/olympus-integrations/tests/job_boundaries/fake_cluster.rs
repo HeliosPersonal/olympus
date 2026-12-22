@@ -409,6 +409,9 @@ impl Cluster {
         })?;
         failure.times -= 1;
         let reason = match failure.status {
+            404 => "NotFound",
+            // Not `AlreadyExists`: the write lost against another one.
+            409 => "Conflict",
             422 => "Invalid",
             503 => "ServiceUnavailable",
             _ => "InternalError",
