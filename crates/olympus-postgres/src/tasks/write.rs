@@ -45,6 +45,7 @@ impl PgTaskBoard {
         if !is_valid_title(title) {
             return Err(TaskError::Validation(vec![invalid("title")]));
         }
+        let title = title.trim();
         let mut tx = self.pool.begin().await.map_err(other)?;
         lock_project(&mut tx, project).await?;
         let number: String = sqlx::query_scalar("SELECT (COALESCE(max(substring(task_key FROM 3)::numeric),0)+1)::text FROM olympus.task WHERE project_id=$1 AND task_key ~ '^T-[0-9]+$'")
@@ -111,7 +112,7 @@ impl PgTaskBoard {
         let now = self.clock.now();
         sqlx::query("UPDATE olympus.task SET revision=revision+1,title=$2,brief=$3,updated_at=$4 WHERE id=$1")
             .bind(task.as_uuid())
-            .bind(title)
+            .bind(title.trim())
             .bind(sqlx::types::Json(&brief))
             .bind(now)
             .execute(&mut *tx)

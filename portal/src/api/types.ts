@@ -15,6 +15,9 @@ export type LatestRun = {
   workflow_revision: number;
 };
 
+/** The most tasks one list request returns. */
+export const TASK_LIST_LIMIT = 100;
+
 export type TaskState = "draft" | "backlog" | "running" | "blocked" | "ready_for_release" | "done" | "cancelled";
 
 export type TaskFilter = { state?: TaskState; q?: string; order?: "key" | "backlog" };
@@ -54,6 +57,7 @@ export type TaskReadView = {
   brief: unknown;
   latest_run: LatestRun | null;
   state: TaskState;
+  queueable: boolean;
   priority: number;
   queue_position: number | null;
   created_at: string;

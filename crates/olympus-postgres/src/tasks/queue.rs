@@ -4,7 +4,7 @@ use olympus_app::tasks::{TaskError, TaskView};
 use olympus_domain::{
     domain::actor::Actor,
     ids::{ProjectId, TaskId},
-    tasks::{Brief, TaskLifecycle, can_transition_task, place},
+    tasks::{Brief, TaskLifecycle, is_queueable, place},
 };
 
 use super::{
@@ -33,7 +33,7 @@ impl PgTaskBoard {
         }
         // A requeue changes no status and is not a transition.
         let changes = from != TaskLifecycle::Queued;
-        if changes && !can_transition_task(from, TaskLifecycle::Queued) {
+        if !is_queueable(from) {
             return Err(TaskError::InvalidState(from.as_db_str()));
         }
         let complete =
