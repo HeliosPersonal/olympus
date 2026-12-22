@@ -176,7 +176,7 @@ async fn operation_step(
         node_key: "approval".into(),
         node_kind: NodeKind::Gate,
         iteration: 0,
-        status: StepStatus::Running,
+        status: StepStatus::Claimed,
         fencing_token: claim.fencing_token,
         attempt_count: 1,
         max_attempts: 3,
