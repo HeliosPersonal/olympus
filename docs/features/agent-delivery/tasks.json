@@ -12,15 +12,23 @@
       "files_hint": [
         "crates/olympus-domain/src/workflow/",
         "crates/olympus-app/src/workflow/",
+        "crates/olympus-app/src/lib.rs",
         "crates/olympus-postgres/src/workflow/",
-        "crates/olympus-postgres/tests/analyst_brief.rs",
         "crates/olympus-postgres/src/storage/schema.rs",
+        "crates/olympus-postgres/tests/analyst_brief.rs",
+        "crates/olympus-integrations/",
+        "crates/olympus-testkit/src/git.rs",
         "crates/olympus-testkit/src/lib.rs",
-        "crates/olympus-testkit/Cargo.toml",
+        "crates/olympus-xtask/src/source.rs",
+        "crates/olympus-xtask/tests/workspace_layout.rs",
+        "crates/olympus-xtask/tests/arch_source.rs",
+        "tools/arch/rules.toml",
+        "tools/arch/baseline.toml",
+        "docs/rust-architecture.md",
+        "Cargo.toml",
         "Cargo.lock",
         "migrations/",
-        "tests/fixtures/analyst-brief/",
-        "tools/arch/rules.toml"
+        "tests/fixtures/analyst-brief/"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t1.md",
@@ -46,7 +54,7 @@
         "PR-06",
         "ARCH-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",
