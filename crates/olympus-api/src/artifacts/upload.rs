@@ -15,13 +15,14 @@ use olympus_core::{
 };
 use serde_json::json;
 
-use super::{error, internal, percent_decode, view_json};
+use super::{internal, percent_decode, view_json};
 use crate::{
     app::AppState,
     auth::{
         config::AuthConfig,
         principal::{MemberRole, Principal},
     },
+    error::{error, rate_limited},
 };
 
 const RATE_PER_MINUTE: f64 = 600.0;
@@ -102,15 +103,6 @@ fn parse_headers(headers: &HeaderMap) -> Result<Headers, Response> {
         media_type,
         sha256,
     })
-}
-
-fn rate_limited(retry: u64) -> Response {
-    (
-        StatusCode::TOO_MANY_REQUESTS,
-        [(header::RETRY_AFTER, retry.to_string())],
-        Json(json!({"error":{"code":"rate_limited","message":"rate_limited"}})),
-    )
-        .into_response()
 }
 
 pub async fn upload(

@@ -4,24 +4,17 @@ use crate::{
         config::AuthConfig,
         principal::{HumanPrincipal, MemberRole, Principal},
     },
+    error::error,
 };
 use axum::{
-    Json,
     extract::{Request, State},
     http::{Method, StatusCode},
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use subtle::ConstantTimeEq;
-fn error(status: StatusCode, code: &str) -> Response {
-    (
-        status,
-        Json(serde_json::json!({"error":{"code":code,"message":code}})),
-    )
-        .into_response()
-}
 pub async fn resolve(
     State((state, config)): State<(AppState, AuthConfig)>,
     mut request: Request,

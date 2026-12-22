@@ -1,6 +1,7 @@
 use crate::{
     app::AppState,
     auth::principal::{MemberRole, Principal},
+    error::{ApiError, error},
 };
 use axum::{
     Extension, Json,
@@ -11,12 +12,8 @@ use axum::{
 use olympus_core::ids::{ProjectId, RunId, TaskId};
 use serde_json::{Value, json};
 
-fn error(status: StatusCode, code: &str) -> Response {
-    (status, Json(json!({"error":{"code":code,"message":code}}))).into_response()
-}
-
 fn internal() -> Response {
-    error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error")
+    ApiError::internal().into_response()
 }
 
 /// Returns the principal when the caller may read the project. Bearer-only callers never reach
@@ -24,7 +21,7 @@ fn internal() -> Response {
 fn authorize(
     principal: Option<Extension<Principal>>,
     project: Option<ProjectId>,
-    not_found: &str,
+    not_found: &'static str,
 ) -> Result<(Principal, ProjectId), Response> {
     let Some(Extension(principal)) = principal else {
         return Err(error(StatusCode::UNAUTHORIZED, "unauthenticated"));

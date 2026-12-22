@@ -1,4 +1,8 @@
-use crate::{app::AppState, auth::config::AuthConfig};
+use crate::{
+    app::AppState,
+    auth::config::AuthConfig,
+    error::{error, rate_limited},
+};
 use axum::{
     Json,
     body::Bytes,
@@ -8,13 +12,6 @@ use axum::{
 };
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
-fn error(status: StatusCode, code: &str) -> Response {
-    (
-        status,
-        Json(serde_json::json!({"error":{"code":code,"message":code}})),
-    )
-        .into_response()
-}
 fn source_key(
     config: &AuthConfig,
     peer: Option<axum::Extension<ConnectInfo<std::net::SocketAddr>>>,
@@ -53,14 +50,7 @@ fn source_limit(
             burst,
         )
         .err()
-        .map(|retry| {
-            (
-                StatusCode::TOO_MANY_REQUESTS,
-                [(axum::http::header::RETRY_AFTER, retry.to_string())],
-                Json(serde_json::json!({"error":{"code":"rate_limited","message":"rate_limited"}})),
-            )
-                .into_response()
-        })
+        .map(rate_limited)
 }
 pub async fn ingress_limit(
     State(config): State<AuthConfig>,
@@ -226,12 +216,7 @@ pub async fn ci_results(
         pin.repository, pin.git_ref, pin.workflow, pin.environment
     );
     if let Err(retry) = config.rate_limits.consume(&key, 30.0, 10.0) {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            [(axum::http::header::RETRY_AFTER, retry.to_string())],
-            Json(serde_json::json!({"error":{"code":"rate_limited","message":"rate_limited"}})),
-        )
-            .into_response();
+        return rate_limited(retry);
     }
     let body: CiBody = match axum::body::to_bytes(request.into_body(), 65_536).await {
         Ok(bytes) => match serde_json::from_slice(&bytes) {
@@ -303,12 +288,7 @@ pub async fn heartbeat(
         .rate_limits
         .consume(&format!("attempt:{attempt}"), 120.0, 20.0)
     {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            [(axum::http::header::RETRY_AFTER, retry.to_string())],
-            Json(serde_json::json!({"error":{"code":"rate_limited","message":"rate_limited"}})),
-        )
-            .into_response();
+        return rate_limited(retry);
     }
     let step: Result<Option<uuid::Uuid>, _> = sqlx::query_scalar(
         "SELECT step_id FROM attempt WHERE id=$1 AND fencing_token=$2 AND status='started'",
