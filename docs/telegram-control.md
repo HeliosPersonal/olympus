@@ -28,13 +28,15 @@ The owner can follow and steer Olympus from a phone. The portal inbox remains th
 
 ## Architecture
 
-A small `olympus-telegram` process in the Rust workspace runs as a single replica. A PostgreSQL advisory lock keeps a second copy idle, because two `getUpdates` consumers conflict.
+A small `olympus-telegram` process in the Rust workspace runs as a single replica that is replaced with strategy `Recreate`, because two `getUpdates` consumers conflict. Telegram reports a second consumer with HTTP 409.
 
-- **Inbound.** Long polling with `getUpdates` needs no public hostname, webhook secret or Cloudflare route. Persist the update offset after the command is committed, and skip any update ID already recorded.
+- **Inbound.** Long polling with `getUpdates` needs no public hostname, webhook secret or Cloudflare route. Confirm an update only after its command is committed, and skip any update ID already recorded.
 - **Outbound.** The process drains notification rows from the outbox and records the Telegram message ID, so later state changes edit the same message.
 - **Authority.** The process holds no business logic or database write access. It calls the Olympus API with its own machine identity, scoped to the owner channel, and passes the verified Telegram user ID. The API resolves the binding to the member and applies the same authorization as for a portal session.
 - **Client.** Call the Bot API directly with `reqwest` and `serde`. Only `getUpdates`, `sendMessage`, `editMessageText` and `answerCallbackQuery` are needed. `teloxide` is the accepted alternative if the command surface grows.
 - **Network.** Egress reaches only `api.telegram.org` through the allowlisting proxy. Load the token from Infisical.
+
+The bot is separate from the alert bot behind the OpenObserve destination `telegram-olympus`. It must have no webhook, because a webhook blocks `getUpdates`.
 
 ## Binding
 
@@ -53,7 +55,9 @@ A small `olympus-telegram` process in the Rust workspace runs as a single replic
 | Production | Approve a candidate, approve a rollback | A link to the exact approval page in the portal ([ARCH-25a](#production-decisions)) |
 | Portal only | Workflows, profiles, integrations, secrets, members, policies, environment bindings and budget policy | The bot replies with a portal link. |
 
-Each bot action becomes a signal in the [signal inbox](features/rust-core/spec.md). The first valid decision from any channel wins. The other channel shows who decided, where and when. Audit records include the channel and Telegram update ID.
+Release 1 offers a part of the process-control tier: retry, resume, accept and reject. The other examples stay in the portal ([ARCH-42](architecture-decisions.md)).
+
+Accepting or rejecting a waiting step becomes a signal in the [signal inbox](features/rust-core/spec.md). Every other action goes through the run-control functions and is recorded as a bot action with an audit event (ARCH-34, ruling 2). The first valid decision from any channel wins. The other channel shows who decided, where and when. Audit records include the channel and Telegram update ID.
 
 ## Production decisions
 
@@ -71,7 +75,7 @@ A Telegram Mini App does not avoid this choice. Google blocks OAuth sign-in in e
 
 - Send one message per decision and edit it as the state changes. After resolution, remove the buttons and show the outcome, actor, channel and time.
 - **High priority, sent immediately:** decision needed, run blocked or failed, production incident.
-- **Low priority, collected into the daily digest:** quota parked, run finished, usage summary.
+- **Low priority, held during quiet hours:** quota parked, run finished, pull request opened, CI failed. The daily digest adds the usage summary.
 - Remind about an unanswered decision after one hour, after four hours and then daily, deduplicated by decision ID.
 - Hold low-priority messages during quiet hours. Production incidents bypass quiet hours.
 - Use the owner's portal locale, Ukrainian or English.

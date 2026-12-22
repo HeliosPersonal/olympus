@@ -47,7 +47,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T2",
@@ -100,11 +100,11 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T3",
-      "title": "Run the polling gateway with a leader lock and outbox delivery",
+      "title": "Run the polling gateway with outbox delivery",
       "layer": "app",
       "deps": [
         "T2"
@@ -137,7 +137,7 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t3.md",
-      "dod": "Run the gateway tests against a fake Bot API with two gateway copies, a crash between commit and offset storage, duplicate updates, HTTP 429 and 403, message edits and a sentinel secret that must not appear in any sent message. Assert one-minute delivery with a fake clock, a foreign webhook alarm and the low-priority message kinds. Record actual evidence and close after independent review.",
+      "dod": "Run the gateway tests against a fake Bot API with a second poller, a crash between commit and update confirmation, duplicate updates, HTTP 429 and 403, message edits and a sentinel secret that must not appear in any sent message. Assert one-minute delivery with a fake clock, a foreign webhook alarm and the low-priority message kinds. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -158,7 +158,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T4",
@@ -212,7 +212,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T5",
@@ -239,7 +239,7 @@
       ],
       "status": "todo",
       "file": "docs/features/owner-channel/tasks/t5.md",
-      "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens, a budget above the policy maximum and a portal-only request. Assert that only decisions on waiting human steps write a signal and that every other action leaves a bot action row, an audit event and a history entry. Add `/new` and provenance label cases. Record actual evidence and close after independent review.",
+      "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens and a portal-only request. Assert that only decisions on waiting human steps write a signal and that every other action leaves a bot action row, an audit event and a history entry. Add `/new` and provenance label cases. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -261,14 +261,15 @@
         "PR-04",
         "ARCH-25"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T6",
       "title": "Link production and rollback decisions to the portal",
       "layer": "ui",
       "deps": [
-        "T5"
+        "T5",
+        "constant-learning-poc/T5"
       ],
       "acs": [
         "AC-06"
@@ -312,14 +313,14 @@
       "traces": [
         "ARCH-25a"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T7",
       "title": "Steer a browser-closed run only from Telegram",
       "layer": "app",
       "deps": [
-        "T6"
+        "T5"
       ],
       "acs": [
         "AC-07"
@@ -356,7 +357,44 @@
         "PR-06",
         "ARCH-25"
       ],
-      "ready": true
+      "ready": false
+    },
+    {
+      "id": "T8",
+      "title": "Enable the owner bot in production",
+      "layer": "infra",
+      "deps": [
+        "T7",
+        "T6",
+        "constant-learning-poc/T12"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "files_hint": [
+        "terraform/",
+        "docs/runbooks/"
+      ],
+      "status": "todo",
+      "file": "docs/features/owner-channel/tasks/t8.md",
+      "dod": "Record the bot settings, the applied revision, one delivered notification, one read command, one pause and resume, a refused foreign account and the disable step, without token or chat values. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-25",
+        "ARCH-42"
+      ],
+      "ready": false
     }
   ]
 }

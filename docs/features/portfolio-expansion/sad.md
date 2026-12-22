@@ -22,6 +22,7 @@ Extend the verified core to existing and new projects, configurable workflow and
 - **T12 Publish role profiles and model settings.** Edit role profiles in the portal and publish them as immutable revisions with instructions, model, effort, tools and budget. Export them like workflows. A model change never adds a tool or permission, and the capability catalogue shows installed models.
 - **T13 Manage account settings, language and sessions.** Show identity, role, language and current sessions. English is the default and the selected language persists. Expired or revoked sessions return to sign-in with a safe return route.
 - **T14 Archive and delete a project.** Archive a project so it accepts no new runs, then delete it after revoking its GitHub, Infisical and cluster bindings. Deletion purges its rows, artifacts and transcripts by `project_id` and keeps the audit record of the deletion.
+- **T15 Onboard a second project end to end.** A second project gets its own candidate build contract, repository and App bindings, release target, restricted release identity, Helios deploy route, toolchain image and observation policy. One task of that project reaches an approved release without a change to the Olympus code. Bindings and grants of one project never work for the other.
 
 ## Recovery
 

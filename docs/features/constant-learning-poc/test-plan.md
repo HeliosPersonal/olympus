@@ -20,3 +20,4 @@ All listed checks are planned. Record actual commands, results, denied cases and
 | AC-14 | [T14](tasks/t14.md) | Record current protected workflow revision, safe permission probes, verified scope and independently reviewed go/no-go. No application deployment. |
 | AC-15 | [T15](tasks/t15.md) | Record approved candidate and scope, protected run, observed image digest and automatic post-deployment monitoring. Reconcile any uncertain provider outcome before retry. |
 | AC-16 | [T16](tasks/t16.md) | Verify the acceptance report with the owner and an independent reviewer. Reconcile each event and record any remaining blocker in the tracker. |
+| AC-17 | [T17](tasks/t17.md) | Record the published revisions, the smoke Job, the run, both role commits, the pull request, the merge commit, the candidate digest and the usage labels. Record every denied or failed step. No deployment. |

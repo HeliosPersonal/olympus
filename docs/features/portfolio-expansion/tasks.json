@@ -38,6 +38,41 @@
       "ready": false
     },
     {
+      "id": "T15",
+      "title": "Onboard a second project end to end",
+      "layer": "app",
+      "deps": [
+        "T1",
+        "T7"
+      ],
+      "acs": [
+        "AC-15"
+      ],
+      "files_hint": [
+        "docs/features/portfolio-expansion/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t15.md",
+      "dod": "Plan the per-project CI contract, bindings, release identity, deploy route, observation policy and the negative cross-project cases. Name the second project. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-01",
+        "ARCH-33"
+      ],
+      "ready": false
+    },
+    {
       "id": "T2",
       "title": "Add scoped portfolio task and evidence views",
       "layer": "ui",
@@ -79,9 +114,7 @@
       "id": "T3",
       "title": "Publish immutable workflow revisions from the visual builder",
       "layer": "ui",
-      "deps": [
-        "T2"
-      ],
+      "deps": [],
       "acs": [
         "AC-03"
       ],
@@ -192,7 +225,7 @@
       "title": "Plan and reconcile provisioning of a new project",
       "layer": "app",
       "deps": [
-        "T5"
+        "T7"
       ],
       "acs": [
         "AC-06"
@@ -230,7 +263,7 @@
       "title": "Configure authenticated integrations and project capabilities",
       "layer": "ports",
       "deps": [
-        "T6"
+        "T1"
       ],
       "acs": [
         "AC-07"
@@ -268,7 +301,7 @@
       "title": "Aggregate redacted telemetry, incident evidence and model usage",
       "layer": "app",
       "deps": [
-        "T7"
+        "T2"
       ],
       "acs": [
         "AC-08"
@@ -307,9 +340,7 @@
       "id": "T9",
       "title": "Exercise portability checks and the Azure Blob migration path",
       "layer": "tests",
-      "deps": [
-        "T8"
-      ],
+      "deps": [],
       "acs": [
         "AC-09"
       ],
@@ -340,47 +371,10 @@
       "ready": false
     },
     {
-      "id": "T10",
-      "title": "Validate the full-product exit criteria across two independent routes",
-      "layer": "tests",
-      "deps": [
-        "T9"
-      ],
-      "acs": [
-        "AC-10"
-      ],
-      "files_hint": [
-        "tests/",
-        "docs/features/portfolio-expansion/evidence/"
-      ],
-      "status": "todo",
-      "file": "docs/features/portfolio-expansion/tasks/t10.md",
-      "dod": "Plan cross-browser, API, workflow, OpenObserve and negative authorization proofs with live approvals reported separately. Record actual evidence and close after independent review.",
-      "agents": [
-        {
-          "role": "planner",
-          "tier": "balanced",
-          "effort": "medium"
-        },
-        {
-          "role": "reviewer",
-          "tier": "fast",
-          "effort": "medium"
-        }
-      ],
-      "traces": [
-        "PR-01",
-        "PR-13"
-      ],
-      "ready": false
-    },
-    {
       "id": "T11",
       "title": "Serve the Olympus MCP server and project assistant",
       "layer": "app",
-      "deps": [
-        "T10"
-      ],
+      "deps": [],
       "acs": [
         "AC-11"
       ],
@@ -413,9 +407,7 @@
       "id": "T12",
       "title": "Publish role profiles and model settings",
       "layer": "app",
-      "deps": [
-        "T11"
-      ],
+      "deps": [],
       "acs": [
         "AC-12"
       ],
@@ -448,9 +440,7 @@
       "id": "T13",
       "title": "Manage account settings, language and sessions",
       "layer": "ui",
-      "deps": [
-        "T12"
-      ],
+      "deps": [],
       "acs": [
         "AC-13"
       ],
@@ -485,7 +475,7 @@
       "title": "Archive and delete a project",
       "layer": "app",
       "deps": [
-        "T13"
+        "T1"
       ],
       "acs": [
         "AC-14"
@@ -512,6 +502,54 @@
       "traces": [
         "PR-01",
         "ARCH-28"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T10",
+      "title": "Validate the full-product exit criteria across two independent routes",
+      "layer": "tests",
+      "deps": [
+        "T1",
+        "T15",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T11",
+        "T12",
+        "T13",
+        "T14"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "tests/",
+        "docs/features/portfolio-expansion/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t10.md",
+      "dod": "Plan cross-browser, API, workflow, OpenObserve and negative authorization proofs with live approvals reported separately. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-01",
+        "PR-13"
       ],
       "ready": false
     }

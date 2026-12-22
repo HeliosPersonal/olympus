@@ -1,6 +1,6 @@
 ---
 status: Draft
-authority: ARCH-01–29
+authority: ARCH-01–42
 ---
 
 # Specification — Portfolio features after the production-only proof
@@ -80,6 +80,10 @@ Show identity, role, language and current sessions. English is the default and t
 ### AC-14 — Archive and delete a project
 
 Archive a project so it accepts no new runs, then delete it after revoking its GitHub, Infisical and cluster bindings. Deletion purges its rows, artifacts and transcripts by `project_id` and keeps the audit record of the deletion.
+
+### AC-15 — Onboard a second project end to end
+
+A second project gets its own candidate build contract, repository and App bindings, release target, restricted release identity, Helios deploy route, toolchain image and observation policy. One task of that project reaches an approved release without a change to the Olympus code. Bindings and grants of one project never work for the other.
 
 ## 6. Verification
 

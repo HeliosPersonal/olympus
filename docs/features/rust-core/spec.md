@@ -1,6 +1,6 @@
 ---
 status: Draft
-authority: ARCH-01–29
+authority: ARCH-01–42
 ---
 
 # Specification — Rust control plane, PostgreSQL and portal foundations
@@ -79,7 +79,7 @@ Olympus CI builds the API, orchestrator, Telegram gateway and agent images, push
 
 ### AC-14 — Monitor, back up and clean up Olympus
 
-Expose metrics for the oldest ready step, lease expiries, outbox age, Job outcomes, quota parking, connection pool use, artifact volume use and backup age. Define alert rules as code that OpenObserve delivers to the owner directly, without passing through Olympus, and a dead-man signal for the orchestrator. Schedule an encrypted `pg_dump` of the Olympus database and a copy of artifact files to a separate local backup volume as one backup set, meeting RPO 24 hours and RTO 4 hours (ARCH-31). Apply a retention table: transcripts and temporary artifacts expire, release evidence and audit history are kept, and a sweeper removes expired files, finished Jobs and orphaned worktrees.
+Expose metrics for the oldest ready step, lease expiries, outbox age, Job outcomes, quota parking, connection pool use, artifact volume use and backup age. Define alert rules as code in the Helios `openobserve-config` module that OpenObserve delivers to the owner directly, without passing through Olympus, and a dead-man signal for the orchestrator. Schedule an encrypted `pg_dump` of the Olympus database and a copy of artifact files to a separate local backup volume as one backup set, meeting RPO 24 hours and RTO 4 hours (ARCH-31). Apply a retention table: transcripts and temporary artifacts expire, release evidence and audit history are kept, and a sweeper removes expired files, finished Jobs and orphaned worktrees.
 
 ### AC-15 — Show the live run on its workflow graph
 

@@ -8,10 +8,15 @@ Cross-package prerequisite: **agent-delivery/T10**. Follow the [serial implement
 
 ```mermaid
 flowchart LR
+  T1
   T1 --> T2
   T2 --> T3
   T3 --> T4
   T4 --> T5
   T5 --> T6
-  T6 --> T7
+  constant-learning-poc_T5["constant-learning-poc/T5"] --> T6
+  T5 --> T7
+  T7 --> T8
+  T6 --> T8
+  constant-learning-poc_T12["constant-learning-poc/T12"] --> T8
 ```

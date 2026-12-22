@@ -89,6 +89,20 @@ Rulings under ARCH-37, given by the owner on 2026-12-19:
 4. **Alloy self-metrics.** The OpenObserve path drops the unread series of the Alloy self scrape (Go runtime, process, component and pipeline counters); `alloy_build_info` and `alloy_config_*` stay, and `:12345/metrics` of Alloy is unchanged for the capacity check. About 249 of 1164 metric streams, about 5 percent of the raw size. Done in the same Helios pull request.
 5. **Secrets come from Infisical.** Tokens, passwords and chat ids are never typed, exported by hand, read from Kubernetes secrets by a person or stored in a repository; they are read from Infisical at run time. For `infrastructure-helios/terraform/openobserve-config` the Telegram token and chat id live in the folder `/openobserve-config` of project `infra-production`, environment `prod`, and the OpenObserve login in its root path; `tf.sh` reads them ([infrastructure-helios#41](https://github.com/HeliosPersonal/infrastructure-helios/pull/41)). The owner enters secret values, an agent never does: the folder, the non-secret chat id and a placeholder for the bot token were created through the Infisical MCP on 2026-12-19, and the module refuses the placeholder until the owner pastes the real token. The root path is synced to the GitHub secrets of the repository and a sync deletes GitHub-only secrets, so the names are compared before anything is added. The Telegram bot token shown in a chat session on 2026-12-19 is rotated before the module is first applied.
 
+## Accepted on 2026-12-22
+
+| ID | Owner decision | Consequences |
+|---|---|---|
+| ARCH-42 | Scope and authority of release 1 after the review of the unfinished packages. Rulings 1 to 5 below. | Release 1 runs live Developer and QA agents, Olympus merges verified pull requests, Helios holds the only Olympus manifests, Codex is deferred and the Telegram bot is minimal but live. This amends ARCH-16, ARCH-17, ARCH-23 and ARCH-25 where stated. |
+
+Rulings under ARCH-42:
+
+1. **Live agents.** Release 1 runs real Developer and QA agents, as ARCH-12 and ARCH-33 imply. The missing work has cards: agent-delivery T12 (merge and candidate), T13 (project toolchain and checks in a Job) and T14 (runtime composition), and constant-learning-poc T17 (seeding and the first live agent run).
+2. **Automatic merge.** Olympus merges the pull request of a target project without the owner when the exact head SHA has a passing paired verdict and successful required checks, no blocking finding is open and no protected path changed. A protected-path change waits for the owner (ARCH-32). This amends ARCH-23: the GitHub App still pushes only to `olympus/*` and changes `main` only through a pull request merge. A merge prepares a candidate and is never production authority (ARCH-09, ARCH-10 and ARCH-25a hold). Automatic merge stays disabled for Constant Learning until constant-learning-poc T13 proves that a push to `main` cannot reach production.
+3. **Manifests.** `infrastructure-helios` is the only source of the Kubernetes objects that run Olympus and its agent namespace. The Olympus repository supplies images, their digests and the backup scripts. Olympus still renders the per-attempt Job and its Secret at run time.
+4. **Codex.** The Codex adapter moves out of release 1. This amends ARCH-16 and ARCH-17: the runtime interface stays and Claude Code is its only release 1 adapter. The clients that develop Olympus itself are unaffected.
+5. **Telegram.** Release 1 has a live bot of its own, separate from the alert bot of `telegram-olympus`. It sends notifications and portal links and offers the read commands, pause, resume, cancel, retry, accept and reject. Clarification replies, `/new`, starting a task, quota failover and budget changes stay in the portal. This narrows ARCH-25 and ARCH-34, ruling 2, for release 1. Owner-channel T8 enables the bot.
+
 ## Open decisions
 
 Open as of 2026-12-17, after the rulings of 2026-12-16 from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12):
