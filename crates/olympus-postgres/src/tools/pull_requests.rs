@@ -9,7 +9,7 @@ use olympus_domain::{
     clock::SharedClock,
     domain::actor::Actor,
     ids::{ProjectId, RunId},
-    tools::{GithubEvent, PullRequestChange, PullRequestStatus, apply_change},
+    tools::{GithubEvent, PrState, PullRequestChange, PullRequestStatus, apply_change},
 };
 use serde_json::json;
 use sqlx::{PgConnection, PgPool, Row, postgres::PgRow};
@@ -37,7 +37,7 @@ pub(super) async fn pushed(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE olympus.pull_request SET head_sha=$3,flagged_paths=$4,flagged_head_sha=$3,\
-         check_state='pending',reconcile_after=$5,updated_at=$5 \
+         check_state='pending',reconcile_after=$5,updated_at=$5,revision=revision+1 \
          WHERE run_id=$1 AND role=$2 AND repository=$6",
     )
     .bind(call.run_id.as_uuid())
@@ -122,7 +122,7 @@ pub(super) async fn updated(
     now: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "UPDATE olympus.pull_request SET provider_updated_at=$4,updated_at=$5 \
+        "UPDATE olympus.pull_request SET provider_updated_at=$4,updated_at=$5,revision=revision+1 \
          WHERE run_id=$1 AND role=$2 AND number=$3 AND provider_updated_at<$4",
     )
     .bind(call.run_id.as_uuid())
@@ -177,22 +177,23 @@ fn changed_fields(before: &PullRequestStatus, after: &PullRequestStatus) -> Vec<
     .collect()
 }
 
-/// Writes the status and its history event when it differs from the row.
+/// One update of a locked row: its status, when it is next read and its revision. A status
+/// that differs also writes a history event. Returns whether it differed.
 async fn write(
     conn: &mut PgConnection,
     record: &Record,
     status: &PullRequestStatus,
+    reconcile_after: Option<DateTime<Utc>>,
     source: &'static str,
     actor: &Actor,
     now: DateTime<Utc>,
 ) -> Result<bool, StorageError> {
     let fields = changed_fields(&record.status, status);
-    if fields.is_empty() {
-        return Ok(false);
-    }
+    let changed = !fields.is_empty();
     sqlx::query(
         "UPDATE olympus.pull_request SET head_sha=$2,base_ref=$3,state=$4,check_state=$5,\
-         review_state=$6,provider_updated_at=$7,updated_at=$8 WHERE id=$1",
+         review_state=$6,provider_updated_at=$7,reconcile_after=$8,revision=revision+1,\
+         updated_at=CASE WHEN $9 THEN $10 ELSE updated_at END WHERE id=$1",
     )
     .bind(record.id)
     .bind(&status.head_sha)
@@ -201,9 +202,14 @@ async fn write(
     .bind(status.check_state.as_str())
     .bind(status.review_state.as_str())
     .bind(status.provider_updated_at)
+    .bind(reconcile_after)
+    .bind(changed)
     .bind(now)
     .execute(&mut *conn)
     .await?;
+    if !changed {
+        return Ok(false);
+    }
     let event = NewHistory {
         project_id: record.project_id,
         run_id: record.run_id,
@@ -224,19 +230,6 @@ async fn write(
     };
     history::append(conn, &event).await?;
     Ok(true)
-}
-
-async fn set_reconcile_after(
-    conn: &mut PgConnection,
-    id: Uuid,
-    at: Option<DateTime<Utc>>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE olympus.pull_request SET reconcile_after=$2 WHERE id=$1")
-        .bind(id)
-        .bind(at)
-        .execute(conn)
-        .await?;
-    Ok(())
 }
 
 /// Applies a verified event to every row that it concerns and makes each due.
@@ -270,10 +263,9 @@ pub(crate) async fn apply_event(
     let actor = Actor::Machine("github-webhook".to_owned());
     for row in &rows {
         let record = decode(row)?;
-        if let Some(status) = apply_change(&record.status, &event.change) {
-            write(conn, &record, &status, "webhook", &actor, now).await?;
-        }
-        set_reconcile_after(conn, record.id, Some(now)).await?;
+        let status = apply_change(&record.status, &event.change);
+        let status = status.as_ref().unwrap_or(&record.status);
+        write(conn, &record, status, Some(now), "webhook", &actor, now).await?;
     }
     Ok(())
 }
@@ -292,25 +284,38 @@ impl PgPullRequests {
     async fn apply_read(
         &self,
         id: Uuid,
+        revision: i64,
         status: &PullRequestStatus,
         next: DateTime<Utc>,
     ) -> Result<bool, StorageError> {
         let mut tx = self.pool.begin().await?;
-        let row = sqlx::query(&format!("{COLUMNS} WHERE id=$1 FOR UPDATE"))
+        let row = sqlx::query(&format!("{COLUMNS} WHERE id=$1 AND revision=$2 FOR UPDATE"))
             .bind(id)
-            .fetch_one(&mut *tx)
+            .bind(revision)
+            .fetch_optional(&mut *tx)
             .await?;
+        // Someone wrote the row during the read, and what they wrote is newer.
+        let Some(row) = row else {
+            return Ok(false);
+        };
         let record = decode(&row)?;
         let older = status.provider_updated_at < record.status.provider_updated_at;
-        let changed = if older {
-            false
-        } else {
-            let actor = Actor::Orchestrator("reconciliation".to_owned());
-            let now = self.clock.now();
-            write(&mut tx, &record, status, "reconciliation", &actor, now).await?
-        };
-        let open = status.state == olympus_domain::tools::PrState::Open;
-        set_reconcile_after(&mut tx, id, (older || open).then_some(next)).await?;
+        let status = if older { &record.status } else { status };
+        let open = status.state == PrState::Open;
+        let reconcile_after = (older || open).then_some(next);
+        let actor = Actor::Orchestrator("reconciliation".to_owned());
+        let now = self.clock.now();
+        let source = "reconciliation";
+        let changed = write(
+            &mut tx,
+            &record,
+            status,
+            reconcile_after,
+            source,
+            &actor,
+            now,
+        )
+        .await?;
         tx.commit().await?;
         Ok(changed)
     }
@@ -319,8 +324,8 @@ impl PgPullRequests {
 #[async_trait]
 impl PullRequestRecords for PgPullRequests {
     async fn due(&self, limit: i64) -> Result<Vec<DuePullRequest>, ToolLedgerError> {
-        let rows: Vec<(Uuid, String, i32)> = sqlx::query_as(
-            "SELECT id,repository,number FROM olympus.pull_request \
+        let rows: Vec<(Uuid, String, i32, i64)> = sqlx::query_as(
+            "SELECT id,repository,number,revision FROM olympus.pull_request \
              WHERE reconcile_after<=$1 ORDER BY reconcile_after,id LIMIT $2",
         )
         .bind(self.clock.now())
@@ -330,10 +335,11 @@ impl PullRequestRecords for PgPullRequests {
         .map_err(ledger)?;
         Ok(rows
             .into_iter()
-            .map(|(id, repository, number)| DuePullRequest {
+            .map(|(id, repository, number, revision)| DuePullRequest {
                 id,
                 repository,
                 number,
+                revision,
             })
             .collect())
     }
@@ -341,16 +347,31 @@ impl PullRequestRecords for PgPullRequests {
     async fn store(
         &self,
         id: Uuid,
+        revision: i64,
         status: &PullRequestStatus,
         next: DateTime<Utc>,
     ) -> Result<bool, ToolLedgerError> {
-        self.apply_read(id, status, next).await.map_err(ledger)
-    }
-
-    async fn postpone(&self, id: Uuid, next: DateTime<Utc>) -> Result<(), ToolLedgerError> {
-        let mut conn = self.pool.acquire().await.map_err(ledger)?;
-        set_reconcile_after(&mut conn, id, Some(next))
+        self.apply_read(id, revision, status, next)
             .await
             .map_err(ledger)
+    }
+
+    async fn postpone(
+        &self,
+        id: Uuid,
+        revision: i64,
+        next: DateTime<Utc>,
+    ) -> Result<bool, ToolLedgerError> {
+        let postponed = sqlx::query(
+            "UPDATE olympus.pull_request SET reconcile_after=$3,revision=revision+1 \
+             WHERE id=$1 AND revision=$2",
+        )
+        .bind(id)
+        .bind(revision)
+        .bind(next)
+        .execute(&self.pool)
+        .await
+        .map_err(ledger)?;
+        Ok(postponed.rows_affected() == 1)
     }
 }

@@ -8,7 +8,8 @@ use olympus_domain::{
     domain::actor::Actor,
     ids::{AttemptId, ProjectId, RunId, StepId},
     tools::{
-        CallFacts, OperationRole, TargetFacts, ToolDenied, ToolRequest, authorize, check_target,
+        CallFacts, Operation, OperationRole, TargetFacts, ToolDenied, ToolRequest, authorize,
+        check_target,
     },
     workflow::role_branch::integration_branch_name,
 };
@@ -63,12 +64,18 @@ async fn target_facts(
     .bind(&request.repository)
     .fetch_optional(&mut *conn)
     .await?;
-    let pull_request: Option<i32> =
-        sqlx::query_scalar("SELECT number FROM olympus.pull_request WHERE run_id=$1 AND role=$2")
-            .bind(claim.run_id.as_uuid())
-            .bind(request.role.as_str())
-            .fetch_optional(conn)
-            .await?;
+    let row: Option<(i32, String)> = sqlx::query_as(
+        "SELECT number,repository FROM olympus.pull_request WHERE run_id=$1 AND role=$2",
+    )
+    .bind(claim.run_id.as_uuid())
+    .bind(request.role.as_str())
+    .fetch_optional(conn)
+    .await?;
+    // An update needs the row of the granted repository. Opening must see any row.
+    let updates = matches!(request.operation, Operation::PrUpdate { .. });
+    let pull_request = row
+        .filter(|(_, repository)| !updates || *repository == request.repository)
+        .map(|(number, _)| number);
     Ok(TargetFacts {
         pushed_head,
         pull_request,

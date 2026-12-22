@@ -187,8 +187,10 @@ fn invalid_field(request: &ToolRequest) -> Option<&'static str> {
     if !(1..=128).contains(&id.len()) || !only(id, b"._:-") {
         return Some("request_id");
     }
-    let title_ok = |title: &str| (1..=200).contains(&title.chars().count());
-    let body_ok = |body: &str| body.chars().count() <= 20_000;
+    // `jsonb` cannot store a NUL.
+    let title_ok =
+        |title: &str| (1..=200).contains(&title.chars().count()) && !title.contains('\0');
+    let body_ok = |body: &str| body.chars().count() <= 20_000 && !body.contains('\0');
     let fields: [(&str, bool); 4] = match &request.operation {
         Operation::GitPush { head_sha } => [("head_sha", is_sha(head_sha)), PASS, PASS, PASS],
         Operation::PrOpen { base, title, body } => [

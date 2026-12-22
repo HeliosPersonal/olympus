@@ -79,6 +79,7 @@ CREATE TABLE olympus.pull_request (
     protected_flagged bool GENERATED ALWAYS AS (cardinality(flagged_paths) > 0 OR flagged_head_sha <> head_sha) STORED,
     provider_updated_at timestamptz NOT NULL,
     reconcile_after timestamptz,
+    revision bigint NOT NULL DEFAULT 0,
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     FOREIGN KEY (run_id, project_id) REFERENCES olympus.run(id, project_id),

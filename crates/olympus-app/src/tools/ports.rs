@@ -174,6 +174,8 @@ pub struct DuePullRequest {
     pub id: Uuid,
     pub repository: String,
     pub number: i32,
+    /// The revision of the row when it was found due.
+    pub revision: i64,
 }
 
 /// The pull request rows as reconciliation reads and writes them.
@@ -181,13 +183,21 @@ pub struct DuePullRequest {
 pub trait PullRequestRecords: Send + Sync {
     async fn due(&self, limit: i64) -> Result<Vec<DuePullRequest>, ToolLedgerError>;
 
-    /// Returns whether something changed.
+    /// Writes only while the row still has `revision`, so that a newer writer wins. Returns
+    /// whether something changed.
     async fn store(
         &self,
         id: Uuid,
+        revision: i64,
         status: &PullRequestStatus,
         next: DateTime<Utc>,
     ) -> Result<bool, ToolLedgerError>;
 
-    async fn postpone(&self, id: Uuid, next: DateTime<Utc>) -> Result<(), ToolLedgerError>;
+    /// Writes only while the row still has `revision`. Returns whether the row was postponed.
+    async fn postpone(
+        &self,
+        id: Uuid,
+        revision: i64,
+        next: DateTime<Utc>,
+    ) -> Result<bool, ToolLedgerError>;
 }

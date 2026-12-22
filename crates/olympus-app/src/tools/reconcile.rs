@@ -44,7 +44,8 @@ impl PullRequestReconciler {
         }
     }
 
-    /// Reads at most `limit` due pull requests. A failed read postpones its row.
+    /// Reads at most `limit` due pull requests. A failed read postpones its row. A row that
+    /// was written during its read is not written here and stays due.
     pub async fn pass(&self, limit: i64) -> Result<ReconcileReport, ToolLedgerError> {
         let mut report = ReconcileReport::default();
         for due in self.records.due(limit).await? {
@@ -53,7 +54,10 @@ impl PullRequestReconciler {
             let next = self.clock.now() + self.every;
             match read {
                 Ok(status) => {
-                    let changed = self.records.store(due.id, &status, next).await?;
+                    let changed = self
+                        .records
+                        .store(due.id, due.revision, &status, next)
+                        .await?;
                     report.changed += usize::from(changed);
                 }
                 Err(error) => {
@@ -62,8 +66,9 @@ impl PullRequestReconciler {
                         reason = error.label(),
                         "a pull request could not be read"
                     );
-                    report.failures += 1;
-                    self.records.postpone(due.id, next).await?;
+                    // A row that a newer write took over is left as that write made it.
+                    let postponed = self.records.postpone(due.id, due.revision, next).await?;
+                    report.failures += usize::from(postponed);
                 }
             }
         }
