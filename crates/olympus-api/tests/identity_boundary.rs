@@ -226,7 +226,7 @@ async fn active_session_returns_member() {
 
 #[tokio::test]
 async fn member_mapping_requires_issuer_and_subject() {
-    use olympus_api::auth::session::lookup_member;
+    use olympus_postgres::identity::lookup_member;
     let (db, _router) = session_fixture(false).await;
     let found = lookup_member(&db.app, "https://issuer.example", "subject")
         .await

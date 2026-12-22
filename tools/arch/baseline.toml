@@ -210,12 +210,6 @@ count = 2
 
 [[allow]]
 rule = "src-file-size"
-path = "crates/olympus-api/src/routes/auth.rs"
-detail = ""
-limit = 470
-
-[[allow]]
-rule = "src-file-size"
 path = "crates/olympus-xtask/src/arch.rs"
 detail = ""
 limit = 493
@@ -231,24 +225,6 @@ rule = "src-no-sqlx"
 path = "crates/olympus-api/src/app.rs"
 detail = ""
 count = 2
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/auth/middleware.rs"
-detail = ""
-count = 4
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/auth/session.rs"
-detail = ""
-count = 3
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-api/src/routes/auth.rs"
-detail = ""
-count = 12
 
 [[allow]]
 rule = "src-no-sqlx"

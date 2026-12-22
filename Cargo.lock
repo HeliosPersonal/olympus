@@ -1593,6 +1593,7 @@ dependencies = [
  "futures",
  "olympus-app",
  "olympus-domain",
+ "olympus-testkit",
  "serde",
  "serde_json",
  "sha2 0.11.3",
