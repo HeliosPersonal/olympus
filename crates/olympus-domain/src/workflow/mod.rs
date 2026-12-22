@@ -1,3 +1,4 @@
+pub mod analyst_brief;
 pub mod cancel;
 pub mod context_pack;
 pub mod failure;

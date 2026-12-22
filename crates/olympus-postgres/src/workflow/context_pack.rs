@@ -1,10 +1,11 @@
-//! PostgreSQL record of context packs and rejected submissions.
+//! PostgreSQL record of context packs and rejected submissions. Brief SQL is in `analyst_brief`.
 
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use olympus_app::workflow::ledger::{
-    BriefLedger, ContextPackRow, LedgerError, NewContextPack, Rejection, RunInputs,
+    AnalystBriefRow, BriefLedger, ContextPackRow, LedgerError, NewBrief, NewContextPack, Rejection,
+    RunInputs,
 };
 use olympus_domain::{
     clock::SharedClock,
@@ -15,6 +16,7 @@ use serde_json::json;
 use sqlx::{PgConnection, PgPool, Row, postgres::PgRow};
 use uuid::Uuid;
 
+use super::analyst_brief;
 use crate::{
     ids::new_id,
     storage::history::{self, NewHistory},
@@ -193,6 +195,17 @@ impl BriefLedger for PgBriefLedger {
             .map_err(adapter)
     }
 
+    async fn current_brief(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<AnalystBriefRow>, LedgerError> {
+        let mut conn = self.pool.acquire().await.map_err(adapter)?;
+        analyst_brief::current(&mut conn, project, run)
+            .await
+            .map_err(adapter)
+    }
+
     async fn accept_pack(
         &self,
         actor: &Actor,
@@ -265,6 +278,14 @@ impl BriefLedger for PgBriefLedger {
         Ok(row)
     }
 
+    async fn accept_brief(
+        &self,
+        actor: &Actor,
+        new: NewBrief,
+    ) -> Result<AnalystBriefRow, LedgerError> {
+        analyst_brief::accept(self, actor, new).await
+    }
+
     async fn record_rejection(
         &self,
         actor: &Actor,
@@ -277,6 +298,11 @@ impl BriefLedger for PgBriefLedger {
             Rejection::ContextPack(errors) => (
                 "context_pack_rejected",
                 "workflow.context_pack.rejected",
+                errors.iter().map(ToString::to_string).collect(),
+            ),
+            Rejection::Brief(errors) => (
+                "brief_rejected",
+                "workflow.brief.rejected",
                 errors.iter().map(ToString::to_string).collect(),
             ),
         };

@@ -1,4 +1,4 @@
-//! The record of accepted and rejected context packs.
+//! The record of accepted and rejected context packs and analyst briefs.
 
 use std::collections::BTreeSet;
 
@@ -6,7 +6,10 @@ use async_trait::async_trait;
 use olympus_domain::{
     domain::actor::Actor,
     ids::{ArtifactId, AttemptId, ProjectId, RunId},
-    workflow::context_pack::{ContextPackDoc, PackError},
+    workflow::{
+        analyst_brief::{BriefDoc, BriefError},
+        context_pack::{ContextPackDoc, PackError},
+    },
 };
 use uuid::Uuid;
 
@@ -41,10 +44,34 @@ pub struct NewContextPack {
     pub doc: ContextPackDoc,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnalystBriefRow {
+    pub id: Uuid,
+    pub project_id: ProjectId,
+    pub run_id: RunId,
+    pub revision: i32,
+    pub supersedes_id: Option<Uuid>,
+    pub context_pack_id: Uuid,
+    pub artifact_id: ArtifactId,
+    pub content_sha256: [u8; 32],
+}
+
+#[derive(Debug, Clone)]
+pub struct NewBrief {
+    pub project_id: ProjectId,
+    pub run_id: RunId,
+    pub revision: i32,
+    pub artifact_id: ArtifactId,
+    pub analyst_attempt_id: Option<AttemptId>,
+    pub reason: String,
+    pub doc: BriefDoc,
+}
+
 /// Why a submitted document was refused.
 #[derive(Debug, Clone)]
 pub enum Rejection {
     ContextPack(Vec<PackError>),
+    Brief(Vec<BriefError>),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -93,11 +120,24 @@ pub trait BriefLedger: Send + Sync {
         run: RunId,
     ) -> Result<Option<i32>, LedgerError>;
 
+    /// The highest revision.
+    async fn current_brief(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<AnalystBriefRow>, LedgerError>;
+
     async fn accept_pack(
         &self,
         actor: &Actor,
         new: NewContextPack,
     ) -> Result<ContextPackRow, LedgerError>;
+
+    async fn accept_brief(
+        &self,
+        actor: &Actor,
+        new: NewBrief,
+    ) -> Result<AnalystBriefRow, LedgerError>;
 
     async fn record_rejection(
         &self,

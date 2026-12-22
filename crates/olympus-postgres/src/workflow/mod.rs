@@ -9,6 +9,7 @@ pub mod receipts;
 pub(crate) mod reevaluate;
 pub mod transitions;
 
+pub mod analyst_brief;
 pub mod cancel;
 pub mod context_pack;
 pub mod retry;
