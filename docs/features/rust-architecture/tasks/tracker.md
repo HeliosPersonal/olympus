@@ -15,7 +15,7 @@
 | T24 | [Extract phased workflow settlement decisions](t24.md) | `olympus` | `fixture-only` | done | [PR #88](https://github.com/HeliosPersonal/olympus/pull/88) — pure settlement extracted; receipts/transitions cycle deferred to T13. |
 | T25 | [Extract exact source finding and item spans](t25.md) | `olympus` | `fixture-only` | done | [PR #86](https://github.com/HeliosPersonal/olympus/pull/86) — source span extraction verified and reviewed; owner merges protected changes. The code was removed under ARCH-41: nothing used it. |
 | T9 | [Add olympus-app and olympus-blobstore and move artifact upload and read as the reference slice](t9.md) | `olympus` | `fixture-only` | done | [PR #89](https://github.com/HeliosPersonal/olympus/pull/89) — artifact use cases, PostgreSQL and PVC adapters extracted. |
-| T10 | [Move storage infrastructure to olympus-postgres and the test harness to olympus-testkit](t10.md) | `olympus` | `fixture-only` | in_progress | |
+| T10 | [Move storage infrastructure to olympus-postgres and the test harness to olympus-testkit](t10.md) | `olympus` | `fixture-only` | done | [PR #92](https://github.com/HeliosPersonal/olympus/pull/92) — storage and harness moved, upload failpoint out of the port; 565 tests passed; independent review approved. |
 | T11 | [Move the workflow SQL modules to olympus-postgres unchanged](t11.md) | `olympus` | `fixture-only` | todo | |
 | T12 | [Run the orchestrator on ports](t12.md) | `olympus` | `fixture-only` | todo | |
 | T17 | [Give the API one error type](t17.md) | `olympus` | `fixture-only` | todo | |
