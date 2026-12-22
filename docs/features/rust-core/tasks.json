@@ -855,7 +855,7 @@
         "portal/tests/rust-client.test.js",
         "tests/fixtures/rust-api/launch.mjs"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t15.md",
       "dod": "Run the run-graph Playwright specification for live transitions, a rework loop, a join, reduced motion and keyboard navigation. Record actual evidence and close after independent review.",
       "agents": [

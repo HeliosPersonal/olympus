@@ -17,4 +17,4 @@
 | T12 | [Create, prioritise and control tasks](t12.md) | `olympus` | `fixture-only` | done | [PR #107](https://github.com/HeliosPersonal/olympus/pull/107): rules, storage and use cases. PR B (HTTP routes, portal): `task_intake` 12/12, rust e2e 28/28, `cargo xtask check` 683 passed, 0 failed, 0 ignored., PR B [PR #109](https://github.com/HeliosPersonal/olympus/pull/109). |
 | T13 | [Build, version and migrate Olympus safely](t13.md) | `olympus` | `fixture-only` | todo | |
 | T14 | [Monitor, back up and clean up Olympus](t14.md) | `olympus` | `fixture-only` | todo | |
-| T15 | [Show the live run on its workflow graph](t15.md) | `olympus` | `fixture-only` | in_progress | |
+| T15 | [Show the live run on its workflow graph](t15.md) | `olympus` | `fixture-only` | done | Live run graph and cost port; `cargo xtask check` passed, run-graph e2e 12/12. |
