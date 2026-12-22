@@ -10,4 +10,5 @@ pub mod project;
 pub mod redact;
 pub mod storage;
 pub mod tasks;
+pub mod tools;
 pub mod workflow;

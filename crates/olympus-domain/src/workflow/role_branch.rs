@@ -12,6 +12,17 @@ fn owns_a_branch(role: Role) -> bool {
 /// `olympus/<task key>-<run suffix>-<role>`. `None` for a role without a branch, or a task key
 /// without any of `a-z` and `0-9`.
 pub fn branch_name(task_key: &str, run: RunId, role: Role) -> Option<String> {
+    owns_a_branch(role)
+        .then(|| name(task_key, run, role.as_str()))
+        .flatten()
+}
+
+/// The branch of the composed head of a run, `olympus/<task key>-<run suffix>-integration`.
+pub fn integration_branch_name(task_key: &str, run: RunId) -> Option<String> {
+    name(task_key, run, "integration")
+}
+
+fn name(task_key: &str, run: RunId, ending: &str) -> Option<String> {
     let key: String = task_key
         .chars()
         .map(|c| match c.to_ascii_lowercase() {
@@ -20,13 +31,13 @@ pub fn branch_name(task_key: &str, run: RunId, role: Role) -> Option<String> {
         })
         .take(MAX_KEY_CHARS)
         .collect();
-    if !owns_a_branch(role) || key.bytes().all(|byte| byte == b'-') {
+    if key.bytes().all(|byte| byte == b'-') {
         return None;
     }
     // The first digits of a UUIDv7 are a timestamp, so the suffix comes from the end.
     let id = run.as_uuid().simple().to_string();
     let suffix = &id[id.len() - 8..];
-    Some(format!("olympus/{key}-{suffix}-{}", role.as_str()))
+    Some(format!("olympus/{key}-{suffix}-{ending}"))
 }
 
 /// `<run id>-<role>`, `None` for a role without a worktree.
