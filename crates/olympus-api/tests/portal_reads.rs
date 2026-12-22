@@ -6,13 +6,10 @@ use olympus_api::{
     app::{AppState, build_router_with_auth},
     auth::config::AuthConfig,
 };
-use olympus_core::{
-    clock::SystemClock,
-    domain::actor::Actor,
-    ids::{MemberId, new_id},
-    testing::{TestDb, fixtures::insert_task},
-    workflow::seed::create_project_with_default_workflow,
-};
+use olympus_domain::{domain::actor::Actor, ids::MemberId};
+use olympus_platform::clock::SystemClock;
+use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+use olympus_testkit::{TestDb, fixtures::insert_task, new_id};
 use serde_json::{Value, json};
 use sqlx::Row;
 use std::sync::Arc;
@@ -201,14 +198,14 @@ async fn task_read_includes_latest_run() {
     let w = setup().await;
     let task = insert_task(
         &w.db,
-        olympus_core::ids::ProjectId(w.main),
+        olympus_domain::ids::ProjectId(w.main),
         "T-1",
         "Seed task",
     )
     .await;
     let other_task = insert_task(
         &w.db,
-        olympus_core::ids::ProjectId(w.other),
+        olympus_domain::ids::ProjectId(w.other),
         "T-9",
         "Other task",
     )
@@ -260,7 +257,7 @@ async fn task_read_includes_latest_run() {
 
     let fresh = insert_task(
         &w.db,
-        olympus_core::ids::ProjectId(w.main),
+        olympus_domain::ids::ProjectId(w.main),
         "T-2",
         "No run yet",
     )
@@ -289,7 +286,7 @@ async fn attempts_listed_in_order() {
     let w = setup().await;
     let task = insert_task(
         &w.db,
-        olympus_core::ids::ProjectId(w.main),
+        olympus_domain::ids::ProjectId(w.main),
         "T-1",
         "Seed task",
     )
@@ -334,7 +331,7 @@ async fn run_view_has_status_reason() {
     let w = setup().await;
     let task = insert_task(
         &w.db,
-        olympus_core::ids::ProjectId(w.main),
+        olympus_domain::ids::ProjectId(w.main),
         "T-2",
         "Blocked seed task",
     )
@@ -371,7 +368,7 @@ async fn run_view_has_status_reason() {
 
     let task = insert_task(
         &w.db,
-        olympus_core::ids::ProjectId(w.main),
+        olympus_domain::ids::ProjectId(w.main),
         "T-3",
         "Running",
     )
@@ -391,7 +388,7 @@ async fn observer_without_grant_gets_404() {
     let w = setup().await;
     let task = insert_task(
         &w.db,
-        olympus_core::ids::ProjectId(w.other),
+        olympus_domain::ids::ProjectId(w.other),
         "T-9",
         "Other task",
     )
@@ -425,7 +422,7 @@ async fn observer_cannot_start_run() {
     let w = setup().await;
     let task = insert_task(
         &w.db,
-        olympus_core::ids::ProjectId(w.main),
+        olympus_domain::ids::ProjectId(w.main),
         "T-1",
         "Seed task",
     )

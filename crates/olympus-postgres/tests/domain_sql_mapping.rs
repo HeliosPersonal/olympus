@@ -1,18 +1,16 @@
 //! Exercise real persistence paths for nullable IDs and approval decisions.
 #![allow(clippy::disallowed_methods)]
 use chrono::Utc;
-use olympus_core::{
-    clock::Clock,
-    testing::{ManualClock, TestDb},
-};
+use olympus_domain::clock::Clock;
+use olympus_testkit::{ManualClock, TestDb};
 async fn signal_fixture(
     is_wait: bool,
     timer_wait: bool,
 ) -> (
     TestDb,
     ManualClock,
-    olympus_core::ids::ProjectId,
-    olympus_core::ids::RunId,
+    olympus_domain::ids::ProjectId,
+    olympus_domain::ids::RunId,
 ) {
     signal_fixture_with_graph(is_wait, timer_wait, None).await
 }
@@ -20,23 +18,22 @@ async fn signal_fixture(
 async fn signal_fixture_with_graph(
     is_wait: bool,
     timer_wait: bool,
-    custom_graph: Option<olympus_core::workflow::graph::WorkflowGraph>,
+    custom_graph: Option<olympus_domain::workflow::graph::WorkflowGraph>,
 ) -> (
     TestDb,
     ManualClock,
-    olympus_core::ids::ProjectId,
-    olympus_core::ids::RunId,
+    olympus_domain::ids::ProjectId,
+    olympus_domain::ids::RunId,
 ) {
-    use olympus_core::{
-        domain::{actor::Actor, status::NodeKind},
-        ids::{TaskId, new_id},
-        workflow::{
-            graph::WorkflowGraph,
-            revisions::publish_revision,
-            seed::create_project_with_default_workflow,
-            start_run::{RequestKey, StartRunCommand, start_run},
-        },
+    use olympus_domain::{
+        domain::actor::Actor, domain::status::NodeKind, ids::TaskId, workflow::graph::WorkflowGraph,
     };
+    use olympus_postgres::{
+        workflow::revisions::publish_revision,
+        workflow::seed::create_project_with_default_workflow, workflow::start_run::RequestKey,
+        workflow::start_run::StartRunCommand, workflow::start_run::start_run,
+    };
+    use olympus_testkit::new_id;
     let db = TestDb::fresh().await;
     let clock = ManualClock::new(Utc::now());
     let project = create_project_with_default_workflow(
@@ -80,9 +77,9 @@ async fn signal_fixture_with_graph(
 async fn claim_approval(
     db: &TestDb,
     clock: &ManualClock,
-    run: olympus_core::ids::RunId,
-) -> olympus_core::storage::claims::Claim {
-    use olympus_core::storage::claims::{ClaimConfig, claim_next};
+    run: olympus_domain::ids::RunId,
+) -> olympus_postgres::storage::claims::Claim {
+    use olympus_postgres::{storage::claims::ClaimConfig, storage::claims::claim_next};
     sqlx::query("UPDATE olympus.step SET status=CASE WHEN node_key='approval' THEN 'ready'::olympus.step_status ELSE 'pending'::olympus.step_status END WHERE run_id=$1").bind(run.0).execute(&db.admin).await.expect("test operation succeeds");
     let claim = claim_next(&db.app, clock, "wait-test", &ClaimConfig::default())
         .await
@@ -94,10 +91,8 @@ async fn claim_approval(
 
 #[tokio::test]
 async fn nullable_ids_round_trip_through_history() {
-    use olympus_core::{
-        domain::actor::Actor,
-        storage::history::{NewHistory, append},
-    };
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{storage::history::NewHistory, storage::history::append};
     let (db, clock, project, run) = signal_fixture(false, false).await;
     let claim = claim_approval(&db, &clock, run).await;
     for (step, attempt) in [(None, None), (Some(claim.step_id), Some(claim.attempt_id))] {
@@ -130,11 +125,13 @@ async fn nullable_ids_round_trip_through_history() {
 
 #[tokio::test]
 async fn approval_decisions_round_trip_through_signal() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        workflow::signals::{NewSignal, SignalKind, SignalOutcome, begin_wait, record_signal},
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::{
+        workflow::signals::NewSignal, workflow::signals::SignalKind,
+        workflow::signals::SignalOutcome, workflow::signals::begin_wait,
+        workflow::signals::record_signal,
     };
+    use olympus_testkit::new_id;
     for decision in ["approved", "rejected"] {
         let (db, clock, project, run) = signal_fixture(false, false).await;
         let claim = claim_approval(&db, &clock, run).await;
@@ -174,13 +171,11 @@ async fn approval_decisions_round_trip_through_signal() {
 async fn operation_step(
     db: &TestDb,
     clock: &ManualClock,
-    project: olympus_core::ids::ProjectId,
-    run: olympus_core::ids::RunId,
-) -> olympus_core::workflow::transitions::StepRow {
-    use olympus_core::{
-        domain::status::{NodeKind, StepStatus},
-        workflow::transitions::StepRow,
-    };
+    project: olympus_domain::ids::ProjectId,
+    run: olympus_domain::ids::RunId,
+) -> olympus_postgres::workflow::transitions::StepRow {
+    use olympus_domain::{domain::status::NodeKind, domain::status::StepStatus};
+    use olympus_postgres::workflow::transitions::StepRow;
     let claim = claim_approval(db, clock, run).await;
     StepRow {
         id: claim.step_id,
@@ -199,8 +194,8 @@ async fn operation_step(
 
 #[tokio::test]
 async fn operation_state_variants_round_trip_through_reserve() {
-    use olympus_core::workflow::operations::reserve;
     use olympus_domain::workflow::operations::OperationState;
+    use olympus_postgres::workflow::operations::reserve;
     let (db, clock, project, run) = signal_fixture(false, false).await;
     let step = operation_step(&db, &clock, project, run).await;
     let mut conn = db.app.acquire().await.unwrap();
@@ -248,7 +243,7 @@ async fn operation_state_variants_round_trip_through_reserve() {
 
 #[tokio::test]
 async fn operation_reserve_database_error_is_preserved() {
-    use olympus_core::workflow::operations::{OperationError, reserve};
+    use olympus_postgres::{workflow::operations::OperationError, workflow::operations::reserve};
     let (db, clock, project, run) = signal_fixture(false, false).await;
     let step = operation_step(&db, &clock, project, run).await;
     sqlx::query("DROP TABLE olympus.operation CASCADE")
@@ -269,13 +264,12 @@ async fn operation_reserve_database_error_is_preserved() {
 
 #[tokio::test]
 async fn gate_failure_uses_first_matching_rework_edge() {
-    use olympus_core::{
-        domain::status::StepStatus,
-        workflow::{
-            graph::{EdgeKind, GraphEdge, WorkflowGraph},
-            receipts::StepResult,
-            transitions::mapped_step_status,
-        },
+    use olympus_domain::{
+        domain::status::StepStatus, workflow::graph::EdgeKind, workflow::graph::GraphEdge,
+        workflow::graph::WorkflowGraph,
+    };
+    use olympus_postgres::{
+        workflow::receipts::StepResult, workflow::transitions::mapped_step_status,
     };
     let mut graph = WorkflowGraph::default_graph();
     graph

@@ -1,18 +1,16 @@
 // reason: test code may read the environment and the wall clock
 #![allow(clippy::disallowed_methods)]
 use chrono::{Duration, Utc};
-use olympus_core::{
-    domain::actor::Actor,
-    storage::claims::{ClaimConfig, ClaimRef, claim_next, reclaim_expired},
-    testing::{ManualClock, TestDb},
-    workflow::{
-        receipts::{ArtifactRef, StepReceipt, StepResult},
-        transitions::{
-            CommitError, CommitFailpoint, CommitOutcome, commit_result,
-            commit_result_with_failpoint,
-        },
-    },
+use olympus_domain::domain::actor::Actor;
+use olympus_postgres::{
+    storage::claims::ClaimConfig, storage::claims::ClaimRef, storage::claims::claim_next,
+    storage::claims::reclaim_expired, workflow::receipts::ArtifactRef,
+    workflow::receipts::CommitError, workflow::receipts::CommitFailpoint,
+    workflow::receipts::CommitOutcome, workflow::receipts::StepReceipt,
+    workflow::receipts::StepResult, workflow::receipts::commit_result,
+    workflow::receipts::commit_result_with_failpoint,
 };
+use olympus_testkit::{ManualClock, TestDb};
 
 fn receipt(claim: ClaimRef, result: StepResult) -> StepReceipt {
     StepReceipt {
@@ -157,7 +155,7 @@ async fn failpoint_rolls_back_everything() {
         };
         let before = counts(&db).await;
         let mut original = receipt(reference.clone(), StepResult::Succeeded);
-        let artifact_id = olympus_core::ids::ArtifactId(olympus_core::ids::new_id());
+        let artifact_id = olympus_domain::ids::ArtifactId(olympus_testkit::new_id());
         seed_artifact(&db, c.step_id.0, artifact_id.0, "artifact").await;
         original.artifacts = vec![ArtifactRef {
             artifact_id,
@@ -221,13 +219,12 @@ async fn workflow_fixture() -> (TestDb, ManualClock) {
 }
 
 async fn workflow_fixture_with_wait(wait: bool) -> (TestDb, ManualClock) {
-    use olympus_core::{
-        ids::{TaskId, new_id},
-        workflow::{
-            seed::create_project_with_default_workflow,
-            start_run::{RequestKey, StartRunCommand, start_run},
-        },
+    use olympus_domain::ids::TaskId;
+    use olympus_postgres::{
+        workflow::seed::create_project_with_default_workflow, workflow::start_run::RequestKey,
+        workflow::start_run::StartRunCommand, workflow::start_run::start_run,
     };
+    use olympus_testkit::new_id;
     let db = TestDb::fresh().await;
     let clock = ManualClock::new(Utc::now());
     let project = create_project_with_default_workflow(
@@ -240,15 +237,15 @@ async fn workflow_fixture_with_wait(wait: bool) -> (TestDb, ManualClock) {
     .await
     .expect("workflow fixture operation succeeds");
     if wait {
-        let mut graph = olympus_core::workflow::graph::WorkflowGraph::default_graph();
+        let mut graph = olympus_domain::workflow::graph::WorkflowGraph::default_graph();
         let node = graph
             .nodes
             .iter_mut()
             .find(|n| n.key == "approval")
             .expect("workflow fixture operation succeeds");
-        node.kind = olympus_core::domain::status::NodeKind::Wait;
+        node.kind = olympus_domain::domain::status::NodeKind::Wait;
         node.config = serde_json::json!({"delay_ms":1000});
-        olympus_core::workflow::revisions::publish_revision(
+        olympus_postgres::workflow::revisions::publish_revision(
             &db.app,
             &clock,
             project,
@@ -314,7 +311,8 @@ async fn reach_fork(db: &TestDb, clock: &ManualClock) {
 
 #[tokio::test]
 async fn commit_writes_receipt_history_and_dependents() {
-    use olympus_core::ids::{ArtifactId, new_id};
+    use olympus_domain::ids::ArtifactId;
+    use olympus_testkit::new_id;
     let (db, clock) = workflow_fixture().await;
     let c = claim(&db, &clock).await;
     let step_id = c.step_id.0;
@@ -366,7 +364,7 @@ async fn join_waits_for_both_orders() {
 
 #[tokio::test]
 async fn join_does_not_advance_when_one_branch_fails() {
-    use olympus_core::workflow::receipts::FailureClass;
+    use olympus_postgres::workflow::receipts::FailureClass;
     let (db, clock) = workflow_fixture().await;
     reach_fork(&db, &clock).await;
     let c = claim(&db, &clock).await;
@@ -593,20 +591,20 @@ async fn concurrent_duplicate_completion() {
 
 #[tokio::test]
 async fn dispatcher_reserves_operation_once() {
-    use olympus_core::{
-        domain::status::{NodeKind, StepStatus},
-        ids::{ProjectId, RunId, StepId},
-        workflow::{operations::reserve, transitions::StepRow},
+    use olympus_domain::{
+        domain::status::NodeKind, domain::status::StepStatus, ids::ProjectId, ids::RunId,
+        ids::StepId,
     };
     use olympus_orchestrator::{
         dispatch::{DispatchOutcome, Dispatcher, StepExecutor, StepReceiptBody},
         queue::QueueWorker,
     };
+    use olympus_postgres::{workflow::operations::reserve, workflow::transitions::StepRow};
     use std::sync::Arc;
     struct Executor;
     #[async_trait::async_trait]
     impl StepExecutor for Executor {
-        async fn execute(&self, _: &olympus_core::storage::claims::Claim) -> StepReceiptBody {
+        async fn execute(&self, _: &olympus_postgres::storage::claims::Claim) -> StepReceiptBody {
             StepReceiptBody {
                 result: StepResult::Succeeded,
                 artifacts: vec![],
@@ -673,12 +671,12 @@ struct CountingExecutor {
 impl olympus_orchestrator::dispatch::StepExecutor for CountingExecutor {
     async fn execute(
         &self,
-        _: &olympus_core::storage::claims::Claim,
+        _: &olympus_postgres::storage::claims::Claim,
     ) -> olympus_orchestrator::dispatch::StepReceiptBody {
         self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let result = if self.fail {
             StepResult::Failed {
-                class: olympus_core::workflow::receipts::FailureClass::Permanent,
+                class: olympus_postgres::workflow::receipts::FailureClass::Permanent,
                 message: "failed".into(),
             }
         } else {
@@ -803,9 +801,9 @@ async fn dispatcher_suspends_timer_wait() {
 
 #[tokio::test]
 async fn publish_rejects_invalid_graph_without_writes() {
-    use olympus_core::workflow::{
-        graph::WorkflowGraph,
-        revisions::{RevisionError, publish_revision},
+    use olympus_domain::workflow::graph::WorkflowGraph;
+    use olympus_postgres::{
+        workflow::revisions::RevisionError, workflow::revisions::publish_revision,
     };
     let (db, clock) = workflow_fixture().await;
     let project: uuid::Uuid = sqlx::query_scalar("SELECT id FROM olympus.project")
@@ -819,7 +817,7 @@ async fn publish_rejects_invalid_graph_without_writes() {
         .await
         .unwrap();
     assert!(
-        matches!(publish_revision(&db.app, &clock, olympus_core::ids::ProjectId(project), "invalid", &graph, &Actor::System).await, Err(RevisionError::InvalidGraph(messages)) if !messages.is_empty())
+        matches!(publish_revision(&db.app, &clock, olympus_domain::ids::ProjectId(project), "invalid", &graph, &Actor::System).await, Err(RevisionError::InvalidGraph(messages)) if !messages.is_empty())
     );
     let after: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.workflow_revision")
         .fetch_one(&db.admin)
@@ -959,7 +957,7 @@ async fn dispatcher_commits_late_result_after_lease_expiry_without_reexecution()
     }
     #[async_trait::async_trait]
     impl StepExecutor for PausedExecutor {
-        async fn execute(&self, _: &olympus_core::storage::claims::Claim) -> StepReceiptBody {
+        async fn execute(&self, _: &olympus_postgres::storage::claims::Claim) -> StepReceiptBody {
             self.calls.fetch_add(1, Ordering::SeqCst);
             self.started.notify_one();
             self.release.notified().await;
@@ -1006,12 +1004,12 @@ async fn dispatcher_commits_late_result_after_lease_expiry_without_reexecution()
             .unwrap();
     clock.advance(Duration::milliseconds(5001));
     let claim = ClaimRef {
-        step_id: olympus_core::ids::StepId(id),
+        step_id: olympus_domain::ids::StepId(id),
         fencing_token: token,
     };
     assert!(matches!(
-        olympus_core::storage::claims::heartbeat(&db.app, clock.as_ref(), &claim, &cfg).await,
-        Err(olympus_core::storage::claims::ClaimError::LeaseExpired)
+        olympus_postgres::storage::claims::heartbeat(&db.app, clock.as_ref(), &claim, &cfg).await,
+        Err(olympus_postgres::storage::claims::ClaimError::LeaseExpired)
     ));
     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
     let mut blocker = db.admin.begin().await.unwrap();

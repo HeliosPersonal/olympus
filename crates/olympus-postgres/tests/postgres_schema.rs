@@ -1,6 +1,6 @@
 // reason: test code may read the environment and the wall clock
 #![allow(clippy::disallowed_methods)]
-use olympus_core::testing::TestDb;
+use olympus_testkit::TestDb;
 use sqlx::Row;
 
 #[tokio::test]
@@ -104,7 +104,7 @@ async fn runtime_role_cannot_run_ddl() {
 
 #[tokio::test]
 async fn execution_tables_carry_project_id() {
-    use olympus_core::storage::schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES};
+    use olympus_postgres::{storage::schema::APPEND_ONLY_TABLES, storage::schema::MUTABLE_TABLES};
     let db = TestDb::fresh().await;
     for table in MUTABLE_TABLES.iter().chain(APPEND_ONLY_TABLES) {
         // Installation-wide identity and delivery records are not project-scoped.
@@ -132,7 +132,7 @@ async fn execution_tables_carry_project_id() {
 
 #[tokio::test]
 async fn grants_matrix_is_classified() {
-    use olympus_core::storage::schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES};
+    use olympus_postgres::{storage::schema::APPEND_ONLY_TABLES, storage::schema::MUTABLE_TABLES};
     let db = TestDb::fresh().await;
     let tables: Vec<String> = sqlx::query_scalar("SELECT table_name FROM information_schema.tables WHERE table_schema='olympus' AND table_type='BASE TABLE' AND table_name <> '_sqlx_migrations' ORDER BY table_name")
         .fetch_all(&db.admin).await.unwrap();
@@ -166,7 +166,7 @@ async fn grants_matrix_is_classified() {
 
 #[tokio::test]
 async fn append_only_tables_deny_update_delete_truncate() {
-    use olympus_core::storage::schema::APPEND_ONLY_TABLES;
+    use olympus_postgres::storage::schema::APPEND_ONLY_TABLES;
     let db = TestDb::fresh().await;
     for table in APPEND_ONLY_TABLES {
         let column: String = sqlx::query_scalar("SELECT quote_ident(a.attname) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='olympus' AND c.relname=$1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum LIMIT 1")
@@ -244,8 +244,8 @@ async fn audit_chain_links_rows() {
 
 #[tokio::test]
 async fn audit_checkpoint_verifies() {
-    use olympus_core::storage::audit::{self, AuditVerification};
-    use olympus_core::testing::ManualClock;
+    use olympus_postgres::{storage::audit, storage::audit::AuditVerification};
+    use olympus_testkit::ManualClock;
     let db = TestDb::fresh().await;
     seed_audit(&db).await;
     let clock = ManualClock::new(chrono::Utc::now());
@@ -262,8 +262,10 @@ async fn audit_checkpoint_verifies() {
 
 #[tokio::test]
 async fn tampered_audit_row_fails_verification() {
-    use olympus_core::storage::audit::{self, AuditFailure, AuditVerification};
-    use olympus_core::testing::ManualClock;
+    use olympus_postgres::{
+        storage::audit, storage::audit::AuditFailure, storage::audit::AuditVerification,
+    };
+    use olympus_testkit::ManualClock;
     let db = TestDb::fresh().await;
     seed_audit(&db).await;
     let checkpoint = audit::write_checkpoint(&db.app, &ManualClock::new(chrono::Utc::now()))
@@ -282,8 +284,10 @@ async fn tampered_audit_row_fails_verification() {
 
 #[tokio::test]
 async fn deleted_last_audit_row_fails_checkpoint() {
-    use olympus_core::storage::audit::{self, AuditFailure, AuditVerification};
-    use olympus_core::testing::ManualClock;
+    use olympus_postgres::{
+        storage::audit, storage::audit::AuditFailure, storage::audit::AuditVerification,
+    };
+    use olympus_testkit::ManualClock;
     let db = TestDb::fresh().await;
     seed_audit(&db).await;
     let checkpoint = audit::write_checkpoint(&db.app, &ManualClock::new(chrono::Utc::now()))
@@ -312,8 +316,10 @@ async fn deleted_last_audit_row_fails_checkpoint() {
 
 #[tokio::test]
 async fn deleted_audit_row_fails_verification() {
-    use olympus_core::storage::audit::{self, AuditFailure, AuditVerification};
-    use olympus_core::testing::ManualClock;
+    use olympus_postgres::{
+        storage::audit, storage::audit::AuditFailure, storage::audit::AuditVerification,
+    };
+    use olympus_testkit::ManualClock;
     let db = TestDb::fresh().await;
     seed_audit(&db).await;
     let checkpoint = audit::write_checkpoint(&db.app, &ManualClock::new(chrono::Utc::now()))
@@ -357,8 +363,9 @@ async fn lock_timeout_is_enforced() {
 
 #[tokio::test]
 async fn enum_labels_match_rust_enums() {
-    use olympus_core::domain::status::{
-        ApprovalDecision, AttemptStatus, NodeKind, RunStatus, StepStatus,
+    use olympus_domain::{
+        domain::status::ApprovalDecision, domain::status::AttemptStatus, domain::status::NodeKind,
+        domain::status::RunStatus, domain::status::StepStatus,
     };
     let db = TestDb::fresh().await;
     fn labels<T: std::fmt::Debug>(values: &[T]) -> Vec<String> {
@@ -524,7 +531,7 @@ async fn upgraded_database_keeps_rows() {
 
 #[tokio::test]
 async fn pool_never_exceeds_max() {
-    use olympus_core::storage::{pool, settings::DbSettings};
+    use olympus_postgres::{storage::pool, storage::settings::DbSettings};
     let db = TestDb::fresh().await;
     let url = db.url_for("olympus_app", &db.name);
     let mut settings =
@@ -555,7 +562,7 @@ async fn pool_never_exceeds_max() {
 
 #[tokio::test]
 async fn backup_role_is_read_only() {
-    use olympus_core::storage::schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES};
+    use olympus_postgres::{storage::schema::APPEND_ONLY_TABLES, storage::schema::MUTABLE_TABLES};
     let db = TestDb::fresh().await;
     let backup = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
@@ -639,12 +646,11 @@ async fn neighbor_database_is_unreadable() {
 }
 #[tokio::test]
 async fn backup_restore_parity() {
-    use olympus_core::storage::{
-        audit::{self, AuditVerification},
-        roles,
-        schema::{APPEND_ONLY_TABLES, MUTABLE_TABLES},
+    use olympus_postgres::{
+        storage::audit, storage::audit::AuditVerification, storage::roles,
+        storage::schema::APPEND_ONLY_TABLES, storage::schema::MUTABLE_TABLES,
     };
-    use olympus_core::testing::ManualClock;
+    use olympus_testkit::ManualClock;
     let db = TestDb::fresh().await;
     sqlx::raw_sql(r#"
       INSERT INTO olympus.project (id,slug,name,created_at) VALUES ('00000000-0000-7000-8000-000000000001','fixture','Fixture',now());
@@ -847,12 +853,9 @@ async fn cross_project_foreign_keys_are_rejected() {
     }
 }
 
-fn history_event(name: &'static str) -> olympus_core::storage::history::NewHistory {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{ProjectId, RunId},
-    };
-    olympus_core::storage::history::NewHistory {
+fn history_event(name: &'static str) -> olympus_postgres::storage::history::NewHistory {
+    use olympus_domain::{domain::actor::Actor, ids::ProjectId, ids::RunId};
+    olympus_postgres::storage::history::NewHistory {
         project_id: ProjectId(
             "00000000-0000-7000-8000-000000000001"
                 .parse()
@@ -877,7 +880,7 @@ fn history_event(name: &'static str) -> olympus_core::storage::history::NewHisto
 
 #[tokio::test]
 async fn history_event_names_are_checked() {
-    use olympus_core::storage::{StorageError, history};
+    use olympus_postgres::{storage::StorageError, storage::history};
     let db = TestDb::fresh().await;
     seed_scoped_rows(&db).await;
     let mut conn = db.app.acquire().await.unwrap();
@@ -895,7 +898,7 @@ async fn history_event_names_are_checked() {
 
 #[tokio::test]
 async fn history_seq_increases() {
-    use olympus_core::storage::history;
+    use olympus_postgres::storage::history;
     let db = TestDb::fresh().await;
     seed_scoped_rows(&db).await;
     let mut conn = db.app.acquire().await.unwrap();
@@ -940,8 +943,10 @@ async fn forbid_mutation_blocks_even_the_owner() {
 
 #[tokio::test]
 async fn appended_row_hash_rewrite_fails_checkpoint() {
-    use olympus_core::storage::audit::{self, AuditFailure, AuditVerification};
-    use olympus_core::testing::ManualClock;
+    use olympus_postgres::{
+        storage::audit, storage::audit::AuditFailure, storage::audit::AuditVerification,
+    };
+    use olympus_testkit::ManualClock;
     let db = TestDb::fresh().await;
     seed_audit(&db).await;
     let checkpoint = audit::write_checkpoint(&db.app, &ManualClock::new(chrono::Utc::now()))
@@ -974,7 +979,7 @@ async fn appended_row_hash_rewrite_fails_checkpoint() {
 
 #[tokio::test]
 async fn bootstrap_rejects_wrong_schema_owner() {
-    use olympus_core::storage::{StorageError, roles};
+    use olympus_postgres::{storage::StorageError, storage::roles};
     let db = TestDb::fresh().await;
     sqlx::query("ALTER SCHEMA olympus OWNER TO postgres")
         .execute(&db.admin)
@@ -990,7 +995,7 @@ async fn bootstrap_rejects_wrong_schema_owner() {
 
 #[test]
 fn fixture_rejects_nonlocal_database_urls() {
-    use olympus_core::testing::{HarnessError, database_url_from};
+    use olympus_testkit::{HarnessError, database_url_from};
     for url in [
         "postgres://postgres@production.example.com/postgres",
         "postgres://postgres@192.0.2.1/postgres",
@@ -1007,10 +1012,7 @@ fn fixture_rejects_nonlocal_database_urls() {
 
 #[tokio::test]
 async fn fixture_guard_rejects_missing_and_wrong_tokens_and_unowned_roles() {
-    use olympus_core::storage::{
-        StorageError,
-        roles::{self, RolePasswords},
-    };
+    use olympus_postgres::{storage::StorageError, storage::roles, storage::roles::RolePasswords};
     let db = TestDb::fresh().await;
     let passwords = RolePasswords {
         migrator: "unchanged".into(),
@@ -1047,7 +1049,7 @@ async fn fixture_guard_rejects_missing_and_wrong_tokens_and_unowned_roles() {
 
 #[tokio::test]
 async fn artifact_table_is_append_only_and_references_receipts() {
-    use olympus_core::storage::schema::APPEND_ONLY_TABLES;
+    use olympus_postgres::storage::schema::APPEND_ONLY_TABLES;
     assert!(APPEND_ONLY_TABLES.contains(&"artifact"));
     let db = TestDb::fresh().await;
     let exists: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'olympus' AND table_name = 'artifact'")

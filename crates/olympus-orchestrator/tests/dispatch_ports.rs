@@ -10,16 +10,19 @@ use chrono::{Duration, Utc};
 use olympus_app::execution::{
     Claim, ExecutionError, HeartbeatOutcome, Housekeeping, StepEngine, WorkQueue,
 };
-use olympus_core::{
-    domain::{actor::Actor, status::NodeKind, status::RunStatus},
-    ids::{AttemptId, ProjectId, RunId, StepId, new_id},
-    storage::claims::{ClaimConfig, ClaimRef},
-    workflow::receipts::{CommitOutcome, StepReceipt, StepResult},
+use olympus_domain::{
+    domain::actor::Actor, domain::status::NodeKind, domain::status::RunStatus, ids::AttemptId,
+    ids::ProjectId, ids::RunId, ids::StepId,
 };
 use olympus_orchestrator::{
     dispatch::{DispatchOutcome, Dispatcher, StepExecutor, StepReceiptBody},
     queue::QueueWorker,
 };
+use olympus_postgres::{
+    storage::claims::ClaimConfig, storage::claims::ClaimRef, workflow::receipts::CommitOutcome,
+    workflow::receipts::StepReceipt, workflow::receipts::StepResult,
+};
+use olympus_testkit::new_id;
 
 /// Message carried by the adapter error the fake engine reports as contended.
 /// `ExecutionError` and `DispatchError` are transparent, so the text reaches the caller.

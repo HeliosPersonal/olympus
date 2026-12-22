@@ -23,4 +23,6 @@ sha2.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+olympus-platform = { path = "../olympus-platform" }
 olympus-testkit = { path = "../olympus-testkit" }
+tempfile = { workspace = true }

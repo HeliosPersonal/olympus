@@ -1,6 +1,6 @@
-use olympus_core::workflow::{
-    graph::{EdgeKind, GraphEdge, NodeKind, WorkflowGraph},
-    validate::{GraphError, validate},
+use olympus_domain::{
+    workflow::graph::EdgeKind, workflow::graph::GraphEdge, workflow::graph::NodeKind,
+    workflow::graph::WorkflowGraph, workflow::validate::GraphError, workflow::validate::validate,
 };
 
 fn rework(graph: &mut WorkflowGraph) -> &mut GraphEdge {

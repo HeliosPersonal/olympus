@@ -12,18 +12,25 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{Duration, TimeZone, Utc};
 use futures::{StreamExt, stream};
-use olympus_core::artifacts::{
-    azure_test::AzuriteStore,
-    key::StorageKey,
-    migrate::{ReadRouter, ReadSide, SwitchError, copy_missing, list_records, verify_parity},
-    pvc::PvcStore,
-    service::{NewArtifact, upload},
-    store::{ArtifactStore, ByteStream, ObjectStream, PutLimits, StoreError, StoredObject},
-    testing::{azurite_url_from, contract_suite, require_azurite_url},
+use olympus_app::{
+    artifacts::NewArtifact, artifacts::store::ArtifactStore, artifacts::store::ByteStream,
+    artifacts::store::ObjectStream, artifacts::store::PutLimits, artifacts::store::StoreError,
+    artifacts::store::StoredObject,
 };
-use olympus_core::domain::actor::Actor;
-use olympus_core::ids::{ProjectId, RunId};
-use olympus_core::testing::{ManualClock, TestDb, fixtures::insert_ready_steps};
+use olympus_blobstore::PvcStore;
+use olympus_domain::artifacts::key::StorageKey;
+use olympus_domain::domain::actor::Actor;
+use olympus_domain::{ids::ProjectId, ids::RunId};
+use olympus_postgres::{
+    artifact_migration::ReadRouter, artifact_migration::ReadSide, artifact_migration::SwitchError,
+    artifact_migration::copy_missing, artifact_migration::list_records,
+    artifact_migration::verify_parity,
+};
+use olympus_testkit::{ManualClock, TestDb, fixtures::insert_ready_steps};
+use olympus_testkit::{
+    artifact_contract::azurite_url_from, artifact_contract::contract_suite,
+    artifact_contract::require_azurite_url, artifact_service::upload, azurite::AzuriteStore,
+};
 use sqlx::Row;
 
 /// Seed set: five artifacts of 0, 1, 1 024, 1 048 576 and 5 242 880 bytes.
@@ -501,7 +508,7 @@ fn azurite_is_test_only() {
     let root = repo_root();
 
     // (a) The module is gated on the testing feature by two consecutive exact lines.
-    let mod_rs = std::fs::read_to_string(root.join("crates/olympus-core/src/artifacts/mod.rs"))
+    let mod_rs = std::fs::read_to_string(root.join("crates/olympus-testkit/src/lib.rs"))
         .expect("read artifacts mod.rs");
     let lines: Vec<&str> = mod_rs.lines().collect();
     let pair: [&str; 2] = ["#[cfg(feature = \"testing\")]", "pub mod azure_test;"];
@@ -537,8 +544,8 @@ fn azurite_is_test_only() {
     let mut sources = Vec::new();
     files_under(&root.join("crates"), &mut sources);
     let allowed = [
-        "crates/olympus-core/src/artifacts/azure_test.rs",
-        "crates/olympus-core/src/artifacts/testing.rs",
+        "crates/olympus-testkit/src/azurite.rs",
+        "crates/olympus-testkit/src/artifact_contract.rs",
     ];
     let variable_offenders: Vec<String> = sources
         .iter()
@@ -549,7 +556,7 @@ fn azurite_is_test_only() {
                 .to_string_lossy()
                 .replace('\\', "/");
             !allowed.contains(&relative.as_str())
-                && !relative.starts_with("crates/olympus-core/tests/")
+                && !relative.starts_with("crates/olympus-testkit/tests/")
         })
         .filter(|p| {
             let bytes = std::fs::read(p).expect("read source");

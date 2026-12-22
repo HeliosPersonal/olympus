@@ -1,7 +1,5 @@
-use olympus_core::workflow::{
-    receipts::FailureClass,
-    retry::{RetryDecision, decide_retry},
-};
+use olympus_domain::workflow::failure::FailureClass;
+use olympus_domain::workflow::retry::{RetryDecision, decide_retry};
 
 #[test]
 fn decide_retry_table() {

@@ -1,7 +1,7 @@
-use olympus_core::storage::claims::ClaimError;
-use olympus_core::workflow::receipts::CommitError;
 use olympus_domain::storage::claims::ClaimConfigError;
 use olympus_domain::workflow::settlement::InvalidStepResult;
+use olympus_postgres::storage::claims::ClaimError;
+use olympus_postgres::workflow::receipts::CommitError;
 
 #[test]
 fn claim_config_errors_map_to_core() {
@@ -32,16 +32,16 @@ fn storage_key_facade_reexport() {
     };
     let project = ProjectId::from_uuid(uuid::Uuid::from_u128(1));
     let artifact = ArtifactId::from_uuid(uuid::Uuid::from_u128(2));
-    let key: olympus_core::artifacts::key::StorageKey = StorageKey::new(project, artifact);
+    let key: olympus_domain::artifacts::key::StorageKey = StorageKey::new(project, artifact);
     let canonical = "projects/00000000-0000-0000-0000-000000000001/artifacts/00000000-0000-0000-0000-000000000002";
     assert_eq!(key.as_str(), canonical);
     assert_eq!(StorageKey::parse(canonical).unwrap(), key);
     assert_eq!(
-        olympus_core::artifacts::key::StorageKey::parse(canonical).unwrap(),
+        olympus_domain::artifacts::key::StorageKey::parse(canonical).unwrap(),
         key
     );
     assert!(StorageKey::parse("projects/../artifacts/x").is_err());
-    assert!(olympus_core::artifacts::key::StorageKey::parse("projects/../artifacts/x").is_err());
+    assert!(olympus_domain::artifacts::key::StorageKey::parse("projects/../artifacts/x").is_err());
 }
 
 #[test]

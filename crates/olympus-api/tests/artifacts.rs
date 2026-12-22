@@ -3,7 +3,7 @@
 //! Service-level and HTTP route tests for sealed artifact uploads (T8, AC-08). Database-backed.
 //!
 //! Production API the route tests assume (the implementer must provide exactly this):
-//! - `olympus_core::artifacts::config::{ArtifactSettings, ArtifactConfigError}` with
+//! - `olympus_blobstore::config::{ArtifactSettings, ArtifactConfigError}` with
 //!   `ArtifactSettings { pub root: PathBuf, pub max_bytes: u64 }` and
 //!   `ArtifactSettings::from_lookup(&dyn Fn(&str) -> Option<String>) -> Result<Self, ArtifactConfigError>`.
 //! - `AppState::with_artifacts(self, store: Arc<dyn ArtifactStore>, max_bytes: u64) -> AppState`,
@@ -14,19 +14,21 @@
 use bytes::Bytes;
 use chrono::{Duration, TimeZone, Utc};
 use futures::{StreamExt, stream};
-use olympus_core::{
-    artifacts::{
-        key::StorageKey,
-        pvc::PvcStore,
-        service::{
-            ArtifactError, ArtifactView, NewArtifact, UploadFailpoint, list_for_run, open, upload,
-            upload_with_failpoint, validate_name, verify,
-        },
-        store::{ArtifactStore, ByteStream, PutLimits, StoreError},
-    },
-    domain::actor::Actor,
-    ids::{ArtifactId, AttemptId, ProjectId, RunId, StepId, new_id},
-    testing::{ManualClock, TestDb, fixtures::insert_ready_steps},
+use olympus_app::{
+    artifacts::ArtifactError, artifacts::ArtifactView, artifacts::NewArtifact,
+    artifacts::store::ArtifactStore, artifacts::store::ByteStream, artifacts::store::PutLimits,
+    artifacts::store::StoreError, artifacts::validate_name,
+};
+use olympus_blobstore::PvcStore;
+use olympus_domain::{
+    artifacts::key::StorageKey, domain::actor::Actor, ids::ArtifactId, ids::AttemptId,
+    ids::ProjectId, ids::RunId, ids::StepId,
+};
+use olympus_postgres::UploadFailpoint;
+use olympus_testkit::{
+    ManualClock, TestDb, artifact_service::list_for_run, artifact_service::open,
+    artifact_service::upload, artifact_service::upload_with_failpoint, artifact_service::verify,
+    fixtures::insert_ready_steps, new_id,
 };
 use sha2::{Digest, Sha256};
 use sqlx::Row;
@@ -121,7 +123,7 @@ async fn count(db: &TestDb, sql: &str, run: RunId) -> i64 {
         .expect("count")
 }
 
-async fn read_all(mut object: olympus_core::artifacts::store::ObjectStream) -> Vec<u8> {
+async fn read_all(mut object: olympus_app::artifacts::store::ObjectStream) -> Vec<u8> {
     let mut out = Vec::new();
     while let Some(chunk) = object.stream.next().await {
         out.extend_from_slice(&chunk.expect("chunk"));
@@ -514,13 +516,13 @@ async fn oversized_upload_stores_nothing() {
 // ---------------------------------------------------------------------------
 
 mod config_tests {
-    use olympus_core::artifacts::config::ArtifactSettings;
+    use olympus_blobstore::config::ArtifactSettings;
     use std::path::PathBuf;
 
     fn settings(
         root: Option<&str>,
         max: Option<&str>,
-    ) -> Result<ArtifactSettings, olympus_core::artifacts::config::ArtifactConfigError> {
+    ) -> Result<ArtifactSettings, olympus_blobstore::config::ArtifactConfigError> {
         let root = root.map(str::to_owned);
         let max = max.map(str::to_owned);
         ArtifactSettings::from_lookup(&move |key: &str| match key {
@@ -573,9 +575,10 @@ use olympus_api::{
     app::{AppState, build_router_with_auth},
     auth::{config::AuthConfig, machine::agent_token::mint_agent_token},
 };
-use olympus_core::{
-    clock::SystemClock,
-    storage::claims::{Claim, ClaimConfig, claim_next, reclaim_expired},
+use olympus_platform::clock::SystemClock;
+use olympus_postgres::{
+    storage::claims::Claim, storage::claims::ClaimConfig, storage::claims::claim_next,
+    storage::claims::reclaim_expired,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -1791,10 +1794,7 @@ fn copy_tree(from: &Path, to: &Path) {
 
 #[tokio::test]
 async fn backup_and_restore_artifacts() {
-    use olympus_core::storage::{
-        audit::{self, AuditVerification},
-        roles,
-    };
+    use olympus_postgres::{storage::audit, storage::audit::AuditVerification, storage::roles};
     let db = TestDb::fresh().await;
     let s = scope(&db).await;
     let (source_dir, source) = store().await;

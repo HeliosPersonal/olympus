@@ -4,13 +4,15 @@ use std::path::Path;
 
 use bytes::Bytes;
 use futures::{StreamExt, stream};
-use olympus_core::artifacts::{
-    key::StorageKey,
-    pvc::PvcStore,
-    store::{ArtifactStore, ByteStream, PutLimits, StoreError},
-    testing::contract_suite,
+use olympus_app::{
+    artifacts::store::ArtifactStore, artifacts::store::ByteStream, artifacts::store::PutLimits,
+    artifacts::store::StoreError,
 };
-use olympus_core::ids::{ArtifactId, ProjectId, new_id};
+use olympus_blobstore::PvcStore;
+use olympus_domain::artifacts::key::StorageKey;
+use olympus_domain::{ids::ArtifactId, ids::ProjectId};
+use olympus_testkit::artifact_contract::contract_suite;
+use olympus_testkit::new_id;
 use sha2::{Digest, Sha256};
 
 fn key() -> StorageKey {

@@ -1,6 +1,6 @@
 //! `init_tracing` without an OTLP endpoint installs logging only and returns a guard.
 
-use olympus_core::telemetry::{export_enabled, init_tracing};
+use olympus_platform::{telemetry::export_enabled, telemetry::init_tracing};
 use opentelemetry::trace::TraceContextExt;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 

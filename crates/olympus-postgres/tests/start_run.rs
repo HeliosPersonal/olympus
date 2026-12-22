@@ -1,6 +1,6 @@
 // reason: test code may read the environment and the wall clock
 #![allow(clippy::disallowed_methods)]
-use olympus_core::workflow::graph::WorkflowGraph;
+use olympus_domain::workflow::graph::WorkflowGraph;
 use serde_json::json;
 
 #[test]
@@ -68,19 +68,15 @@ fn default_graph_shape() {
     );
 }
 
-use olympus_core::workflow::{
-    revisions::publish_revision,
-    seed::create_project_with_default_workflow,
-    start_run::{
-        Failpoint, RequestKey, StartRunCommand, StartRunError, start_run, start_run_with_failpoint,
-    },
+use olympus_domain::{domain::actor::Actor, ids::ProjectId, ids::TaskId};
+use olympus_platform::clock::SystemClock;
+use olympus_postgres::{
+    workflow::revisions::publish_revision, workflow::seed::create_project_with_default_workflow,
+    workflow::start_run::Failpoint, workflow::start_run::RequestKey,
+    workflow::start_run::StartRunCommand, workflow::start_run::StartRunError,
+    workflow::start_run::start_run, workflow::start_run::start_run_with_failpoint,
 };
-use olympus_core::{
-    clock::SystemClock,
-    domain::actor::Actor,
-    ids::{ProjectId, TaskId, new_id},
-    testing::TestDb,
-};
+use olympus_testkit::{TestDb, new_id};
 use sqlx::Row;
 
 async fn setup() -> (TestDb, ProjectId, TaskId) {

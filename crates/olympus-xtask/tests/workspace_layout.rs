@@ -46,13 +46,12 @@ fn string_array(value: &Value) -> Vec<String> {
         .collect()
 }
 
-const MEMBERS: [&str; 10] = [
+const MEMBERS: [&str; 9] = [
     "crates/olympus-app",
     "crates/olympus-postgres",
     "crates/olympus-testkit",
     "crates/olympus-blobstore",
     "crates/olympus-domain",
-    "crates/olympus-core",
     "crates/olympus-api",
     "crates/olympus-orchestrator",
     "crates/olympus-xtask",
@@ -82,10 +81,6 @@ fn workspace_builds_both_binaries() {
             "{crate_dir} must have src/main.rs for the `{bin}` binary"
         );
     }
-    assert!(
-        repo_root().join("crates/olympus-core/src/lib.rs").is_file(),
-        "olympus-core must be a library crate"
-    );
 }
 
 #[test]
@@ -96,7 +91,7 @@ fn workspace_layout_matches_contract() {
     let members = string_array(at(&root, &["workspace", "members"]).expect("members"));
     assert_eq!(
         members, MEMBERS,
-        "workspace members must be exactly the eight crates"
+        "workspace members must be exactly the nine crates"
     );
 
     assert_eq!(str_at(&root, &["workspace", "package", "edition"]), "2024");
@@ -159,31 +154,31 @@ fn workspace_layout_matches_contract() {
         );
     }
 
-    // olympus-core is the only crate with domain code and must not depend on
+    // olympus-domain holds the domain code and must not depend on
     // the two process crates, in any dependency table.
-    let core = read_toml("crates/olympus-core/Cargo.toml");
-    let mut core_deps: Vec<String> = Vec::new();
+    let domain = read_toml("crates/olympus-domain/Cargo.toml");
+    let mut domain_deps: Vec<String> = Vec::new();
     for table in ["dependencies", "dev-dependencies", "build-dependencies"] {
-        if let Some(t) = core.get(table).and_then(Value::as_table) {
-            core_deps.extend(t.keys().cloned());
+        if let Some(t) = domain.get(table).and_then(Value::as_table) {
+            domain_deps.extend(t.keys().cloned());
         }
     }
-    if let Some(targets) = core.get("target").and_then(Value::as_table) {
+    if let Some(targets) = domain.get("target").and_then(Value::as_table) {
         for target in targets.values() {
             for table in ["dependencies", "dev-dependencies", "build-dependencies"] {
                 if let Some(t) = target.get(table).and_then(Value::as_table) {
-                    core_deps.extend(t.keys().cloned());
+                    domain_deps.extend(t.keys().cloned());
                 }
             }
         }
     }
     assert!(
-        !core_deps.iter().any(|d| d == "olympus-api"),
-        "olympus-core depends on olympus-api"
+        !domain_deps.iter().any(|d| d == "olympus-api"),
+        "olympus-domain depends on olympus-api"
     );
     assert!(
-        !core_deps.iter().any(|d| d == "olympus-orchestrator"),
-        "olympus-core depends on olympus-orchestrator"
+        !domain_deps.iter().any(|d| d == "olympus-orchestrator"),
+        "olympus-domain depends on olympus-orchestrator"
     );
 }
 
@@ -298,47 +293,6 @@ fn reserved_crates_declared() {
     }
 }
 
-/// Returns the first line that is neither blank, a comment, nor part of a `pub use` item.
-fn first_non_facade_line(text: &str) -> Option<&str> {
-    let mut in_use = false;
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if in_use {
-            in_use = !trimmed.ends_with(';');
-            continue;
-        }
-        if trimmed.is_empty() || trimmed.starts_with("//") {
-            continue;
-        }
-        if trimmed.starts_with("pub use ") {
-            in_use = !trimmed.ends_with(';');
-            continue;
-        }
-        return Some(line);
-    }
-    None
-}
-
-/// Collects the Rust sources at `path`: the file itself, or every `.rs` file below a directory.
-fn rust_sources(path: &Path) -> Vec<PathBuf> {
-    if path.is_file() {
-        return vec![path.to_path_buf()];
-    }
-    if !path.is_dir() {
-        return Vec::new();
-    }
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(path).expect("source directory must be readable") {
-        let entry_path = entry.expect("directory entry must be readable").path();
-        if entry_path.is_dir() {
-            found.extend(rust_sources(&entry_path));
-        } else if entry_path.extension().is_some_and(|ext| ext == "rs") {
-            found.push(entry_path);
-        }
-    }
-    found
-}
-
 #[test]
 fn platform_owns_process_plumbing() {
     let platform = repo_root().join("crates/olympus-platform/src");
@@ -347,19 +301,5 @@ fn platform_owns_process_plumbing() {
             platform.join(file).is_file(),
             "olympus-platform must own {file}"
         );
-    }
-
-    let core = repo_root().join("crates/olympus-core/src");
-    for old in ["clock.rs", "config.rs", "shutdown.rs", "telemetry"] {
-        for source in rust_sources(&core.join(old)) {
-            let text = std::fs::read_to_string(&source)
-                .unwrap_or_else(|e| panic!("cannot read {}: {e}", source.display()));
-            if let Some(line) = first_non_facade_line(&text) {
-                panic!(
-                    "{} must hold only `pub use` re-exports and comments after the move, found: {line:?}",
-                    source.display()
-                );
-            }
-        }
     }
 }

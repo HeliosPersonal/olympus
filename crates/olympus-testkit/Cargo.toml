@@ -27,3 +27,8 @@ thiserror.workspace = true
 tokio.workspace = true
 url.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+olympus-blobstore = { path = "../olympus-blobstore" }
+olympus-platform = { path = "../olympus-platform" }
+tempfile = { workspace = true }

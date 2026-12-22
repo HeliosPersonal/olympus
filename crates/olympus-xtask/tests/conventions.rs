@@ -115,7 +115,7 @@ fn check_deps(table: &Value, bad: &mut bool) {
 
 fn fixture(name: &str) -> Vec<String> {
     check_manifest(&read_text(&format!(
-        "crates/olympus-core/tests/fixtures/conventions/{name}.toml"
+        "crates/olympus-xtask/tests/fixtures/conventions/{name}.toml"
     )))
 }
 
@@ -157,7 +157,7 @@ fn fixture_bad_name_is_rejected() {
 
 #[test]
 fn dependency_path_must_name_a_workspace_member() {
-    let good = read_text("crates/olympus-core/tests/fixtures/conventions/good.toml");
+    let good = read_text("crates/olympus-xtask/tests/fixtures/conventions/good.toml");
     let invalid = good.replace("workspace = true }", "path = \"../not-a-member\" }");
     assert_eq!(check_manifest(&invalid), ["deps-from-workspace"]);
     let invalid_with_workspace = good.replace(

@@ -1,7 +1,7 @@
 //! Unit tests for `ApiSettings::from_lookup` and `OrchestratorSettings::from_lookup` (T1).
 
-use olympus_core::config::{ApiSettings, OrchestratorSettings};
-use olympus_core::error::ConfigError;
+use olympus_platform::config::ConfigError;
+use olympus_platform::{config::ApiSettings, config::OrchestratorSettings};
 
 /// Builds a lookup closure over a fixed set of environment pairs.
 fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {

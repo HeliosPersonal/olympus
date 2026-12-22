@@ -4,7 +4,7 @@
 //! is a real integration test: it never returns early and never uses
 //! `#[ignore]`. It fails when `OLYMPUS_TEST_DATABASE_URL` is unset.
 
-use olympus_core::testing::{HarnessError, database_url_from, require_database_url};
+use olympus_testkit::{HarnessError, database_url_from, require_database_url};
 
 const MISSING_TEXT: &str = "OLYMPUS_TEST_DATABASE_URL is not set. Integration tests need a disposable PostgreSQL: run 'docker compose up -d postgres' and export OLYMPUS_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres.";
 

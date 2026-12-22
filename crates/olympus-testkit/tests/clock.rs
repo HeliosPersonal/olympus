@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use chrono::{Duration, TimeZone, Utc};
-use olympus_core::clock::{Clock, SharedClock, SystemClock};
-use olympus_core::testing::ManualClock;
+use olympus_domain::{clock::Clock, clock::SharedClock};
+use olympus_platform::clock::SystemClock;
+use olympus_testkit::ManualClock;
 
 fn start() -> chrono::DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 17, 9, 0, 0)

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use olympus_core::telemetry::resource::resource_attributes;
+use olympus_platform::telemetry::resource::resource_attributes;
 
 fn attrs(env: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
     let env: HashMap<String, String> = env
