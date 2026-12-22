@@ -6,12 +6,13 @@ use olympus_app::identity::IdentityStore;
 use olympus_app::members::MemberAdmin;
 use olympus_app::reads::PortalReads;
 use olympus_app::runs::RunCommands;
+use olympus_app::tasks::TaskBoard;
 use olympus_app::webhooks::WebhookLedger;
 use olympus_domain::clock::SharedClock;
 use olympus_postgres::PgPool;
 use olympus_postgres::{
     PgArtifactCatalog, PgAttemptDirectory, PgExecution, PgIdentity, PgMemberAdmin, PgPortalReads,
-    PgRunCommands, PgRunDirectory, PgWebhookLedger,
+    PgRunCommands, PgRunDirectory, PgTaskBoard, PgWebhookLedger,
 };
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ impl AppState {
             members: members(&pool),
             reads: reads(&pool),
             runs: runs(&pool, clock.clone()),
+            tasks: tasks(&pool, clock.clone()),
             webhooks: webhooks(&pool),
             work_queue: work_queue(&pool, clock.clone()),
             artifact_catalog: artifact_catalog(&pool),
@@ -57,6 +59,9 @@ pub fn members(pool: &PgPool) -> Arc<dyn MemberAdmin> {
 }
 pub fn runs(pool: &PgPool, clock: SharedClock) -> Arc<dyn RunCommands> {
     Arc::new(PgRunCommands::new(pool.clone(), clock))
+}
+pub fn tasks(pool: &PgPool, clock: SharedClock) -> Arc<dyn TaskBoard> {
+    Arc::new(PgTaskBoard::new(pool.clone(), clock))
 }
 pub fn work_queue(pool: &PgPool, clock: SharedClock) -> Arc<dyn WorkQueue> {
     Arc::new(PgExecution::new(pool.clone(), clock))

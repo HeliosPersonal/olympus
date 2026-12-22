@@ -1,7 +1,7 @@
 //! Port of the portal read models.
 
 use async_trait::async_trait;
-use olympus_domain::ids::{ProjectId, RunId, TaskId};
+use olympus_domain::ids::{ProjectId, RunId};
 use serde_json::Value;
 
 /// Projects a caller may list.
@@ -27,8 +27,6 @@ impl ReadError {
 pub trait PortalReads: Send + Sync {
     async fn projects(&self, visible: ProjectScope) -> Result<Vec<Value>, ReadError>;
     async fn project_exists(&self, project: ProjectId) -> Result<bool, ReadError>;
-    async fn tasks(&self, project: ProjectId) -> Result<Vec<Value>, ReadError>;
-    async fn task(&self, project: ProjectId, task: TaskId) -> Result<Option<Value>, ReadError>;
     async fn run(&self, project: ProjectId, run: RunId) -> Result<Option<Value>, ReadError>;
     async fn steps(&self, project: ProjectId, run: RunId) -> Result<Vec<Value>, ReadError>;
     async fn attempts(&self, project: ProjectId, run: RunId) -> Result<Vec<Value>, ReadError>;

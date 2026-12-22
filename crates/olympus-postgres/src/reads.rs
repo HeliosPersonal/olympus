@@ -2,11 +2,9 @@
 
 use async_trait::async_trait;
 use olympus_app::reads::{PortalReads, ProjectScope, ReadError};
-use olympus_domain::ids::{ProjectId, RunId, TaskId};
+use olympus_domain::ids::{ProjectId, RunId};
 use serde_json::Value;
 use sqlx::PgPool;
-
-const TASK_VIEW: &str = "json_build_object('id',t.id,'project_id',t.project_id,'task_key',t.task_key,'revision',t.revision,'title',t.title,'brief',t.brief,'latest_run',(SELECT json_build_object('id',r.id,'status',r.status,'status_reason',r.status_reason,'workflow_revision',w.revision) FROM run r JOIN workflow_revision w ON w.id=r.workflow_revision_id WHERE r.task_id=t.id AND r.project_id=t.project_id ORDER BY r.created_at DESC, r.id DESC LIMIT 1))";
 
 /// Implements [`PortalReads`] on one pool.
 pub struct PgPortalReads {
@@ -40,27 +38,6 @@ impl PortalReads for PgPortalReads {
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM project WHERE id=$1)")
             .bind(project.as_uuid())
             .fetch_one(&self.pool)
-            .await
-            .map_err(ReadError::new)
-    }
-
-    async fn tasks(&self, project: ProjectId) -> Result<Vec<Value>, ReadError> {
-        let sql = format!(
-            "SELECT {TASK_VIEW} FROM task t WHERE t.project_id=$1 ORDER BY t.task_key LIMIT 100"
-        );
-        sqlx::query_scalar(&sql)
-            .bind(project.as_uuid())
-            .fetch_all(&self.pool)
-            .await
-            .map_err(ReadError::new)
-    }
-
-    async fn task(&self, project: ProjectId, task: TaskId) -> Result<Option<Value>, ReadError> {
-        let sql = format!("SELECT {TASK_VIEW} FROM task t WHERE t.id=$1 AND t.project_id=$2");
-        sqlx::query_scalar(&sql)
-            .bind(task.as_uuid())
-            .bind(project.as_uuid())
-            .fetch_optional(&self.pool)
             .await
             .map_err(ReadError::new)
     }
