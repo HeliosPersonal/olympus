@@ -1,6 +1,7 @@
 pub mod artifact_migration;
 mod execution;
 pub mod identity;
+mod members;
 mod reads;
 pub mod storage;
 mod webhooks;
@@ -19,6 +20,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 pub use execution::PgExecution;
 pub use identity::PgIdentity;
+pub use members::PgMemberAdmin;
 use olympus_app::artifacts::{
     ArtifactCatalog, ArtifactView, AttemptDirectory, AttemptRecord, CatalogError, NewArtifact,
     RunDirectory, store::StoredObject,

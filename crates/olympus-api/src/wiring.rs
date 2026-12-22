@@ -1,12 +1,13 @@
 //! Composition of the API ports with PostgreSQL adapters.
 use olympus_app::artifacts::{ArtifactCatalog, AttemptDirectory, RunDirectory};
 use olympus_app::identity::IdentityStore;
+use olympus_app::members::MemberAdmin;
 use olympus_app::reads::PortalReads;
 use olympus_app::webhooks::WebhookLedger;
 use olympus_postgres::PgPool;
 use olympus_postgres::{
-    PgArtifactCatalog, PgAttemptDirectory, PgIdentity, PgPortalReads, PgRunDirectory,
-    PgWebhookLedger,
+    PgArtifactCatalog, PgAttemptDirectory, PgIdentity, PgMemberAdmin, PgPortalReads,
+    PgRunDirectory, PgWebhookLedger,
 };
 use std::sync::Arc;
 
@@ -27,4 +28,7 @@ pub fn reads(pool: &PgPool) -> Arc<dyn PortalReads> {
 }
 pub fn webhooks(pool: &PgPool) -> Arc<dyn WebhookLedger> {
     Arc::new(PgWebhookLedger::new(pool.clone()))
+}
+pub fn members(pool: &PgPool) -> Arc<dyn MemberAdmin> {
+    Arc::new(PgMemberAdmin::new(pool.clone()))
 }

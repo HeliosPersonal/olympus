@@ -9,11 +9,8 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use olympus_core::{
-    domain::actor::Actor,
-    ids::{MemberId, ProjectId, new_id},
-    storage::audit::{NewAudit, append},
-};
+use olympus_app::members::{MemberError, NewObserver};
+use olympus_core::ids::{MemberId, ProjectId};
 use serde::Deserialize;
 use subtle::ConstantTimeEq;
 
@@ -60,6 +57,14 @@ async fn owner(
     }
     Ok(member.id)
 }
+fn member_error(failure: MemberError) -> Response {
+    match failure {
+        MemberError::InvalidProject => error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_project"),
+        MemberError::NotFound => error(StatusCode::NOT_FOUND, "member_not_found"),
+        MemberError::OwnerImmutable => error(StatusCode::CONFLICT, "owner_is_immutable"),
+        MemberError::Other(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
+    }
+}
 #[derive(Deserialize)]
 pub struct CreateMember {
     issuer: String,
@@ -86,45 +91,20 @@ pub async fn create(
     {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request");
     }
-    let mut tx = match state.pool.begin().await {
-        Ok(tx) => tx,
-        Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
+    let observer = NewObserver {
+        issuer: body.issuer,
+        subject: body.subject,
+        display_name: body.display_name.clone(),
+        project_ids: body.project_ids,
     };
-    let id = new_id();
-    if sqlx::query(
-        "INSERT INTO member(id,issuer,subject,display_name,role) VALUES ($1,$2,$3,$4,'observer')",
-    )
-    .bind(id)
-    .bind(&body.issuer)
-    .bind(&body.subject)
-    .bind(&body.display_name)
-    .execute(&mut *tx)
-    .await
-    .is_err()
+    let id = match state
+        .members
+        .create_observer(actor, observer, state.clock.now())
+        .await
     {
-        return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error");
-    }
-    for project in body.project_ids {
-        if sqlx::query("INSERT INTO project_grant(member_id,project_id) VALUES ($1,$2)")
-            .bind(id)
-            .bind(project.as_uuid())
-            .execute(&mut *tx)
-            .await
-            .is_err()
-        {
-            return error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_project");
-        }
-    }
-    let audit = NewAudit {
-        project_id: None,
-        actor: Actor::Owner(actor),
-        event_name: "auth.member.created",
-        payload: serde_json::json!({"member_id":id.to_string()}),
-        occurred_at: state.clock.now(),
+        Ok(id) => id,
+        Err(failure) => return member_error(failure),
     };
-    if append(&mut tx, &audit).await.is_err() || tx.commit().await.is_err() {
-        return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error");
-    }
     (StatusCode::CREATED,Json(serde_json::json!({"member":{"id":id.to_string(),"display_name":body.display_name,"role":"observer","status":"active"}}))).into_response()
 }
 pub async fn revoke(
@@ -140,23 +120,10 @@ pub async fn revoke(
     if actor == id {
         return error(StatusCode::CONFLICT, "owner_is_immutable");
     }
-    let mut tx = match state.pool.begin().await {
-        Ok(tx) => tx,
-        Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
-    };
-    let now = state.clock.now();
-    if sqlx::query("UPDATE member SET status='revoked',revoked_at=$2,updated_at=$2 WHERE id=$1 AND role='observer'").bind(id.as_uuid()).bind(now).execute(&mut *tx).await.is_err() || sqlx::query("UPDATE session SET revoked_at=$2 WHERE member_id=$1 AND revoked_at IS NULL").bind(id.as_uuid()).bind(now).execute(&mut *tx).await.is_err() {return error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error");}
-    let audit = NewAudit {
-        project_id: None,
-        actor: Actor::Owner(actor),
-        event_name: "auth.member.revoked",
-        payload: serde_json::json!({"member_id":id.to_string()}),
-        occurred_at: now,
-    };
-    if append(&mut tx, &audit).await.is_err() || tx.commit().await.is_err() {
-        return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error");
+    match state.members.revoke(actor, id, state.clock.now()).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(failure) => member_error(failure),
     }
-    StatusCode::NO_CONTENT.into_response()
 }
 
 #[derive(Deserialize)]
@@ -181,45 +148,12 @@ pub async fn change_role(
     if body.role != "observer" {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request");
     }
-    let mut tx = match state.pool.begin().await {
-        Ok(tx) => tx,
-        Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
-    };
-    let role: Result<Option<String>, _> =
-        sqlx::query_scalar("SELECT role::text FROM member WHERE id=$1 FOR UPDATE")
-            .bind(id.as_uuid())
-            .fetch_optional(&mut *tx)
-            .await;
-    match role {
-        Ok(Some(role)) if role == "observer" => {}
-        Ok(Some(_)) => return error(StatusCode::CONFLICT, "owner_is_immutable"),
-        Ok(None) => return error(StatusCode::NOT_FOUND, "member_not_found"),
-        Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
-    }
-    let old:Vec<ProjectId>=match sqlx::query_scalar("SELECT project_id FROM project_grant WHERE member_id=$1 AND revoked_at IS NULL ORDER BY project_id").bind(id.as_uuid()).fetch_all(&mut *tx).await {Ok(old)=>old.into_iter().map(ProjectId::from_uuid).collect(),Err(_)=>return error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error")};
-    if sqlx::query(
-        "UPDATE project_grant SET revoked_at=$2 WHERE member_id=$1 AND revoked_at IS NULL",
-    )
-    .bind(id.as_uuid())
-    .bind(state.clock.now())
-    .execute(&mut *tx)
-    .await
-    .is_err()
+    match state
+        .members
+        .set_observer_projects(actor, id, body.project_ids, state.clock.now())
+        .await
     {
-        return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error");
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(failure) => member_error(failure),
     }
-    for project in &body.project_ids {
-        if sqlx::query("INSERT INTO project_grant(member_id,project_id) VALUES ($1,$2) ON CONFLICT (member_id,project_id) DO UPDATE SET revoked_at=NULL").bind(id.as_uuid()).bind(project.as_uuid()).execute(&mut *tx).await.is_err() {return error(StatusCode::UNPROCESSABLE_ENTITY,"invalid_project");}
-    }
-    let audit = NewAudit {
-        project_id: None,
-        actor: Actor::Owner(actor),
-        event_name: "auth.member.role_changed",
-        payload: serde_json::json!({"member_id":id,"old":{"role":"observer","project_ids":old},"new":{"role":"observer","project_ids":body.project_ids}}),
-        occurred_at: state.clock.now(),
-    };
-    if append(&mut tx, &audit).await.is_err() || tx.commit().await.is_err() {
-        return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error");
-    }
-    StatusCode::NO_CONTENT.into_response()
 }
