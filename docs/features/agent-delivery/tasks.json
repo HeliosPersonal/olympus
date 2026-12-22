@@ -86,7 +86,7 @@
         "tools/arch/rules.toml",
         "Cargo.lock"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t2.md",
       "dod": "Run role_worktrees in a temp repository for concurrent edits, wrong base, role-scope rejection, worktree cleanup and checkout path escapes. Make zero writes to the user checkout. Record actual evidence and close after independent review.",
       "agents": [
