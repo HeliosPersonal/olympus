@@ -8,6 +8,7 @@ Cross-package prerequisite: **rust-core/T15**. Follow the [serial implementation
 
 ```mermaid
 flowchart LR
+  T1
   T1 --> T2
   T2 --> T3
   T3 --> T4
@@ -18,4 +19,8 @@ flowchart LR
   T8 --> T9
   T9 --> T10
   T10 --> T11
+  constant-learning-poc_T5["constant-learning-poc/T5"] --> T11
+  T11 --> T12
+  T12 --> T13
+  T13 --> T14
 ```

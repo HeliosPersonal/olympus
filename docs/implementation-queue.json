@@ -284,6 +284,18 @@
         "T11": {
           "repository": "olympus",
           "execution": "fixture-only"
+        },
+        "T12": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T13": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T14": {
+          "repository": "olympus",
+          "execution": "fixture-only"
         }
       }
     },
@@ -318,6 +330,10 @@
         "T7": {
           "repository": "olympus",
           "execution": "fixture-only"
+        },
+        "T8": {
+          "repository": "helios",
+          "execution": "owner-gated-production"
         }
       }
     },
@@ -384,6 +400,10 @@
           "repository": "helios",
           "execution": "owner-gated-production"
         },
+        "T17": {
+          "repository": "olympus",
+          "execution": "owner-gated-production"
+        },
         "T15": {
           "repository": "helios",
           "execution": "owner-gated-production"
@@ -399,6 +419,10 @@
       "requires": "constant-learning-poc/T16",
       "routes": {
         "T1": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T15": {
           "repository": "olympus",
           "execution": "planning-only"
         },
@@ -434,10 +458,6 @@
           "repository": "olympus",
           "execution": "planning-only"
         },
-        "T10": {
-          "repository": "olympus",
-          "execution": "planning-only"
-        },
         "T11": {
           "repository": "olympus",
           "execution": "planning-only"
@@ -451,6 +471,10 @@
           "execution": "planning-only"
         },
         "T14": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T10": {
           "repository": "olympus",
           "execution": "planning-only"
         }

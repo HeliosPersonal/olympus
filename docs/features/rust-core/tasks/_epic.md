@@ -8,7 +8,10 @@ Cross-package prerequisite: **platform-foundation/T6**, the last Phase 0 fixture
 
 ```mermaid
 flowchart LR
+  T1
+  T1 --> T16
   T1 --> T2
+  T16 --> T2
   T2 --> T3
   T3 --> T4
   T4 --> T5
@@ -20,6 +23,7 @@ flowchart LR
   T10 --> T11
   T11 --> T12
   T12 --> T13
+  owner-channel_T7["owner-channel/T7"] --> T13
   T13 --> T14
-  T14 --> T15
+  T12 --> T15
 ```

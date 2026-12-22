@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-13"
+updated_at: "2026-12-22"
 ---
 
 # Roadmap — Olympus
@@ -15,14 +15,14 @@ Develop, release and operate personal projects through one portal, configurable 
 |---|---|---|
 | 0 | [Platform foundation and OpenObserve](features/platform-foundation/spec.md) | Use the completed Phase 0 inventory, verify delivery boundaries, migrate fresh telemetry and exercise alerts, access denial and rollback. |
 | 1 | [Rust API, PostgreSQL and portal integration](features/rust-core/spec.md) | Durable task state and queue, restart and fencing evidence, Keycloak, scoped artifacts and an incrementally typed portal. |
-| 2 | [Independent agent execution](features/agent-delivery/spec.md) | Codex/Claude parity, parallel Developer/QA with exact revisions and named tools, and safe recovery and rework. |
+| 2 | [Independent agent execution](features/agent-delivery/spec.md) | Live Claude Code agents, parallel Developer/QA with exact revisions and named tools, and safe recovery and rework. |
 | 3 | [Owner decision inbox and Telegram control](features/owner-channel/spec.md) | Portal inbox, bound Telegram owner, bot control of a browser-closed run and portal-only production approval. |
 | 4 | [Constant Learning production-only PoC](features/constant-learning-poc/spec.md) | Browser-closed synthetic run first. Then authorized live proof with isolated exact-image smoke, manual approval, observed digest and monitored result. |
 | 5 | [Product expansion](features/portfolio-expansion/spec.md) | More projects and configurable routes, workflow publication, onboarding, provisioning, usage views and release operations. |
 
 ## Execution path
 
-Use the [serial execution order](implementation-plan.md) and [active registry](implementation-queue.json). Rust core starts after the Phase 0 fixture cards (platform-foundation/T6). The live OpenObserve cards T7–T9 continue in parallel and must finish before the Constant Learning PoC. PostgreSQL owns state and ready steps. Production deploys and rollbacks require explicit authorization. A project may choose a staging route independently of Constant Learning.
+Use the [serial execution order](implementation-plan.md) and [active registry](implementation-queue.json). Phase 0 and the CI pipeline are done. The Rust architecture package runs before the remaining Rust core cards. PostgreSQL owns state and ready steps. Production deploys and rollbacks require explicit authorization. A project may choose a staging route independently of Constant Learning.
 
 ## Open decisions
 
@@ -30,7 +30,7 @@ Proposals in the [open decision list](architecture-decisions.md#open-decisions) 
 
 ## Decisions so far
 
-See [ARCH-01–33](architecture-decisions.md) for the accepted choices. Release 1 ends with the Constant Learning proof plus task intake, the run graph and cost per pull request (ARCH-33).
+See [ARCH-01–42](architecture-decisions.md) for the accepted choices. Release 1 ends with the Constant Learning proof plus task intake, the run graph and cost per pull request (ARCH-33). ARCH-42 adds live agents, automatic merge and a minimal live Telegram bot, and defers Codex.
 
 ## Shipped
 

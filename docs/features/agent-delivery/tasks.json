@@ -43,7 +43,7 @@
         "PR-06",
         "ARCH-08"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T2",
@@ -90,11 +90,11 @@
       "traces": [
         "ARCH-08"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T3",
-      "title": "Validate one scoped task packet and result contract across both clients",
+      "title": "Validate one scoped task packet and result contract for the agent runtime",
       "layer": "ports",
       "deps": [
         "T2"
@@ -119,7 +119,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t3.md",
-      "dod": "Run replay fixtures for syntactically valid and malformed client output. Compare both adapters against the same immutable task and acceptance rubric. Include recorded event streams for expired authentication and exhausted quota. Assert the pinned profile revision and `AGENTS.md` SHA, a schema-invalid `llm` reply and one span per parsed turn. Record provider access as separately gated if real clients cannot be calibrated. Plant a sentinel secret in repository files and tool output and assert it is absent from the stored transcript, spans, pull request body and outbox. Record actual evidence and close after independent review.",
+      "dod": "Run replay fixtures for syntactically valid and malformed client output. Check the adapter against the immutable task and acceptance rubric. Include recorded event streams for expired authentication and exhausted quota. Assert the pinned profile revision and `AGENTS.md` SHA, a schema-invalid `llm` reply and one span per parsed turn. Record provider access as separately gated if real clients cannot be calibrated. Plant a sentinel secret in repository files and tool output and assert it is absent from the stored transcript, spans, pull request body and outbox. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -145,7 +145,7 @@
         "ARCH-20",
         "ARCH-22"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T4",
@@ -201,7 +201,7 @@
         "ARCH-02",
         "ARCH-29"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T5",
@@ -255,7 +255,7 @@
         "PR-09",
         "ARCH-23"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T6",
@@ -299,7 +299,7 @@
         "PA-03",
         "ARCH-23"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T7",
@@ -346,7 +346,7 @@
       "traces": [
         "ARCH-08"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T8",
@@ -396,7 +396,7 @@
         "PR-06",
         "ARCH-19"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T9",
@@ -425,7 +425,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t9.md",
-      "dod": "Replay attributed and missing-usage fixtures from both adapters and verify budget stop, redaction, audit and deduplicated totals. Include a quota-exhausted attempt with a reset time, two concurrent attempts against a one-slot account and a subscription run without a billed amount. Assert cost per pull request equals the sum of its attempts and a price change keeps historical totals. Record actual evidence and close after independent review.",
+      "dod": "Replay attributed and missing-usage fixtures from the adapter and verify budget stop, redaction, audit and deduplicated totals. Include a quota-exhausted attempt with a reset time, two concurrent attempts against a one-slot account and a subscription run without a billed amount. Assert cost per pull request equals the sum of its attempts and a price change keeps historical totals. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -449,7 +449,7 @@
         "PA-09",
         "ARCH-17"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T10",
@@ -483,7 +483,7 @@
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t10.md",
-      "dod": "Run cargo test --workspace and the focused Playwright poc-agent-run specification against disposable services. Record the task, run, attempt and evidence IDs, cross-client comparison and skipped live-provider coverage. Record actual evidence and close after independent review.",
+      "dod": "Run cargo test --workspace and the focused Playwright poc-agent-run specification against disposable services. Record the task, run, attempt and evidence IDs, and skipped live-provider coverage. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -505,7 +505,7 @@
         "PR-06",
         "PA-03"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T11",
@@ -551,7 +551,140 @@
         "PR-07",
         "ARCH-23"
       ],
-      "ready": true
+      "ready": false
+    },
+    {
+      "id": "T12",
+      "title": "Merge the verified pull request and prepare the release candidate",
+      "layer": "app",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "files_hint": [
+        "crates/olympus-domain/src/",
+        "crates/olympus-app/src/",
+        "crates/olympus-postgres/src/",
+        "crates/olympus-orchestrator/src/",
+        "migrations/"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t12.md",
+      "dod": "Run candidate_merge against the fake GitHub service: moved head, moved base, failed or pending checks, blocking finding of the current and of a superseded verdict, protected path, lost merge response, merged tree that differs from the verified tree, owner merge in a disabled project and a repeated webhook. Assert one merge, one build dispatch and one pair evidence record. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-07",
+        "ARCH-23",
+        "ARCH-42"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T13",
+      "title": "Build project toolchain images and run paired checks in a Job",
+      "layer": "infra",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "files_hint": [
+        "images/agent/",
+        "crates/olympus-app/src/",
+        "crates/olympus-orchestrator/src/",
+        "crates/olympus-runner/",
+        "deploy/release/",
+        ".github/workflows/"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t13.md",
+      "dod": "Build the image, run the pinned build and test commands of a fixture .NET project in it as a non-root user with a read-only root file system, and run job_checks for pass, fail, timeout and a tampered command. Report a skipped image build with its reason. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-29",
+        "ARCH-42"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T14",
+      "title": "Compose the live delivery runtime",
+      "layer": "infra",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-14"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/src/main.rs",
+        "crates/olympus-orchestrator/src/wiring.rs",
+        "crates/olympus-api/src/",
+        "crates/olympus-app/src/",
+        "images/"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t14.md",
+      "dod": "Start the real binaries with the complete configuration against disposable PostgreSQL, the fake cluster API and the fake GitHub service. Drive one task from start to the waiting approval step without in-process shortcuts. Assert refusal to start for each missing setting. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-12",
+        "ARCH-42"
+      ],
+      "ready": false
     }
   ]
 }

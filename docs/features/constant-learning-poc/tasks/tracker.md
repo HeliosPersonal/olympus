@@ -16,5 +16,6 @@
 | T12 | [Enable the authorized production PoC control plane](t12.md) | `helios` | `owner-gated-production` | todo | |
 | T13 | [Authorize and apply closure of the legacy production paths](t13.md) | `constant-learning` | `owner-gated-production` | todo | |
 | T14 | [Verify live production isolation and protected delivery readiness](t14.md) | `helios` | `owner-gated-production` | todo | |
+| T17 | [Seed the live runtime and run the first live agent task](t17.md) | `olympus` | `owner-gated-production` | todo | |
 | T15 | [Deploy the separately approved Constant Learning digest](t15.md) | `helios` | `owner-gated-production` | todo | |
 | T16 | [Close the production-only proof with audit and monitoring evidence](t16.md) | `olympus` | `metadata-only` | todo | |

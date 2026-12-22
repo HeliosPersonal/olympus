@@ -604,7 +604,7 @@
         "ARCH-03",
         "ARCH-18"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T12",
@@ -662,14 +662,15 @@
         "PA-08",
         "W02"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T13",
       "title": "Build, version and migrate Olympus safely",
       "layer": "infra",
       "deps": [
-        "T12"
+        "T12",
+        "owner-channel/T7"
       ],
       "acs": [
         "AC-13"
@@ -711,7 +712,7 @@
         "ARCH-02",
         "PR-07"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T14",
@@ -747,7 +748,7 @@
       ],
       "status": "todo",
       "file": "docs/features/rust-core/tasks/t14.md",
-      "dod": "Run the metrics and retention tests, restore a backup set taken by the scheduled job into fresh PostgreSQL and storage, validate the alert rules, and assert an alert fires for a stalled fixture queue while Olympus is stopped. Record actual evidence and close after independent review.",
+      "dod": "Run the metrics and retention tests, restore a backup set taken by the scheduled job into fresh PostgreSQL and storage, check the published metric and threshold list against the exported metrics. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -771,14 +772,14 @@
         "ARCH-05",
         "ARCH-06"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T15",
       "title": "Show the live run on its workflow graph",
       "layer": "ui",
       "deps": [
-        "T14"
+        "T12"
       ],
       "acs": [
         "AC-15"
@@ -823,7 +824,7 @@
         "PA-08",
         "ARCH-33"
       ],
-      "ready": true
+      "ready": false
     }
   ]
 }

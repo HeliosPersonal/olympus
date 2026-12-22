@@ -8,6 +8,7 @@ Cross-package prerequisites: **owner-channel/T7** and **platform-foundation/T9**
 
 ```mermaid
 flowchart LR
+  T1
   T1 --> T2
   T2 --> T3
   T3 --> T4
@@ -17,10 +18,18 @@ flowchart LR
   T7 --> T8
   T8 --> T9
   T9 --> T10
+  agent-delivery_T12["agent-delivery/T12"] --> T10
   T10 --> T11
+  agent-delivery_T14["agent-delivery/T14"] --> T11
+  rust-core_T14["rust-core/T14"] --> T11
   T11 --> T12
   T12 --> T13
   T13 --> T14
+  T14 --> T17
+  agent-delivery_T14["agent-delivery/T14"] --> T17
   T14 --> T15
+  T17 --> T15
+  agent-delivery_T11["agent-delivery/T11"] --> T15
   T15 --> T16
+  owner-channel_T8["owner-channel/T8"] --> T16
 ```

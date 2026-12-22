@@ -31,7 +31,7 @@
         "PR-07",
         "ARCH-13"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T2",
@@ -71,7 +71,7 @@
       "traces": [
         "ARCH-09"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T3",
@@ -111,7 +111,7 @@
       "traces": [
         "ARCH-10"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T4",
@@ -152,7 +152,7 @@
       "traces": [
         "PR-07"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T5",
@@ -196,7 +196,7 @@
         "PR-07",
         "PA-06"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T6",
@@ -239,7 +239,7 @@
         "PR-07",
         "PA-06"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T7",
@@ -281,7 +281,7 @@
         "PA-06",
         "ARCH-09"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T8",
@@ -323,7 +323,7 @@
         "PR-08",
         "PA-06"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T9",
@@ -367,14 +367,15 @@
         "PA-06",
         "ARCH-11"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T10",
       "title": "Prove the browser-closed production-only lifecycle in a fixture",
       "layer": "tests",
       "deps": [
-        "T9"
+        "T9",
+        "agent-delivery/T12"
       ],
       "acs": [
         "AC-10"
@@ -411,14 +412,16 @@
         "PA-03",
         "PA-04"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T11",
       "title": "Render the PoC deployment and private service boundaries",
       "layer": "infra",
       "deps": [
-        "T10"
+        "T10",
+        "agent-delivery/T14",
+        "rust-core/T14"
       ],
       "acs": [
         "AC-11"
@@ -451,7 +454,7 @@
         "ARCH-15",
         "ARCH-29"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T12",
@@ -486,7 +489,7 @@
       "traces": [
         "ARCH-06"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T13",
@@ -521,7 +524,7 @@
       "traces": [
         "ARCH-13"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T14",
@@ -556,7 +559,44 @@
       "traces": [
         "ARCH-13"
       ],
-      "ready": true
+      "ready": false
+    },
+    {
+      "id": "T17",
+      "title": "Seed the live runtime and run the first live agent task",
+      "layer": "infra",
+      "deps": [
+        "T14",
+        "agent-delivery/T14"
+      ],
+      "acs": [
+        "AC-17"
+      ],
+      "files_hint": [
+        "docs/runbooks/",
+        "docs/features/constant-learning-poc/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t17.md",
+      "dod": "Record the published revisions, the smoke Job, the run, both role commits, the pull request, the merge commit, the candidate digest and the usage labels. Record every denied or failed step. No deployment. Record actual evidence and close after independent review.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-12",
+        "ARCH-42"
+      ],
+      "ready": false
     },
     {
       "id": "T15",
@@ -564,6 +604,7 @@
       "layer": "infra",
       "deps": [
         "T14",
+        "T17",
         "agent-delivery/T11"
       ],
       "acs": [
@@ -592,14 +633,15 @@
       "traces": [
         "PR-07"
       ],
-      "ready": true
+      "ready": false
     },
     {
       "id": "T16",
       "title": "Close the production-only proof with audit and monitoring evidence",
       "layer": "tests",
       "deps": [
-        "T15"
+        "T15",
+        "owner-channel/T8"
       ],
       "acs": [
         "AC-16"
@@ -625,7 +667,7 @@
       "traces": [
         "PR-12"
       ],
-      "ready": true
+      "ready": false
     }
   ]
 }

@@ -27,9 +27,10 @@ The [owner-confirmed architecture decisions](architecture-decisions.md) take pre
 - One authenticated control plane registers project identity, run state, policy and evidence. Helios Git owns deployment intent, and GitHub Actions applies it. Application repos own code, workload and app-specific checks. Azure stores Terraform state. Infisical owns secrets.
 - Environment inventory is per project. A workflow selects and orders configured targets. Staging and production are defaults for new projects. Identity, namespace, GitHub environment and Infisical path are separately recorded bindings. A production-only workflow requires equivalent verified pre-release evidence and explicit approval before a live deployment.
 - The normal route has one owner action to start and one owner approval for production if selected. Agent output, smoke success and GitHub environment labels do not confer write authority. Every production write path must enforce the approval at its actual boundary.
-- A run pins the workflow revision, source and target bindings, model policy and budget. Codex and Claude Code consume the same task and evidence contract. Each launches with the same effective task scope for the chosen role.
+- A run pins the workflow revision, source and target bindings, model policy and budget. Claude Code is the release 1 client, and a later Codex adapter consumes the same task and evidence contract (ARCH-42). Each client launches with the same effective task scope for the chosen role.
 - Olympus publishes and versions workflow graphs in PostgreSQL. The portal edits drafts, records an audit event on publication and exports secret-free definitions. Returning to an earlier graph affects future runs. Helios Git remains authoritative for declared deployment intent. [ARCH-14](architecture-decisions.md)
-- Model access starts on the owner's Claude and Codex subscriptions through the official CLIs, with per-account concurrency and quota parking. API-key accounts and a model gateway are later extensions. [ARCH-17](architecture-decisions.md#confirmations-from-2026-12-13)
+- Model access starts on the owner's Claude subscription through the official CLI. Codex follows after release 1. Each account has its own concurrency limit and quota parking. API-key accounts and a model gateway are later extensions. [ARCH-17](architecture-decisions.md#confirmations-from-2026-12-13)
+- Olympus merges a verified pull request of a target project under the conditions of ARCH-42. The merge prepares a release candidate and approves nothing.
 - The PoC uses Rust with Axum and Tokio, PostgreSQL for state and ready steps, and a Helios PVC for artifact files. React, Vite and HeroUI are retained with incremental TypeScript adoption. Choose later changes against measured needs and a separate migration decision.
 
 ## 3. Context and scope
@@ -46,7 +47,7 @@ C4Context
     System_Ext(infisical, "Infisical", "Secrets and scoped machine identity")
     System_Ext(azure, "Azure Terraform backend", "Infrastructure state")
     System_Ext(telemetry, "Monitoring and OpenTelemetry", "Logs, metrics and traces by service and target")
-    System_Ext(models, "Model providers", "Inference via Codex and Claude Code adapters")
+    System_Ext(models, "Model providers", "Inference via the Claude Code adapter")
     Rel(owner, olympus, "Configures, starts and approves")
     Rel(observer, olympus, "Reads scoped views")
     Rel(olympus, identity, "Establishes authenticated user sessions")
@@ -89,7 +90,7 @@ C4Container
         ContainerDb(store, "Control store and ready-step queue", "PostgreSQL", "Versioned configuration, runs, leases, evidence and approvals")
         Container(worker, "Execution and observation worker", "Rust and Tokio", "Job leases, gates, retries, evidence and observation")
         ContainerDb(artifacts, "Artifact file store", "Helios Kubernetes PVC", "PoC files accessed by stable artifact identity")
-        Container(execution, "Scoped agent harness", "Codex or Claude Code adapters", "Isolated role-specific tool execution and normalized results")
+        Container(execution, "Scoped agent harness", "Claude Code adapter", "Isolated role-specific tool execution and normalized results")
     }
     System_Ext(provider, "GitHub, Helios and telemetry")
     Rel(owner, portal, "Configures and acts")

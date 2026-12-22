@@ -1,5 +1,7 @@
 # Readiness audit
 
+> **Superseded for four packages on 2026-12-22.** A cross-package review found contradictions that the audit of single cards could not show. Under [ARCH-42](architecture-decisions.md) every unfinished card of rust-core, agent-delivery, owner-channel and constant-learning-poc has `ready: false` and a "Re-preparation" section with the required changes. The [task inventory](task-inventory.md) shows the current flags. The rest of this page is the record of 2026-12-16.
+
 Independent audit of every card against the [Definition of Ready](definition-of-ready.md), most recent round recorded 2026-12-16. Cards were written by one set of agents and audited by fresh fast-tier agents that did not write them, in up to six rounds. A card has `ready: true` only after a passing audit, with exceptions listed below. The [task inventory](task-inventory.md) shows the flags.
 
 58 of 72 cards are ready. The 14 portfolio-expansion cards are planning-only for release 2 and are not dispatchable.

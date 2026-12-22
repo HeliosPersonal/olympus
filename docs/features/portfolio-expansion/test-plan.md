@@ -18,3 +18,4 @@ All listed checks are planned. Record actual commands, results, denied cases and
 | AC-12 | [T12](tasks/t12.md) | Plan profile publication, export, rollback to an earlier revision and permission-invariance tests. |
 | AC-13 | [T13](tasks/t13.md) | Plan settings, language persistence, session revocation and safe return route checks. |
 | AC-14 | [T14](tasks/t14.md) | Plan archive, binding revocation and purge tests, including a running task that blocks deletion. |
+| AC-15 | [T15](tasks/t15.md) | Plan the per-project CI contract, bindings, release identity, deploy route, observation policy and the negative cross-project cases. Name the second project. |
