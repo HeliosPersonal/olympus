@@ -31,7 +31,7 @@ const artifactRoot = join(workDir, "artifacts");
 const API = "http://127.0.0.1:4180";
 const DATABASE = "olympus_poc_fixture";
 
-const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--bin", "olympus-api", "--example", "poc_fixture"], {
+const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--example", "poc_fixture"], {
   cwd: root,
   stdio: "inherit",
 });
@@ -57,11 +57,14 @@ function seedDatabase() {
 }
 
 let api = null;
+// "fake" after `POST /reset {"cost":"fake"}`: the next API reports fixed cost figures.
+let costMode;
 function apiEnv() {
   return {
     ...process.env,
     ...secrets,
     OLYMPUS_ENV: "development",
+    OLYMPUS_FIXTURE_COST: costMode,
     OLYMPUS_DATABASE_URL: seed.database_url_app,
     OLYMPUS_API_BIND: "127.0.0.1:4180",
     OLYMPUS_PUBLIC_ORIGIN: "http://127.0.0.1:4173",
@@ -159,6 +162,7 @@ const control = createServer(async (req, res) => {
     }
     if (path === "/reset") {
       await stopApi();
+      costMode = input.cost === "fake" ? "fake" : undefined;
       seedDatabase();
       await startApi();
       return send(200, seed);

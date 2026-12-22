@@ -48,6 +48,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/attempts"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/graph"
         | "/api/v1/projects/{project_id}/artifacts/{artifact_id}"
         | "/api/v1/projects/{project_id}/runs/{run_id}/artifacts"
         | "/api/v1/projects/{project_id}/runs/{run_id}/steps/{node_key}/decision" => {
@@ -109,6 +110,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}",
             get(runs::read),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/graph",
+            get(crate::run_graph::read),
         )
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}/steps/{node_key}/decision",

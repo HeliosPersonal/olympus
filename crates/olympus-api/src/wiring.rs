@@ -32,6 +32,7 @@ impl AppState {
             clock,
             artifacts: Arc::new(crate::artifacts::UnconfiguredStore),
             artifact_max_bytes: 268_435_456,
+            cost: Arc::new(olympus_app::cost::NoUsage),
         }
     }
 }

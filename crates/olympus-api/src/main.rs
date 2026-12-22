@@ -12,6 +12,9 @@ use olympus_platform::config::ApiSettings;
 use olympus_platform::{shutdown, telemetry};
 use serde_json::json;
 
+#[cfg(feature = "fixture")]
+mod fixture_cost;
+
 const SERVICE: &str = "olympus-api";
 
 // reason: composition root reads the process environment
@@ -101,11 +104,17 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let app = build_router_with_auth(
-        AppState::new(pool, Arc::new(SystemClock))
-            .with_artifacts(Arc::new(artifact_store), artifact_settings.max_bytes),
-        auth,
-    );
+    let state = AppState::new(pool, Arc::new(SystemClock))
+        .with_artifacts(Arc::new(artifact_store), artifact_settings.max_bytes);
+    #[cfg(feature = "fixture")]
+    let state = if env_lookup("OLYMPUS_ENV").as_deref() == Some("development")
+        && env_lookup("OLYMPUS_FIXTURE_COST").as_deref() == Some("fake")
+    {
+        state.with_cost(Arc::new(fixture_cost::FixtureCost))
+    } else {
+        state
+    };
+    let app = build_router_with_auth(state, auth);
     match axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
