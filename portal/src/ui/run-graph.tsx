@@ -146,7 +146,7 @@ function Tree({ data, onOpen }: TreeProps) {
 
   function onKeyDown(event: KeyboardEvent, key: string) {
     const move = MOVES[event.key];
-    if (!move) return;
+    if (!move || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     const target = neighbor(graph, key, move);
     if (target) buttons.current.get(target)?.focus();
