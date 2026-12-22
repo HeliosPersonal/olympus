@@ -1,6 +1,6 @@
 ---
 status: Draft
-authority: ARCH-39
+authority: ARCH-39, ARCH-41
 ---
 
 # Architecture — Rust architecture and AI-drift guardrails
@@ -23,11 +23,12 @@ The change touches only the Rust workspace and its tooling. Portal, migrations, 
 |---|---|---|
 | Layout | Ports and adapters in separate crates | The compiler enforces the direction of dependencies; an `olympus-domain` that lacks `sqlx` in its manifest cannot use it |
 | Decisions versus SQL | Functional core, imperative shell | Pure functions decide (retry, settle, validate); adapters load, call them and write inside one transaction |
-| Ports | One use-case-sized method, one transaction when it writes | No generic unit of work leaks `PgPool` or a transaction into `olympus-app` |
+| Ports | One trait per consumer area; one use-case-sized method, one transaction when it writes | Few traits to read and wire; no generic unit of work leaks `PgPool` or a transaction into `olympus-app` |
 | Migration | Strangler facade in `olympus-core` | Old imports and tests keep compiling until the last card |
 | Enforcement | `cargo xtask arch`: `cargo metadata` for crate edges, a `syn` scan for code rules, clippy bans for calls | Three cheap mechanisms, each catching what the others cannot |
 | Debt | Shrink-only baseline checked against `origin/main` | The rules apply to new code on day one while old code is fixed card by card |
-| SQL | `.sql` files with `include_str!` | Readable and formattable SQL, and a checkable rule instead of one-line strings in handlers |
+| SQL | Inline in `olympus-postgres`, forbidden elsewhere by the `sqlx` rule | A query stays next to its binds and row mapping, and existing modules move without rewriting |
+| Fault injection | Behind the `testing` feature of `olympus-postgres` | A failure between two statements of one transaction cannot be injected through a port |
 
 ## 5. Building blocks
 
@@ -38,7 +39,7 @@ flowchart TD
   api --> platform
   orch --> platform
   app[olympus-app: use cases and ports] --> domain
-  pg[olympus-postgres: adapters and SQL files] --> app
+  pg[olympus-postgres: adapters and SQL] --> app
   pg --> domain
   blob[olympus-blobstore] --> app
   platform[olympus-platform: telemetry, settings, clock] --> domain
@@ -53,7 +54,7 @@ Allowed edges and the placement table are in [Rust architecture rules](../../rus
 
 ## 6. Runtime view
 
-`POST /runs` today: handler → `start_run(pool, …)` in core → SQL. After: handler parses the request → `StartRun` use case in `olympus-app` → `RunStarter` port → Postgres adapter runs one transaction using the domain's validation and graph functions. The orchestrator's `Dispatcher` calls `ClaimQueue` and `ResultCommitter` ports the same way. Fenced-lease and atomic-settlement behavior stays inside the adapters and is tested by the existing PostgreSQL suites.
+`POST /runs` today: handler → `start_run(pool, …)` in core → SQL. After: handler parses the request → `RunCommands` port in `olympus-app` → Postgres adapter runs one transaction using the domain's validation and graph functions. The orchestrator's `Dispatcher` calls the `WorkQueue` and `StepEngine` ports the same way. Fenced-lease and atomic-settlement behavior stays inside the adapters and is tested by the existing PostgreSQL suites.
 
 ## 7. Deployment view
 
@@ -67,12 +68,14 @@ Unchanged: the same two binaries and images.
 
 ## 9. Decisions
 
-[ARCH-39](../../architecture-decisions.md) records the layout and the enforcement. Alternatives considered and rejected:
+[ARCH-39](../../architecture-decisions.md) records the layout and the enforcement; ARCH-41 simplifies the ports, SQL placement and test hooks. Alternatives considered and rejected:
 
 | Alternative | Why not |
 |---|---|
 | B. Folders inside two crates (domain, application, infrastructure) enforced by a test | Weaker: `pub(crate)` lets code cross the boundary and a test is easier to bypass than a missing dependency |
 | C. Minimal cleanup without new crates | Leaves `RunStatus` and `sqlx` in one crate, which is the cause of the large files |
+| One port per operation and one `.sql` file per query (the first plan) | About 23 single-implementation traits and 180 one-line files with no boundary the crates do not already enforce |
+| A verified relocation proof for baseline entries (T25 to T27) | The remaining moves leave `olympus-core`, so no entry is relocated |
 | A generic `UnitOfWork` or transaction trait | Leaks storage types into `olympus-app` and is heavy in Rust; coarse ports keep atomicity inside one adapter method |
 
 ## 10. Quality requirements
@@ -87,8 +90,8 @@ The check finishes in seconds and offline. A new violation is reported with file
 | A move changes behavior silently | Unchanged test assertions, reviewer comparison of status codes and bodies, `high` review effort on concurrency and identity cards |
 | Agents weaken the guardrails | Protected paths, owner merges, baseline ratchet against `origin/main`, permits that need a reason comment |
 | The `syn` scan misses aliased paths | Documented limit; clippy `disallowed-methods` covers resolved calls |
-| 21 serial cards take long | Guardrails first, so every later card is checked, and the facade keeps the workspace green at each step |
+| Serial cards take long | Mechanical moves are separate from port wiring, and the facade keeps the workspace green at each step |
 
 ## 12. Glossary
 
-Port: a trait in `olympus-app` that a use case needs. Adapter: an implementation of a port in an infrastructure crate. Composition root: the code that builds adapters (`main.rs`, `wiring.rs`). Baseline: the recorded list of existing violations that may only shrink. Facade: re-exports in `olympus-core` that keep old paths compiling.
+Port: a trait in `olympus-app` that a consumer (a handler, the orchestrator or a use case) needs. Adapter: an implementation of a port in an infrastructure crate. Composition root: the code that builds adapters (`main.rs`, `wiring.rs`). Baseline: the recorded list of existing violations that may only shrink. Facade: re-exports in `olympus-core` that keep old paths compiling.

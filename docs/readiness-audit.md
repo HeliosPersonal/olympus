@@ -74,6 +74,10 @@ Four rounds of fresh fast-tier audits (`haiku`) against the [Definition of Ready
 | ci-pipeline/T1, T3, T5, T6 | ready |
 | rust-architecture/T2, T3, T4, T5 | not ready after round 4; the round 4 findings were applied afterwards and not re-audited |
 | ci-pipeline/T2, T4 | not ready after round 4; the round 4 findings were applied afterwards and not re-audited |
-| rust-architecture/T7 to T21 | not audited; `ready: false` on purpose, because the code moves between cards. The dispatching session completes each against the code at that moment and a fresh fast-tier agent audits it |
+| rust-architecture/T7 to T21 (superseded for the open cards by ARCH-41) | not audited; `ready: false` on purpose, because the code moves between cards. The dispatching session completes each against the code at that moment and a fresh fast-tier agent audits it |
 
 The cards that are not ready stay `ready: false`, so `node tools/sdd/task-route.js next` reports `prepare: true` and the session re-audits before starting.
+
+## rust-architecture after ARCH-41 (2026-12-22)
+
+Three rounds of fresh fast-tier audits (`haiku`) covered the eight open cards. T10, T11, T16 and T17 passed. T12, T15, T18 and T21 were marked ready after the wording fixes from the third round (type origin, acceptance scope, test mapping, step order), which were not re-audited. A rehearsal of T10 and T11 in a throwaway copy, without the failpoint change, passed the architecture check.

@@ -278,7 +278,7 @@ limit = 493
 rule = "src-file-size"
 path = "crates/olympus-xtask/src/source.rs"
 detail = ""
-limit = 760
+limit = 744
 
 [[allow]]
 rule = "src-handmade-error-body"
@@ -353,156 +353,6 @@ detail = ""
 count = 7
 
 [[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/auth/middleware.rs"
-detail = ""
-count = 3
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/auth/session.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/routes/auth.rs"
-detail = ""
-count = 11
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/routes/decisions.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/routes/machine.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/routes/members.rs"
-detail = ""
-count = 9
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/routes/reads.rs"
-detail = ""
-count = 4
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-api/src/routes/runs.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/artifacts/migrate.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/storage/audit.rs"
-detail = ""
-count = 7
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/storage/claims.rs"
-detail = ""
-count = 29
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/storage/history.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/storage/roles.rs"
-detail = ""
-count = 7
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/testing.rs"
-detail = ""
-count = 5
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/cancel.rs"
-detail = ""
-count = 15
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/operations.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/receipts.rs"
-detail = ""
-count = 22
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/retry.rs"
-detail = ""
-count = 6
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/revisions.rs"
-detail = ""
-count = 5
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/seed.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/signals.rs"
-detail = ""
-count = 20
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/start_run.rs"
-detail = ""
-count = 8
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/timers.rs"
-detail = ""
-count = 12
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-core/src/workflow/transitions.rs"
-detail = ""
-count = 11
-
-[[allow]]
-rule = "src-inline-sql"
-path = "crates/olympus-orchestrator/src/dispatch/mod.rs"
-detail = ""
-count = 1
-
-[[allow]]
 rule = "src-no-sqlx"
 path = "crates/olympus-api/src/app.rs"
 detail = ""
@@ -563,7 +413,6 @@ detail = ""
 count = 6
 
 [[allow]]
-
 rule = "src-no-sqlx"
 path = "crates/olympus-core/src/storage/audit.rs"
 detail = ""
@@ -790,4 +639,3 @@ rule = "src-weak-error"
 path = "crates/olympus-core/src/artifacts/testing.rs"
 detail = ""
 count = 1
-

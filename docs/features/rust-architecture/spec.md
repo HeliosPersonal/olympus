@@ -1,13 +1,13 @@
 ---
 status: Draft
-authority: ARCH-39
+authority: ARCH-39, ARCH-41
 ---
 
 # Specification — Rust architecture and AI-drift guardrails
 
 ## 1. Context
 
-The Rust workspace works and passes formatting, clippy and 335 tests, but its layering is not enforced. `olympus-core` mixes pure rules with SQL, about 170 `sqlx` queries sit in `olympus-core` and 36 in the HTTP handlers of `olympus-api`, and the rule "domain modules must not import `sqlx`" is written down but not checked. Agents write most of the code, so every undocumented or unchecked rule drifts. This package restructures the workspace into a ports-and-adapters layout and makes the rules executable. [Findings and rules](../../rust-architecture.md) · [Architecture](sad.md) · [Decision ARCH-39](../../architecture-decisions.md)
+The Rust workspace works and passes formatting, clippy and 335 tests, but its layering is not enforced. `olympus-core` mixes pure rules with SQL, about 170 `sqlx` queries sit in `olympus-core` and 36 in the HTTP handlers of `olympus-api`, and the rule "domain modules must not import `sqlx`" is written down but not checked. Agents write most of the code, so every undocumented or unchecked rule drifts. This package restructures the workspace into a ports-and-adapters layout and makes the rules executable. [Findings and rules](../../rust-architecture.md) · [Architecture](sad.md) · [Decisions ARCH-39 and ARCH-41](../../architecture-decisions.md)
 
 ## 2. Scope
 
@@ -35,7 +35,7 @@ Each workspace crate has an allow-list of workspace and external dependencies in
 
 ### AC-03 — Source rules are enforced from the syntax tree
 
-The check finds `sqlx` outside `olympus-postgres` and `olympus-testkit`, `axum` outside `olympus-api`, inline SQL literals, wall-clock reads, environment reads, weak error types, unpermitted lint escapes, files over 400 code lines, impure domain code, hand-built HTTP error bodies, detached tasks, adapter crates named outside the composition roots and test hooks exported from production crates. Each rule is proven by a fixture that fails and one that passes.
+The check finds `sqlx` outside `olympus-postgres` and `olympus-testkit`, `axum` outside `olympus-api`, wall-clock reads, environment reads, weak error types, unpermitted lint escapes, files over 400 code lines, impure domain code, hand-built HTTP error bodies, detached tasks, adapter crates named outside the composition roots and test hooks exported from production crates. Each rule is proven by a fixture that fails and one that passes.
 
 ### AC-04 — Clippy backs the rules
 
@@ -51,7 +51,7 @@ The check finds `sqlx` outside `olympus-postgres` and `olympus-testkit`, `axum` 
 
 ### AC-07 — A reference slice shows the layout
 
-Artifact upload and read run through use cases and ports in `olympus-app`, an adapter with SQL files in `olympus-postgres`, a byte store in `olympus-blobstore` and thin handlers in `olympus-api`, with the existing artifact tests passing unchanged.
+Artifact upload and read run through use cases and ports in `olympus-app`, an adapter in `olympus-postgres`, a byte store in `olympus-blobstore` and thin handlers in `olympus-api`, with the existing artifact tests passing unchanged.
 
 ### AC-08 — Storage infrastructure and test harness have their own crates
 
@@ -59,11 +59,11 @@ Pool, migrations, roles, audit and history live in `olympus-postgres`; the dispo
 
 ### AC-09 — Workflow use cases sit behind ports
 
-Run start, revisions, seeding, claims, result commit, operations, retry, signals, timers and cancel are ports with Postgres adapters, each port method one use-case-sized transaction. The orchestrator's code depends on ports only; only its composition root names adapters. Concurrency, restart, rollback and fencing tests pass with unchanged assertions.
+All workflow and claim SQL lives in `olympus-postgres`. The orchestrator reaches it through the ports `WorkQueue`, `StepEngine` and `Housekeeping`, each writing method one use-case-sized transaction; only its composition root names adapters. Concurrency, restart, rollback and fencing tests pass with unchanged assertions.
 
 ### AC-10 — The API only maps HTTP
 
-`olympus-api` has no SQL and no `sqlx` dependency. Identity, members, grants, reads and machine routes call use cases. One `ApiError` type produces every error body, and bodies and status codes are identical to today.
+`olympus-api` has no SQL and no production `sqlx` dependency. Its routes call the ports `IdentityStore`, `MemberAdmin`, `PortalReads`, `RunCommands` and `WebhookLedger`. One `ApiError` type produces every error body, and bodies and status codes are identical to today.
 
 ### AC-11 — Errors are typed and roots are thin
 
@@ -71,11 +71,11 @@ No production signature returns `String`, `()` or a boxed error as its error. Te
 
 ### AC-12 — Production code has no test hooks
 
-Failpoints and fixture-only functions live in `olympus-testkit` as decorators over ports or in `cfg(test)` code.
+No port, use case or binary carries a test hook. Failpoints for storage steps and fixture-only role setup live in `olympus-postgres` behind its `testing` feature, which only dev-dependencies and `olympus-testkit` enable.
 
 ### AC-13 — The migration is finished and documented
 
-`olympus-core` is deleted, `tools/arch/baseline.toml` is empty, and the conventions, agent instructions and architecture map describe the finished layout.
+`olympus-core` is deleted, `tools/arch/baseline.toml` has no entry for a product crate (size limits of `olympus-xtask` may stay), and the conventions, agent instructions and architecture map describe the finished layout.
 
 ## 6. Non-functional requirements
 
@@ -85,13 +85,15 @@ Failpoints and fixture-only functions live in `olympus-testkit` as decorators ov
 
 ## 7. Refactoring rules
 
-The extraction cards T7–T20 and T22–T24 follow these rules, repeated on each card:
+The open cards T10 to T21 follow these rules. The cards link here instead of repeating them.
 
-- RED is a tightened baseline when the card clears existing entries: the test author removes those entries, so `cargo xtask arch` fails; the implementer makes it pass without editing the test author’s files. When the card clears no existing entry, the test author instead records failing acceptance tests and leaves the baseline unchanged; `cargo xtask arch` must pass at RED.
-- A strangler facade in `olympus-core` re-exports moved items until T20, so untouched code and tests compile throughout.
-- No test assertion changes; imports and call sites that a move forces change in the RED commit and are listed.
-- The baseline never grows, except that T27 may permit a count-based source finding to change path only under its fail-closed relocation proof and independent owner review. Counts per rule and overall cannot increase; limits cannot increase.
+- **Behavior is preserved.** HTTP status codes and bodies, SQL semantics, log fields, metric names and span names do not change. No test assertion changes; T21 deletes the three facade test files. Imports, constructor calls and type names that a move forces change in the RED commit and are listed in the pull request.
+- **RED is a tightened baseline.** The test author deletes the baseline entries the card names and updates the forced call sites, so `cargo xtask arch` or the build fails. A card adds new tests only where its Test cases say so. The implementer does not edit the test author's files.
+- **Move first, then wire.** T10 and T11 move files unchanged (`git mv`), so the reviewer can check them with `git diff -M`. T12, T15 and T16 add ports.
+- **Facade.** `olympus-core` re-exports moved items at their old paths until T21, without logic, so untouched tests keep compiling.
+- **The baseline never grows.** Moving debt to another file of `olympus-core` counts as growth. Move code to its target crate instead.
+- **Protected files.** Only T21 changes `tools/arch/rules.toml` or `crates/olympus-xtask/`. T10 to T18 need no rule change. If one appears necessary, stop and ask the owner.
 
 ## 8. Open questions
 
-None. Recorded as explicit non-goals: unifying the two API error shapes; the production orchestrator loop does not dispatch steps today (found during exploration, recorded in T18); `/readyz` is listed in `route_class` but not registered; the rate-limit buckets and the JWKS cache are per process.
+None. Recorded as explicit non-goals: unifying the two API error shapes; splitting the large files of `olympus-xtask`; the production orchestrator loop does not dispatch steps today (found during exploration, recorded in T12); `/readyz` is listed in `route_class` but not registered; the rate-limit buckets and the JWKS cache are per process.
