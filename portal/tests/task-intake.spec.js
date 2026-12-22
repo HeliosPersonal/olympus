@@ -245,3 +245,119 @@ test("observer_run_actions_are_disabled", async ({ page }) => {
   expect(writes).toEqual([]);
   await expect(page.locator(".poc-run").getByText("latest run: blocked")).toBeVisible();
 });
+
+const alertWith = (page, text) => page.locator(".poc-run").getByRole("alert").filter({ hasText: text });
+
+// The server applies the action; the screen is told it was refused, or hears nothing.
+const answers = [
+  [
+    "refused",
+    (route) =>
+      route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "conflict", message: "refused by the test" } }),
+      }),
+    "refused by the test",
+  ],
+  ["lost", (route) => route.abort("connectionreset"), "Olympus core error"],
+];
+
+async function intercept(page, path, answer) {
+  await page.route(path, async (route) => {
+    expect((await route.fetch()).status()).toBe(202);
+    await answer(route);
+  });
+}
+
+for (const [name, answer, message] of answers) {
+  test(`${name}_rerun_reloads_a_failed_run`, async ({ page }) => {
+    await openPoc(page);
+    const runId = await startRun(page);
+    await advance(runId, "context", "failed");
+    const rerun = button(stepRow(page, "context", 0), "Rerun context");
+    await expect(rerun).toBeVisible();
+    await expect(item(page, "T-1")).toContainText("Blocked");
+    await intercept(page, `**/runs/${runId}/rerun`, answer);
+
+    await rerun.click();
+    await expect(alertWith(page, message)).toBeVisible();
+    await expect(stepRow(page, "context", 1)).toContainText("ready");
+    await expect(page.locator(".poc-run").getByText("latest run: running")).toBeVisible();
+    await expect(item(page, "T-1")).toContainText("Running");
+  });
+
+  test(`${name}_cancel_reloads_at_once`, async ({ page }) => {
+    await page.clock.install();
+    await openPoc(page);
+    const runId = await startRun(page);
+    const cancel = button(page, "Cancel run");
+    await expect(cancel).toBeVisible();
+    await expect(item(page, "T-1")).toContainText("Running");
+    // Stop the page's timers, so polling cannot be what brings the screen up to date.
+    const polled = ["", "/attempts", "/artifacts"].map((tail) =>
+      page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/runs/${runId}${tail}`)),
+    );
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2500);
+    await Promise.all(polled);
+    await intercept(page, `**/runs/${runId}/cancel`, answer);
+
+    await cancel.click();
+    await expect(alertWith(page, message)).toBeVisible();
+    await expect(page.locator(".poc-run").getByText("latest run: cancelled")).toBeVisible();
+    await expect(cancel).toHaveCount(0);
+    await expect(item(page, "T-1")).toContainText("Draft");
+  });
+}
+
+test("cancel_task_from_backlog", async ({ page }) => {
+  await openPoc(page);
+  const row = item(page, "T-1");
+  const cancelled = posted(page, new RegExp(`/tasks/${seed.task_main}/cancel$`));
+  await button(row, "Cancel T-1").click();
+  expect((await cancelled).status()).toBe(200);
+  await expect(row).toContainText("Cancelled");
+  await expect(row.getByRole("button")).toHaveCount(0);
+});
+
+test("cancelled_task_offers_no_rerun", async ({ page }) => {
+  await openPoc(page);
+  const runId = await startRun(page);
+  await advance(runId, "context", "failed");
+  const failed = stepRow(page, "context", 0);
+  await expect(button(failed, "Rerun context")).toBeVisible();
+  await button(item(page, "T-1"), "Cancel T-1").click();
+  await expect(item(page, "T-1")).toContainText("Cancelled");
+  await expect(failed).toContainText("failed");
+  await expect(button(page, "Rerun context")).toHaveCount(0);
+});
+
+test("focus_stays_on_row_control_after_priority_change", async ({ page }) => {
+  await openPoc(page);
+  const session = await (await page.request.get("/api/v1/auth/session")).json();
+  const post = async (path, data) => {
+    const response = await page.request.post(`/api/v1/projects/${seed.project_main}${path}`, {
+      headers: { "X-CSRF-Token": session.csrf_token, Origin: ORIGIN },
+      data,
+    });
+    expect(response.ok(), `${path} -> ${response.status()}`).toBe(true);
+    return response.json();
+  };
+  const title = "Keep my focus";
+  const created = posted(page, /\/tasks$/);
+  await page.getByRole("textbox", { name: "Task sentence" }).fill(title);
+  await button(page, "Create draft").click();
+  const { task } = await (await created).json();
+  await expect(item(page, "T-3")).toContainText(title);
+  const brief = { schema_version: 1, expected_result: "Focus stays", acceptance_criteria: ["It does"], notes: "" };
+  await post(`/tasks/${task.id}/edit`, { expected_revision: 1, title, brief });
+
+  const row = item(page, "T-3");
+  await row.getByRole("combobox").selectOption("1");
+  const queue = button(row, "Queue T-3");
+  await queue.focus();
+  await queue.press("Enter");
+  await expect.poll(() => rowText(row)).toMatch(/(?<![\d-])1(?!\d)/);
+  await expect(items(page).first()).toContainText(title);
+  await expect(queue).toBeFocused();
+});
