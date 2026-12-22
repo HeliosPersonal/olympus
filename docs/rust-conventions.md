@@ -2,12 +2,13 @@
 
 ## Workspace layout
 
-The workspace has nine crates. [Rust architecture rules](rust-architecture.md) say what each may depend on and where new code goes.
+The workspace has ten crates. [Rust architecture rules](rust-architecture.md) say what each may depend on and where new code goes.
 
 - `olympus-domain`: pure types and rules.
 - `olympus-app`: use cases and port traits.
 - `olympus-postgres`: PostgreSQL adapters, SQL and migrations.
 - `olympus-blobstore`: artifact byte stores.
+- `olympus-integrations`: adapters to external programs and services.
 - `olympus-platform`: telemetry, shutdown, environment settings and the system clock.
 - `olympus-testkit`: test-only harness and fixtures, used as a dev-dependency.
 - `olympus-api`: the HTTP process.

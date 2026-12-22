@@ -12,17 +12,27 @@
       "files_hint": [
         "crates/olympus-domain/src/workflow/",
         "crates/olympus-app/src/workflow/",
+        "crates/olympus-app/src/lib.rs",
         "crates/olympus-postgres/src/workflow/",
-        "crates/olympus-postgres/tests/analyst_brief.rs",
         "crates/olympus-postgres/src/storage/schema.rs",
+        "crates/olympus-postgres/tests/analyst_brief.rs",
+        "crates/olympus-integrations/",
+        "crates/olympus-testkit/src/git.rs",
         "crates/olympus-testkit/src/lib.rs",
-        "crates/olympus-testkit/Cargo.toml",
+        "crates/olympus-xtask/src/source.rs",
+        "crates/olympus-xtask/tests/workspace_layout.rs",
+        "crates/olympus-xtask/tests/arch_source.rs",
+        "tools/arch/rules.toml",
+        "docs/architecture-map.md",
+        "docs/rust-conventions.md",
+        "tools/arch/baseline.toml",
+        "docs/rust-architecture.md",
+        "Cargo.toml",
         "Cargo.lock",
         "migrations/",
-        "tests/fixtures/analyst-brief/",
-        "tools/arch/rules.toml"
+        "tests/fixtures/analyst-brief/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t1.md",
       "dod": "Run analyst_brief fixtures for incomplete briefs, independent role feeds, revised requirements and stale verification denial. Add a context pack that cites a missing path and assert rejection, and assert Developer and QA attempts pin the same context pack revision. Record actual evidence and close after independent review.",
       "agents": [
@@ -46,7 +56,7 @@
         "PR-06",
         "ARCH-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",

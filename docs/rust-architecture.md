@@ -12,6 +12,7 @@ Normative rules for every agent and developer who writes Rust here. [Rust conven
 | `olympus-app` | Use cases, port traits (`async` traits for storage and external systems), application errors | `olympus-domain` | `sqlx`, `axum`, `reqwest` |
 | `olympus-postgres` | `sqlx` adapters that implement ports, all SQL, migrations runner, pool and role setup | `olympus-domain`, `olympus-app` | `axum` |
 | `olympus-blobstore` | Artifact byte stores (Helios PVC) | `olympus-domain`, `olympus-app` | `sqlx`, `axum` |
+| `olympus-integrations` | Adapters to external programs and services: `git`, later the HTTP clients of ARCH-44 | `olympus-domain`, `olympus-app` | `sqlx`, `axum` |
 | `olympus-platform` | Process plumbing: telemetry, shutdown, settings from the environment, `SystemClock` | `olympus-domain` | `sqlx`, `axum` |
 | `olympus-testkit` | Test-only: disposable database, `ManualClock`, fixtures, Azurite store | `olympus-domain`, `olympus-app`, `olympus-postgres`, `olympus-blobstore` | production use (dev-dependency only) |
 | `olympus-api` | HTTP only: routes, auth middleware, request and response mapping, one error shape | `olympus-domain`, `olympus-app`, `olympus-platform`; `olympus-postgres` and `olympus-blobstore` in the composition root only (`main.rs`, `wiring.rs`) | `sqlx`, use of adapter crates anywhere else |
@@ -30,6 +31,7 @@ Normative rules for every agent and developer who writes Rust here. [Rust conven
 | Need storage from a handler or the orchestrator | the existing port of that consumer area in `olympus-app`. Add a new trait only for a new area |
 | Write SQL | `olympus-postgres`, inline next to the code that runs it |
 | Store bytes | `olympus-blobstore` |
+| Run an external program or call an external service | `olympus-integrations` |
 | Read the clock | take `&dyn Clock` or `SharedClock`. Never call `Utc::now()` outside `olympus-platform` |
 | Read an environment variable | `olympus-platform` or `main.rs`, through a `from_lookup` function that tests can feed |
 | Add an HTTP route | `olympus-api`: parse the request, call a use case, map the result. No SQL, no business rule |
@@ -59,7 +61,7 @@ A port groups the operations one consumer area needs (for example `StepEngine` f
 | `src-domain-purity` | `olympus-domain` uses `async`, `.await`, `tokio`, files, network, process or environment. |
 | `src-handmade-error-body` | An HTTP error body is built with `json!` outside the `ApiError` module. |
 | `src-detached-spawn` | `tokio::spawn`, `std::thread::spawn` or similar outside a permitted owner and `olympus-testkit`. A task needs an owner that cancels it. |
-| `src-adapter-use` | `olympus_postgres` or `olympus_blobstore` is named outside the adapter crates, `olympus-testkit`, `main.rs` and `wiring.rs`. Take the port as `Arc<dyn Port>` and let the composition root build the adapter. |
+| `src-adapter-use` | `olympus_postgres`, `olympus_blobstore` or `olympus_integrations` is named outside the adapter crates, `olympus-testkit`, `main.rs` and `wiring.rs`. Take the port as `Arc<dyn Port>` and let the composition root build the adapter. |
 | `src-test-api-in-prod` | A production crate other than `olympus-postgres` exports `pub` items behind `cfg(feature = "testing")`. Test hooks live in `olympus-testkit`, behind `cfg(test)`, or in `olympus-postgres` when they fail a storage step. |
 | `baseline-stale` | A baseline entry no longer matches a violation. Lower or delete it with `cargo xtask arch --shrink-baseline`. |
 | `baseline-grown` | The baseline grew against `origin/main`. Fix the new violation instead. |

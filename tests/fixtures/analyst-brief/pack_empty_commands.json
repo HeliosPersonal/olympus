@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "source_revision": "{{SOURCE_REVISION}}",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "start_line": 1,
+      "end_line": 40,
+      "why": "Crate root that the developer extends for the new workflow module."
+    }
+  ],
+  "conventions": [],
+  "test_commands": [],
+  "decisions": [
+    "ARCH-08"
+  ],
+  "prior_findings": [],
+  "similar_tasks": []
+}

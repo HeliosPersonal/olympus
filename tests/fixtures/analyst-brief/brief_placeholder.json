@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "task_id": "{{TASK_ID}}",
+  "task_revision": 1,
+  "context_pack_id": "{{PACK_ID}}",
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "TBD: the persisted brief format"
+    },
+    {
+      "id": "AC-2",
+      "text": "Unclear or incomplete briefs are rejected with a recorded finding."
+    }
+  ],
+  "cases": [
+    {
+      "id": "C-1",
+      "criterion_ids": [
+        "AC-1"
+      ],
+      "description": "Accept a complete brief and read the stored artifact back.",
+      "expected": "The stored artifact equals the submitted document."
+    },
+    {
+      "id": "C-2",
+      "criterion_ids": [
+        "AC-2"
+      ],
+      "description": "Submit a brief that declares no interfaces.",
+      "expected": "The brief is rejected and one finding is recorded."
+    }
+  ],
+  "interfaces": [
+    {
+      "path": "crates/olympus-domain/src/workflow/analyst_brief.rs",
+      "symbol": "validate_brief",
+      "kind": "function",
+      "signature": "pub fn validate_brief(doc: &BriefDoc, reason: &str, expected_current_revision: Option<i32>, facts: &BriefFacts) -> Vec<BriefError>"
+    }
+  ]
+}

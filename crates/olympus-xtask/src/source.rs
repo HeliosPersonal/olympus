@@ -9,6 +9,12 @@ use syn::{
     visit::{self, Visit},
 };
 
+const ADAPTERS: [&str; 3] = [
+    "olympus_postgres",
+    "olympus_blobstore",
+    "olympus_integrations",
+];
+
 pub fn scan_sources(root: &Path, rules: &Rules) -> Vec<Violation> {
     fn module_refs(
         items: &[syn::Item],
@@ -364,6 +370,15 @@ impl Scanner<'_> {
                     .any(|x| self.path == x || self.path.rsplit('/').next() == Some(x.as_str()))
         })
     }
+    fn check_adapter(&mut self, names: &[&str], span: proc_macro2::Span) {
+        if names.first().is_some_and(|name| ADAPTERS.contains(name)) {
+            self.add(
+                "src-adapter-use",
+                span,
+                "move adapter use to composition root",
+            );
+        }
+    }
     fn check_spawn(&mut self, names: &[&str], span: proc_macro2::Span) {
         if names.ends_with(&["tokio", "spawn"])
             || names.ends_with(&["task", "spawn"])
@@ -556,13 +571,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         fn check(v: &mut Scanner<'_>, p: &[String], span: proc_macro2::Span) {
             let s: Vec<_> = p.iter().map(String::as_str).collect();
             v.check_spawn(&s, span);
-            if matches!(s.first(), Some(&"olympus_postgres" | &"olympus_blobstore")) {
-                v.add(
-                    "src-adapter-use",
-                    span,
-                    "move adapter use to composition root",
-                );
-            }
+            v.check_adapter(&s, span);
             if v.krate == "olympus-domain"
                 && (matches!(s.first(), Some(&"tokio" | &"futures"))
                     || (s.first() == Some(&"std")
@@ -609,16 +618,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         let s = segments(p);
         let names: Vec<_> = s.iter().map(String::as_str).collect();
         self.check_spawn(&names, p.span());
-        if matches!(
-            names.first(),
-            Some(&"olympus_postgres" | &"olympus_blobstore")
-        ) {
-            self.add(
-                "src-adapter-use",
-                p.span(),
-                "move adapter use to composition root",
-            );
-        }
+        self.check_adapter(&names, p.span());
         if self.krate == "olympus-domain"
             && (matches!(names.first(), Some(&"tokio" | &"futures"))
                 || (names.first() == Some(&"std")

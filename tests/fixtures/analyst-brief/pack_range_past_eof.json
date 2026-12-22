@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "source_revision": "{{SOURCE_REVISION}}",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "start_line": 1,
+      "end_line": 41,
+      "why": "The range runs one line past the end of the 40-line file."
+    }
+  ],
+  "conventions": [],
+  "test_commands": [
+    "cargo test -p olympus-postgres --test analyst_brief"
+  ],
+  "decisions": [
+    "ARCH-08"
+  ],
+  "prior_findings": [],
+  "similar_tasks": []
+}

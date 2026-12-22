@@ -28,6 +28,12 @@ external = ["async-trait", "bytes", "futures", "hex", "sha2", "thiserror", "toki
 dev_workspace = ["olympus-testkit"]
 dev_external = ["tempfile", "tokio"]
 
+[crate.olympus-integrations]
+workspace = ["olympus-domain", "olympus-app"]
+external = ["async-trait", "tokio"]
+dev_workspace = ["olympus-testkit"]
+dev_external = ["tokio"]
+
 [crate.olympus-platform]
 workspace = ["olympus-domain"]
 external = ["chrono", "gethostname", "opentelemetry", "opentelemetry-otlp", "opentelemetry_sdk", "serde_json", "thiserror", "tokio", "tracing", "tracing-opentelemetry", "tracing-subscriber", "url"]
@@ -122,5 +128,5 @@ path = "crates/olympus-orchestrator/src/queue/mod.rs"
 [source.src-test-api-in-prod]
 allowed_crates = ["olympus-postgres"]   # fault injection inside a transaction, behind the `testing` feature
 [source.src-adapter-use]
-allowed_crates = ["olympus-postgres", "olympus-blobstore", "olympus-testkit"]
+allowed_crates = ["olympus-postgres", "olympus-blobstore", "olympus-integrations", "olympus-testkit"]
 allowed_files = ["main.rs", "wiring.rs"]

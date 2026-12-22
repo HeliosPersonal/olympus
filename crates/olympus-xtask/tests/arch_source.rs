@@ -494,7 +494,7 @@ fn cfg_test_module_referencing_crate_root_is_skipped() {
     );
 }
 
-const T4_RULES: &str = "[source.src-file-size]\nmax_lines=400\n[source.src-domain-purity]\n[source.src-handmade-error-body]\nallowed_files=['crates/olympus-api/src/error.rs']\n[source.src-detached-spawn]\n[source.src-adapter-use]\nallowed_crates=['olympus-postgres','olympus-blobstore','olympus-testkit','olympus-core']\nallowed_files=['main.rs','wiring.rs']\n[source.src-test-api-in-prod]\n";
+const T4_RULES: &str = "[source.src-file-size]\nmax_lines=400\n[source.src-domain-purity]\n[source.src-handmade-error-body]\nallowed_files=['crates/olympus-api/src/error.rs']\n[source.src-detached-spawn]\n[source.src-adapter-use]\nallowed_crates=['olympus-postgres','olympus-blobstore','olympus-testkit','olympus-core','olympus-integrations']\nallowed_files=['main.rs','wiring.rs']\n[source.src-test-api-in-prod]\n";
 fn t4_count(krate: &str, file: &str, source: &str, rule: &str) -> usize {
     Fixture::new(krate, file, source)
         .scan(T4_RULES)
@@ -603,6 +603,7 @@ fn t4_adapter_paths_and_exemptions() {
     for source in [
         "use olympus_postgres::Repo;",
         "fn f() { olympus_blobstore::open(); }",
+        "use olympus_integrations::Repo;",
     ] {
         assert!(t4_count("olympus-api", "lib.rs", source, "src-adapter-use") > 0);
         for krate in [
@@ -610,6 +611,7 @@ fn t4_adapter_paths_and_exemptions() {
             "olympus-testkit",
             "olympus-postgres",
             "olympus-blobstore",
+            "olympus-integrations",
         ] {
             assert_eq!(
                 t4_count(krate, "lib.rs", source, "src-adapter-use"),

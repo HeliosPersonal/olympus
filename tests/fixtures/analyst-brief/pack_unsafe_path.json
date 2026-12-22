@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "source_revision": "{{SOURCE_REVISION}}",
+  "files": [
+    {
+      "path": "../x",
+      "start_line": 1,
+      "end_line": 5,
+      "why": "A path that escapes the repository root."
+    }
+  ],
+  "conventions": [],
+  "test_commands": [
+    "cargo test -p olympus-postgres --test analyst_brief"
+  ],
+  "decisions": [
+    "ARCH-08"
+  ],
+  "prior_findings": [],
+  "similar_tasks": []
+}
