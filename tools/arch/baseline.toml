@@ -233,26 +233,8 @@ detail = "sqlx/normal"
 count = 1
 
 [[allow]]
-rule = "src-detached-spawn"
-path = "crates/olympus-core/src/testing.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-env-read"
-path = "crates/olympus-core/src/artifacts/testing.rs"
-detail = ""
-count = 1
-
-[[allow]]
 rule = "src-env-read"
 path = "crates/olympus-core/src/telemetry/init.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-env-read"
-path = "crates/olympus-core/src/testing.rs"
 detail = ""
 count = 2
 
@@ -408,60 +390,6 @@ count = 6
 
 [[allow]]
 rule = "src-no-sqlx"
-path = "crates/olympus-core/src/artifacts/migrate.rs"
-detail = ""
-count = 6
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/storage/audit.rs"
-detail = ""
-count = 10
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/storage/claims.rs"
-detail = ""
-count = 39
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/storage/history.rs"
-detail = ""
-count = 3
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/storage/migrate.rs"
-detail = ""
-count = 3
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/storage/mod.rs"
-detail = ""
-count = 5
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/storage/pool.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/storage/roles.rs"
-detail = ""
-count = 15
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-core/src/testing.rs"
-detail = ""
-count = 16
-
-[[allow]]
-rule = "src-no-sqlx"
 path = "crates/olympus-core/src/workflow/cancel.rs"
 detail = ""
 count = 20
@@ -558,12 +486,6 @@ count = 1
 
 [[allow]]
 rule = "src-test-api-in-prod"
-path = "crates/olympus-core/src/storage/roles.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-test-api-in-prod"
 path = "crates/olympus-core/src/workflow/receipts.rs"
 detail = ""
 count = 2
@@ -606,12 +528,6 @@ count = 1
 
 [[allow]]
 rule = "src-wall-clock"
-path = "crates/olympus-core/src/artifacts/azure_test.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-wall-clock"
 path = "crates/olympus-core/src/clock.rs"
 detail = ""
 count = 1
@@ -631,11 +547,5 @@ count = 1
 [[allow]]
 rule = "src-weak-error"
 path = "crates/olympus-api/src/auth/jwks.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-weak-error"
-path = "crates/olympus-core/src/artifacts/testing.rs"
 detail = ""
 count = 1

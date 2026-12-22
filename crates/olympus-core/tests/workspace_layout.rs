@@ -46,9 +46,10 @@ fn string_array(value: &Value) -> Vec<String> {
         .collect()
 }
 
-const MEMBERS: [&str; 8] = [
+const MEMBERS: [&str; 9] = [
     "crates/olympus-app",
     "crates/olympus-postgres",
+    "crates/olympus-testkit",
     "crates/olympus-blobstore",
     "crates/olympus-domain",
     "crates/olympus-core",
