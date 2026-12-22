@@ -671,7 +671,7 @@
         "docs/features/rust-architecture/tasks.json",
         "docs/features/rust-architecture/tasks/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-architecture/tasks/t11.md",
       "dod": "The Verification commands pass with unchanged assertions, the named baseline entries are gone, and an independent review is recorded.",
       "agents": [
