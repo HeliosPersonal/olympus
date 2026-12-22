@@ -67,6 +67,7 @@ test("client_exposes_only_slice_methods", async () => {
     "createTask",
     "editTask",
     "getRun",
+    "getRunGraph",
     "getTask",
     "listArtifacts",
     "listAttempts",
