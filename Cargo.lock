@@ -1537,6 +1537,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "olympus-integrations"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "olympus-app",
+ "olympus-domain",
+ "olympus-testkit",
+ "tokio",
+]
+
+[[package]]
 name = "olympus-orchestrator"
 version = "0.1.0"
 dependencies = [
