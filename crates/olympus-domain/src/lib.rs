@@ -1,8 +1,11 @@
+pub mod agent_contract;
 pub mod artifacts;
 pub mod clock;
 pub mod domain;
 pub mod ids;
+pub mod profiles;
 pub mod project;
+pub mod redact;
 pub mod storage;
 pub mod tasks;
 pub mod workflow;

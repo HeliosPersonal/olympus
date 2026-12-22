@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TaskEnvelope v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "envelope_id",
+    "project_id",
+    "run_id",
+    "step_id",
+    "attempt_id",
+    "node_key",
+    "iteration",
+    "role",
+    "mode",
+    "source_revision",
+    "brief_id",
+    "context_pack_id",
+    "workspace_bundle",
+    "resume_sha",
+    "inputs",
+    "profile",
+    "agents_md",
+    "client",
+    "model",
+    "effort",
+    "instructions",
+    "permitted_tools",
+    "test_commands",
+    "budget",
+    "deadline",
+    "output_schema"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer"
+    },
+    "envelope_id": {
+      "type": "string"
+    },
+    "project_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "step_id": {
+      "type": "string"
+    },
+    "attempt_id": {
+      "type": "string"
+    },
+    "node_key": {
+      "type": "string"
+    },
+    "iteration": {
+      "type": "integer"
+    },
+    "role": {
+      "enum": [
+        "explorer",
+        "analyst",
+        "developer",
+        "qa",
+        "oracle"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "agent",
+        "llm"
+      ]
+    },
+    "source_revision": {
+      "type": "string"
+    },
+    "brief_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "context_pack_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workspace_bundle": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "name"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "resume_sha": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_id",
+          "name"
+        ],
+        "properties": {
+          "artifact_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_id",
+        "revision"
+      ],
+      "properties": {
+        "profile_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        }
+      }
+    },
+    "agents_md": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "blob_sha",
+        "content"
+      ],
+      "properties": {
+        "blob_sha": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      }
+    },
+    "client": {
+      "enum": [
+        "claude_code"
+      ]
+    },
+    "model": {
+      "type": "string"
+    },
+    "effort": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        null
+      ]
+    },
+    "instructions": {
+      "type": "string"
+    },
+    "permitted_tools": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "read",
+          "search",
+          "edit",
+          "test"
+        ]
+      }
+    },
+    "test_commands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_turns",
+        "max_tokens",
+        "max_wall_ms"
+      ],
+      "properties": {
+        "max_turns": {
+          "type": "integer"
+        },
+        "max_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_wall_ms": {
+          "type": "integer"
+        }
+      }
+    },
+    "deadline": {
+      "type": "string"
+    },
+    "output_schema": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  }
+}

@@ -6,7 +6,7 @@ max_timeout_minutes = 60
 
 [crate.olympus-domain]
 workspace = []
-external = ["chrono", "hex", "serde", "serde_json", "sha2", "thiserror", "uuid"]
+external = ["base64", "chrono", "hex", "jsonschema", "regex", "serde", "serde_json", "sha2", "thiserror", "uuid"]
 dev_workspace = []
 dev_external = ["serde_json"]
 

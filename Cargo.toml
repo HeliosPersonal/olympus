@@ -59,6 +59,9 @@ thiserror = "2"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 tracing = "0.1"
+# 0.20 is the last line without `fluent-uri`, whose dependency is MIT-0 and fails `cargo deny`.
+jsonschema = { version = "~0.20", default-features = false, features = ["draft202012"] }
+regex = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
 nix = { version = "0.29", features = ["signal"] }
