@@ -333,8 +333,10 @@ async fn poll_once_claims_one_step_or_none() {
     let clock = std::sync::Arc::new(ManualClock::new(test_now()));
     insert_ready_steps(&db, 1, clock.now()).await;
     let worker = olympus_orchestrator::queue::QueueWorker {
-        pool: db.app.clone(),
-        clock,
+        queue: std::sync::Arc::new(olympus_postgres::PgExecution::new(
+            db.app.clone(),
+            clock.clone(),
+        )),
         worker_id: "worker".into(),
         cfg: ClaimConfig::default(),
     };
@@ -348,8 +350,10 @@ async fn lease_guard_renews_lease() {
     let clock = std::sync::Arc::new(ManualClock::new(test_now()));
     insert_ready_steps(&db, 1, clock.now()).await;
     let worker = olympus_orchestrator::queue::QueueWorker {
-        pool: db.app.clone(),
-        clock: clock.clone(),
+        queue: std::sync::Arc::new(olympus_postgres::PgExecution::new(
+            db.app.clone(),
+            clock.clone(),
+        )),
         worker_id: "worker".into(),
         cfg: ClaimConfig {
             heartbeat_ms: 50,
@@ -383,8 +387,10 @@ async fn lease_guard_lost_is_cancelled_on_stale() {
     let clock = std::sync::Arc::new(ManualClock::new(test_now()));
     insert_ready_steps(&db, 1, clock.now()).await;
     let worker = olympus_orchestrator::queue::QueueWorker {
-        pool: db.app.clone(),
-        clock: clock.clone(),
+        queue: std::sync::Arc::new(olympus_postgres::PgExecution::new(
+            db.app.clone(),
+            clock.clone(),
+        )),
         worker_id: "worker".into(),
         cfg: ClaimConfig {
             heartbeat_ms: 50,

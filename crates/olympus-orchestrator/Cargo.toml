@@ -22,8 +22,11 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 chrono = { workspace = true }
+olympus-app = { path = "../olympus-app" }
 olympus-core = { path = "../olympus-core", features = ["testing"] }
+olympus-postgres = { path = "../olympus-postgres" }
 serde_json = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 nix = { workspace = true }

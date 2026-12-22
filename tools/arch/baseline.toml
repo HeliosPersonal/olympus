@@ -203,20 +203,8 @@ detail = "olympus-core/normal"
 count = 1
 
 [[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-orchestrator/Cargo.toml"
-detail = "sqlx/normal"
-count = 1
-
-[[allow]]
 rule = "src-env-read"
 path = "crates/olympus-core/src/telemetry/init.rs"
-detail = ""
-count = 2
-
-[[allow]]
-rule = "src-env-read"
-path = "crates/olympus-orchestrator/src/lib.rs"
 detail = ""
 count = 2
 
@@ -363,24 +351,6 @@ rule = "src-no-sqlx"
 path = "crates/olympus-api/src/routes/runs.rs"
 detail = ""
 count = 6
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-orchestrator/src/dispatch/mod.rs"
-detail = ""
-count = 6
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-orchestrator/src/queue/mod.rs"
-detail = ""
-count = 1
-
-[[allow]]
-rule = "src-no-sqlx"
-path = "crates/olympus-orchestrator/src/scheduler.rs"
-detail = ""
-count = 1
 
 [[allow]]
 rule = "src-test-api-in-prod"
