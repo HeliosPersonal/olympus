@@ -1,6 +1,6 @@
 //! Test harness shared by the crates that need a disposable PostgreSQL or a controllable clock.
 //!
-//! Enabled by the `testing` cargo feature. Production dependencies never enable it.
+//! A dev-dependency only. Production dependencies never include it.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -10,6 +10,7 @@ use uuid::Uuid;
 use olympus_domain::clock::Clock;
 
 pub mod artifact_contract;
+pub mod artifact_service;
 pub mod azurite;
 
 mod ids {
@@ -74,7 +75,7 @@ pub fn database_url_from(value: Option<&str>) -> Result<String, HarnessError> {
 
 /// Reads `OLYMPUS_TEST_DATABASE_URL` and panics with an actionable message when it is unset,
 /// empty, unparsable or non-local. Integration tests call this and never skip.
-// reason: test harness boundary until T10
+// reason: test harness boundary
 #[allow(clippy::disallowed_methods)]
 pub fn require_database_url() -> String {
     let value = std::env::var(DATABASE_URL_ENV).ok();
@@ -136,7 +137,7 @@ impl TestDb {
     pub async fn upgraded_from(version: i64) -> Self {
         Self::create(Some(version)).await
     }
-    // reason: test harness boundary until T10
+    // reason: test harness boundary
     #[allow(clippy::disallowed_methods)]
     async fn create(version: Option<i64>) -> Self {
         use olympus_postgres::storage::{migrate, roles};

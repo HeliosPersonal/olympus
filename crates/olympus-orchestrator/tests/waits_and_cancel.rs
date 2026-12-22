@@ -1,12 +1,9 @@
 // reason: test code may read the environment and the wall clock
 #![allow(clippy::disallowed_methods)]
 use chrono::{Duration, Utc};
-use olympus_core::{
-    clock::Clock,
-    ids::new_id,
-    testing::{ManualClock, TestDb, fixtures::insert_ready_steps},
-    workflow::timers::{TimerOutcome, fire_due},
-};
+use olympus_domain::clock::Clock;
+use olympus_postgres::{workflow::timers::TimerOutcome, workflow::timers::fire_due};
+use olympus_testkit::{ManualClock, TestDb, fixtures::insert_ready_steps, new_id};
 use uuid::Uuid;
 
 // A retry timer exercises the scheduler without depending on graph settlement.
@@ -139,18 +136,15 @@ async fn fire_due_rejects_invalid_limits() {
     for limit in [0, -1, 501] {
         assert!(matches!(
             fire_due(&db.app, &clock, limit).await,
-            Err(olympus_core::workflow::timers::TimerError::InvalidLimit)
+            Err(olympus_postgres::workflow::timers::TimerError::InvalidLimit)
         ));
     }
 }
 
 #[tokio::test]
 async fn cancel_with_no_claimed_step_finishes_immediately() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::RunId,
-        workflow::cancel::{CancelOutcome, cancel_run},
-    };
+    use olympus_domain::{domain::actor::Actor, ids::RunId};
+    use olympus_postgres::{workflow::cancel::CancelOutcome, workflow::cancel::cancel_run};
     let (db, clock, ids) = retry_fixture(1).await;
     let run: Uuid = sqlx::query_scalar("SELECT run_id FROM olympus.timer WHERE id=$1")
         .bind(ids[0])
@@ -183,10 +177,11 @@ async fn cancel_with_no_claimed_step_finishes_immediately() {
 
 #[tokio::test]
 async fn cancel_deadline_forces_cancelled() {
-    use olympus_core::{
-        domain::actor::Actor,
-        storage::claims::{ClaimConfig, ClaimError, ClaimRef, claim_next, heartbeat},
-        workflow::cancel::{CancelOutcome, cancel_run, enforce_deadlines},
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::ClaimError, storage::claims::ClaimRef,
+        storage::claims::claim_next, storage::claims::heartbeat, workflow::cancel::CancelOutcome,
+        workflow::cancel::cancel_run, workflow::cancel::enforce_deadlines,
     };
     let db = TestDb::fresh().await;
     let clock = ManualClock::new(Utc::now());
@@ -243,19 +238,18 @@ async fn signal_fixture(
 ) -> (
     TestDb,
     ManualClock,
-    olympus_core::ids::ProjectId,
-    olympus_core::ids::RunId,
+    olympus_domain::ids::ProjectId,
+    olympus_domain::ids::RunId,
 ) {
-    use olympus_core::{
-        domain::{actor::Actor, status::NodeKind},
-        ids::{TaskId, new_id},
-        workflow::{
-            graph::WorkflowGraph,
-            revisions::publish_revision,
-            seed::create_project_with_default_workflow,
-            start_run::{RequestKey, StartRunCommand, start_run},
-        },
+    use olympus_domain::{
+        domain::actor::Actor, domain::status::NodeKind, ids::TaskId, workflow::graph::WorkflowGraph,
     };
+    use olympus_postgres::{
+        workflow::revisions::publish_revision,
+        workflow::seed::create_project_with_default_workflow, workflow::start_run::RequestKey,
+        workflow::start_run::StartRunCommand, workflow::start_run::start_run,
+    };
+    use olympus_testkit::new_id;
     let db = TestDb::fresh().await;
     let clock = ManualClock::new(Utc::now());
     let project = create_project_with_default_workflow(
@@ -298,12 +292,12 @@ async fn signal_fixture(
 
 #[tokio::test]
 async fn early_callback_is_consumed_when_wait_begins() {
-    use olympus_core::{
-        domain::actor::Actor,
-        storage::claims::{ClaimConfig, claim_next},
-        workflow::signals::{
-            BeginWait, NewSignal, SignalKind, SignalOutcome, begin_wait, record_signal,
-        },
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::claim_next, workflow::signals::BeginWait,
+        workflow::signals::NewSignal, workflow::signals::SignalKind,
+        workflow::signals::SignalOutcome, workflow::signals::begin_wait,
+        workflow::signals::record_signal,
     };
     let (db, clock, project, run) = signal_fixture(true, false).await;
     let make_signal = || NewSignal {
@@ -353,11 +347,13 @@ async fn early_callback_is_consumed_when_wait_begins() {
 
 #[tokio::test]
 async fn rejected_callbacks_are_audited_without_inbox_rows() {
-    use olympus_core::{
-        domain::actor::Actor,
-        testing::fixtures::insert_project,
-        workflow::signals::{NewSignal, RejectReason, SignalError, SignalKind, record_signal},
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        workflow::signals::NewSignal, workflow::signals::RejectReason,
+        workflow::signals::SignalError, workflow::signals::SignalKind,
+        workflow::signals::record_signal,
     };
+    use olympus_testkit::fixtures::insert_project;
     let (db, clock, project, run) = signal_fixture(true, false).await;
     let foreign = insert_project(&db, "foreign").await;
     let cases = [
@@ -493,11 +489,10 @@ async fn locked_run_is_skipped_then_timer_revisited() {
 
 #[tokio::test]
 async fn cancel_versus_claim_never_loses_work() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::RunId,
-        storage::claims::{ClaimConfig, ClaimRef, claim_next, heartbeat},
-        workflow::cancel::cancel_run,
+    use olympus_domain::{domain::actor::Actor, ids::RunId};
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::ClaimRef, storage::claims::claim_next,
+        storage::claims::heartbeat, workflow::cancel::cancel_run,
     };
     let db = TestDb::fresh().await;
     let clock = ManualClock::new(Utc::now());
@@ -538,7 +533,7 @@ async fn cancel_versus_claim_never_loses_work() {
                         .cancel_requested
                 );
                 clock.advance(Duration::milliseconds(60_000));
-                olympus_core::workflow::cancel::enforce_deadlines(&db.app, &clock)
+                olympus_postgres::workflow::cancel::enforce_deadlines(&db.app, &clock)
                     .await
                     .expect("test operation succeeds");
             }
@@ -549,9 +544,9 @@ async fn cancel_versus_claim_never_loses_work() {
 async fn claim_approval(
     db: &TestDb,
     clock: &ManualClock,
-    run: olympus_core::ids::RunId,
-) -> olympus_core::storage::claims::Claim {
-    use olympus_core::storage::claims::{ClaimConfig, claim_next};
+    run: olympus_domain::ids::RunId,
+) -> olympus_postgres::storage::claims::Claim {
+    use olympus_postgres::{storage::claims::ClaimConfig, storage::claims::claim_next};
     sqlx::query("UPDATE olympus.step SET status=CASE WHEN node_key='approval' THEN 'ready'::olympus.step_status ELSE 'pending'::olympus.step_status END WHERE run_id=$1").bind(run.0).execute(&db.admin).await.expect("test operation succeeds");
     let claim = claim_next(&db.app, clock, "wait-test", &ClaimConfig::default())
         .await
@@ -563,14 +558,13 @@ async fn claim_approval(
 
 #[tokio::test]
 async fn approval_resumes_run_once_and_clears_pending_decision() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        workflow::signals::{
-            BeginWait, NewSignal, SignalKind, SignalOutcome, begin_wait, pending_decisions,
-            record_signal,
-        },
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::{
+        workflow::signals::BeginWait, workflow::signals::NewSignal, workflow::signals::SignalKind,
+        workflow::signals::SignalOutcome, workflow::signals::begin_wait,
+        workflow::signals::pending_decisions, workflow::signals::record_signal,
     };
+    use olympus_testkit::new_id;
     let (db, clock, project, run) = signal_fixture(false, false).await;
     let revision: (Uuid, i32) = sqlx::query_as(
         "SELECT workflow_revision_id,semantics_version FROM olympus.run WHERE id=$1",
@@ -640,11 +634,11 @@ async fn approval_resumes_run_once_and_clears_pending_decision() {
 
 #[tokio::test]
 async fn callback_resumes_run_and_cancels_timeout() {
-    use olympus_core::{
-        domain::actor::Actor,
-        workflow::signals::{
-            BeginWait, NewSignal, SignalKind, SignalOutcome, begin_wait, record_signal,
-        },
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        workflow::signals::BeginWait, workflow::signals::NewSignal, workflow::signals::SignalKind,
+        workflow::signals::SignalOutcome, workflow::signals::begin_wait,
+        workflow::signals::record_signal,
     };
     let (db, clock, project, run) = signal_fixture(true, false).await;
     let claim = claim_approval(&db, &clock, run).await;
@@ -681,7 +675,7 @@ async fn callback_resumes_run_and_cancels_timeout() {
 
 #[tokio::test]
 async fn wait_timeout_fails_step_and_attempt() {
-    use olympus_core::workflow::signals::{BeginWait, begin_wait};
+    use olympus_postgres::{workflow::signals::BeginWait, workflow::signals::begin_wait};
     let (db, clock, _, run) = signal_fixture(true, false).await;
     let claim = claim_approval(&db, &clock, run).await;
     let mut conn = db.app.acquire().await.expect("test operation succeeds");
@@ -714,9 +708,9 @@ async fn wait_timeout_fails_step_and_attempt() {
 
 #[tokio::test]
 async fn waiting_step_releases_agent_slot() {
-    use olympus_core::{
-        storage::claims::{ClaimConfig, active_agent_slots, claim_next},
-        workflow::signals::{BeginWait, begin_wait},
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::active_agent_slots,
+        storage::claims::claim_next, workflow::signals::BeginWait, workflow::signals::begin_wait,
     };
     let (db, clock, _, run) = signal_fixture(false, false).await;
     let work = claim_next(&db.app, &clock, "agent", &ClaimConfig::default())
@@ -766,7 +760,7 @@ async fn waiting_step_releases_agent_slot() {
 
 #[tokio::test]
 async fn timer_survives_restart_and_fires_once() {
-    use olympus_core::workflow::signals::{BeginWait, begin_wait};
+    use olympus_postgres::{workflow::signals::BeginWait, workflow::signals::begin_wait};
     let (db, clock, _, run) = signal_fixture(true, true).await;
     let pinned: (Uuid, i32) = sqlx::query_as(
         "SELECT workflow_revision_id,semantics_version FROM olympus.run WHERE id=$1",
@@ -825,17 +819,16 @@ async fn timer_survives_restart_and_fires_once() {
 
 #[tokio::test]
 async fn cancel_preserves_completed_evidence() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{ArtifactId, MemberId, new_id},
-        storage::claims::{ClaimConfig, ClaimRef, claim_next},
-        workflow::{
-            cancel::cancel_run,
-            receipts::{ArtifactRef, StepReceipt, StepResult},
-            signals::{NewSignal, SignalKind, begin_wait, record_signal},
-            transitions::commit_result,
-        },
+    use olympus_domain::{domain::actor::Actor, ids::ArtifactId, ids::MemberId};
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::ClaimRef, storage::claims::claim_next,
+        workflow::cancel::cancel_run, workflow::receipts::ArtifactRef,
+        workflow::receipts::StepReceipt, workflow::receipts::StepResult,
+        workflow::receipts::commit_result, workflow::signals::NewSignal,
+        workflow::signals::SignalKind, workflow::signals::begin_wait,
+        workflow::signals::record_signal,
     };
+    use olympus_testkit::new_id;
     let (db, clock, project, run) = signal_fixture(false, false).await;
     let work = claim_next(&db.app, &clock, "agent", &ClaimConfig::default())
         .await
@@ -927,16 +920,13 @@ async fn cancel_preserves_completed_evidence() {
 async fn fail_claim(
     db: &TestDb,
     clock: &ManualClock,
-    claim: olympus_core::storage::claims::Claim,
-    class: olympus_core::workflow::receipts::FailureClass,
+    claim: olympus_postgres::storage::claims::Claim,
+    class: olympus_postgres::workflow::receipts::FailureClass,
 ) {
-    use olympus_core::{
-        domain::actor::Actor,
-        storage::claims::ClaimRef,
-        workflow::{
-            receipts::{StepReceipt, StepResult},
-            transitions::commit_result,
-        },
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        storage::claims::ClaimRef, workflow::receipts::StepReceipt, workflow::receipts::StepResult,
+        workflow::receipts::commit_result,
     };
     commit_result(
         &db.app,
@@ -961,9 +951,8 @@ async fn fail_claim(
 
 #[tokio::test]
 async fn transient_failure_retries_then_hits_attempt_ceiling() {
-    use olympus_core::{
-        storage::claims::{ClaimConfig, claim_next},
-        workflow::receipts::FailureClass,
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::claim_next, workflow::receipts::FailureClass,
     };
     let (db, clock, _, run) = signal_fixture(false, false).await;
     let cfg = ClaimConfig::default();
@@ -1004,9 +993,8 @@ async fn transient_failure_retries_then_hits_attempt_ceiling() {
 
 #[tokio::test]
 async fn quota_failure_parks_then_timer_resumes_run() {
-    use olympus_core::{
-        storage::claims::{ClaimConfig, claim_next},
-        workflow::receipts::FailureClass,
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::claim_next, workflow::receipts::FailureClass,
     };
     let (db, clock, _, run) = signal_fixture(false, false).await;
     let cfg = ClaimConfig::default();
@@ -1051,12 +1039,12 @@ async fn quota_failure_parks_then_timer_resumes_run() {
 
 #[tokio::test]
 async fn auth_expired_resumes_only_by_owner() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        storage::claims::{ClaimConfig, claim_next},
-        workflow::{receipts::FailureClass, retry::resume_parked_run},
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::claim_next,
+        workflow::receipts::FailureClass, workflow::retry::resume_parked_run,
     };
+    use olympus_testkit::new_id;
     let (db, clock, _, run) = signal_fixture(false, false).await;
     let cfg = ClaimConfig::default();
     let claim = claim_next(&db.app, &clock, "retry", &cfg)
@@ -1090,7 +1078,9 @@ async fn auth_expired_resumes_only_by_owner() {
 
 #[tokio::test]
 async fn reclaim_at_ceiling_fails_step() {
-    use olympus_core::storage::claims::{ClaimConfig, claim_next, reclaim_expired};
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::claim_next, storage::claims::reclaim_expired,
+    };
     let (db, clock, _, run) = signal_fixture(false, false).await;
     sqlx::query("UPDATE olympus.step SET max_attempts=1 WHERE run_id=$1 AND node_key='context'")
         .bind(run.0)
@@ -1115,13 +1105,13 @@ async fn reclaim_at_ceiling_fails_step() {
 
 #[tokio::test]
 async fn early_approval_before_human_step() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        workflow::signals::{
-            BeginWait, NewSignal, SignalKind, SignalOutcome, begin_wait, record_signal,
-        },
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::{
+        workflow::signals::BeginWait, workflow::signals::NewSignal, workflow::signals::SignalKind,
+        workflow::signals::SignalOutcome, workflow::signals::begin_wait,
+        workflow::signals::record_signal,
     };
+    use olympus_testkit::new_id;
     let (db, clock, project, run) = signal_fixture(false, false).await;
     let signal = NewSignal {
         project_id: project,
@@ -1154,11 +1144,12 @@ async fn early_approval_before_human_step() {
 
 #[tokio::test]
 async fn rejected_approval_blocks_run_and_callback_failure_fails_step() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        workflow::signals::{NewSignal, SignalKind, begin_wait, record_signal},
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::{
+        workflow::signals::NewSignal, workflow::signals::SignalKind, workflow::signals::begin_wait,
+        workflow::signals::record_signal,
     };
+    use olympus_testkit::new_id;
     for is_wait in [false, true] {
         let (db, clock, project, run) = signal_fixture(is_wait, false).await;
         let claim = claim_approval(&db, &clock, run).await;
@@ -1217,9 +1208,10 @@ async fn rejected_approval_blocks_run_and_callback_failure_fails_step() {
 
 #[tokio::test]
 async fn oversized_payload_is_rejected_without_signal_row() {
-    use olympus_core::{
-        domain::actor::Actor,
-        workflow::signals::{NewSignal, SignalError, SignalKind, record_signal},
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        workflow::signals::NewSignal, workflow::signals::SignalError,
+        workflow::signals::SignalKind, workflow::signals::record_signal,
     };
     let (db, clock, project, run) = signal_fixture(true, false).await;
     let payload = serde_json::Value::String("x".repeat(65_535));
@@ -1250,9 +1242,10 @@ async fn oversized_payload_is_rejected_without_signal_row() {
 
 #[tokio::test]
 async fn signal_row_is_keyed_by_run_node_iteration_correlation() {
-    use olympus_core::{
-        domain::actor::Actor,
-        workflow::signals::{NewSignal, SignalKind, record_signal},
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        workflow::signals::NewSignal, workflow::signals::SignalKind,
+        workflow::signals::record_signal,
     };
     let (db, clock, project, run) = signal_fixture(true, false).await;
     record_signal(
@@ -1280,13 +1273,13 @@ async fn signal_row_is_keyed_by_run_node_iteration_correlation() {
 
 #[tokio::test]
 async fn callback_and_approval_sources_are_authorized() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        workflow::signals::{
-            NewSignal, RejectReason, SignalError, SignalKind, SignalOutcome, record_signal,
-        },
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::{
+        workflow::signals::NewSignal, workflow::signals::RejectReason,
+        workflow::signals::SignalError, workflow::signals::SignalKind,
+        workflow::signals::SignalOutcome, workflow::signals::record_signal,
     };
+    use olympus_testkit::new_id;
     let (db, clock, project, run) = signal_fixture(true, false).await;
     for source in [Actor::Owner(MemberId(new_id())), Actor::System] {
         let signal = NewSignal {
@@ -1351,14 +1344,12 @@ async fn callback_and_approval_sources_are_authorized() {
 
 #[tokio::test]
 async fn cancellation_covers_unstarted_steps_and_finishes_after_claimed_result() {
-    use olympus_core::{
-        domain::{actor::Actor, status::RunStatus},
-        storage::claims::{ClaimConfig, ClaimRef, claim_next},
-        workflow::{
-            cancel::{CancelOutcome, cancel_run},
-            receipts::{CommitOutcome, StepReceipt, StepResult},
-            transitions::commit_result,
-        },
+    use olympus_domain::{domain::actor::Actor, domain::status::RunStatus};
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::ClaimRef, storage::claims::claim_next,
+        workflow::cancel::CancelOutcome, workflow::cancel::cancel_run,
+        workflow::receipts::CommitOutcome, workflow::receipts::StepReceipt,
+        workflow::receipts::StepResult, workflow::receipts::commit_result,
     };
     let (db, clock, _, run) = signal_fixture(false, false).await;
     let claim = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
@@ -1420,14 +1411,12 @@ async fn cancellation_covers_unstarted_steps_and_finishes_after_claimed_result()
 
 #[tokio::test]
 async fn cancel_deadline_makes_late_receipt_stale() {
-    use olympus_core::{
-        domain::actor::Actor,
-        storage::claims::{ClaimConfig, ClaimRef, claim_next},
-        workflow::{
-            cancel::{cancel_run, enforce_deadlines},
-            receipts::{CommitOutcome, StepReceipt, StepResult},
-            transitions::commit_result,
-        },
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::ClaimRef, storage::claims::claim_next,
+        workflow::cancel::cancel_run, workflow::cancel::enforce_deadlines,
+        workflow::receipts::CommitOutcome, workflow::receipts::StepReceipt,
+        workflow::receipts::StepResult, workflow::receipts::commit_result,
     };
     let (db, clock, _, run) = signal_fixture(false, false).await;
     let claim = claim_next(&db.app, &clock, "worker", &ClaimConfig::default())
@@ -1465,12 +1454,10 @@ async fn cancel_deadline_makes_late_receipt_stale() {
 
 #[tokio::test]
 async fn cancel_before_begin_wait_never_suspends_or_schedules_timer() {
-    use olympus_core::{
-        domain::actor::Actor,
-        workflow::{
-            cancel::{cancel_run, enforce_deadlines},
-            signals::begin_wait,
-        },
+    use olympus_domain::domain::actor::Actor;
+    use olympus_postgres::{
+        workflow::cancel::cancel_run, workflow::cancel::enforce_deadlines,
+        workflow::signals::begin_wait,
     };
     for is_wait in [false, true] {
         let (db, clock, _, run) = signal_fixture(is_wait, false).await;
@@ -1502,7 +1489,9 @@ async fn cancel_before_begin_wait_never_suspends_or_schedules_timer() {
 
 #[tokio::test]
 async fn reclaim_skips_blocked_run_before_applying_batch_limit() {
-    use olympus_core::storage::claims::{ClaimConfig, claim_next, reclaim_expired};
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::claim_next, storage::claims::reclaim_expired,
+    };
     let db = TestDb::fresh().await;
     let clock = ManualClock::new(Utc::now());
     let cfg = ClaimConfig {
@@ -1536,7 +1525,7 @@ async fn reclaim_skips_blocked_run_before_applying_batch_limit() {
 
 #[tokio::test]
 async fn timer_rechecks_due_and_state_after_candidate_scan() {
-    use olympus_core::workflow::timers::fire_due_with_scan_hook;
+    use olympus_postgres::workflow::timers::fire_due_with_scan_hook;
     use std::{sync::Arc, time::Duration as StdDuration};
     use tokio::sync::Notify;
     for change_due in [true, false] {

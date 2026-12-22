@@ -5,7 +5,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use olympus_api::app::AppState;
-use olympus_core::{clock::SystemClock, testing::TestDb};
+use olympus_platform::clock::SystemClock;
+use olympus_testkit::TestDb;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -254,7 +255,7 @@ async fn concurrent_owner_claims_yield_one_owner() {
     for i in 0..10_u128 {
         let token = format!("pending-token-{i}");
         sqlx::query("INSERT INTO session (id, token_hash, pending_issuer, pending_subject, csrf_token, auth_time, expires_at) VALUES ($1, $2, 'https://issuer.example', $3, 'csrf-fixture', now(), now() + interval '1 hour')")
-            .bind(olympus_core::ids::new_id())
+            .bind(olympus_testkit::new_id())
             .bind(Sha256::digest(token.as_bytes()).to_vec()).bind(format!("subject-{i}"))
             .execute(&db.app).await.expect("test fixture must be valid");
     }
@@ -325,7 +326,8 @@ fn production_config_rejects_missing_identity_settings() {
 #[test]
 fn principal_enforces_owner_and_observer_project_permissions() {
     use olympus_api::auth::principal::{HumanPrincipal, MemberRole, Principal};
-    use olympus_core::ids::{MemberId, ProjectId, new_id};
+    use olympus_domain::{ids::MemberId, ids::ProjectId};
+    use olympus_testkit::new_id;
     let allowed = ProjectId(new_id());
     let other = ProjectId(new_id());
     let make = |role, project_ids| {
@@ -967,11 +969,9 @@ async fn callback_rejects_auth_time_more_than_60_seconds_in_future() {
 
 #[tokio::test]
 async fn project_grant_replacement_revokes_and_restores_without_delete() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        workflow::seed::create_project_with_default_workflow,
-    };
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+    use olympus_testkit::new_id;
     let (db, router) = session_fixture(false).await;
     let actor = Actor::Owner(MemberId(new_id()));
     let a = create_project_with_default_workflow(&db.app, &SystemClock, "grant-a", "A", &actor)
@@ -1089,12 +1089,9 @@ async fn session_cookie_is_rejected_on_machine_routes() {
 
 #[tokio::test]
 async fn cross_project_run_read_is_denied() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        testing::fixtures::insert_task,
-        workflow::seed::create_project_with_default_workflow,
-    };
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+    use olympus_testkit::{fixtures::insert_task, new_id};
     let (db, router) = session_fixture(false).await;
     let actor = Actor::Owner(MemberId(new_id()));
     let a = create_project_with_default_workflow(&db.app, &SystemClock, "cross-a", "A", &actor)
@@ -1201,12 +1198,9 @@ async fn observer_cannot_start_run_or_decide() {
 
 #[tokio::test]
 async fn production_approval_requires_fresh_auth() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        testing::fixtures::insert_task,
-        workflow::seed::create_project_with_default_workflow,
-    };
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+    use olympus_testkit::{fixtures::insert_task, new_id};
     let (db, router) = session_fixture(false).await;
     let project = create_project_with_default_workflow(
         &db.app,
@@ -1329,12 +1323,9 @@ async fn production_approval_requires_fresh_auth() {
 
 #[tokio::test]
 async fn rollback_approval_rejects_future_auth_time() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        testing::fixtures::insert_task,
-        workflow::seed::create_project_with_default_workflow,
-    };
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+    use olympus_testkit::{fixtures::insert_task, new_id};
     let (db, router) = session_fixture(false).await;
     let project = create_project_with_default_workflow(
         &db.app,
@@ -1442,12 +1433,9 @@ async fn rollback_approval_rejects_future_auth_time() {
 
 #[tokio::test]
 async fn non_production_approval_allows_stale_auth() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        testing::fixtures::insert_task,
-        workflow::seed::create_project_with_default_workflow,
-    };
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+    use olympus_testkit::{fixtures::insert_task, new_id};
     let (db, router) = session_fixture(false).await;
     let project = create_project_with_default_workflow(
         &db.app,
@@ -1635,12 +1623,9 @@ async fn webhook_signature_and_delivery_replay_are_enforced() {
 async fn github_oidc_pins_repository_ref_workflow_and_environment() {
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     use olympus_api::{app::build_router_with_auth, auth::config::AuthConfig};
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        testing::fixtures::insert_task,
-        workflow::seed::create_project_with_default_workflow,
-    };
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+    use olympus_testkit::{fixtures::insert_task, new_id};
     let (db, router) = session_fixture(false).await;
     let project = create_project_with_default_workflow(
         &db.app,
@@ -1814,7 +1799,8 @@ async fn expired_agent_token_and_other_attempt_are_rejected() {
         app::build_router_with_auth,
         auth::{config::AuthConfig, machine::agent_token::mint_agent_token},
     };
-    use olympus_core::ids::{AttemptId, new_id};
+    use olympus_domain::ids::AttemptId;
+    use olympus_testkit::new_id;
     let (db, _) = session_fixture(false).await;
     let key = [42_u8; 32];
     use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -1965,12 +1951,9 @@ async fn public_router_rejects_unauthenticated_project_run_read() {
 
 #[tokio::test]
 async fn public_router_rejects_injected_actor_on_run_mutation() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        testing::fixtures::insert_task,
-        workflow::seed::create_project_with_default_workflow,
-    };
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+    use olympus_testkit::{fixtures::insert_task, new_id};
     let db = TestDb::fresh().await;
     let actor = Actor::Owner(MemberId(new_id()));
     let project = create_project_with_default_workflow(
@@ -2626,7 +2609,8 @@ async fn heartbeat_rate_limit_is_per_attempt() {
         app::build_router_with_auth,
         auth::{config::AuthConfig, machine::agent_token::mint_agent_token},
     };
-    use olympus_core::ids::{AttemptId, new_id};
+    use olympus_domain::ids::AttemptId;
+    use olympus_testkit::new_id;
     let db = TestDb::fresh().await;
     let key = [42_u8; 32];
     let config = AuthConfig::from_lookup(|name| match name {
@@ -2672,12 +2656,9 @@ async fn heartbeat_rate_limit_is_per_attempt() {
 
 #[tokio::test]
 async fn agent_heartbeat_succeeds_then_reclaimed_fence_is_stale() {
-    use olympus_core::{
-        domain::actor::Actor,
-        ids::{MemberId, new_id},
-        testing::fixtures::insert_task,
-        workflow::seed::create_project_with_default_workflow,
-    };
+    use olympus_domain::{domain::actor::Actor, ids::MemberId};
+    use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+    use olympus_testkit::{fixtures::insert_task, new_id};
     let (db, router) = session_fixture(false).await;
     let project = create_project_with_default_workflow(
         &db.app,
@@ -2721,7 +2702,9 @@ async fn agent_heartbeat_succeeds_then_reclaimed_fence_is_stale() {
         app::build_router_with_auth,
         auth::{config::AuthConfig, machine::agent_token::mint_agent_token},
     };
-    use olympus_core::storage::claims::{ClaimConfig, claim_next, reclaim_expired};
+    use olympus_postgres::{
+        storage::claims::ClaimConfig, storage::claims::claim_next, storage::claims::reclaim_expired,
+    };
     let claim_config = ClaimConfig::default();
     let claim = claim_next(&db.app, &SystemClock, "test-worker", &claim_config)
         .await

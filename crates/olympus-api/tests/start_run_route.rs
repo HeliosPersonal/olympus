@@ -6,13 +6,10 @@ use olympus_api::{
     app::{AppState, build_router_with_auth},
     auth::config::AuthConfig,
 };
-use olympus_core::{
-    clock::SystemClock,
-    domain::actor::Actor,
-    ids::{MemberId, new_id},
-    testing::{TestDb, fixtures::insert_task},
-    workflow::seed::create_project_with_default_workflow,
-};
+use olympus_domain::{domain::actor::Actor, ids::MemberId};
+use olympus_platform::clock::SystemClock;
+use olympus_postgres::workflow::seed::create_project_with_default_workflow;
+use olympus_testkit::{TestDb, fixtures::insert_task, new_id};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -84,8 +81,8 @@ async fn send(
 }
 async fn setup() -> (
     TestDb,
-    olympus_core::ids::ProjectId,
-    olympus_core::ids::TaskId,
+    olympus_domain::ids::ProjectId,
+    olympus_domain::ids::TaskId,
 ) {
     let db = TestDb::fresh().await;
     let project = create_project_with_default_workflow(
@@ -111,14 +108,14 @@ async fn route_returns_201_then_200_and_conflict() {
         first["run"]["id"]
             .as_str()
             .expect("HTTP test fixture or response must be valid")
-            .parse::<olympus_core::ids::RunId>()
+            .parse::<olympus_domain::ids::RunId>()
             .is_ok()
     );
     assert!(
         first["run"]["workflow_revision_id"]
             .as_str()
             .expect("HTTP test fixture or response must be valid")
-            .parse::<olympus_core::ids::WorkflowRevisionId>()
+            .parse::<olympus_domain::ids::WorkflowRevisionId>()
             .is_ok()
     );
     assert!(
@@ -176,7 +173,7 @@ async fn route_returns_201_then_200_and_conflict() {
             step["id"]
                 .as_str()
                 .expect("HTTP test fixture or response must be valid")
-                .parse::<olympus_core::ids::StepId>()
+                .parse::<olympus_domain::ids::StepId>()
                 .is_ok()
         );
         assert_eq!(step["node_key"], key);

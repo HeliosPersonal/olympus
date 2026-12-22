@@ -4,11 +4,6 @@ rules = ["ci-workflow-name", "ci-job-name", "ci-step-name", "ci-timeout", "ci-pe
 [ci]
 max_timeout_minutes = 60
 
-[crate.olympus-core]
-legacy = true     # transitional: no external allow-list; its current external dependencies are baselined, a new one fails
-workspace = ["olympus-domain", "olympus-app", "olympus-postgres", "olympus-blobstore", "olympus-platform", "olympus-testkit"]   # the strangler facade re-exports the new crates (until card T21)
-dev_workspace = ["olympus-testkit"]
-
 [crate.olympus-domain]
 workspace = []
 external = ["chrono", "hex", "serde", "serde_json", "sha2", "thiserror", "uuid"]
@@ -25,7 +20,7 @@ dev_external = ["tokio"]
 workspace = ["olympus-domain", "olympus-app"]
 external = ["async-trait", "chrono", "futures", "serde", "serde_json", "sha2", "sqlx", "thiserror", "tokio", "tracing", "uuid"]
 dev_workspace = ["olympus-platform", "olympus-testkit"]
-dev_external = ["tokio"]
+dev_external = ["tempfile", "tokio"]
 
 [crate.olympus-blobstore]
 workspace = ["olympus-domain", "olympus-app"]
@@ -43,7 +38,7 @@ dev_external = ["opentelemetry", "opentelemetry_sdk", "tokio", "tracing-opentele
 workspace = ["olympus-domain", "olympus-app", "olympus-postgres", "olympus-blobstore"]
 external = ["async-trait", "base64", "bytes", "chrono", "futures", "hex", "hmac", "httpdate", "reqwest", "sha2", "sqlx", "thiserror", "tokio", "url", "uuid"]
 dev_workspace = ["olympus-platform"]
-dev_external = []
+dev_external = ["tempfile"]
 
 [crate.olympus-api]
 workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres", "olympus-blobstore"]
@@ -90,24 +85,6 @@ path = "crates/olympus-xtask/src/main.rs"
 lint = "clippy::print_stderr"
 
 [[source.src-lint-escape.permit]]
-path = "crates/olympus-core/src/clock.rs"
-lint = "clippy::disallowed_methods"
-[[source.src-lint-escape.permit]]
-path = "crates/olympus-core/src/telemetry/init.rs"
-lint = "clippy::disallowed_methods"
-[[source.src-lint-escape.permit]]
-path = "crates/olympus-core/src/telemetry/logfmt.rs"
-lint = "clippy::disallowed_methods"
-[[source.src-lint-escape.permit]]
-path = "crates/olympus-core/src/testing.rs"
-lint = "clippy::disallowed_methods"
-[[source.src-lint-escape.permit]]
-path = "crates/olympus-core/src/artifacts/testing.rs"
-lint = "clippy::disallowed_methods"
-[[source.src-lint-escape.permit]]
-path = "crates/olympus-core/src/artifacts/azure_test.rs"
-lint = "clippy::disallowed_methods"
-[[source.src-lint-escape.permit]]
 path = "crates/olympus-orchestrator/src/lib.rs"
 lint = "clippy::disallowed_methods"
 [[source.src-lint-escape.permit]]
@@ -142,5 +119,5 @@ path = "crates/olympus-orchestrator/src/queue/mod.rs"
 [source.src-test-api-in-prod]
 allowed_crates = ["olympus-postgres"]   # fault injection inside a transaction, behind the `testing` feature
 [source.src-adapter-use]
-allowed_crates = ["olympus-postgres", "olympus-blobstore", "olympus-testkit", "olympus-core"]
+allowed_crates = ["olympus-postgres", "olympus-blobstore", "olympus-testkit"]
 allowed_files = ["main.rs", "wiring.rs"]

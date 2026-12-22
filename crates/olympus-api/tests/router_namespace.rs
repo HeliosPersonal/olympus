@@ -10,8 +10,8 @@ use std::sync::Arc;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use olympus_api::app::{AppState, build_router};
-use olympus_core::VERSION;
-use olympus_core::clock::SystemClock;
+use olympus_platform::VERSION;
+use olympus_platform::clock::SystemClock;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 

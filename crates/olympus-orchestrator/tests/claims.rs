@@ -1,15 +1,13 @@
 // reason: test code may read the environment and the wall clock
 #![allow(clippy::disallowed_methods)]
 use chrono::{Duration, Utc};
-use olympus_core::{
-    clock::Clock,
-    domain::status::{AttemptStatus, StepStatus},
-    storage::claims::{
-        ClaimConfig, ClaimError, ClaimRef, claim_next, finish_claim, heartbeat, reclaim_expired,
-        require_current,
-    },
-    testing::{ManualClock, TestDb, fixtures::insert_ready_steps},
+use olympus_domain::{clock::Clock, domain::status::AttemptStatus, domain::status::StepStatus};
+use olympus_postgres::{
+    storage::claims::ClaimConfig, storage::claims::ClaimError, storage::claims::ClaimRef,
+    storage::claims::claim_next, storage::claims::finish_claim, storage::claims::heartbeat,
+    storage::claims::reclaim_expired, storage::claims::require_current,
 };
+use olympus_testkit::{ManualClock, TestDb, fixtures::insert_ready_steps};
 
 fn test_now() -> chrono::DateTime<Utc> {
     chrono::DateTime::from_timestamp_micros(Utc::now().timestamp_micros())
@@ -665,7 +663,7 @@ async fn active_agent_slots_counts_claimed_agent_steps_only() {
             .is_some()
     );
     assert_eq!(
-        olympus_core::storage::claims::active_agent_slots(&db.app)
+        olympus_postgres::storage::claims::active_agent_slots(&db.app)
             .await
             .unwrap(),
         1
@@ -674,7 +672,7 @@ async fn active_agent_slots_counts_claimed_agent_steps_only() {
 
 #[tokio::test]
 async fn claim_filters_future_steps_kinds_and_non_running_runs() {
-    use olympus_core::domain::status::NodeKind;
+    use olympus_domain::domain::status::NodeKind;
     let db = TestDb::fresh().await;
     let clock = ManualClock::new(test_now());
     let ids = insert_ready_steps(&db, 3, clock.now()).await;

@@ -10,27 +10,22 @@ use std::{path::PathBuf, process::ExitCode, time::Duration};
 
 use bytes::Bytes;
 use futures::stream;
-use olympus_core::{
-    artifacts::{
-        pvc::PvcStore,
-        service::{NewArtifact, upload},
-        store::{ByteStream, PutLimits},
-    },
-    clock::SystemClock,
-    domain::{actor::Actor, status::NodeKind},
-    ids::{MemberId, RunId, new_id},
-    storage::{
-        claims::{ClaimConfig, ClaimRef, claim_next},
-        migrate, roles,
-    },
-    testing::{
-        TEST_APP_PASSWORD, TEST_BACKUP_PASSWORD, TEST_MIGRATOR_PASSWORD, require_database_url,
-    },
-    workflow::{
-        receipts::{CommitOutcome, FailureClass, StepReceipt, StepResult, commit_result},
-        seed::create_project_with_default_workflow,
-        signals::begin_wait,
-    },
+use olympus_app::{
+    artifacts::NewArtifact, artifacts::store::ByteStream, artifacts::store::PutLimits,
+};
+use olympus_blobstore::PvcStore;
+use olympus_domain::{domain::actor::Actor, domain::status::NodeKind, ids::MemberId, ids::RunId};
+use olympus_platform::clock::SystemClock;
+use olympus_postgres::{
+    storage::claims::ClaimConfig, storage::claims::ClaimRef, storage::claims::claim_next,
+    storage::migrate, storage::roles, workflow::receipts::CommitOutcome,
+    workflow::receipts::FailureClass, workflow::receipts::StepReceipt,
+    workflow::receipts::StepResult, workflow::receipts::commit_result,
+    workflow::seed::create_project_with_default_workflow, workflow::signals::begin_wait,
+};
+use olympus_testkit::{
+    TEST_APP_PASSWORD, TEST_BACKUP_PASSWORD, TEST_MIGRATOR_PASSWORD, artifact_service::upload,
+    new_id, require_database_url,
 };
 use serde_json::json;
 use sqlx::{PgPool, Row};
@@ -166,7 +161,7 @@ async fn seed(args: &[String]) -> Result<(), Failure> {
         &store,
         &clock,
         NewArtifact {
-            project_id: olympus_core::ids::ProjectId(other),
+            project_id: olympus_domain::ids::ProjectId(other),
             run_id: RunId(run_other),
             step_id: None,
             attempt_id: None,

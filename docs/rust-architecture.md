@@ -4,8 +4,6 @@ Normative rules for every agent and developer who writes Rust here. [Rust conven
 
 `cargo xtask check` runs the formatter, clippy, the architecture rules below and the tests. Run it before every commit. A change that fails it is not finished, whatever the tests say. `cargo xtask arch` runs only the architecture rules and takes seconds.
 
-**Status.** This is the target layout. While package `rust-architecture` is open, `olympus-core` still exists and `tools/arch/baseline.toml` lists the known debt. The baseline can only shrink. New code follows the target layout even when old code beside it does not.
-
 ## Crates
 
 | Crate | Holds | May depend on (workspace) | Must not use |
@@ -61,7 +59,7 @@ A port groups the operations one consumer area needs (for example `StepEngine` f
 | `src-domain-purity` | `olympus-domain` uses `async`, `.await`, `tokio`, files, network, process or environment. |
 | `src-handmade-error-body` | An HTTP error body is built with `json!` outside the `ApiError` module. |
 | `src-detached-spawn` | `tokio::spawn`, `std::thread::spawn` or similar outside a permitted owner and `olympus-testkit`. A task needs an owner that cancels it. |
-| `src-adapter-use` | `olympus_postgres` or `olympus_blobstore` is named outside the adapter crates, `olympus-testkit`, `main.rs` and `wiring.rs`. The entire `olympus-core` crate is temporarily exempt until its deletion in T21; remove the exemption then. Take the port as `Arc<dyn Port>` and let the composition root build the adapter. |
+| `src-adapter-use` | `olympus_postgres` or `olympus_blobstore` is named outside the adapter crates, `olympus-testkit`, `main.rs` and `wiring.rs`. Take the port as `Arc<dyn Port>` and let the composition root build the adapter. |
 | `src-test-api-in-prod` | A production crate other than `olympus-postgres` exports `pub` items behind `cfg(feature = "testing")`. Test hooks live in `olympus-testkit`, behind `cfg(test)`, or in `olympus-postgres` when they fail a storage step. |
 | `baseline-stale` | A baseline entry no longer matches a violation. Lower or delete it with `cargo xtask arch --shrink-baseline`. |
 | `baseline-grown` | The baseline grew against `origin/main`. Fix the new violation instead. |
@@ -72,7 +70,7 @@ A rule violation is never silenced with `#[allow]` except at a boundary listed a
 
 ## Baseline and protected files
 
-`tools/arch/baseline.toml` lists existing debt as entries with a count or a limit. CI rejects a pull request that adds entries or raises a count against `origin/main`, so any card may shrink the baseline but none may grow it. The one exception is a rule that is new in the same change (it is not yet in `origin/main`'s `rules.toml` `[meta] rules`): its existing violations may be recorded once. The baseline key includes the file path, so moving debt between files of `olympus-core` counts as growth: move code straight to its target crate instead. The finished package deletes `olympus-core` and leaves no entry for a product crate.
+`tools/arch/baseline.toml` lists existing debt as entries with a count or a limit. CI rejects a pull request that adds entries or raises a count against `origin/main`, so any card may shrink the baseline but none may grow it. The one exception is a rule that is new in the same change (it is not yet in `origin/main`'s `rules.toml` `[meta] rules`): its existing violations may be recorded once. The baseline key includes the file path, so moving debt to another file counts as growth. It has no entry for a product crate; only size limits of `olympus-xtask` remain.
 
 These files are protected like CI workflows: only a card that names them may change them, and the owner merges the pull request.
 

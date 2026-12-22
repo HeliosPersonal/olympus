@@ -35,6 +35,22 @@ Actual external access checks and Infisical MCP belong to the separately authori
 | Operations | Environment UI, telemetry incidents and demo integrations | [src/ui/operations.jsx](../portal/src/ui/operations.jsx), [src/operations/incidents.js](../portal/src/operations/incidents.js) |
 | Delivery repos | Helios manifests and foundation; Constant Learning workload and CI | [Helios](../../infrastructure-helios/terraform/namespaces.tf), [Constant Learning CI](../../constant-learning/.github/workflows/ci-cd.yml) |
 
+## Rust workspace crate map
+
+The Rust backend is separate from the prototype above. Dependencies point inward; the [Rust architecture rules](rust-architecture.md) hold the allow-lists and the placement table.
+
+| Crate | Responsibility | Workspace dependencies |
+|---|---|---|
+| [olympus-domain](../crates/olympus-domain/) | Pure types and rules | none |
+| [olympus-app](../crates/olympus-app/) | Use cases and port traits | domain |
+| [olympus-postgres](../crates/olympus-postgres/) | PostgreSQL adapters, SQL and migrations | domain, app |
+| [olympus-blobstore](../crates/olympus-blobstore/) | Artifact byte stores | domain, app |
+| [olympus-platform](../crates/olympus-platform/) | Telemetry, shutdown, settings and the system clock | domain |
+| [olympus-testkit](../crates/olympus-testkit/) | Test-only harness and fixtures (dev-dependency) | domain, app, postgres, blobstore |
+| [olympus-api](../crates/olympus-api/) | HTTP process | domain, app, platform; postgres and blobstore in the composition root |
+| [olympus-orchestrator](../crates/olympus-orchestrator/) | Scheduler and dispatch process | domain, app, platform; postgres in the composition root |
+| [olympus-xtask](../crates/olympus-xtask/) | `cargo xtask` developer commands | none |
+
 ## Conventions
 
 Verify the full build and affected tests before declaring changes valid. Keep provider writes out of UI callbacks. Reuse scoped access checks and traceable status projections at the API boundary. See [implementation sequence](implementation-plan.md) for cross-repo ownership and [CONTEXT.md](../CONTEXT.md) for shared terms.

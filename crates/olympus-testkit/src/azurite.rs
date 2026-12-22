@@ -1,4 +1,4 @@
-//! Test-only Azure Blob store backed by Azurite (T9). Compiled only with feature `testing`.
+//! Test-only Azure Blob store backed by Azurite (T9).
 
 use std::time::{Duration, SystemTime};
 
@@ -101,7 +101,7 @@ impl AzuriteStore {
     }
 
     /// Sends a SharedKey-signed request. `blob` is empty for container operations.
-    // reason: test harness boundary until T10
+    // reason: test harness boundary
     #[allow(clippy::disallowed_methods)]
     async fn send(
         &self,

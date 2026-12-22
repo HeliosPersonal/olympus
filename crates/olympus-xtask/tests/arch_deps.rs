@@ -380,7 +380,10 @@ fn check_fast_prints_architecture_diagnostics() {
     use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();
     let shim = f.0.join("cargo");
-    fs::write(&shim, "#!/bin/sh\nif [ \"$1\" = metadata ]; then printf '%s\\n' '{\"packages\":[]}'; fi\nexit 0\n")
+    // The real baseline now holds only size entries, so the shim forces a dependency violation
+    // that no baseline entry covers: olympus-domain must not depend on tokio.
+    const SHIM_METADATA: &str = r#"{"packages":[{"name":"olympus-domain","manifest_path":"crates/olympus-domain/Cargo.toml","dependencies":[{"name":"tokio","kind":null}]}]}"#;
+    fs::write(&shim, format!("#!/bin/sh\nif [ \"$1\" = metadata ]; then printf '%s\\n' '{SHIM_METADATA}'; fi\nexit 0\n"))
         .unwrap_or_else(|error| panic!("write cargo shim: {error}"));
     fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))
         .unwrap_or_else(|error| panic!("make cargo shim executable: {error}"));
@@ -392,7 +395,7 @@ fn check_fast_prints_architecture_diagnostics() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stdout).contains("step arch: FAILED"));
     assert!(
-        stderr(&output).contains("baseline-stale"),
+        stderr(&output).contains("dep-allowlist"),
         "{}",
         stderr(&output)
     );

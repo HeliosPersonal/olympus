@@ -2,7 +2,19 @@
 
 ## Workspace layout
 
-The workspace has three crates: `olympus-core` contains pure domain code and ports; `olympus-api` and `olympus-orchestrator` are separate processes. The reserved names are `olympus-runner`, `olympus-telegram`, and `olympus-migrate`. Keep `lib.rs` to module declarations and re-exports, and each `main.rs` thin, calling `run()`. Domain modules must not import `sqlx` or `axum`. Keep one concern per module.
+The workspace has nine crates. [Rust architecture rules](rust-architecture.md) say what each may depend on and where new code goes.
+
+- `olympus-domain`: pure types and rules.
+- `olympus-app`: use cases and port traits.
+- `olympus-postgres`: PostgreSQL adapters, SQL and migrations.
+- `olympus-blobstore`: artifact byte stores.
+- `olympus-platform`: telemetry, shutdown, environment settings and the system clock.
+- `olympus-testkit`: test-only harness and fixtures, used as a dev-dependency.
+- `olympus-api`: the HTTP process.
+- `olympus-orchestrator`: the scheduler and dispatch process.
+- `olympus-xtask`: `cargo xtask` developer commands.
+
+The reserved names are `olympus-runner`, `olympus-telegram`, and `olympus-migrate`. Keep `lib.rs` to module declarations and re-exports, and each `main.rs` thin, calling `run()`. Domain modules must not import `sqlx` or `axum`. Keep one concern per module.
 
 ## Dependencies and lints
 

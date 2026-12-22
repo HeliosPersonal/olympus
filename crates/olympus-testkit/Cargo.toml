@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+olympus-blobstore = { path = "../olympus-blobstore" }
 olympus-domain = { path = "../olympus-domain" }
 olympus-app = { path = "../olympus-app" }
 olympus-postgres = { path = "../olympus-postgres", features = ["testing"] }
@@ -27,3 +28,7 @@ thiserror.workspace = true
 tokio.workspace = true
 url.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+olympus-platform = { path = "../olympus-platform" }
+tempfile = { workspace = true }
