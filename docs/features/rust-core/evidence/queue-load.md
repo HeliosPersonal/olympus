@@ -1,6 +1,6 @@
 # Queue load measurements (rust-core T11)
 
-Measured on 2026-12-22 on the product code of commit `31cf0d1`, macOS arm64, `postgres:18.6` in Docker on the same machine, `olympus-orchestrator` debug binaries and a fixture executor. No Kubernetes and no agent runtime: Job creation is an `attempt` row of an `agent`, `llm` or `operation` step.
+Measured on 2026-12-22 on commit `6e89dbb`, macOS arm64, `postgres:18.6` in Docker on the same machine, `olympus-orchestrator` debug binaries and a fixture executor. No Kubernetes and no agent runtime: Job creation is an `attempt` row of an `agent`, `llm` or `operation` step.
 
 ## Fixture
 
@@ -28,11 +28,12 @@ Ranges over three consecutive runs of the `concurrency` and `recovery` test file
 
 | Scenario | High water | Latency count | p50 | p95 | max | Connections | Drain ms | Restarts | Duplicate claims / receipts | Held runs |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Standard load (seven reports per run) | 6 | 120 | 288-369 | 1591-1623 | 1846-1902 | 12 | 4545-4710 | 0 | 0 / 0 | 0 |
-| Upgrade | 6 | 152-153 | 902-1180 | 2873-3467 | 6312-6626 | 12 | 7476-8376 | 1 | 0 / 0 | 0 |
-| Unsupported version | 0 | 0 | 0 | 0 | 0 | 7 | 143-152 (time to hold) | 2 | 0 / 0 | 5 |
+| Standard load (seven reports per run) | 6 | 120 | 288-327 | 1597-1625 | 1847-1905 | 12 | 4603-4670 | 0 | 0 / 0 | 0 |
+| Restart (one worker killed) | 6 | 122-125 | 290-480 | 2540-5692 | 5731-6909 | 11 | 7501-8802 | 1 | 0 / 0 | 0 |
+| Upgrade | 6 | 152-154 | 895-1144 | 3218-3838 | 6302-6698 | 12 | 7501-9002 | 1 | 0 / 0 | 0 |
+| Unsupported version | 0 | 0 | 0 | 0 | 0 | 7-8 | 135-184 (time to hold) | 2 | 0 / 0 | 5 |
 
-Not recorded: the restart scenario. `restart_recovers_without_duplicates` failed in all three runs at `crates/olympus-orchestrator/tests/recovery.rs:107`, which expects an error for a late commit while the port returns `Ok(CommitOutcome::Stale)`. It stops before its drain and duplicate checks and writes no report.
+All nine `concurrency` and eight `recovery` tests passed in each of the three runs. In the restart scenario the surviving worker reclaimed every abandoned claim within 5200 ms of its lease expiry, and a late commit of the killed worker was answered as stale.
 
 ## Limits
 
