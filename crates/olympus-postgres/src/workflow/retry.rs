@@ -1,7 +1,9 @@
 use super::reevaluate::{self, RunContext};
 use crate::storage::StorageError;
 
-pub use olympus_domain::workflow::retry::{RetryDecision, decide_retry};
+pub use olympus_domain::workflow::retry::{
+    RetryDecision, decide_retry, is_park_reason, park_reason, resumes_on_timer,
+};
 #[derive(Debug, thiserror::Error)]
 pub enum RetryError {
     #[error("run not found")]
@@ -30,7 +32,7 @@ pub async fn resume_parked_run(
         return Err(RetryError::RunNotFound);
     };
     if status != "blocked"
-        || !matches!(reason.as_deref(), Some("quota_exhausted" | "auth_expired"))
+        || !is_park_reason(reason.as_deref())
         || !matches!(actor, crate::domain::actor::Actor::Owner(_))
     {
         return Err(RetryError::NotParked);
