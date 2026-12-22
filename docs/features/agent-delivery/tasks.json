@@ -319,6 +319,7 @@
         "Cargo.lock",
         "tools/arch/rules.toml",
         "docs/rust-architecture.md",
+        ".github/workflows/rust.yml",
         "docs/features/agent-delivery/tasks/t5.md",
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
