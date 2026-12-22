@@ -5,8 +5,21 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, Duration, Utc};
+use uuid::Uuid;
 
-use crate::clock::Clock;
+use olympus_domain::clock::Clock;
+
+pub mod artifact_contract;
+pub mod azurite;
+
+mod ids {
+    pub use super::new_id;
+    pub use olympus_domain::ids::*;
+}
+
+pub fn new_id() -> Uuid {
+    Uuid::now_v7()
+}
 
 /// Environment variable that points integration tests at a disposable PostgreSQL.
 pub const DATABASE_URL_ENV: &str = "OLYMPUS_TEST_DATABASE_URL";
@@ -126,7 +139,7 @@ impl TestDb {
     // reason: test harness boundary until T10
     #[allow(clippy::disallowed_methods)]
     async fn create(version: Option<i64>) -> Self {
-        use crate::storage::{migrate, roles};
+        use olympus_postgres::storage::{migrate, roles};
         let base = require_database_url();
         let cluster = sqlx::PgPool::connect(&base)
             .await
@@ -197,7 +210,7 @@ impl TestDb {
         }
     }
     pub async fn apply_remaining(&self) {
-        crate::storage::migrate::run(&self.migrator)
+        olympus_postgres::storage::migrate::run(&self.migrator)
             .await
             .expect("apply remaining migrations");
     }
