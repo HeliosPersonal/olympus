@@ -63,7 +63,7 @@ impl WorkQueue for FakeQueue {
         _worker_id: &str,
         _cfg: &ClaimConfig,
     ) -> Result<Option<Claim>, ExecutionError> {
-        Ok(self.ready.lock().unwrap().pop_front())
+        Ok(self.ready.lock().expect("fake lock").pop_front())
     }
 
     async fn heartbeat(
@@ -109,7 +109,7 @@ impl FakeEngine {
 #[async_trait]
 impl StepEngine for FakeEngine {
     async fn begin_wait(&self, claim: &Claim) -> Result<(), ExecutionError> {
-        self.begun.lock().unwrap().push(claim.step_id);
+        self.begun.lock().expect("fake lock").push(claim.step_id);
         Ok(())
     }
 
