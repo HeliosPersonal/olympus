@@ -1,21 +1,31 @@
 use crate::{clock::Clock, ids::new_id};
-use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use super::transitions::StepRow;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
-#[serde(rename_all = "snake_case")]
+pub use olympus_domain::workflow::operations::OperationState;
+
+#[derive(sqlx::Type)]
 #[sqlx(type_name = "operation_state", rename_all = "snake_case")]
-pub enum OperationState {
+enum DbOperationState {
     Reserved,
     Dispatched,
     Confirmed,
     Uncertain,
     Failed,
 }
-
+impl From<DbOperationState> for OperationState {
+    fn from(value: DbOperationState) -> Self {
+        match value {
+            DbOperationState::Reserved => Self::Reserved,
+            DbOperationState::Dispatched => Self::Dispatched,
+            DbOperationState::Confirmed => Self::Confirmed,
+            DbOperationState::Uncertain => Self::Uncertain,
+            DbOperationState::Failed => Self::Failed,
+        }
+    }
+}
 #[derive(Debug, Clone)]
 pub struct OperationRow {
     pub id: Uuid,
@@ -50,7 +60,7 @@ pub async fn reserve(
         id: row.try_get("id")?,
         operation_key: row.try_get("operation_key")?,
         kind: row.try_get("kind")?,
-        state: row.try_get("state")?,
+        state: row.try_get::<DbOperationState, _>("state")?.into(),
         request: row.try_get("request")?,
         result: row.try_get("result")?,
     })
