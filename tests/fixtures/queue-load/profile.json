@@ -1,0 +1,1 @@
+{"runs":20,"cap":6,"workers":2,"slots":6,"worker_pool_max":5,"lease_ms":5000,"heartbeat_ms":1500,"executor_ms":300,"approval_after_ms":2000,"approved_runs":10,"drain_timeout_ms":120000}

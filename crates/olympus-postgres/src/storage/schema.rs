@@ -24,4 +24,6 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "project_grant",
     "session",
     "login_attempt",
+    "capacity",
+    "orchestrator_instance",
 ];

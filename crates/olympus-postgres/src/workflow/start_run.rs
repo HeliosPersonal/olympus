@@ -1,4 +1,7 @@
-use super::{graph::WorkflowGraph, semantics::CURRENT};
+use super::{
+    graph::WorkflowGraph,
+    semantics::{SemanticsPolicy, SemanticsVersion},
+};
 use crate::{
     clock::Clock,
     domain::status::{RunStatus, StepStatus},
@@ -39,7 +42,16 @@ pub async fn start_run(
     clock: &dyn Clock,
     cmd: StartRunCommand,
 ) -> Result<StartRunOutput, StartRunError> {
-    execute(pool, clock, cmd, None).await
+    start_run_with_policy(pool, clock, cmd, &SemanticsPolicy::release()).await
+}
+/// Starts a run pinned to `policy.current`.
+pub async fn start_run_with_policy(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    cmd: StartRunCommand,
+    policy: &SemanticsPolicy,
+) -> Result<StartRunOutput, StartRunError> {
+    execute(pool, clock, cmd, policy.current, None).await
 }
 #[cfg(any(test, feature = "testing"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +71,7 @@ pub async fn start_run_with_failpoint(
         pool,
         clock,
         cmd,
+        SemanticsPolicy::release().current,
         Some(match at {
             Failpoint::AfterRunInsert => InternalFailpoint::AfterRunInsert,
             Failpoint::AfterStepInsert => InternalFailpoint::AfterStepInsert,
@@ -71,6 +84,7 @@ async fn execute(
     pool: &PgPool,
     clock: &dyn Clock,
     c: StartRunCommand,
+    version: SemanticsVersion,
     fail: Option<InternalFailpoint>,
 ) -> Result<StartRunOutput, StartRunError> {
     let mut errors = Vec::new();
@@ -137,7 +151,7 @@ async fn execute(
         .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
     let now = clock.now();
     let id = RunId(new_id());
-    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',$12,$13,$13)").bind(id.as_uuid()).bind(c.project_id.as_uuid()).bind(c.task_id.as_uuid()).bind(revision).bind(task.try_get::<serde_json::Value,_>("snapshot")?).bind(wid.as_uuid()).bind(&c.source_revision).bind(serde_json::to_value(&c.role_policy).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.budget).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.route).expect("serializing a known JSON value succeeds")).bind(CURRENT.0).bind(c.actor.as_history_string()).bind(now).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',$12,$13,$13)").bind(id.as_uuid()).bind(c.project_id.as_uuid()).bind(c.task_id.as_uuid()).bind(revision).bind(task.try_get::<serde_json::Value,_>("snapshot")?).bind(wid.as_uuid()).bind(&c.source_revision).bind(serde_json::to_value(&c.role_policy).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.budget).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.route).expect("serializing a known JSON value succeeds")).bind(version.0).bind(c.actor.as_history_string()).bind(now).execute(&mut *tx).await?;
     if fail == Some(InternalFailpoint::AfterRunInsert) {
         return Err(StartRunError::Injected);
     }
@@ -165,7 +179,7 @@ async fn execute(
     if fail == Some(InternalFailpoint::AfterStepInsert) {
         return Err(StartRunError::Injected);
     }
-    let payload = serde_json::json!({"schema_version":1,"workflow_revision":wr,"source_revision":c.source_revision,"semantics_version":CURRENT.0,"step_ids":steps.iter().map(|s|s.id).collect::<Vec<_>>()});
+    let payload = serde_json::json!({"schema_version":1,"workflow_revision":wr,"source_revision":c.source_revision,"semantics_version":version.0,"step_ids":steps.iter().map(|s|s.id).collect::<Vec<_>>()});
     for (event, step, payload) in std::iter::once(("workflow.run.created", None, payload)).chain(
         steps
             .iter()
@@ -190,7 +204,7 @@ async fn execute(
             workflow_revision: wr,
             workflow_revision_id: wid,
             source_revision: c.source_revision,
-            semantics_version: CURRENT.0,
+            semantics_version: version.0,
             status: RunStatus::Running,
             created_at: now,
         },

@@ -562,27 +562,38 @@
         "AC-11"
       ],
       "files_hint": [
-        "crates/olympus-orchestrator/tests/concurrency.rs",
-        "tests/fixtures/queue-load/",
-        "migrations/",
-        "crates/olympus-app/src/capacity/",
-        "crates/olympus-postgres/src/capacity/",
         "crates/olympus-domain/src/storage/claims.rs",
+        "crates/olympus-domain/src/workflow/semantics.rs",
+        "crates/olympus-domain/tests/workflow_decisions.rs",
+        "crates/olympus-app/src/capacity/",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-postgres/src/capacity/",
+        "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-postgres/src/storage/claims.rs",
         "crates/olympus-postgres/src/storage/schema.rs",
-        "crates/olympus-postgres/tests/postgres_schema.rs",
-        "crates/olympus-domain/src/workflow/semantics.rs",
         "crates/olympus-postgres/src/workflow/start_run.rs",
-        "crates/olympus-app/src/lib.rs",
-        "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-postgres/tests/capacity.rs",
+        "crates/olympus-postgres/tests/held_runs.rs",
+        "crates/olympus-postgres/tests/abandoned_claims.rs",
+        "crates/olympus-postgres/tests/stranded/",
+        "crates/olympus-postgres/tests/postgres_schema.rs",
+        "migrations/",
         "crates/olympus-orchestrator/src/worker.rs",
+        "crates/olympus-orchestrator/src/executor.rs",
         "crates/olympus-orchestrator/src/scheduler.rs",
         "crates/olympus-orchestrator/src/lib.rs",
+        "crates/olympus-orchestrator/src/wiring.rs",
+        "crates/olympus-orchestrator/src/main.rs",
+        "crates/olympus-orchestrator/tests/concurrency.rs",
+        "crates/olympus-orchestrator/tests/recovery.rs",
+        "crates/olympus-orchestrator/tests/support/",
+        "crates/olympus-api/src/bin/olympus-admin/",
+        "crates/olympus-api/tests/admin_set_job_cap.rs",
+        "tests/fixtures/queue-load/",
         "docs/features/rust-core/evidence/queue-load.md",
-        "crates/olympus-orchestrator/src/main.rs"
+        "tools/arch/rules.toml"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t11.md",
       "dod": "Run the concurrency fixture on PostgreSQL with 20 active tasks, at least two workers, and a smaller shared Job cap. Repeat with the cap set to zero and with a rolling upgrade to a fixture build that raises the execution-semantics version. Capture observed high-water mark, queue latency, restarts, duplicate counts and pool usage. Record actual evidence and close after independent review.",
       "agents": [
@@ -607,7 +618,7 @@
         "ARCH-03",
         "ARCH-18"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T12",

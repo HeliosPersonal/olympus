@@ -1,4 +1,5 @@
 pub mod artifact_migration;
+mod capacity;
 mod execution;
 pub mod identity;
 mod members;
@@ -18,6 +19,7 @@ pub(crate) mod ids {
 }
 
 use async_trait::async_trait;
+pub use capacity::PgCapacity;
 use chrono::{DateTime, Utc};
 pub use execution::PgExecution;
 pub use identity::PgIdentity;

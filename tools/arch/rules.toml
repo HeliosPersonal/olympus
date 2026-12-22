@@ -96,6 +96,9 @@ lint = "clippy::disallowed_methods"
 [[source.src-lint-escape.permit]]
 path = "crates/olympus-api/src/main.rs"
 lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-api/src/bin/olympus-admin/main.rs"
+lint = "clippy::disallowed_methods"
 
 [[source.src-lint-escape.permit]]
 path = "crates/olympus-platform/src/clock.rs"

@@ -112,6 +112,12 @@ fn claim_config_boundaries() {
         ]
     );
     assert!(d.validate().is_ok());
+    assert_eq!(d.supported_semantics, vec![1]);
+    let none_supported = ClaimConfig {
+        supported_semantics: vec![],
+        ..ClaimConfig::default()
+    };
+    assert!(none_supported.validate().is_err());
     for (lease, heartbeat, batch, kinds, valid) in [
         (4_999, 1, 50, true, false),
         (5_000, 1, 50, true, true),
@@ -132,6 +138,7 @@ fn claim_config_boundaries() {
             heartbeat_ms: heartbeat,
             reclaim_batch: batch,
             kinds: if kinds { vec![NodeKind::Agent] } else { vec![] },
+            supported_semantics: vec![1],
         };
         if valid {
             assert!(cfg.validate().is_ok());
@@ -450,4 +457,68 @@ fn settlement_rework_limits() {
         settlement::mapped_step_status(NodeKind::Gate, &result, None).unwrap(),
         StepStatus::Rejected
     );
+}
+
+use olympus_domain::workflow::semantics::{
+    CURRENT, HoldAction, INSTANCE_LIVE_WINDOW_MS, SUPPORTED, SemanticsError, SemanticsPolicy,
+    SemanticsVersion, UNSUPPORTED_SEMANTICS_REASON, hold_action,
+};
+
+#[test]
+fn hold_action_table() {
+    assert_eq!(
+        UNSUPPORTED_SEMANTICS_REASON,
+        "unsupported_semantics_version"
+    );
+    assert_eq!(INSTANCE_LIVE_WINDOW_MS, 60_000);
+    let reason = Some(UNSUPPORTED_SEMANTICS_REASON);
+    let live = [2, 3];
+    let act =
+        |status, reason, version, claimed| hold_action(status, reason, version, &live, claimed);
+    assert!(matches!(
+        act(RunStatus::Running, None, 1, false),
+        Some(HoldAction::Hold)
+    ));
+    assert!(matches!(
+        hold_action(RunStatus::Running, None, 1, &[], false),
+        Some(HoldAction::Hold)
+    ));
+    assert!(act(RunStatus::Running, None, 1, true).is_none());
+    assert!(act(RunStatus::Running, None, 2, false).is_none());
+    assert!(matches!(
+        act(RunStatus::Blocked, reason, 3, false),
+        Some(HoldAction::Resume)
+    ));
+    assert!(act(RunStatus::Blocked, reason, 1, false).is_none());
+    assert!(act(RunStatus::Blocked, Some("attempt_ceiling"), 2, false).is_none());
+    assert!(act(RunStatus::Blocked, None, 2, false).is_none());
+    for status in [
+        RunStatus::Cancelling,
+        RunStatus::Cancelled,
+        RunStatus::Succeeded,
+        RunStatus::Failed,
+    ] {
+        assert!(act(status, None, 1, false).is_none(), "{status:?}");
+        assert!(act(status, reason, 2, false).is_none(), "{status:?}");
+    }
+}
+
+#[test]
+fn semantics_policy_validates() {
+    let release = SemanticsPolicy::release();
+    assert_eq!(release.current, CURRENT);
+    assert_eq!(release.supported, SUPPORTED.to_vec());
+    assert_eq!(release.validate(), Ok(()));
+    assert!(release.supports(1));
+    assert!(!release.supports(2));
+
+    let policy = |current, supported: &[i32]| SemanticsPolicy {
+        current: SemanticsVersion(current),
+        supported: supported.iter().copied().map(SemanticsVersion).collect(),
+    };
+    assert_eq!(policy(2, &[1, 2]).validate(), Ok(()));
+    assert!(policy(2, &[1, 2]).supports(1));
+    for invalid in [policy(3, &[1, 2]), policy(1, &[])] {
+        assert_eq!(invalid.validate(), Err(SemanticsError::CurrentNotSupported));
+    }
 }
