@@ -1,0 +1,1 @@
+INSERT INTO olympus.execution_history (id, project_id, run_id, step_id, attempt_id, event_name, schema_version, from_status, to_status, cause, actor, payload, occurred_at) VALUES ($1,$2,$3,$4,$5,'artifact.artifact.sealed',1,NULL,NULL,NULL,$6,$7,$8)

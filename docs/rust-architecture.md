@@ -83,7 +83,7 @@ These files are protected like CI workflows: only a card that names them may cha
 
 ## Reference slice
 
-The artifact upload and read path is the reference implementation of this layout once card T9 is done: use cases in `olympus-app`, the port in `olympus-app`, the adapter and SQL files in `olympus-postgres`, thin handlers in `olympus-api`. Copy its shape for new features.
+The artifact upload and read path is the reference implementation of this layout: use cases and ports in `crates/olympus-app/src/artifacts/`, PostgreSQL adapters in `crates/olympus-postgres/src/` with queries in `crates/olympus-postgres/queries/artifacts/`, the PVC store in `crates/olympus-blobstore/src/`, and HTTP handlers in `crates/olympus-api/src/artifacts/`. Copy its shape for new features.
 
 ## Checklist for a change
 

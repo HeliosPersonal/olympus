@@ -35,7 +35,8 @@ pub async fn list_records(pool: &PgPool) -> Result<Vec<ArtifactRecord>, Artifact
          FROM olympus.artifact ORDER BY created_at, id",
     )
     .fetch_all(pool)
-    .await?;
+    .await
+    .map_err(|error| ArtifactError::Database(olympus_app::artifacts::CatalogError::new(error)))?;
     rows.iter()
         .map(|row| {
             let storage_key: String = row.try_get("storage_key")?;
@@ -54,7 +55,7 @@ pub async fn list_records(pool: &PgPool) -> Result<Vec<ArtifactRecord>, Artifact
             })
         })
         .collect::<Result<Vec<_>, sqlx::Error>>()
-        .map_err(ArtifactError::from)
+        .map_err(|error| ArtifactError::Database(olympus_app::artifacts::CatalogError::new(error)))
 }
 
 #[derive(Debug)]
