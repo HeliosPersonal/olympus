@@ -324,7 +324,7 @@
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t5.md",
       "dod": "Run scoped_tools with same- and cross-project grants, unauthorized environments, expired and replayed requests, spoofed browser identity and redaction assertions. Assert denied operations make zero provider calls. Include a forged webhook signature, a missed webhook repaired by reconciliation, an installation token requested for another repository and a push outside `olympus/*`. Include a repository file that instructs the agent to edit a workflow and assert the change is flagged, and run the key rotation drill. Record actual evidence and close after independent review.",
       "agents": [

@@ -6,7 +6,7 @@
 | T2 | [Pin separate worktrees and role-owned revisions](t2.md) | `olympus` | `fixture-only` | done | [PR 114](https://github.com/HeliosPersonal/olympus/pull/114): pinned role worktrees, scope rules, bundle import; gate 807 passed, arch 0 |
 | T3 | [Validate one scoped task packet and result contract for the agent runtime](t3.md) | `olympus` | `fixture-only` | done | [PR 115](https://github.com/HeliosPersonal/olympus/pull/115): agent contract, Claude Code adapter, Job entrypoint and image; gate 864 passed, arch 0 |
 | T4 | [Render an isolated Kubernetes agent Job from a scoped grant](t4.md) | `olympus` | `fixture-only` | done | [PR 116](https://github.com/HeliosPersonal/olympus/pull/116): isolated Jobs, grants, accounts, reaper and input route; gate 905 passed, arch 0; live probes not exercised |
-| T5 | [Authorize named Git, PR and CI tools per role and project](t5.md) | `olympus` | `fixture-only` | todo | |
+| T5 | [Authorize named Git, PR and CI tools per role and project](t5.md) | `olympus` | `fixture-only` | in_progress | |
 | T6 | [Reconcile scoped branch, PR and CI operations after a lost response](t6.md) | `olympus` | `fixture-only` | todo | |
 | T7 | [Verify the exact Developer and QA commit pair](t7.md) | `olympus` | `fixture-only` | todo | |
 | T8 | [Return failed verification to the responsible role with retained evidence](t8.md) | `olympus` | `fixture-only` | todo | |
