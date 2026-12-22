@@ -123,13 +123,28 @@
       ],
       "files_hint": [
         "crates/olympus-domain/src/agent_contract/",
-        "crates/olympus-postgres/src/agent_contract/",
+        "crates/olympus-domain/src/profiles/",
         "crates/olympus-domain/src/redact/",
         "crates/olympus-domain/src/lib.rs",
-        "crates/olympus-postgres/src/lib.rs",
-        "crates/olympus-postgres/src/storage/schema.rs",
-        "crates/olympus-domain/tests/agent_contract.rs",
         "crates/olympus-domain/Cargo.toml",
+        "crates/olympus-domain/tests/agent_contract.rs",
+        "crates/olympus-domain/tests/redaction.rs",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-app/src/agent/",
+        "crates/olympus-app/src/profiles/",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-postgres/src/agent/",
+        "crates/olympus-postgres/src/profiles/",
+        "crates/olympus-postgres/src/storage/schema.rs",
+        "crates/olympus-postgres/tests/postgres_schema.rs",
+        "crates/olympus-integrations/Cargo.toml",
+        "crates/olympus-integrations/src/lib.rs",
+        "crates/olympus-integrations/src/git.rs",
+        "crates/olympus-integrations/src/agent/",
+        "crates/olympus-integrations/tests/claude_adapter.rs",
+        "crates/olympus-integrations/tests/agent_records.rs",
+        "crates/olympus-integrations/tests/job_workspace.rs",
+        "crates/olympus-integrations/tests/repo_reader.rs",
         "crates/olympus-runner/",
         "crates/olympus-xtask/tests/workspace_layout.rs",
         "tests/fixtures/agent-clients/",
@@ -137,7 +152,9 @@
         "migrations/",
         "Cargo.toml",
         "Cargo.lock",
-        "tools/arch/rules.toml"
+        ".dockerignore",
+        "tools/arch/rules.toml",
+        ".github/workflows/rust.yml"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t3.md",
@@ -167,7 +184,7 @@
         "ARCH-20",
         "ARCH-22"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T4",
