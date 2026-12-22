@@ -1,4 +1,4 @@
-use crate::{app::AppState, auth::config::AuthConfig};
+use crate::{app::AppState, auth::config::AuthConfig, error::error};
 use axum::{
     Json,
     extract::{Path, State},
@@ -13,13 +13,6 @@ use olympus_core::{
 use serde::Deserialize;
 use subtle::ConstantTimeEq;
 
-fn error(status: StatusCode, code: &str) -> Response {
-    (
-        status,
-        Json(serde_json::json!({"error":{"code":code,"message":code}})),
-    )
-        .into_response()
-}
 async fn owner(
     state: &AppState,
     config: Option<&AuthConfig>,

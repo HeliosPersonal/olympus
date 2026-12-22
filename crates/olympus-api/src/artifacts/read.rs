@@ -9,7 +9,8 @@ use olympus_app::artifacts::{ArtifactError, ListRunArtifacts, OpenArtifact};
 use olympus_core::ids::{ArtifactId, ProjectId, RunId};
 use serde_json::json;
 
-use super::{error, internal, percent_encode, view_json};
+use super::{internal, percent_encode, view_json};
+use crate::error::error;
 use crate::{app::AppState, auth::principal::Principal};
 
 pub async fn download(

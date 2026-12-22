@@ -1,10 +1,10 @@
+use crate::error::error;
 use axum::{
-    Json,
     body::{Body, to_bytes},
     extract::Request,
     http::StatusCode,
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 pub async fn body_limit(request: Request, next: Next) -> Response {
     let path = request.uri().path();
@@ -23,7 +23,14 @@ pub async fn body_limit(request: Request, next: Next) -> Response {
         return next.run(request).await;
     };
     let (parts, body) = request.into_parts();
-    match tokio::time::timeout(std::time::Duration::from_secs(10), to_bytes(body, limit)).await { Ok(Ok(bytes)) => next.run(Request::from_parts(parts, Body::from(bytes))).await, Ok(Err(_)) => (StatusCode::PAYLOAD_TOO_LARGE, Json(serde_json::json!({"error":{"code":"payload_too_large","message":"payload_too_large"}}))).into_response(), Err(_) => (StatusCode::REQUEST_TIMEOUT, Json(serde_json::json!({"error":{"code":"request_timeout","message":"request_timeout"}}))).into_response() }
+    match tokio::time::timeout(std::time::Duration::from_secs(10), to_bytes(body, limit)).await {
+        Ok(Ok(bytes)) => {
+            next.run(Request::from_parts(parts, Body::from(bytes)))
+                .await
+        }
+        Ok(Err(_)) => error(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
+        Err(_) => error(StatusCode::REQUEST_TIMEOUT, "request_timeout"),
+    }
 }
 
 struct Bucket {

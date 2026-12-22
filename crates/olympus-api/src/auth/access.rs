@@ -1,10 +1,12 @@
-use crate::auth::{config::AuthConfig, jwks};
+use crate::{
+    auth::{config::AuthConfig, jwks},
+    error::error,
+};
 use axum::{
-    Json,
     extract::{Request, State},
     http::StatusCode,
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 pub async fn verify(State(config): State<AuthConfig>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
@@ -27,7 +29,7 @@ pub async fn verify(State(config): State<AuthConfig>, request: Request, next: Ne
             .flat_map(|v| v.split(';'))
             .any(|part| part.trim().starts_with("olympus_session="));
         if bearer && cookie {
-            return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error":{"code":"ambiguous_credentials","message":"ambiguous_credentials"}}))).into_response();
+            return error(StatusCode::BAD_REQUEST, "ambiguous_credentials");
         }
     }
     let machine = crate::routes::request_class(&request) == crate::routes::RouteClass::Machine;
@@ -60,5 +62,5 @@ pub async fn verify(State(config): State<AuthConfig>, request: Request, next: Ne
             return next.run(request).await;
         }
     }
-    (StatusCode::UNAUTHORIZED,Json(serde_json::json!({"error":{"code":"access_token_required","message":"access_token_required"}}))).into_response()
+    error(StatusCode::UNAUTHORIZED, "access_token_required")
 }

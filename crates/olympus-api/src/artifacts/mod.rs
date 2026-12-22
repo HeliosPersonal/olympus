@@ -2,8 +2,7 @@
 
 use async_trait::async_trait;
 use axum::{
-    Json, Router,
-    http::StatusCode,
+    Router,
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -14,7 +13,7 @@ use olympus_app::artifacts::{
 use olympus_core::artifacts::key::StorageKey;
 use serde_json::json;
 
-use crate::app::AppState;
+use crate::{app::AppState, error::ApiError};
 
 mod read;
 mod upload;
@@ -63,13 +62,9 @@ impl ArtifactStore for UnconfiguredStore {
     }
 }
 
-pub(crate) fn error(status: StatusCode, code: &str) -> Response {
-    (status, Json(json!({"error":{"code":code,"message":code}}))).into_response()
-}
-
 pub(crate) fn internal(context: &str, err: &dyn std::fmt::Display) -> Response {
     tracing::error!(error = %err, "{context}");
-    error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error")
+    ApiError::internal().into_response()
 }
 
 pub(crate) fn view_json(view: &ArtifactView) -> serde_json::Value {

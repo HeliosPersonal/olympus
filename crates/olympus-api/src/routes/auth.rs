@@ -1,4 +1,4 @@
-use crate::app::AppState;
+use crate::{app::AppState, error::error};
 use axum::{
     Json,
     extract::State,
@@ -16,13 +16,6 @@ fn token(headers: &HeaderMap) -> Option<Vec<u8>> {
         .find(|(k, _)| *k == "olympus_session")?
         .1;
     Some(Sha256::digest(value.as_bytes()).to_vec())
-}
-fn error(status: StatusCode, code: &str) -> Response {
-    (
-        status,
-        Json(serde_json::json!({"error":{"code":code,"message":code}})),
-    )
-        .into_response()
 }
 pub async fn session(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some(hash) = token(&headers) else {
@@ -460,7 +453,7 @@ pub async fn callback(
     };
     (StatusCode::FOUND,[(axum::http::header::LOCATION,destination.to_owned()),(axum::http::header::SET_COOKIE,format!("olympus_session={cookie}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200"))]).into_response()
 }
-async fn reject_login(state: &AppState, reason: &str) -> Response {
+async fn reject_login(state: &AppState, reason: &'static str) -> Response {
     let audit = olympus_core::storage::audit::NewAudit {
         project_id: None,
         actor: olympus_core::domain::actor::Actor::System,

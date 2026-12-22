@@ -1,7 +1,7 @@
 use axum::Router;
 use olympus_core::clock::SharedClock;
 
-use crate::routes;
+use crate::{error::ApiError, routes};
 
 /// Shared state handed to every route. Later cards add fields here.
 #[derive(Clone)]
@@ -79,7 +79,9 @@ pub fn build_router_with_auth(state: AppState, config: crate::auth::config::Auth
             .and_then(|host| host.to_str().ok())
             .is_some_and(|host| config.allowed_hosts.iter().any(|allowed| allowed == host));
         if !allowed {
-            return (StatusCode::MISDIRECTED_REQUEST, axum::Json(serde_json::json!({"error":{"code":"misdirected_request","message":"Host is not allowed"}}))).into_response();
+            return ApiError::new(StatusCode::MISDIRECTED_REQUEST, "misdirected_request")
+                .message("Host is not allowed")
+                .into_response();
         }
         next.run(request).await
     }

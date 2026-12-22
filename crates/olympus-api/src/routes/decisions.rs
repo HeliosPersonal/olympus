@@ -1,6 +1,7 @@
 use crate::{
     app::AppState,
     auth::principal::{MemberRole, Principal},
+    error::{ApiError, error},
 };
 use axum::{
     Extension, Json,
@@ -24,13 +25,6 @@ pub struct Decision {
     decision: String,
     subject: serde_json::Value,
     comment: Option<String>,
-}
-fn error(status: StatusCode, code: &str) -> Response {
-    (
-        status,
-        Json(serde_json::json!({"error":{"code":code,"message":code}})),
-    )
-        .into_response()
 }
 pub async fn decide(
     State(state): State<AppState>,
@@ -79,7 +73,9 @@ pub async fn decide(
         && (human.auth_time < state.clock.now() - chrono::Duration::seconds(600)
             || human.auth_time > state.clock.now() + chrono::Duration::seconds(60))
     {
-        return (StatusCode::UNAUTHORIZED,Json(serde_json::json!({"error":{"code":"reauth_required","message":"reauth_required","reauth_url":"/api/v1/auth/login?reauth=1"}}))).into_response();
+        return ApiError::new(StatusCode::UNAUTHORIZED, "reauth_required")
+            .with("reauth_url", "/api/v1/auth/login?reauth=1")
+            .into_response();
     }
     let signal = NewSignal {
         project_id: project,
