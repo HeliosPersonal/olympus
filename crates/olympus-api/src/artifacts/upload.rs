@@ -5,16 +5,15 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use futures::StreamExt;
+use olympus_app::artifacts::{
+    ArtifactError, NewArtifact, UploadArtifact,
+    store::{ByteStream, PutLimits},
+};
 use olympus_core::{
-    artifacts::{
-        service::{self, ArtifactError, NewArtifact},
-        store::{ByteStream, PutLimits},
-    },
     domain::actor::Actor,
     ids::{AttemptId, ProjectId, RunId, StepId},
 };
 use serde_json::json;
-use sqlx::Row;
 
 use super::{error, internal, percent_decode, view_json};
 use crate::{
@@ -189,32 +188,16 @@ pub async fn upload(
             {
                 return rate_limited(retry);
             }
-            let row = sqlx::query(
-                "SELECT a.project_id, a.run_id, a.step_id, s.fencing_token, s.status::text AS status \
-                 FROM attempt a JOIN step s ON s.id = a.step_id AND s.project_id = a.project_id \
-                 WHERE a.id = $1",
-            )
-            .bind(attempt.as_uuid())
-            .fetch_optional(&state.pool)
-            .await;
-            let row = match row {
+            let row = match state.attempt_directory.find(attempt).await {
                 Ok(Some(row)) => row,
                 Ok(None) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
                 Err(err) => return internal("attempt lookup failed", &err),
             };
-            let columns = (
-                row.try_get::<uuid::Uuid, _>("project_id")
-                    .map(ProjectId::from_uuid),
-                row.try_get::<uuid::Uuid, _>("run_id").map(RunId::from_uuid),
-                row.try_get::<uuid::Uuid, _>("step_id")
-                    .map(StepId::from_uuid),
-                row.try_get::<i64, _>("fencing_token"),
-                row.try_get::<String, _>("status"),
-            );
-            let (Ok(row_project), Ok(row_run), Ok(row_step), Ok(row_fence), Ok(status)) = columns
-            else {
-                return error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error");
-            };
+            let row_project = row.project_id;
+            let row_run = row.run_id;
+            let row_step = row.step_id;
+            let row_fence = row.fencing_token;
+            let status = row.status;
             if row_project != project
                 || row_run != parsed.run
                 || parsed.step.is_some_and(|s| s != row_step)
@@ -256,14 +239,12 @@ pub async fn upload(
         max_bytes,
         expected_sha256: parsed.sha256,
     };
-    match service::upload(
-        &state.pool,
-        state.artifacts.as_ref(),
-        state.clock.as_ref(),
-        meta,
-        body,
-        limits,
+    match UploadArtifact::new(
+        state.artifact_catalog.clone(),
+        state.artifacts.clone(),
+        state.clock.clone(),
     )
+    .execute(meta, body, limits)
     .await
     {
         Ok(view) => (

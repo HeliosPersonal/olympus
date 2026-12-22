@@ -13,6 +13,9 @@ testing = ["dep:reqwest", "dep:hmac", "dep:base64", "dep:httpdate"]
 
 [dependencies]
 olympus-domain = { path = "../olympus-domain" }
+olympus-app = { path = "../olympus-app" }
+olympus-postgres = { path = "../olympus-postgres" }
+olympus-blobstore = { path = "../olympus-blobstore" }
 futures = { workspace = true }
 bytes = { workspace = true }
 async-trait = { workspace = true }

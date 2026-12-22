@@ -3,3 +3,5 @@ pub mod artifacts;
 pub mod auth;
 pub mod observe;
 pub mod routes;
+
+pub mod wiring;

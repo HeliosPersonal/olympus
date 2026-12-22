@@ -1466,7 +1466,10 @@ dependencies = [
  "ipnet",
  "jsonwebtoken",
  "nix",
+ "olympus-app",
+ "olympus-blobstore",
  "olympus-core",
+ "olympus-postgres",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry_sdk",
@@ -1488,6 +1491,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "olympus-app"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "chrono",
+ "futures",
+ "olympus-domain",
+ "thiserror",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "olympus-blobstore"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "olympus-app",
+ "olympus-domain",
+ "sha2 0.11.3",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
 name = "olympus-core"
 version = "0.1.0"
 dependencies = [
@@ -1499,8 +1530,11 @@ dependencies = [
  "hex",
  "hmac 0.13.0",
  "httpdate",
+ "olympus-app",
+ "olympus-blobstore",
  "olympus-core",
  "olympus-domain",
+ "olympus-postgres",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
@@ -1548,6 +1582,19 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "olympus-postgres"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "olympus-app",
+ "olympus-domain",
+ "serde_json",
+ "sqlx",
  "uuid",
 ]
 

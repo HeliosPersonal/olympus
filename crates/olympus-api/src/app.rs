@@ -8,13 +8,19 @@ use crate::routes;
 pub struct AppState {
     pub clock: SharedClock,
     pub pool: sqlx::PgPool,
-    pub artifacts: std::sync::Arc<dyn olympus_core::artifacts::store::ArtifactStore>,
+    pub artifacts: std::sync::Arc<dyn olympus_app::artifacts::store::ArtifactStore>,
     pub artifact_max_bytes: u64,
+    pub artifact_catalog: std::sync::Arc<dyn olympus_app::artifacts::ArtifactCatalog>,
+    pub attempt_directory: std::sync::Arc<dyn olympus_app::artifacts::AttemptDirectory>,
+    pub run_directory: std::sync::Arc<dyn olympus_app::artifacts::RunDirectory>,
 }
 
 impl AppState {
     pub fn new(pool: sqlx::PgPool, clock: SharedClock) -> Self {
         Self {
+            artifact_catalog: crate::wiring::artifact_catalog(&pool),
+            attempt_directory: crate::wiring::attempt_directory(&pool),
+            run_directory: crate::wiring::run_directory(&pool),
             pool,
             clock,
             artifacts: std::sync::Arc::new(crate::artifacts::UnconfiguredStore),
@@ -26,7 +32,7 @@ impl AppState {
     #[must_use]
     pub fn with_artifacts(
         mut self,
-        store: std::sync::Arc<dyn olympus_core::artifacts::store::ArtifactStore>,
+        store: std::sync::Arc<dyn olympus_app::artifacts::store::ArtifactStore>,
         max_bytes: u64,
     ) -> Self {
         self.artifacts = store;

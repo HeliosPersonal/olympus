@@ -5,10 +5,8 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use olympus_core::{
-    artifacts::service::{self, ArtifactError},
-    ids::{ArtifactId, ProjectId, RunId},
-};
+use olympus_app::artifacts::{ArtifactError, ListRunArtifacts, OpenArtifact};
+use olympus_core::ids::{ArtifactId, ProjectId, RunId};
 use serde_json::json;
 
 use super::{error, internal, percent_encode, view_json};
@@ -30,7 +28,10 @@ pub async fn download(
     if !principal.can_read_project(project) {
         return error(StatusCode::NOT_FOUND, "artifact_not_found");
     }
-    match service::open(&state.pool, state.artifacts.as_ref(), project, artifact).await {
+    match OpenArtifact::new(state.artifact_catalog.clone(), state.artifacts.clone())
+        .execute(project, artifact)
+        .await
+    {
         Ok((view, object)) => {
             let disposition = format!(
                 "attachment; filename*=UTF-8''{}",
@@ -74,18 +75,16 @@ pub async fn list(
     if !principal.can_read_project(project) {
         return error(StatusCode::NOT_FOUND, "run_not_found");
     }
-    let exists: Result<bool, _> =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM run WHERE id = $1 AND project_id = $2)")
-            .bind(run.as_uuid())
-            .bind(project.as_uuid())
-            .fetch_one(&state.pool)
-            .await;
+    let exists = state.run_directory.exists(project, run).await;
     match exists {
         Ok(true) => {}
         Ok(false) => return error(StatusCode::NOT_FOUND, "run_not_found"),
         Err(err) => return internal("run lookup failed", &err),
     }
-    match service::list_for_run(&state.pool, project, run).await {
+    match ListRunArtifacts::new(state.artifact_catalog.clone())
+        .execute(project, run)
+        .await
+    {
         Ok(views) => {
             let artifacts: Vec<_> = views.iter().map(view_json).collect();
             Json(json!({ "artifacts": artifacts })).into_response()

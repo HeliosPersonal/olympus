@@ -5,7 +5,8 @@ use olympus_api::{
     app::{AppState, build_router_with_auth},
     auth::config::AuthConfig,
 };
-use olympus_core::artifacts::{config::ArtifactSettings, pvc::PvcStore};
+use olympus_blobstore::PvcStore;
+use olympus_core::artifacts::config::ArtifactSettings;
 use olympus_core::clock::SystemClock;
 use olympus_core::config::ApiSettings;
 use olympus_core::{shutdown, telemetry};
