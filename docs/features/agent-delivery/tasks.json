@@ -23,6 +23,8 @@
         "crates/olympus-xtask/tests/workspace_layout.rs",
         "crates/olympus-xtask/tests/arch_source.rs",
         "tools/arch/rules.toml",
+        "docs/architecture-map.md",
+        "docs/rust-conventions.md",
         "tools/arch/baseline.toml",
         "docs/rust-architecture.md",
         "Cargo.toml",
