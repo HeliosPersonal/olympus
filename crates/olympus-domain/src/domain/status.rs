@@ -24,6 +24,8 @@ const RUN_TRANSITIONS: &[(RunStatus, RunStatus)] = &[
     (RunStatus::Blocked, RunStatus::Cancelling),
     (RunStatus::Blocked, RunStatus::Failed),
     (RunStatus::Cancelling, RunStatus::Cancelled),
+    // Only a rerun of a failed step reopens a run.
+    (RunStatus::Failed, RunStatus::Running),
 ];
 pub fn can_transition_run(from: RunStatus, to: RunStatus) -> bool {
     RUN_TRANSITIONS.contains(&(from, to))
