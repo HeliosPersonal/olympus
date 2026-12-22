@@ -11,6 +11,9 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "finding",
     "webhook_delivery",
     "task_revision",
+    "context_pack",
+    "analyst_brief",
+    "attempt_input_pin",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",
