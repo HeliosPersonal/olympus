@@ -1,5 +1,6 @@
 pub mod artifact_migration;
 pub mod storage;
+pub mod workflow;
 
 pub(crate) use olympus_domain::{clock, domain};
 pub(crate) mod ids {
