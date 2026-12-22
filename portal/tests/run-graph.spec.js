@@ -30,7 +30,10 @@ test.beforeEach(async ({ page }) => {
 // A fresh sign-in, then the hash route `hash` once `ready` is visible.
 async function signedIn(page, hash, ready) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // Wait for either the landing sign-in or the signed-in shell, and click only when the button is there.
+  const landing = page.getByRole("button", { name: "Sign in", exact: true });
+  await expect(landing.or(page.locator("aside"))).toBeVisible();
+  if (await landing.isVisible()) await landing.click();
   await expect(page.locator("aside")).toBeVisible();
   await page.evaluate((h) => {
     window.location.hash = h;
@@ -62,6 +65,7 @@ async function gotoGraph(page, project, run) {
     window.location.hash = h;
   }, `#poc/${project}/run/${run}`);
   await expect(graph(page)).toBeVisible();
+  await expect(tree(page)).toBeVisible();
 }
 
 const graph = (page) => page.getByRole("region", { name: "Run graph" });
@@ -87,6 +91,23 @@ async function startRun(page) {
 async function advance(runId, node, result) {
   await control("/advance", "POST", { run_id: runId, node_key: node, result });
 }
+
+// The node detail panel stays inside the page width and off the shell sidebar.
+const detailPlacement = (page) =>
+  page.evaluate(() => {
+    const rect = (el) => el.getBoundingClientRect();
+    const panel = rect(document.querySelector('aside[aria-label="Node detail"]'));
+    const nav = document.querySelector(".shell > aside");
+    const navShown = nav !== null && getComputedStyle(nav).display !== "none" && rect(nav).width > 0;
+    const nb = navShown ? rect(nav) : null;
+    const overlapsNav =
+      nb !== null &&
+      panel.left < nb.right &&
+      nb.left < panel.right &&
+      panel.top < nb.bottom &&
+      nb.top < panel.bottom;
+    return { withinWidth: panel.left >= 0 && panel.right <= window.innerWidth, overlapsNav };
+  });
 
 const SUCCEEDED_UP_TO_REVIEW = ["context", "analysis", "developer", "qa", "join_dev_qa", "oracle_review"];
 
@@ -175,7 +196,11 @@ test("graph_updates_without_reload", async ({ page }) => {
 test("graph_denied_state", async ({ page }) => {
   await setIdentity("observer-sub");
   // The denial belongs to the graph screen itself, not to the poc page around it.
-  await signedIn(page, `#poc/${seed.project_other}/run/${seed.run_other}`, graph(page));
+  await signedIn(
+    page,
+    `#poc/${seed.project_other}/run/${seed.run_other}`,
+    graph(page).getByText("Access denied", { exact: true }),
+  );
   await expect(graph(page).getByText("Access denied", { exact: true })).toBeVisible();
   await expect(graph(page).getByRole("treeitem")).toHaveCount(0);
 });
@@ -257,6 +282,11 @@ test("graph_fits_viewports", async ({ page }) => {
   const context = await treeitem(page, "context").boundingBox();
   const deploy = await treeitem(page, "deploy").boundingBox();
   expect(deploy.x).toBeGreaterThan(context.x);
+
+  await treeitem(page, "developer").focus();
+  await page.keyboard.press("Enter");
+  await expect(detail(page)).toBeVisible();
+  expect(await detailPlacement(page)).toEqual({ withinWidth: true, overlapsNav: false });
 });
 
 test("cost_shown_when_recorded", async ({ page }) => {
