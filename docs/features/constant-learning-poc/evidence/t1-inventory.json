@@ -268,7 +268,7 @@
   {
    "id": "Q6.5",
    "status": "verified",
-   "evidence": "`git grep` over `terraform/openobserve-config`, `grafana-dashboards` and `tests` at 70f0b34 (command log)"
+   "evidence": "infrastructure-helios@70f0b34:terraform/openobserve-config/dashboards.tf; `git ls-tree --name-only 70f0b34 terraform/openobserve-config/dashboards/` (command log)"
   },
   {
    "id": "Q6.6",
@@ -328,7 +328,7 @@
   {
    "id": "Q7.1",
    "status": "verified",
-   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:9"
+   "evidence": "constant-learning@1134177:k8s/base/deployment.yaml:9; overflow@efcd30a:.github/workflows/ci-cd.yml:528; overflow@efcd30a:k8s/scripts/cleanup-k8s-resources.sh:70"
   },
   {
    "id": "Q7.2",
@@ -383,7 +383,7 @@
   {
    "id": "Q8.2",
    "status": "verified",
-   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:178; constant-learning@1134177:tools/deployment/deploy.py:190"
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:178; constant-learning@1134177:tools/deployment/deploy.py:190; constant-learning@1134177:.github/workflows/ci-cd.yml:63"
   },
   {
    "id": "Q8.3",
@@ -438,12 +438,12 @@
   {
    "id": "Q8.13",
    "status": "verified",
-   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:15; overflow@efcd30a:.github/workflows/ci-cd.yml:412; overflow@efcd30a:.github/workflows/ci-cd.yml:479"
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:410; overflow@efcd30a:.github/workflows/ci-cd.yml:412; overflow@efcd30a:.github/workflows/ci-cd.yml:479"
   },
   {
    "id": "Q8.14",
    "status": "verified",
-   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:215; overflow@efcd30a:.github/workflows/ci-cd.yml:274; overflow@efcd30a:terraform/main.tf:49"
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:207; overflow@efcd30a:.github/workflows/ci-cd.yml:215; overflow@efcd30a:.github/workflows/ci-cd.yml:274; olympus@c8efdb3:docs/foundation/deployment-ownership.md:44"
   },
   {
    "id": "Q8.15",
@@ -459,6 +459,56 @@
    "id": "Q8.17",
    "status": "needs_authority",
    "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:246; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:235"
+  },
+  {
+   "id": "Q4.12",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:447"
+  },
+  {
+   "id": "Q4.13",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:456"
+  },
+  {
+   "id": "Q4.14",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:terraform/main.tf:174; overflow@efcd30a:terraform/main.tf:176"
+  },
+  {
+   "id": "Q4.15",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:k8s/base/searxng/kustomization.yaml:12"
+  },
+  {
+   "id": "Q4.16",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:210; constant-learning@1134177:docs/deployment.md:56"
+  },
+  {
+   "id": "Q4.17",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:k8s/base/searxng/service.yaml:2; overflow@efcd30a:k8s/overlays/production/ingress.yaml:17"
+  },
+  {
+   "id": "Q7.11",
+   "status": "needs_authority",
+   "evidence": "constant-learning@1134177:tools/deployment/deploy.py:193"
+  },
+  {
+   "id": "Q8.18",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:279; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:225; olympus@c8efdb3:docs/foundation/topology-reconciliation.md:235"
+  },
+  {
+   "id": "Q8.19",
+   "status": "verified",
+   "evidence": "overflow@efcd30a:.github/workflows/ci-cd.yml:528; overflow@efcd30a:k8s/scripts/cleanup-k8s-resources.sh:70"
+  },
+  {
+   "id": "Q8.20",
+   "status": "needs_authority",
+   "evidence": "olympus@c8efdb3:docs/foundation/topology-reconciliation.md:230; overflow@efcd30a:.github/workflows/ci-cd.yml:469; constant-learning@1134177:ConstantLearning/HostedServices/DatabaseInitializationService.cs:27"
   }
  ]
 }
