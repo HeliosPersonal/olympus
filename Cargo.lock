@@ -1469,6 +1469,7 @@ dependencies = [
  "olympus-app",
  "olympus-blobstore",
  "olympus-core",
+ "olympus-domain",
  "olympus-postgres",
  "opentelemetry",
  "opentelemetry-http",

@@ -5,11 +5,8 @@ use olympus_core::{
 };
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MemberRole {
-    Owner,
-    Observer,
-}
+pub use olympus_domain::domain::member::MemberRole;
+
 #[derive(Debug, Clone)]
 pub struct HumanPrincipal {
     pub member_id: MemberId,
