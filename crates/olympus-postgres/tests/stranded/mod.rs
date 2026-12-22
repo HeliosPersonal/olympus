@@ -3,7 +3,7 @@
 // reason: test code may read the wall clock; each test binary uses its own part of the fixture
 #![allow(clippy::disallowed_methods, dead_code)]
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use chrono::{DateTime, Duration, Utc};
 use olympus_app::{
@@ -23,6 +23,7 @@ use olympus_domain::{
 use olympus_postgres::{
     PgCapacity, PgExecution,
     workflow::{
+        retry::resume_parked_run,
         revisions::publish_revision,
         signals::{NewSignal, SignalKind, record_signal},
         start_run::{RequestKey, StartRunCommand, start_run_with_policy},
@@ -49,6 +50,15 @@ pub fn owner() -> Actor {
 impl World {
     /// One running run of a graph with `nodes` joined by `edges`.
     pub async fn start(nodes: &[Node], edges: &[(&str, &str)]) -> Self {
+        Self::start_with_rework(nodes, edges, &[]).await
+    }
+
+    /// Like [`World::start`], with rework edges `(gate, target, max_iterations)`.
+    pub async fn start_with_rework(
+        nodes: &[Node],
+        edges: &[(&str, &str)],
+        rework: &[(&str, &str, u32)],
+    ) -> Self {
         let db = TestDb::fresh().await;
         let now = DateTime::from_timestamp_micros(Utc::now().timestamp_micros())
             .expect("current time fits PostgreSQL precision");
@@ -62,6 +72,9 @@ impl World {
         let edges: Vec<Value> = edges
             .iter()
             .map(|(from, to)| json!({"from":from,"to":to,"kind":"next","max_iterations":null}))
+            .chain(rework.iter().map(
+                |(from, to, max)| json!({"from":from,"to":to,"kind":"rework","max_iterations":max}),
+            ))
             .collect();
         let graph: WorkflowGraph =
             serde_json::from_value(json!({"schema_version":1,"nodes":nodes,"edges":edges}))
@@ -131,6 +144,22 @@ impl World {
             .expect("commit");
     }
 
+    /// Claims everything that is ready, keyed by node.
+    pub async fn claim_all(&self) -> HashMap<String, Claim> {
+        let mut claims = HashMap::new();
+        while let Some(claim) = self.claim().await {
+            claims.insert(claim.node_key.clone(), claim);
+        }
+        claims
+    }
+
+    /// Resumes a parked run as its owner does.
+    pub async fn resume(&self) {
+        resume_parked_run(&self.db.app, self.clock.as_ref(), self.run, &owner())
+            .await
+            .expect("resume the parked run");
+    }
+
     /// Claims and finishes everything that is ready.
     pub async fn work(&self) {
         while let Some(claim) = self.claim().await {
@@ -145,7 +174,12 @@ impl World {
                             .await
                             .expect("reserve");
                     }
-                    self.commit(&claim, StepResult::Succeeded).await;
+                    let result = if kind == NodeKind::Gate {
+                        StepResult::GatePassed
+                    } else {
+                        StepResult::Succeeded
+                    };
+                    self.commit(&claim, result).await;
                 }
             }
         }
@@ -191,7 +225,7 @@ impl World {
     }
 
     pub async fn step_state(&self, node: &str) -> String {
-        sqlx::query_scalar("SELECT status::text FROM olympus.step WHERE run_id=$1 AND node_key=$2")
+        sqlx::query_scalar("SELECT status::text FROM olympus.step WHERE run_id=$1 AND node_key=$2 ORDER BY iteration DESC LIMIT 1")
             .bind(self.run.0)
             .bind(node)
             .fetch_one(&self.db.admin)

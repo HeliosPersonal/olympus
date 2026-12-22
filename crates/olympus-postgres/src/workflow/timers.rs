@@ -1,5 +1,6 @@
 use super::{
     receipts::{FailureClass, StepResult},
+    reevaluate::{self, RunContext},
     transitions::{Settlement, StepRow, settle_and_unblock},
 };
 use crate::{
@@ -80,7 +81,7 @@ where
         let run_id: RunId = RunId::from_uuid(candidate.try_get::<uuid::Uuid, _>("run_id")?);
         let step_id: StepId = StepId::from_uuid(candidate.try_get::<uuid::Uuid, _>("step_id")?);
         let mut tx = pool.begin().await?;
-        let run = sqlx::query("SELECT status::text AS status,status_reason FROM olympus.run WHERE id=$1 FOR UPDATE SKIP LOCKED")
+        let run = sqlx::query("SELECT status::text AS status,status_reason,project_id FROM olympus.run WHERE id=$1 FOR UPDATE SKIP LOCKED")
             .bind(run_id.as_uuid()).fetch_optional(&mut *tx).await?;
         let Some(run) = run else { continue };
         let step = sqlx::query("SELECT id,project_id,run_id,node_key,node_kind::text AS node_kind,iteration,status::text AS status,fencing_token,attempt_count,max_attempts,available_at FROM olympus.step WHERE id=$1 FOR UPDATE SKIP LOCKED")
@@ -102,6 +103,17 @@ where
                 {
                     sqlx::query("UPDATE olympus.run SET status='running',status_reason=NULL,updated_at=$2 WHERE id=$1").bind(run_id.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
                     sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) SELECT $1,project_id,id,'workflow.run.resumed',1,'blocked','running','system','{}',$2 FROM olympus.run WHERE id=$3").bind(new_id()).bind(clock.now()).bind(run_id.as_uuid()).execute(&mut *tx).await?;
+                    let resumed = RunContext {
+                        project_id: crate::ids::ProjectId::from_uuid(
+                            run.try_get::<uuid::Uuid, _>("project_id")?,
+                        ),
+                        run_id,
+                        actor: &Actor::System,
+                        now: clock.now(),
+                    };
+                    reevaluate::settle(&mut tx, &resumed)
+                        .await
+                        .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
                 }
                 TimerOutcome::Resumed
             }
