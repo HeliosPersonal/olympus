@@ -5,8 +5,9 @@ mod stranded;
 use chrono::Duration;
 use olympus_app::execution::{Claim, Housekeeping, StepEngine};
 use olympus_domain::workflow::{failure::FailureClass, step_result::StepResult};
+use olympus_postgres::workflow::cancel::cancel_run;
 use serde_json::json;
-use stranded::{Node, World};
+use stranded::{Node, World, owner};
 
 fn succeeded() -> (String, Option<String>) {
     ("succeeded".into(), None)
@@ -178,4 +179,118 @@ async fn second_gate_failure_on_a_parked_run_counts_the_first_rework() {
 
     world.resume().await;
     assert_eq!(world.run_state().await, blocked("rework_limit_reached"));
+}
+
+fn failed_with(class: FailureClass) -> StepResult {
+    StepResult::Failed {
+        class,
+        message: "failed".into(),
+    }
+}
+
+/// `first` and `second` side by side; `first` has failed with `class` and parked the run.
+async fn parked_beside_a_claimed_agent(class: FailureClass) -> (World, Claim) {
+    let nodes = [agent("first"), agent("second")];
+    let world = World::start(&nodes, &[]).await;
+    let mut claims = world.claim_all().await;
+    world.commit(&claims["first"], failed_with(class)).await;
+    let second = claims.remove("second").expect("claim the second agent");
+    (world, second)
+}
+
+#[tokio::test]
+async fn quota_failure_on_a_parked_run_parks_the_step() {
+    let (world, second) = parked_beside_a_claimed_agent(FailureClass::QuotaExhausted).await;
+    world
+        .commit(&second, failed_with(FailureClass::QuotaExhausted))
+        .await;
+    assert_eq!(world.step_state("second").await, "blocked");
+    assert_eq!(world.run_state().await, blocked("quota_exhausted"));
+
+    world.resume().await;
+    world.work().await;
+    assert_eq!(world.run_state().await, succeeded());
+}
+
+#[tokio::test]
+async fn retry_timers_drain_two_steps_parked_on_a_quota() {
+    let (world, second) = parked_beside_a_claimed_agent(FailureClass::QuotaExhausted).await;
+    world.clock.advance(Duration::seconds(1));
+    world
+        .commit(&second, failed_with(FailureClass::QuotaExhausted))
+        .await;
+
+    world.clock.advance(Duration::seconds(899));
+    assert_eq!(world.engine.fire_due_timers(10).await.expect("fire"), 1);
+    world.work().await;
+    assert_eq!(world.step_state("second").await, "blocked");
+
+    world.clock.advance(Duration::seconds(1));
+    assert_eq!(world.engine.fire_due_timers(10).await.expect("fire"), 1);
+    world.work().await;
+    assert_eq!(world.run_state().await, succeeded());
+}
+
+#[tokio::test]
+async fn transient_failure_on_a_parked_run_is_retried() {
+    let (world, second) = parked_beside_a_claimed_agent(FailureClass::QuotaExhausted).await;
+    world
+        .commit(&second, failed_with(FailureClass::Transient))
+        .await;
+    assert_eq!(world.step_state("second").await, "ready");
+    assert_eq!(world.run_state().await, blocked("quota_exhausted"));
+
+    world.resume().await;
+    world.clock.advance(Duration::seconds(5));
+    world.work().await;
+    assert_eq!(world.run_state().await, succeeded());
+}
+
+/// An expired login needs the owner, so a quota retry timer must leave the run parked.
+async fn drains_only_after_the_owner_resumes(world: World) {
+    assert_eq!(world.run_state().await, blocked("auth_expired"));
+    world.clock.advance(Duration::seconds(901));
+    world.engine.fire_due_timers(10).await.expect("fire");
+    assert_eq!(world.run_state().await, blocked("auth_expired"));
+
+    world.resume().await;
+    world.work().await;
+    assert_eq!(world.run_state().await, succeeded());
+}
+
+#[tokio::test]
+async fn expired_login_on_a_quota_parked_run_waits_for_the_owner() {
+    let (world, second) = parked_beside_a_claimed_agent(FailureClass::QuotaExhausted).await;
+    world
+        .commit(&second, failed_with(FailureClass::AuthExpired))
+        .await;
+    drains_only_after_the_owner_resumes(world).await;
+}
+
+#[tokio::test]
+async fn quota_failure_on_an_expired_login_keeps_waiting_for_the_owner() {
+    let (world, second) = parked_beside_a_claimed_agent(FailureClass::AuthExpired).await;
+    world
+        .commit(&second, failed_with(FailureClass::QuotaExhausted))
+        .await;
+    drains_only_after_the_owner_resumes(world).await;
+}
+
+#[tokio::test]
+async fn failure_on_a_cancelling_run_is_not_retried() {
+    let (world, second) = parked_beside_a_claimed_agent(FailureClass::QuotaExhausted).await;
+    cancel_run(
+        &world.db.app,
+        world.clock.as_ref(),
+        world.run,
+        &owner(),
+        "stop",
+    )
+    .await
+    .expect("cancel");
+    world
+        .commit(&second, failed_with(FailureClass::QuotaExhausted))
+        .await;
+    assert_eq!(world.step_state("second").await, "failed");
+    assert_eq!(world.run_state().await.0, "cancelled");
 }
