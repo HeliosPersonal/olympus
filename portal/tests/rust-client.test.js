@@ -63,14 +63,20 @@ test("client_exposes_only_slice_methods", async () => {
   const api = client.createClient({ fetchImpl: async () => jsonResponse(200, {}) });
   assert.deepEqual(Object.keys(api).sort(), [
     "artifactUrl",
+    "cancelRun",
+    "createTask",
+    "editTask",
     "getRun",
     "getTask",
     "listArtifacts",
     "listAttempts",
     "listProjects",
     "listTasks",
+    "queueTask",
+    "rerunFromStep",
     "session",
     "startRun",
+    "startTask",
   ]);
   const check = npm("run", "typecheck");
   assert.equal(check.status, 0, `npm run typecheck failed:\n${check.stdout}\n${check.stderr}`);
