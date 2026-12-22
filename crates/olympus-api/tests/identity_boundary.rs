@@ -2284,7 +2284,7 @@ async fn machine_routes_rate_limit_unauthenticated_sources_independently() {
 
 fn production_webhook_fixture_config(
     proxy_cidrs: Option<&str>,
-) -> Result<olympus_api::auth::config::AuthConfig, String> {
+) -> Result<olympus_api::auth::config::AuthConfig, olympus_api::auth::config::AuthConfigError> {
     olympus_api::auth::config::AuthConfig::from_lookup(|key| match key {
         "OLYMPUS_ENV" => Some("production".into()),
         "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION" => {

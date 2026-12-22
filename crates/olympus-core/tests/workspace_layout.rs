@@ -46,7 +46,7 @@ fn string_array(value: &Value) -> Vec<String> {
         .collect()
 }
 
-const MEMBERS: [&str; 9] = [
+const MEMBERS: [&str; 10] = [
     "crates/olympus-app",
     "crates/olympus-postgres",
     "crates/olympus-testkit",
@@ -56,6 +56,7 @@ const MEMBERS: [&str; 9] = [
     "crates/olympus-api",
     "crates/olympus-orchestrator",
     "crates/olympus-xtask",
+    "crates/olympus-platform",
 ];
 
 const RESERVED: [&str; 3] = ["olympus-runner", "olympus-telegram", "olympus-migrate"];
@@ -294,5 +295,71 @@ fn reserved_crates_declared() {
             !repo_root().join("crates").join(name).exists(),
             "reserved crate {name} must not exist under crates/ yet"
         );
+    }
+}
+
+/// Returns the first line that is neither blank, a comment, nor part of a `pub use` item.
+fn first_non_facade_line(text: &str) -> Option<&str> {
+    let mut in_use = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if in_use {
+            in_use = !trimmed.ends_with(';');
+            continue;
+        }
+        if trimmed.is_empty() || trimmed.starts_with("//") {
+            continue;
+        }
+        if trimmed.starts_with("pub use ") {
+            in_use = !trimmed.ends_with(';');
+            continue;
+        }
+        return Some(line);
+    }
+    None
+}
+
+/// Collects the Rust sources at `path`: the file itself, or every `.rs` file below a directory.
+fn rust_sources(path: &Path) -> Vec<PathBuf> {
+    if path.is_file() {
+        return vec![path.to_path_buf()];
+    }
+    if !path.is_dir() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(path).expect("source directory must be readable") {
+        let entry_path = entry.expect("directory entry must be readable").path();
+        if entry_path.is_dir() {
+            found.extend(rust_sources(&entry_path));
+        } else if entry_path.extension().is_some_and(|ext| ext == "rs") {
+            found.push(entry_path);
+        }
+    }
+    found
+}
+
+#[test]
+fn platform_owns_process_plumbing() {
+    let platform = repo_root().join("crates/olympus-platform/src");
+    for file in ["clock.rs", "config.rs", "shutdown.rs", "telemetry/mod.rs"] {
+        assert!(
+            platform.join(file).is_file(),
+            "olympus-platform must own {file}"
+        );
+    }
+
+    let core = repo_root().join("crates/olympus-core/src");
+    for old in ["clock.rs", "config.rs", "shutdown.rs", "telemetry"] {
+        for source in rust_sources(&core.join(old)) {
+            let text = std::fs::read_to_string(&source)
+                .unwrap_or_else(|e| panic!("cannot read {}: {e}", source.display()));
+            if let Some(line) = first_non_facade_line(&text) {
+                panic!(
+                    "{} must hold only `pub use` re-exports and comments after the move, found: {line:?}",
+                    source.display()
+                );
+            }
+        }
     }
 }
