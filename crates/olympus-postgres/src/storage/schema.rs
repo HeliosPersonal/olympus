@@ -20,6 +20,7 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "attempt_pin",
     "attempt_client_record",
     "capability_catalogue",
+    "egress_allowlist_revision",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",
@@ -36,4 +37,7 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "login_attempt",
     "capacity",
     "orchestrator_instance",
+    "provider_account",
+    "execution_grant",
+    "agent_job",
 ];

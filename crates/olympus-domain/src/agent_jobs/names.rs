@@ -30,3 +30,13 @@ pub fn active_deadline_seconds(max_wall_ms: u64) -> i64 {
 pub fn token_expiry(now: DateTime<Utc>, active_deadline_seconds: i64) -> DateTime<Utc> {
     now + Duration::seconds(active_deadline_seconds) + Duration::seconds(TOKEN_MARGIN_SECONDS)
 }
+
+/// A DNS label: `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`.
+pub fn is_namespace(name: &str) -> bool {
+    (1..=63).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+}
