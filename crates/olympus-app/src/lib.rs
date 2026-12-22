@@ -5,4 +5,5 @@ pub mod identity;
 pub mod members;
 pub mod reads;
 pub mod runs;
+pub mod tasks;
 pub mod webhooks;

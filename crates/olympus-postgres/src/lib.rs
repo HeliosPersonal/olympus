@@ -6,6 +6,7 @@ mod members;
 mod reads;
 mod runs;
 pub mod storage;
+mod tasks;
 mod webhooks;
 pub mod workflow;
 
@@ -36,6 +37,7 @@ pub use reads::PgPortalReads;
 pub use runs::PgRunCommands;
 pub use sqlx::PgPool;
 use sqlx::{Row, postgres::PgRow};
+pub use tasks::PgTaskBoard;
 pub use webhooks::PgWebhookLedger;
 
 fn encode_hex(bytes: impl AsRef<[u8]>) -> String {
