@@ -161,7 +161,7 @@
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t3.md",
       "dod": "Run replay fixtures for syntactically valid and malformed client output. Check the adapter against the immutable task and acceptance rubric. Include recorded event streams for expired authentication and exhausted quota. Assert the pinned profile revision and `AGENTS.md` SHA, a schema-invalid `llm` reply and one span per parsed turn. Record provider access as separately gated if real clients cannot be calibrated. Plant a sentinel secret in repository files and tool output and assert it is absent from the stored transcript, spans, pull request body and outbox. Record actual evidence and close after independent review.",
       "agents": [
