@@ -1,0 +1,19 @@
+{
+  "action": "synchronize",
+  "pull_request": {
+    "number": 7,
+    "state": "open",
+    "merged": false,
+    "head": {
+      "ref": "olympus/fixture-1-00000000-developer",
+      "sha": "dddddddddddddddddddddddddddddddddddddddd"
+    },
+    "base": {
+      "ref": "main"
+    },
+    "updated_at": "2026-12-14T08:00:00Z"
+  },
+  "repository": {
+    "full_name": "Acme/Widgets"
+  }
+}

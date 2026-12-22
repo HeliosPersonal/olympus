@@ -42,7 +42,7 @@ dev_external = ["opentelemetry", "opentelemetry_sdk", "tokio", "tracing-opentele
 
 [crate.olympus-testkit]
 workspace = ["olympus-domain", "olympus-app", "olympus-postgres", "olympus-blobstore"]
-external = ["async-trait", "base64", "bytes", "chrono", "futures", "hex", "hmac", "httpdate", "reqwest", "sha2", "sqlx", "thiserror", "tokio", "url", "uuid"]
+external = ["async-trait", "axum", "base64", "bytes", "chrono", "futures", "hex", "hmac", "httpdate", "jsonwebtoken", "reqwest", "serde_json", "sha2", "sqlx", "thiserror", "tokio", "url", "uuid"]
 dev_workspace = ["olympus-platform"]
 dev_external = ["tempfile"]
 
@@ -73,7 +73,7 @@ dev_external = ["tempfile"]
 [source.src-no-sqlx]
 allowed_crates = ["olympus-postgres", "olympus-testkit"]
 [source.src-no-axum-outside-api]
-allowed_crates = ["olympus-api"]
+allowed_crates = ["olympus-api", "olympus-testkit"]
 [source.src-wall-clock]
 allowed_crates = ["olympus-platform", "olympus-testkit"]
 [source.src-env-read]

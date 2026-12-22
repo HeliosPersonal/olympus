@@ -1,0 +1,11 @@
+{
+  "action": "completed",
+  "check_suite": {
+    "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "status": "completed",
+    "conclusion": "success"
+  },
+  "repository": {
+    "full_name": "Acme/Widgets"
+  }
+}

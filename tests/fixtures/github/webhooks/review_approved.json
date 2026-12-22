@@ -1,0 +1,25 @@
+{
+  "action": "submitted",
+  "review": {
+    "state": "approved",
+    "user": {
+      "login": "reviewer-one"
+    }
+  },
+  "pull_request": {
+    "number": 7,
+    "state": "open",
+    "merged": false,
+    "head": {
+      "ref": "olympus/fixture-1-00000000-developer",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "base": {
+      "ref": "main"
+    },
+    "updated_at": "2026-12-14T09:30:00Z"
+  },
+  "repository": {
+    "full_name": "Acme/Widgets"
+  }
+}
