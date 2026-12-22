@@ -803,11 +803,14 @@ async fn brief_revisions_are_distinct() {
     assert_eq!(digests.len(), 3, "each revision has its own checksum");
 }
 
+/// A brief fixture name with the predicate that its rejection must satisfy.
+type BriefCase = (&'static str, fn(&BriefError) -> bool);
+
 #[tokio::test]
 async fn brief_rejections() {
     let w = World::start().await;
     let pack = w.accept_pack().await;
-    let cases: [(&str, fn(&BriefError) -> bool); 7] = [
+    let cases: [BriefCase; 7] = [
         ("brief_no_criteria.json", |e: &BriefError| {
             matches!(e, BriefError::NoCriteria)
         }),
@@ -834,7 +837,7 @@ async fn brief_rejections() {
         let errors = w
             .reject_brief(None, "initial", brief_doc(w.fixture(name, Some(pack.id))))
             .await;
-        assert!(errors.iter().any(|e| expected(e)), "{name} is rejected");
+        assert!(errors.iter().any(expected), "{name} is rejected");
         assert_eq!(
             w.count("SELECT count(*) FROM olympus.analyst_brief WHERE run_id = $1")
                 .await,
@@ -885,9 +888,10 @@ async fn developer_and_qa_pin_same_revision() {
     let qa = w.claim("qa-worker").await;
     let pins = w.pins();
 
+    let revision = source();
     let (developer_pin, qa_pin) = tokio::join!(
-        pins.pin_attempt_inputs(&developer, Role::Developer, &source()),
-        pins.pin_attempt_inputs(&qa, Role::Qa, &source()),
+        pins.pin_attempt_inputs(&developer, Role::Developer, &revision),
+        pins.pin_attempt_inputs(&qa, Role::Qa, &revision),
     );
     let developer_pin = accepted(developer_pin, "the developer pins its inputs");
     let qa_pin = accepted(qa_pin, "the QA attempt pins its inputs");
