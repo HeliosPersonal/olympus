@@ -46,7 +46,7 @@ fn string_array(value: &Value) -> Vec<String> {
         .collect()
 }
 
-const MEMBERS: [&str; 10] = [
+const MEMBERS: [&str; 11] = [
     "crates/olympus-app",
     "crates/olympus-postgres",
     "crates/olympus-testkit",
@@ -57,9 +57,10 @@ const MEMBERS: [&str; 10] = [
     "crates/olympus-orchestrator",
     "crates/olympus-xtask",
     "crates/olympus-platform",
+    "crates/olympus-runner",
 ];
 
-const RESERVED: [&str; 3] = ["olympus-runner", "olympus-telegram", "olympus-migrate"];
+const RESERVED: [&str; 2] = ["olympus-telegram", "olympus-migrate"];
 
 #[test]
 fn workspace_builds_both_binaries() {
@@ -92,7 +93,7 @@ fn workspace_layout_matches_contract() {
     let members = string_array(at(&root, &["workspace", "members"]).expect("members"));
     assert_eq!(
         members, MEMBERS,
-        "workspace members must be exactly the ten crates"
+        "workspace members must be exactly the eleven crates"
     );
 
     assert_eq!(str_at(&root, &["workspace", "package", "edition"]), "2024");

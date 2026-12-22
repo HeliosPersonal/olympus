@@ -13,8 +13,21 @@ olympus-app = { path = "../olympus-app" }
 olympus-domain = { path = "../olympus-domain" }
 async-trait.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
+chrono.workspace = true
+nix.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
+chrono.workspace = true
+futures.workspace = true
+olympus-blobstore = { path = "../olympus-blobstore" }
+opentelemetry.workspace = true
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+serde_json.workspace = true
+tracing-opentelemetry.workspace = true
+tracing-subscriber.workspace = true
 olympus-postgres = { path = "../olympus-postgres" }
 olympus-testkit = { path = "../olympus-testkit" }
 sqlx.workspace = true

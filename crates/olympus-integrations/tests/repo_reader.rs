@@ -11,7 +11,10 @@ use std::{
     process::Command,
 };
 
-use olympus_app::workflow::repo::RepoReader;
+use olympus_app::{
+    agent::ports::InstructionSource,
+    workflow::repo::{RepoError, RepoReader},
+};
 use olympus_domain::workflow::context_pack::PathFact;
 use olympus_integrations::git::GitRepoReader;
 use olympus_testkit::{
@@ -394,4 +397,73 @@ async fn blob_over_cap_is_not_a_file() {
         matches!(fact, Ok(PathFact::NotAFile)),
         "a blob over 8 MiB is reported as not a readable file, so the pack is rejected and no error is raised"
     );
+}
+
+/// Commits everything in `root` with a fixture identity and returns the commit id.
+fn commit_all(git_dir: &Path, root: &Path) -> String {
+    let tree = root.to_str().expect("utf-8 work tree");
+    git(git_dir, &["--work-tree", tree, "add", "--all"]);
+    git(
+        git_dir,
+        &[
+            "--work-tree",
+            tree,
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@olympus.invalid",
+            "commit",
+            "--quiet",
+            "--message",
+            "change",
+        ],
+    );
+    git(git_dir, &["rev-parse", "HEAD"])
+}
+
+#[tokio::test]
+async fn agents_md_blob_at_pinned_revision() {
+    require_git();
+    let (git_dir, sha) = temp_git_repo(&fixture_root());
+    let root = work_tree(&git_dir);
+    let original = std::fs::read_to_string(root.join("AGENTS.md")).expect("AGENTS.md");
+    let blob = git(&git_dir.path, &["rev-parse", &format!("{sha}:AGENTS.md")]);
+
+    std::fs::write(root.join("AGENTS.md"), "# Changed later\n").expect("change");
+    let changed = commit_all(&git_dir.path, &root);
+    assert_ne!(changed, sha);
+    let reader = GitRepoReader::new(git_dir.path.clone());
+
+    let agents = expect_ok(reader.agents_md(&sha).await, "agents_md").expect("present");
+    assert_eq!(agents.content, original);
+    assert_eq!(agents.blob_sha, blob);
+
+    std::fs::remove_file(root.join("AGENTS.md")).expect("remove");
+    let without = commit_all(&git_dir.path, &root);
+    assert!(expect_ok(reader.agents_md(&without).await, "agents_md").is_none());
+
+    let rejected = |name: &'static str, revision: String| {
+        let reader = GitRepoReader::new(git_dir.path.clone());
+        async move {
+            assert!(
+                matches!(reader.agents_md(&revision).await, Err(RepoError::Git(_))),
+                "{name} is an error"
+            );
+        }
+    };
+    std::os::unix::fs::symlink("docs/decisions.md", root.join("AGENTS.md")).expect("symlink");
+    rejected("a symlink", commit_all(&git_dir.path, &root)).await;
+
+    std::fs::remove_file(root.join("AGENTS.md")).expect("remove");
+    std::fs::create_dir(root.join("AGENTS.md")).expect("directory");
+    std::fs::write(root.join("AGENTS.md/inner"), "x\n").expect("inner");
+    rejected("a directory", commit_all(&git_dir.path, &root)).await;
+
+    std::fs::remove_file(root.join("AGENTS.md/inner")).expect("remove");
+    std::fs::remove_dir(root.join("AGENTS.md")).expect("remove");
+    std::fs::write(root.join("AGENTS.md"), "x".repeat(200_001)).expect("large");
+    rejected("over 200000 bytes", commit_all(&git_dir.path, &root)).await;
+
+    std::fs::write(root.join("AGENTS.md"), [0xff, 0xfe, b'\n']).expect("binary");
+    rejected("non-UTF-8", commit_all(&git_dir.path, &root)).await;
 }

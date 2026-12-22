@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "envelope_id": "0190a000-0000-7000-8000-000000000010",
+  "project_id": "0190a000-0000-7000-8000-000000000011",
+  "run_id": "0190a000-0000-7000-8000-000000000012",
+  "step_id": "0190a000-0000-7000-8000-000000000013",
+  "attempt_id": "0190a000-0000-7000-8000-000000000001",
+  "node_key": "implement",
+  "iteration": 0,
+  "role": "developer",
+  "mode": "agent",
+  "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "brief_id": "0190a000-0000-7000-8000-000000000014",
+  "context_pack_id": "0190a000-0000-7000-8000-000000000015",
+  "workspace_bundle": {
+    "artifact_id": "0190a000-0000-7000-8000-000000000016",
+    "name": "workspace.bundle"
+  },
+  "resume_sha": null,
+  "inputs": [],
+  "profile": {
+    "profile_id": "0190a000-0000-7000-8000-000000000017",
+    "revision": 1
+  },
+  "agents_md": {
+    "blob_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "content": "# Agents\nRun the tests before you finish.\n"
+  },
+  "client": "claude_code",
+  "model": "claude-sonnet-5",
+  "effort": "medium",
+  "instructions": "Add a greeting function and a test for it.\n",
+  "permitted_tools": [
+    "read",
+    "edit",
+    "test"
+  ],
+  "test_commands": [
+    "cargo test -p app",
+    "node --test"
+  ],
+  "budget": {
+    "max_turns": 30,
+    "max_tokens": null,
+    "max_wall_ms": 600000
+  },
+  "deadline": "2026-12-14T12:00:00Z",
+  "output_schema": null
+}

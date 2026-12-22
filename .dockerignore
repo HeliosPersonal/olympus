@@ -1,0 +1,9 @@
+# Keeps build output, history and local environment files out of the image context.
+target/
+**/target/
+.git/
+node_modules/
+**/node_modules/
+.env*
+**/.env*
+.worktrees/

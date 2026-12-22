@@ -1,9 +1,11 @@
+pub mod agent;
 pub mod artifacts;
 pub mod capacity;
 pub mod cost;
 pub mod execution;
 pub mod identity;
 pub mod members;
+pub mod profiles;
 pub mod projects;
 pub mod reads;
 pub mod run_graph;

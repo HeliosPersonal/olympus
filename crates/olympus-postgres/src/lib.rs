@@ -1,8 +1,10 @@
+pub mod agent;
 pub mod artifact_migration;
 mod capacity;
 mod execution;
 pub mod identity;
 mod members;
+pub mod profiles;
 mod projects;
 mod reads;
 mod runs;

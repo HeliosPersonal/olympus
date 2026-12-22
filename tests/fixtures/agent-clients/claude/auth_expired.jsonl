@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"/work/repo","session_id":"s1","tools":["Read"],"mcp_servers":[],"model":"claude-sonnet-5","permissionMode":"dontAsk"}
+{"type":"result","subtype":"success","is_error":true,"num_turns":3,"session_id":"s1","result":"Failed to authenticate. API Error: 401 authentication_error: OAuth token has expired.","api_error_status":401}

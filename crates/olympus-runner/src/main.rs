@@ -1,0 +1,15 @@
+//! `olympus-runner run` and `olympus-runner probe`.
+
+mod wiring;
+
+use std::process::ExitCode;
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // Only UTF-8 variables; the adapter passes on a fixed few.
+    let env = std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+        .collect();
+    ExitCode::from(wiring::run(args, env).await)
+}

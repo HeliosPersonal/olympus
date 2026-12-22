@@ -50,6 +50,7 @@ The Rust backend is separate from the prototype above. Dependencies point inward
 | [olympus-testkit](../crates/olympus-testkit/) | Test-only harness and fixtures (dev-dependency) | domain, app, postgres, blobstore |
 | [olympus-api](../crates/olympus-api/) | HTTP process | domain, app, platform; postgres and blobstore in the composition root |
 | [olympus-orchestrator](../crates/olympus-orchestrator/) | Scheduler and dispatch process | domain, app, platform; postgres in the composition root |
+| [olympus-runner](../crates/olympus-runner/) | Agent Job entrypoint | domain, app, platform; integrations in the composition root |
 | [olympus-xtask](../crates/olympus-xtask/) | `cargo xtask` developer commands | none |
 
 ## Conventions

@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","cwd":"/work/repo","session_id":"s1","tools":["Read"],"mcp_servers":[],"model":"claude-sonnet-5","permissionMode":"dontAsk"}
+{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1797260400,"rateLimitType":"five_hour"},"session_id":"s1"}
+{"type":"result","subtype":"success","is_error":true,"num_turns":3,"session_id":"s1","result":"You've hit your session limit \u00b7 resets 3pm (UTC)"}
