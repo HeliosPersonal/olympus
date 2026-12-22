@@ -25,12 +25,6 @@ count = 1
 [[allow]]
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
-detail = "base64/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
 detail = "bytes/normal"
 count = 1
 
@@ -50,18 +44,6 @@ count = 1
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
 detail = "hex/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
-detail = "hmac/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
-detail = "httpdate/normal"
 count = 1
 
 [[allow]]
@@ -98,12 +80,6 @@ count = 1
 rule = "dep-allowlist"
 path = "crates/olympus-core/Cargo.toml"
 detail = "opentelemetry_sdk/normal"
-count = 1
-
-[[allow]]
-rule = "dep-allowlist"
-path = "crates/olympus-core/Cargo.toml"
-detail = "reqwest/normal"
 count = 1
 
 [[allow]]
