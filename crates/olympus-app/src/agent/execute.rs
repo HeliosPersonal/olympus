@@ -14,7 +14,7 @@ use olympus_domain::{
 
 use super::ports::{
     AgentClient, ArtifactSinkError, AttemptArtifacts, AttemptSpan, SpanSink, SpanValue, TurnSpan,
-    WorkspaceFiles,
+    WorkspaceError, WorkspaceFiles,
 };
 
 const TRANSCRIPT_MEDIA_TYPE: &str = "application/x-olympus-transcript";
@@ -56,8 +56,8 @@ pub async fn execute_envelope(
         Ok(body) => read_files(ports, &body.files, workdir).await,
         Err(_) => Ok(Vec::new()),
     };
-    let produced = produced.unwrap_or_else(|message| {
-        outcome.result = Err(AdapterFailure::InvalidOutput(message));
+    let produced = produced.unwrap_or_else(|error| {
+        outcome.result = Err(AdapterFailure::InvalidOutput(error.to_string()));
         Vec::new()
     });
     // From here on nothing unredacted is written or returned.
@@ -104,14 +104,13 @@ async fn read_files(
     ports: &ExecutionPorts,
     listed: &[ProducedFile],
     workdir: &Path,
-) -> Result<Vec<(ProducedFile, Vec<u8>)>, String> {
+) -> Result<Vec<(ProducedFile, Vec<u8>)>, WorkspaceError> {
     let mut produced = Vec::new();
     for file in listed {
         let bytes = ports
             .files
             .read(workdir, &file.path, MAX_FILE_BYTES)
-            .await
-            .map_err(|error| error.to_string())?;
+            .await?;
         produced.push((file.clone(), bytes));
     }
     Ok(produced)

@@ -1768,6 +1768,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "olympus-runner"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "olympus-app",
+ "olympus-domain",
+ "olympus-integrations",
+ "olympus-platform",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "olympus-testkit"
 version = "0.1.0"
 dependencies = [

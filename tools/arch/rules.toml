@@ -58,6 +58,12 @@ external = ["async-trait", "gethostname", "serde_json", "thiserror", "tokio", "t
 dev_workspace = ["olympus-testkit"]
 dev_external = ["chrono", "nix", "serde_json", "sqlx", "tokio"]
 
+[crate.olympus-runner]
+workspace = ["olympus-app", "olympus-domain", "olympus-integrations", "olympus-platform"]
+external = ["serde_json", "thiserror", "tokio", "tracing"]
+dev_workspace = ["olympus-testkit"]
+dev_external = ["async-trait", "chrono", "serde_json", "sha2", "tempfile", "tokio", "uuid"]
+
 [crate.olympus-xtask]
 workspace = []
 external = ["granit-parser", "proc-macro2", "serde", "serde_json", "serde-saphyr", "syn", "thiserror", "toml"]
