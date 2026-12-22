@@ -4,6 +4,8 @@ use async_trait::async_trait;
 use olympus_domain::ids::{ProjectId, RunId};
 use serde_json::Value;
 
+use crate::run_graph::RunSnapshot;
+
 /// Projects a caller may list.
 #[derive(Debug, Clone)]
 pub enum ProjectScope {
@@ -30,4 +32,9 @@ pub trait PortalReads: Send + Sync {
     async fn run(&self, project: ProjectId, run: RunId) -> Result<Option<Value>, ReadError>;
     async fn steps(&self, project: ProjectId, run: RunId) -> Result<Vec<Value>, ReadError>;
     async fn attempts(&self, project: ProjectId, run: RunId) -> Result<Vec<Value>, ReadError>;
+    async fn run_snapshot(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<RunSnapshot>, ReadError>;
 }
