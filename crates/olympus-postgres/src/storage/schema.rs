@@ -16,6 +16,10 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "attempt_input_pin",
     "role_branch",
     "role_branch_head",
+    "role_profile_revision",
+    "attempt_pin",
+    "attempt_client_record",
+    "capability_catalogue",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",

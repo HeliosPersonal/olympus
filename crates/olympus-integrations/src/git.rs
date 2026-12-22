@@ -7,12 +7,18 @@ use std::{
 };
 
 use async_trait::async_trait;
-use olympus_app::workflow::repo::{RepoError, RepoReader};
-use olympus_domain::workflow::context_pack::PathFact;
+use olympus_app::{
+    agent::ports::InstructionSource,
+    workflow::repo::{RepoError, RepoReader},
+};
+use olympus_domain::{agent_contract::AgentsMd, workflow::context_pack::PathFact};
 use tokio::process::Command;
 
 /// A larger blob is not read into memory and counts as not a readable file.
 const MAX_BLOB_BYTES: u64 = 8 * 1024 * 1024;
+
+const INSTRUCTIONS_FILE: &str = "AGENTS.md";
+const MAX_INSTRUCTIONS_BYTES: u64 = 200_000;
 
 /// Read-only [`RepoReader`] over a bare repository or a `.git` directory.
 pub struct GitRepoReader {
@@ -37,7 +43,10 @@ impl GitRepoReader {
     }
 
     async fn cat_file(&self, mode: &str, object: &str) -> Result<Output, RepoError> {
-        let subcommand = "cat-file";
+        self.run("cat-file", &[mode, object]).await
+    }
+
+    async fn run(&self, subcommand: &str, args: &[&str]) -> Result<Output, RepoError> {
         self.invoked
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -46,7 +55,8 @@ impl GitRepoReader {
             .arg("--git-dir")
             .arg(&self.git_dir)
             .args(["--no-pager", "-c", "core.hooksPath=/dev/null"])
-            .args([subcommand, mode, object])
+            .arg(subcommand)
+            .args(args)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
             // Replace refs would change the pinned revision; a lazy fetch would write.
@@ -136,5 +146,45 @@ impl RepoReader for GitRepoReader {
         }
         let lines = count_lines(&self.content("-p", &object).await?)?;
         Ok(PathFact::File { lines })
+    }
+}
+
+#[async_trait]
+impl InstructionSource for GitRepoReader {
+    async fn agents_md(&self, revision: &str) -> Result<Option<AgentsMd>, RepoError> {
+        let listing = self
+            .run(
+                "ls-tree",
+                &[
+                    "--full-tree",
+                    "--end-of-options",
+                    revision,
+                    INSTRUCTIONS_FILE,
+                ],
+            )
+            .await?;
+        if !listing.status.success() {
+            let message = String::from_utf8_lossy(&listing.stderr);
+            return Err(RepoError::Git(message.trim().to_owned()));
+        }
+        // `<mode> <type> <id>\t<path>`, or nothing when the path is absent.
+        let entry = String::from_utf8_lossy(&listing.stdout);
+        let mut fields = entry.split_whitespace();
+        let (Some(mode), Some(_), Some(blob_sha)) = (fields.next(), fields.next(), fields.next())
+        else {
+            return Ok(None);
+        };
+        if !matches!(mode, "100644" | "100755") {
+            return Err(RepoError::Git("AGENTS.md is not a regular file".to_owned()));
+        }
+        if self.size(blob_sha).await? > MAX_INSTRUCTIONS_BYTES {
+            return Err(RepoError::Git("AGENTS.md is over 200000 bytes".to_owned()));
+        }
+        let content = String::from_utf8(self.content("-p", blob_sha).await?)
+            .map_err(|_| RepoError::Git("AGENTS.md is not UTF-8".to_owned()))?;
+        Ok(Some(AgentsMd {
+            blob_sha: blob_sha.to_owned(),
+            content,
+        }))
     }
 }
