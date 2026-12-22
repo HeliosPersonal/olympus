@@ -154,7 +154,10 @@
         "Cargo.lock",
         ".dockerignore",
         "tools/arch/rules.toml",
-        ".github/workflows/rust.yml"
+        ".github/workflows/rust.yml",
+        "docs/rust-architecture.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t3.md",
