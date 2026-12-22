@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "envelope_id": "0190a000-0000-7000-8000-000000000010",
+  "project_id": "0190a000-0000-7000-8000-000000000011",
+  "run_id": "0190a000-0000-7000-8000-000000000012",
+  "step_id": "0190a000-0000-7000-8000-000000000013",
+  "attempt_id": "0190a000-0000-7000-8000-000000000001",
+  "node_key": "judge",
+  "iteration": 0,
+  "role": "analyst",
+  "mode": "llm",
+  "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "brief_id": null,
+  "context_pack_id": null,
+  "workspace_bundle": null,
+  "resume_sha": null,
+  "inputs": [],
+  "profile": {
+    "profile_id": "0190a000-0000-7000-8000-000000000017",
+    "revision": 1
+  },
+  "agents_md": {
+    "blob_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "content": "# Agents\nRun the tests before you finish.\n"
+  },
+  "client": "claude_code",
+  "model": "claude-sonnet-5",
+  "effort": null,
+  "instructions": "Judge whether the criteria are met.",
+  "permitted_tools": [],
+  "test_commands": [],
+  "budget": {
+    "max_turns": 30,
+    "max_tokens": null,
+    "max_wall_ms": 600000
+  },
+  "deadline": "2026-12-14T12:00:00Z",
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "verdict": {
+        "enum": [
+          "pass",
+          "fail"
+        ]
+      },
+      "reason": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "verdict",
+      "reason"
+    ],
+    "additionalProperties": false
+  }
+}

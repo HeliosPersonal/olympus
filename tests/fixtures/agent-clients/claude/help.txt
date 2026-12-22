@@ -1,0 +1,11 @@
+Usage: claude [options] [command] [prompt]
+
+Options:
+  -p, --print                           Print response and exit
+  --allowedTools, --allowed-tools <tools...>  Comma or space-separated list of tool names to allow
+  --model <model>                       Model for the current session
+  --output-format <format>              Output format (only works with --print): "text", "json" or "stream-json"
+  --permission-mode <mode>              Permission mode to use for the session
+  --setting-sources <sources>           Comma-separated list of setting sources to load
+  --strict-mcp-config                   Only use MCP servers from --mcp-config
+  --tools <tools...>                    Built-in tools to make available

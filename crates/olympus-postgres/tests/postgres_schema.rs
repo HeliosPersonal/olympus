@@ -118,6 +118,7 @@ async fn execution_tables_carry_project_id() {
             "webhook_delivery",
             "capacity",
             "orchestrator_instance",
+            "capability_catalogue",
         ]
         .contains(table)
         {
@@ -126,6 +127,17 @@ async fn execution_tables_carry_project_id() {
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'olympus' AND table_name = $1 AND column_name = 'project_id' AND data_type = 'uuid' AND is_nullable = 'NO'")
             .bind(table).fetch_one(&db.admin).await.unwrap();
         assert_eq!(count, 1, "{table}");
+    }
+    for table in [
+        "role_profile_revision",
+        "attempt_pin",
+        "attempt_client_record",
+        "capability_catalogue",
+    ] {
+        assert!(
+            APPEND_ONLY_TABLES.contains(&table),
+            "{table} is append-only"
+        );
     }
     for table in ["capacity", "orchestrator_instance"] {
         assert!(MUTABLE_TABLES.contains(&table), "{table} is mutable");
