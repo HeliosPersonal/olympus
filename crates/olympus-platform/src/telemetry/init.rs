@@ -107,13 +107,7 @@ pub fn init_tracing(service: &'static str) -> TelemetryGuard {
         .with(filter)
         .try_init();
     if installed.is_ok() {
-        // The target predates the move from `olympus-core`; text logs and `RUST_LOG` use it.
-        tracing::info!(
-            target: "olympus_core::telemetry::init",
-            service,
-            version = VERSION,
-            "tracing initialised"
-        );
+        tracing::info!(service, version = VERSION, "tracing initialised");
     }
     TelemetryGuard { tracer, meter }
 }

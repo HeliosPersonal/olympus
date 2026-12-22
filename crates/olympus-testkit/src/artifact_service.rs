@@ -1,13 +1,12 @@
-//! Compatibility forwarding for the artifact use cases.
+//! Artifact use cases over the PostgreSQL catalog, for tests.
 
-use super::store::{ArtifactStore, ByteStream, ObjectStream, PutLimits};
-use crate::clock::Clock;
-use crate::ids::{ArtifactId, ProjectId, RunId};
+use olympus_app::artifacts::store::{ArtifactStore, ByteStream, ObjectStream, PutLimits};
+use olympus_domain::clock::Clock;
+use olympus_domain::ids::{ArtifactId, ProjectId, RunId};
 use olympus_postgres::PgArtifactCatalog;
 use olympus_postgres::PgPool;
 
 pub use olympus_app::artifacts::{ArtifactError, ArtifactView, NewArtifact, validate_name};
-#[cfg(any(test, feature = "testing"))]
 pub use olympus_postgres::UploadFailpoint;
 
 pub async fn upload(
@@ -29,7 +28,6 @@ pub async fn upload(
     .await
 }
 
-#[cfg(any(test, feature = "testing"))]
 pub async fn upload_with_failpoint(
     pool: &PgPool,
     store: &dyn ArtifactStore,
