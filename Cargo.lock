@@ -1611,6 +1611,7 @@ dependencies = [
  "olympus-app",
  "olympus-blobstore",
  "olympus-domain",
+ "olympus-integrations",
  "olympus-platform",
  "olympus-postgres",
  "olympus-testkit",
@@ -1686,6 +1687,8 @@ name = "olympus-integrations"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
+ "base64 0.23.1",
  "chrono",
  "futures",
  "nix",

@@ -5,7 +5,11 @@
 // reason: test code may read the environment and the wall clock
 #![allow(clippy::disallowed_methods)]
 
-use std::{path::Path, process::Command, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+    time::Duration,
+};
 
 use olympus_app::agent::ports::{JobWorkspace, ResultRequest, WorkspaceError};
 use olympus_domain::redact::SecretRegistry;
@@ -144,5 +148,98 @@ async fn workspace_roundtrip() {
     assert!(
         matches!(capped, Err(WorkspaceError::TooLarge(_))),
         "a bundle over the cap is refused, got {capped:?}"
+    );
+}
+
+/// A clone of an input bundle, for an agent to change.
+struct Workspace {
+    scratch: TempDir,
+    bundle: PathBuf,
+    start: String,
+    tree: PathBuf,
+}
+
+impl Workspace {
+    async fn new() -> Self {
+        let seed = TempDir::new().expect("seed");
+        std::fs::write(seed.path().join("app.txt"), "one\n").expect("seed file");
+        std::fs::write(seed.path().join("old.txt"), "x".repeat(100)).expect("seed file");
+        let (repo, start) = temp_git_repo(seed.path());
+        let source = repo.path.parent().expect("work tree");
+        let scratch = TempDir::new().expect("scratch");
+        let bundle = scratch.path().join("workspace.bundle");
+        let bundle_arg = bundle.to_str().expect("utf-8");
+        git(source, &["bundle", "create", bundle_arg, "HEAD"]);
+        let tree = scratch.path().join("repo");
+        GitJobWorkspace::default()
+            .clone_bundle(&bundle, &tree, &start)
+            .await
+            .expect("clone the bundle");
+        Self {
+            scratch,
+            bundle,
+            start,
+            tree,
+        }
+    }
+
+    async fn result(&self, workspace: &GitJobWorkspace) -> Result<Option<String>, WorkspaceError> {
+        workspace
+            .bundle_result(ResultRequest {
+                input_bundle: &self.bundle,
+                tree: &self.tree,
+                start: &self.start,
+                message: "olympus: implement iteration 0",
+                registry: &SecretRegistry::new(),
+                out: &self.scratch.path().join("result.bundle"),
+            })
+            .await
+    }
+}
+
+#[tokio::test]
+async fn changed_blobs_are_capped() {
+    // `old.txt` is over both limits and stays as it was, so it does not count.
+    let limited = || GitJobWorkspace::default().with_blob_limits(10, 25);
+    for (label, files, fits) in [
+        ("10 bytes", vec![("new.txt", 10)], true),
+        ("11 bytes", vec![("new.txt", 11)], false),
+        ("a changed file of 11 bytes", vec![("app.txt", 11)], false),
+        ("two of 9 bytes", vec![("a", 9), ("b", 9)], true),
+        (
+            "three of 9 bytes",
+            vec![("a", 9), ("b", 9), ("c", 9)],
+            false,
+        ),
+    ] {
+        let workspace = Workspace::new().await;
+        for (index, (name, size)) in files.into_iter().enumerate() {
+            // Different content, so that no two files share a blob.
+            let content = index.to_string().repeat(size);
+            std::fs::write(workspace.tree.join(name), content).expect("a changed file");
+        }
+        let result = workspace.result(&limited()).await;
+        if fits {
+            assert!(matches!(result, Ok(Some(_))), "{label}: {result:?}");
+        } else {
+            assert!(
+                matches!(result, Err(WorkspaceError::TooLarge(_))),
+                "{label}: {result:?}"
+            );
+            assert!(!workspace.scratch.path().join("result.bundle").exists());
+        }
+    }
+}
+
+#[tokio::test]
+async fn empty_nested_repository_is_rejected() {
+    let workspace = Workspace::new().await;
+    let nested = workspace.tree.join("nested");
+    std::fs::create_dir(&nested).expect("nested");
+    git(&nested, &["init", "--quiet"]);
+    let result = workspace.result(&GitJobWorkspace::default()).await;
+    assert!(
+        matches!(result, Err(WorkspaceError::Rejected(_))),
+        "{result:?}"
     );
 }

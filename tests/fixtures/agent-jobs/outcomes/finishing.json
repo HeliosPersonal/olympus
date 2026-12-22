@@ -1,0 +1,29 @@
+{
+  "job_age_seconds": 300,
+  "job_status": {
+    "active": 1
+  },
+  "pods": [
+    {
+      "age_seconds": 300,
+      "status": {
+        "phase": "Succeeded",
+        "containerStatuses": [
+          {
+            "name": "agent",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed",
+                "startedAt": "2026-12-14T09:55:00Z",
+                "finishedAt": "2026-12-14T10:00:00Z"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "outcome": null,
+  "class": null
+}

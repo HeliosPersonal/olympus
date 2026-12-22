@@ -1,0 +1,26 @@
+{
+  "namespace": "olympus-agents",
+  "pod_labels": {
+    "olympus/role": "agent-job"
+  },
+  "priority_class": "olympus-agent-job",
+  "node_selector": {
+    "olympus/agents": "true"
+  },
+  "toleration": {
+    "key": "olympus/agents",
+    "operator": "Equal",
+    "value": "true",
+    "effect": "NoSchedule"
+  },
+  "proxy_port": 3128,
+  "api_port": 8080,
+  "api_host": "olympus-api.olympus.svc.cluster.local:8080",
+  "container_max": {
+    "cpu": "2",
+    "memory": "4Gi"
+  },
+  "secret_verbs": [
+    "create"
+  ]
+}

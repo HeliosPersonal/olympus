@@ -1,0 +1,7 @@
+{
+  "job_age_seconds": 300,
+  "job_status": {},
+  "pods": null,
+  "outcome": "pod_missing",
+  "class": "transient"
+}

@@ -1,0 +1,26 @@
+{
+  "job_age_seconds": 120,
+  "job_status": {
+    "active": 1
+  },
+  "pods": [
+    {
+      "age_seconds": 120,
+      "status": {
+        "phase": "Pending",
+        "containerStatuses": [
+          {
+            "name": "agent",
+            "state": {
+              "waiting": {
+                "reason": "ImagePullBackOff"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "outcome": "image_pull_failed",
+  "class": "transient"
+}
