@@ -1,23 +1,19 @@
 //! Running a failed step of a run again as the next iteration of its node.
 
+use super::{
+    PgTaskBoard,
+    recovery::{Restart, latest_steps, next_iteration},
+    shared::{live_run, lock_task, other},
+};
+use crate::storage::history::{self, NewHistory};
 use olympus_app::tasks::{RerunOutcome, TaskError};
 use olympus_domain::{
     domain::{
         actor::Actor,
         status::{RunStatus, StepStatus},
     },
-    ids::{ProjectId, RunId, StepId, TaskId},
+    ids::{ProjectId, RunId, TaskId},
     tasks::{TaskLifecycle, rerun_allowed},
-};
-use sqlx::Row;
-
-use super::{
-    PgTaskBoard,
-    shared::{live_run, lock_task, other},
-};
-use crate::{
-    ids::new_id,
-    storage::history::{self, NewHistory},
 };
 
 impl PgTaskBoard {
@@ -54,38 +50,35 @@ impl PgTaskBoard {
         {
             return Err(TaskError::RunActive { run_id });
         }
-        let step = sqlx::query("SELECT id,iteration,status::text AS status FROM olympus.step WHERE run_id=$1 AND node_key=$2 ORDER BY iteration DESC LIMIT 1 FOR UPDATE")
-            .bind(run.as_uuid())
-            .bind(node_key)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(other)?
-            .ok_or(TaskError::NotRerunnable)?;
-        let run_status: RunStatus = status.parse().map_err(other)?;
-        let step_status: String = step.try_get("status").map_err(other)?;
-        let step_status: StepStatus = step_status.parse().map_err(other)?;
-        if !rerun_allowed(run_status, reason.as_deref(), step_status) {
-            return Err(TaskError::NotRerunnable);
-        }
-        let previous = StepId::from_uuid(step.try_get("id").map_err(other)?);
-        let iteration = step.try_get::<i32, _>("iteration").map_err(other)? + 1;
-        let id = StepId::from_uuid(new_id());
-        let now = self.clock.now();
-        sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,project_id,run_id,node_key,node_kind,$2,'ready',max_attempts,$3,$3,$3 FROM olympus.step WHERE id=$4")
-            .bind(id.as_uuid())
-            .bind(iteration)
-            .bind(now)
-            .bind(previous.as_uuid())
-            .execute(&mut *tx)
-            .await
-            .map_err(other)?;
-        sqlx::query(
-            "UPDATE olympus.timer SET state='cancelled' WHERE step_id=$1 AND state='pending'",
+        let latest_run: uuid::Uuid = sqlx::query_scalar(
+            "SELECT id FROM olympus.run WHERE task_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1",
         )
-        .bind(previous.as_uuid())
-        .execute(&mut *tx)
+        .bind(task.as_uuid())
+        .fetch_one(&mut *tx)
         .await
         .map_err(other)?;
+        if latest_run != run.as_uuid() {
+            return Err(TaskError::NotRerunnable);
+        }
+        let mut latest = latest_steps(&mut tx, run).await?;
+        let step = latest.get(node_key).ok_or(TaskError::NotRerunnable)?;
+        let run_status: RunStatus = status.parse().map_err(other)?;
+        if step.is_parked() || !rerun_allowed(run_status, reason.as_deref(), step.status) {
+            return Err(TaskError::NotRerunnable);
+        }
+        let now = self.clock.now();
+        let previous = step.id;
+        let next = next_iteration(&mut tx, step, StepStatus::Ready, now).await?;
+        let (id, iteration) = (next.id, next.iteration);
+        latest.insert(node_key.to_owned(), next);
+        let restart = Restart {
+            project,
+            run,
+            actor,
+            now,
+            run_failed: run_status == RunStatus::Failed,
+        };
+        restart.restart_stranded(&mut tx, &mut latest).await?;
         sqlx::query("UPDATE olympus.run SET status='running',status_reason=NULL,finished_at=NULL,updated_at=$2 WHERE id=$1")
             .bind(run.as_uuid())
             .bind(now)

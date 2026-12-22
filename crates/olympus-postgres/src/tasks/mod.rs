@@ -3,6 +3,7 @@
 mod cancel;
 mod queue;
 mod read;
+mod recovery;
 mod rerun;
 mod shared;
 mod start;

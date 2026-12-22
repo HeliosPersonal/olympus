@@ -9,5 +9,5 @@ mod state;
 pub use brief::{Brief, invalid_brief_fields, is_valid_title};
 pub use lifecycle::{ParseLifecycleError, TaskLifecycle, can_transition_task};
 pub use queue::{Placement, place};
-pub use rerun::rerun_allowed;
+pub use rerun::{is_unblocked, rerun_allowed};
 pub use state::{TaskState, derive, is_startable};
