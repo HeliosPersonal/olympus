@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Duration as TimeDelta, Utc};
 use olympus_app::{
     capacity::{Instance, InstanceRegistry},
-    execution::{ExecutionError, StepEngine},
+    execution::StepEngine,
     reads::PortalReads,
 };
 use olympus_domain::{
@@ -21,7 +21,7 @@ use olympus_domain::{
     storage::claims::{ClaimConfig, ClaimRef},
     workflow::{
         semantics::{SemanticsPolicy, SemanticsVersion},
-        step_result::{StepReceipt, StepResult},
+        step_result::{CommitOutcome, StepReceipt, StepResult},
     },
 };
 use olympus_orchestrator::scheduler;
@@ -105,7 +105,7 @@ async fn restart_recovers_without_duplicates() {
             .commit_result(&Actor::Orchestrator("orch-b".into()), receipt)
             .await;
         assert!(
-            matches!(stale, Err(ExecutionError::Stale(_))),
+            matches!(stale, Ok(CommitOutcome::Stale)),
             "a late commit of the dead worker is stale: {stale:?}"
         );
     }

@@ -40,6 +40,8 @@ const STATE_SQL: &str = "SELECT \
 
 impl Sampler {
     /// Samples the step states every 25 ms and `pg_stat_activity` every 100 ms.
+    // reason: the test owns the sampler task and `finish` joins it
+    #[allow(clippy::disallowed_methods)]
     pub fn start(cluster: &Cluster) -> Self {
         let pool = cluster.db.admin.clone();
         let database = cluster.db.name.clone();
