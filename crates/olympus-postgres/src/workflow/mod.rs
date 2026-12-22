@@ -14,6 +14,7 @@ pub mod attempt_pin;
 pub mod cancel;
 pub mod context_pack;
 pub mod retry;
+pub mod role_branch;
 pub mod signals;
 pub mod timers;
 

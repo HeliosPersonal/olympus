@@ -1,0 +1,75 @@
+//! The Olympus-owned mirror of each project repository.
+
+use std::{path::PathBuf, sync::Arc};
+
+use async_trait::async_trait;
+use olympus_domain::ids::ProjectId;
+
+use super::ports::RoleBranches;
+use crate::execution::AdapterError;
+
+/// The head of the default branch of a repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MirrorHead {
+    pub branch: String,
+    pub sha: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MirrorError {
+    #[error("invalid project slug")]
+    InvalidSlug,
+    #[error("invalid remote URL")]
+    InvalidRemote,
+    #[error("{} is not a bare repository", .0.display())]
+    NotBareRepository(PathBuf),
+    #[error("the remote has no default branch with a commit")]
+    NoDefaultBranch,
+    #[error("git did not finish in time")]
+    Timeout,
+    #[error("git failed: {0}")]
+    Git(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Ledger(AdapterError),
+}
+
+#[async_trait]
+pub trait RepositoryMirror: Send + Sync {
+    /// Creates or updates the mirror of a project from its remote.
+    async fn fetch(&self, slug: &str, remote_url: &str) -> Result<MirrorHead, MirrorError>;
+
+    /// Reads the mirror only. `None` when the mirror does not exist.
+    async fn default_head(&self, slug: &str) -> Result<Option<MirrorHead>, MirrorError>;
+}
+
+#[async_trait]
+pub trait SourceRevisionResolver: Send + Sync {
+    async fn resolve(&self, project: ProjectId) -> Result<Option<String>, MirrorError>;
+}
+
+/// Resolves the source revision of a project from its mirror, without a network call.
+pub struct MirrorSourceRevision {
+    roles: Arc<dyn RoleBranches>,
+    mirror: Arc<dyn RepositoryMirror>,
+}
+
+impl MirrorSourceRevision {
+    pub fn new(roles: Arc<dyn RoleBranches>, mirror: Arc<dyn RepositoryMirror>) -> Self {
+        Self { roles, mirror }
+    }
+}
+
+#[async_trait]
+impl SourceRevisionResolver for MirrorSourceRevision {
+    async fn resolve(&self, project: ProjectId) -> Result<Option<String>, MirrorError> {
+        let slug = self
+            .roles
+            .project_slug(project)
+            .await
+            .map_err(|error| MirrorError::Ledger(Box::new(error)))?;
+        let Some(slug) = slug else { return Ok(None) };
+        Ok(self.mirror.default_head(&slug).await?.map(|head| head.sha))
+    }
+}

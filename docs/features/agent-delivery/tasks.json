@@ -69,18 +69,24 @@
         "AC-02"
       ],
       "files_hint": [
-        "crates/olympus-orchestrator/src/worktrees/",
-        "crates/olympus-orchestrator/tests/role_worktrees.rs",
-        "crates/olympus-orchestrator/src/lib.rs",
-        "crates/olympus-orchestrator/Cargo.toml",
         "crates/olympus-domain/src/workflow/mod.rs",
         "crates/olympus-domain/src/workflow/scope.rs",
+        "crates/olympus-domain/src/workflow/role_branch.rs",
         "crates/olympus-domain/tests/scope_rules.rs",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-app/src/worktrees/",
+        "crates/olympus-integrations/src/",
+        "crates/olympus-integrations/tests/role_worktrees.rs",
+        "crates/olympus-integrations/tests/mirror.rs",
+        "crates/olympus-integrations/Cargo.toml",
+        "crates/olympus-postgres/src/workflow/mod.rs",
+        "crates/olympus-postgres/src/workflow/role_branch.rs",
         "crates/olympus-postgres/src/storage/schema.rs",
         "migrations/",
+        "tools/arch/rules.toml",
         "Cargo.lock"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t2.md",
       "dod": "Run role_worktrees in a temp repository for concurrent edits, wrong base, role-scope rejection, worktree cleanup and checkout path escapes. Make zero writes to the user checkout. Record actual evidence and close after independent review.",
       "agents": [
@@ -103,7 +109,7 @@
       "traces": [
         "ARCH-08"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
