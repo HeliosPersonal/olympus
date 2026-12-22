@@ -6,6 +6,7 @@ pub mod request_key;
 pub mod retry;
 pub mod run_input;
 pub mod semantics;
+pub mod settlement;
 pub mod signals;
 pub mod step_result;
 pub mod timers;
