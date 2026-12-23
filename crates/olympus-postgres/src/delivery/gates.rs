@@ -220,4 +220,16 @@ impl GateLedger for PgDeliveryLedger {
         tx.commit().await.map_err(adapter)?;
         Ok(decision)
     }
+
+    async fn attempt_ids(&self, run: RunId) -> Result<Vec<AttemptId>, DeliveryLedgerError> {
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT a.id FROM olympus.attempt a JOIN olympus.step s ON s.id=a.step_id \
+             WHERE s.run_id=$1",
+        )
+        .bind(run.as_uuid())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(adapter)?;
+        Ok(ids.into_iter().map(AttemptId::from_uuid).collect())
+    }
 }

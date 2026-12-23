@@ -29,6 +29,8 @@ use crate::{
 const TIME_LIMIT: Duration = Duration::from_secs(600);
 /// No role or integration branch has this form, and nothing pushes or lists these refs.
 const BUNDLE_REFS: &str = "refs/heads/olympus/bundle/";
+/// The most bytes of objects that are read to scan what a push sends.
+const MAX_PUSHED_BYTES: u64 = 256 * 1024 * 1024;
 
 /// [`RunSources`] over the mirrors under `mirror_root`.
 pub struct GitRunSources {
@@ -47,6 +49,36 @@ impl GitRunSources {
     fn mirror(&self, slug: &str) -> PathBuf {
         self.mirror_root.join(format!("{slug}.git"))
     }
+
+    /// The paths and the raw objects of `base..head`, as `git rev-list` picks them for a push.
+    async fn pushed_objects(
+        &self,
+        slug: &str,
+        base: &str,
+        head: &str,
+    ) -> Result<Vec<u8>, WorktreeGitError> {
+        if !is_valid_slug(slug) || !is_sha(base) || !is_sha(head) {
+            return Err(WorktreeGitError::Git(
+                "invalid project slug or commit id".to_owned(),
+            ));
+        }
+        let mirror = self.mirror(slug);
+        let mut list = git_in(&mirror);
+        list.args(["rev-list", "--objects", &format!("{base}..{head}"), "--"]);
+        let mut content = succeed(list).await?.stdout;
+        let ids: Vec<u8> = content
+            .split(|byte| *byte == b'\n')
+            .filter_map(|line| line.get(..40))
+            .flat_map(|id| [id, b"\n"].concat())
+            .collect();
+        // From a file, because a pipe could fill up while git writes its answers.
+        let asked = self.scratch_path(&format!("{}.objects", Uuid::now_v7()));
+        self.write_scratch(&asked, &ids).await?;
+        let objects = read_objects(&mirror, &asked).await;
+        self.remove_scratch(&asked).await;
+        content.extend(objects?);
+        Ok(content)
+    }
 }
 
 async fn succeed(mut command: Command) -> Result<Output, WorktreeGitError> {
@@ -57,6 +89,29 @@ async fn succeed(mut command: Command) -> Result<Output, WorktreeGitError> {
         return Err(WorktreeGitError::Git(stderr(&output)));
     }
     Ok(output)
+}
+
+/// The objects named in the file `asked`, after their sizes are known to be within the limit.
+async fn read_objects(mirror: &Path, asked: &Path) -> Result<Vec<u8>, WorktreeGitError> {
+    let batch = async |format: &str| {
+        let mut command = git_in(mirror);
+        command
+            .args(["cat-file", format])
+            .stdin(tokio::fs::File::open(asked).await?.into_std().await);
+        Ok::<_, WorktreeGitError>(succeed(command).await?.stdout)
+    };
+    let sizes = batch("--batch-check=%(objectsize)").await?;
+    let mut total: u64 = 0;
+    for line in String::from_utf8_lossy(&sizes).lines() {
+        let size = line
+            .parse::<u64>()
+            .map_err(|_| WorktreeGitError::Git("an object has no size".to_owned()))?;
+        total = total.saturating_add(size);
+    }
+    if total > MAX_PUSHED_BYTES {
+        return Err(WorktreeGitError::BundleTooLarge(total));
+    }
+    batch("--batch").await
 }
 
 fn is_sha(value: &str) -> bool {
@@ -70,11 +125,15 @@ impl RunSources for GitRunSources {
         (reader.clone(), reader)
     }
 
+    /// A range `base..head` gives the content that `pushed_content` describes.
     async fn commit_bundle(
         &self,
         slug: &str,
         commit_sha: &str,
     ) -> Result<Vec<u8>, WorktreeGitError> {
+        if let Some((base, head)) = commit_sha.split_once("..") {
+            return self.pushed_objects(slug, base, head).await;
+        }
         if !is_valid_slug(slug) || !is_sha(commit_sha) {
             return Err(WorktreeGitError::Git(
                 "invalid project slug or commit id".to_owned(),

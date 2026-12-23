@@ -154,6 +154,7 @@ impl DeliverySteps {
             (NodeKind::Operation, Some("paired_verification")) => {
                 self.verify_step(claim, &facts).await
             }
+            (NodeKind::Operation, Some("ci")) => self.ci_step(claim, &facts).await,
             _ => Err(permanent("the step is not one of the delivery")),
         }
     }

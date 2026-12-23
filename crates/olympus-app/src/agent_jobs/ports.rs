@@ -86,6 +86,7 @@ pub enum Reservation {
 pub enum DeferReason {
     AccountAtCapacity,
     ClusterQuota,
+    CiPending,
 }
 
 impl DeferReason {
@@ -93,6 +94,7 @@ impl DeferReason {
         match self {
             Self::AccountAtCapacity => "account_at_capacity",
             Self::ClusterQuota => "cluster_quota",
+            Self::CiPending => "ci_pending",
         }
     }
 }

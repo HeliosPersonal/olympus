@@ -12,6 +12,7 @@ use olympus_domain::{
     delivery::{CiConclusion, GateDecision},
     domain::actor::Actor,
     ids::{AttemptId, ProjectId, RunId, StepId, TaskId},
+    tools::OperationKind,
     workflow::graph::WorkflowGraph,
 };
 use serde::Serialize;
@@ -183,6 +184,23 @@ pub trait RunSources: Send + Sync {
         commit_sha: &str,
     ) -> Result<Vec<u8>, WorktreeGitError>;
 
+    /// Everything that a push of `head_sha` sends to a remote that has `base_sha`: the paths,
+    /// and the commits, trees and blobs, not compressed. `BundleTooLarge` when that is more
+    /// than is read.
+    ///
+    /// It asks [`RunSources::commit_bundle`] for the range `base..head`, which an
+    /// implementation answers with that content instead of a bundle. One that does not
+    /// refuses the range, so nothing is published unscanned.
+    async fn pushed_content(
+        &self,
+        slug: &str,
+        base_sha: &str,
+        head_sha: &str,
+    ) -> Result<Vec<u8>, WorktreeGitError> {
+        self.commit_bundle(slug, &format!("{base_sha}..{head_sha}"))
+            .await
+    }
+
     fn scratch_path(&self, name: &str) -> PathBuf;
 
     async fn read_scratch(&self, path: &Path) -> Result<Vec<u8>, WorktreeGitError>;
@@ -231,6 +249,13 @@ pub enum ReviewError {
     Ledger(AdapterError),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallStatus {
+    /// The state of the tool call.
+    pub state: String,
+    pub finished_at: Option<DateTime<Utc>>,
+}
+
 /// What the gates read and write of a run.
 #[async_trait]
 pub trait GateLedger: Send + Sync {
@@ -257,4 +282,25 @@ pub trait GateLedger: Send + Sync {
         claim: &Claim,
         new: NewDecision,
     ) -> Result<GateDecision, DeliveryLedgerError>;
+
+    /// Every attempt of the run, whose tokens nothing that leaves may hold.
+    async fn attempt_ids(&self, run: RunId) -> Result<Vec<AttemptId>, DeliveryLedgerError>;
+}
+
+/// What the CI step reads of the tool calls of a run.
+#[async_trait]
+pub trait CiLedger: Send + Sync {
+    async fn call(&self, id: Uuid) -> Result<CallStatus, DeliveryLedgerError>;
+
+    /// The newest succeeded call of the integration role for the head, of one step or of any.
+    async fn succeeded_call(
+        &self,
+        run: RunId,
+        step: Option<StepId>,
+        operation: OperationKind,
+        head_sha: &str,
+    ) -> Result<Option<CallStatus>, DeliveryLedgerError>;
+
+    /// Whether the integration role of the run has a pull request.
+    async fn has_pull_request(&self, run: RunId) -> Result<bool, DeliveryLedgerError>;
 }
