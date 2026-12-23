@@ -7,7 +7,7 @@
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
-    os::unix::fs::{PermissionsExt, symlink},
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::{Command, Output},
     sync::{
@@ -38,6 +38,7 @@ use olympus_integrations::agent::{
     ClaudeCodeClient, CommandOutput, CommandRunner, CommandSpec, FsWorkspaceFiles, GitJobWorkspace,
 };
 use olympus_runner::{EntrypointSettings, JobPorts, run_job};
+use olympus_testkit::executable::write_executable;
 use olympus_testkit::git::{GitDir, temp_git_repo};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -351,11 +352,6 @@ impl Job {
     }
 }
 
-fn script(path: &Path, text: &str) {
-    std::fs::write(path, text).expect("script");
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-}
-
 /// Configures `repo` so that any `git` command working in it runs `hook`.
 fn plant(repo: &Path, hook: &Path) {
     let hook = hook.to_str().expect("utf-8");
@@ -376,7 +372,7 @@ fn plant(repo: &Path, hook: &Path) {
         "post-index-change",
         "reference-transaction",
     ] {
-        script(
+        write_executable(
             &repo.join(".git/hooks").join(name),
             &format!("#!/bin/sh\n'{hook}' < /dev/null\n"),
         );
@@ -387,7 +383,7 @@ fn plant(repo: &Path, hook: &Path) {
 fn marker_hook(dir: &Path) -> (PathBuf, PathBuf) {
     let marker = dir.join("marker");
     let hook = dir.join("hook.sh");
-    script(
+    write_executable(
         &hook,
         &format!(
             "#!/bin/sh\necho \"ran $CARGO_MANIFEST_DIR\" >> '{}'\ncat\n",
@@ -690,7 +686,7 @@ impl Bench {
             .find(|git| git.is_file())
             .expect("git on PATH");
         let log = root.path().display().to_string();
-        script(
+        write_executable(
             &path("bin/git"),
             &format!(
                 "#!/bin/sh\n{{ echo \"ARGS $*\" | tr '\\n' ' '; echo; env; echo END; }} >> '{log}/git.log'\n\
@@ -698,7 +694,7 @@ impl Bench {
                 real_git.display()
             ),
         );
-        script(
+        write_executable(
             &path("bin/claude"),
             &format!(
                 "#!/bin/sh\n\
