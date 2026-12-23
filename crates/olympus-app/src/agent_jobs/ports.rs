@@ -35,7 +35,7 @@ pub fn job_ids(claim: &Claim) -> JobIds {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobState {
     Reserved,
-    /// The answer to a create was lost, so the Job may exist.
+    /// A create was sent and may have succeeded.
     Uncertain,
     Submitted,
     Finished,
@@ -74,6 +74,8 @@ pub enum Reservation {
     /// The unfinished Job of an earlier attempt, which must go first.
     Previous(JobRow),
     NoCapacity,
+    /// Every account that could run it waits for its quota, the first until this time.
+    QuotaParked(DateTime<Utc>),
     AccountExpired,
     Denied(JobDenied),
     LeaseLost,

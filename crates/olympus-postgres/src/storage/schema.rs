@@ -26,6 +26,9 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "qa_check_review",
     "rework_decision",
     "finding_link",
+    "pricing_revision",
+    "job_charge",
+    "attempt_usage",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",

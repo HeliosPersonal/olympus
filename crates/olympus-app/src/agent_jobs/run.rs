@@ -120,6 +120,12 @@ impl JobRunner {
                 Reservation::NoCapacity => {
                     return self.defer(request, DeferReason::AccountAtCapacity).await;
                 }
+                Reservation::QuotaParked(until) => {
+                    let parked = AttemptOutcome::Adapter(AdapterFailure::QuotaExhausted {
+                        reset_at: Some(until),
+                    });
+                    return Ok(JobEnd::Finished(parked));
+                }
                 Reservation::AccountExpired => {
                     let expired = AttemptOutcome::Adapter(AdapterFailure::AuthExpired);
                     return Ok(JobEnd::Finished(expired));
@@ -178,6 +184,12 @@ impl JobRunner {
                 expires,
             ),
         };
+        if row.state == JobState::Reserved {
+            // Before the first create, so that a row still `reserved` was never sent.
+            self.ledger
+                .set_state(row.attempt_id, JobState::Uncertain)
+                .await?;
+        }
         for attempt in 0..self.pace.submit_tries {
             if attempt > 0 {
                 tokio::time::sleep(self.pace.poll).await;
@@ -194,11 +206,8 @@ impl JobRunner {
             };
             tracing::warn!(job = %row.job_name, %error, "agent Job not submitted");
             match error {
-                ClusterError::Unavailable(_) => {
-                    self.ledger
-                        .set_state(row.attempt_id, JobState::Uncertain)
-                        .await?;
-                }
+                // The row says `uncertain` already.
+                ClusterError::Unavailable(_) => {}
                 ClusterError::Quota => {
                     self.remove_and_finish(row, &AttemptOutcome::Deleted)
                         .await?;

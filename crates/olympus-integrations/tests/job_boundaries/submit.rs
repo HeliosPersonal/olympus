@@ -505,6 +505,7 @@ fn winner(results: [Reservation; 2]) -> usize {
                 Reservation::Held(_) => "Held",
                 Reservation::Previous(_) => "Previous",
                 Reservation::NoCapacity => "NoCapacity",
+                Reservation::QuotaParked(_) => "QuotaParked",
                 Reservation::AccountExpired => "AccountExpired",
                 Reservation::Denied(_) => "Denied",
                 Reservation::LeaseLost => "LeaseLost",

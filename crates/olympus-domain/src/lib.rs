@@ -13,4 +13,5 @@ pub mod redact;
 pub mod storage;
 pub mod tasks;
 pub mod tools;
+pub mod usage;
 pub mod workflow;
