@@ -377,7 +377,7 @@
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t6.md",
       "dod": "Run tool_reconciliation against a fake Git and CI service. Kill the worker immediately after each accepted mutation, retry the same key and verify one effect. Exercise wrong revision and unresolved response denial. Record actual evidence and close after independent review.",
       "agents": [
