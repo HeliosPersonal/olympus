@@ -8,6 +8,7 @@ mod ports;
 mod prepare;
 mod reconcile;
 mod recovery;
+mod worker;
 
 pub use execute::{CallEnd, ToolError, ToolExecutor, ToolPorts};
 pub use github::{
@@ -22,3 +23,4 @@ pub use ports::{
 pub use prepare::{PrepareError, Prepared};
 pub use reconcile::{PullRequestReconciler, RECONCILE_EVERY, ReconcileReport};
 pub use recovery::RecoverReport;
+pub use worker::{ToolWorker, ToolWorkerSettings};
