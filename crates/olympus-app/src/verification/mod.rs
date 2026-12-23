@@ -24,7 +24,12 @@ use crate::{
 
 mod findings;
 pub mod ports;
+mod publish;
+mod status;
 mod verify;
+
+pub use publish::{Publication, PublishError};
+pub use status::{CurrentVerdictError, ReadVerdictError, VerdictReader};
 
 use ports::{CheckRunner, CheckRunnerError, CompositionRepository, VerificationLedger};
 
@@ -51,6 +56,7 @@ pub struct VerificationService {
     redactor: Redactor,
     clock: SharedClock,
     check_limit: Duration,
+    reader: VerdictReader,
 }
 
 impl VerificationService {
@@ -60,7 +66,13 @@ impl VerificationService {
         redactor: Redactor,
         clock: SharedClock,
     ) -> Self {
+        let reader = VerdictReader::new(
+            ports.ledger.clone(),
+            ports.roles.clone(),
+            ports.composition.clone(),
+        );
         Self {
+            reader,
             ports,
             rules,
             redactor,
@@ -72,6 +84,10 @@ impl VerificationService {
     pub fn with_check_limit(mut self, limit: Duration) -> Self {
         self.check_limit = limit;
         self
+    }
+
+    pub fn reader(&self) -> &VerdictReader {
+        &self.reader
     }
 }
 
