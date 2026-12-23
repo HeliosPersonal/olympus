@@ -27,6 +27,10 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("gf.locale", "en"));
 });
 
+// A route handler can still be answering a polled request when the test body ends. Wait for it
+// while the page is open, so its errors are reported against the test that routed it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
 // A fresh sign-in, then the hash route `hash` once `ready` is visible.
 async function signedIn(page, hash, ready) {
   await page.goto("/");
