@@ -377,16 +377,17 @@ fn zero_count_entry_without_matching_violations_is_stale() {
 #[cfg(unix)]
 #[test]
 fn check_fast_prints_architecture_diagnostics() {
-    use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();
     let shim = f.0.join("cargo");
     // The real baseline now holds only size entries, so the shim forces a dependency violation
     // that no baseline entry covers: olympus-domain must not depend on tokio.
     const SHIM_METADATA: &str = r#"{"packages":[{"name":"olympus-domain","manifest_path":"crates/olympus-domain/Cargo.toml","dependencies":[{"name":"tokio","kind":null}]}]}"#;
-    fs::write(&shim, format!("#!/bin/sh\nif [ \"$1\" = metadata ]; then printf '%s\\n' '{SHIM_METADATA}'; fi\nexit 0\n"))
-        .unwrap_or_else(|error| panic!("write cargo shim: {error}"));
-    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))
-        .unwrap_or_else(|error| panic!("make cargo shim executable: {error}"));
+    write_executable(
+        &shim,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = metadata ]; then printf '%s\\n' '{SHIM_METADATA}'; fi\nexit 0\n"
+        ),
+    );
     let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["check", "--fast"])
         .env("PATH", &f.0)
@@ -398,5 +399,33 @@ fn check_fast_prints_architecture_diagnostics() {
         stderr(&output).contains("dep-allowlist"),
         "{}",
         stderr(&output)
+    );
+}
+
+/// Writes `text` to `path` with mode 755 through a child process, so that no process which a
+/// parallel test starts inherits a write descriptor and makes the exec fail with ETXTBSY.
+/// `olympus_testkit::executable` does the same; this crate may not depend on the testkit.
+#[cfg(unix)]
+fn write_executable(path: &Path, text: &str) {
+    use std::io::Write;
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$1" && chmod 755 "$1""#, "sh"])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|error| panic!("start the writer: {error}"));
+    writer
+        .stdin
+        .take()
+        .unwrap_or_else(|| panic!("stdin is piped"))
+        .write_all(text.as_bytes())
+        .unwrap_or_else(|error| panic!("send the executable: {error}"));
+    let status = writer
+        .wait()
+        .unwrap_or_else(|error| panic!("wait for the writer: {error}"));
+    assert!(
+        status.success(),
+        "writing {} failed: {status}",
+        path.display()
     );
 }

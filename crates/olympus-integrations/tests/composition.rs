@@ -3,7 +3,6 @@
 //! repository runs: no hook, no attribute, no filter.
 
 use std::{
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -17,6 +16,7 @@ use olympus_integrations::{
     mirror::GitMirror, settings::WorktreeSettings, worktrees::GitWorktrees,
 };
 use olympus_testkit::{
+    executable::write_executable,
     git::{GitDir, temp_git_repo},
     new_id,
 };
@@ -261,14 +261,10 @@ async fn repository_attributes_and_hooks_are_ignored() {
     let mirror = repo.mirror().await;
     let marker = repo.scratch.path().join("hook-ran");
     for hook in ["post-update", "reference-transaction"] {
-        let path = mirror.join("hooks").join(hook);
-        write(
-            &mirror.join("hooks"),
-            hook,
+        write_executable(
+            &mirror.join("hooks").join(hook),
             &format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
         );
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
-            .expect("make the hook executable");
     }
     let composition = repo.composition();
 

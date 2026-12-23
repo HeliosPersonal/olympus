@@ -7,7 +7,6 @@
 
 use std::{
     collections::BTreeMap,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex},
@@ -33,7 +32,7 @@ use olympus_integrations::agent::{
     ClaudeCodeClient, CommandOutput, CommandRunner, CommandSpec, FsWorkspaceFiles, ProcessRunner,
     ReplayRunner, TracingSpanSink, parse_stream,
 };
-use olympus_testkit::{ManualClock, new_id};
+use olympus_testkit::{ManualClock, executable::write_executable, new_id};
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
 use serde_json::{Value, json};
@@ -813,8 +812,7 @@ async fn process_runner_isolates_the_child() {
         stream.display()
     );
     let program = dir.path().join("claude");
-    std::fs::write(&program, script).expect("write the fake claude");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    write_executable(&program, &script);
 
     let env = developer_full();
     let client = harness.client_with(

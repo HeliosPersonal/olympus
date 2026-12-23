@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{Dispatch, Endpoint, FakeCall};
+use crate::executable::write_executable;
 
 pub(super) const APP_ID: &str = "12345";
 pub(super) const INSTALLATION_ID: &str = "678";
@@ -308,9 +309,7 @@ pub(super) fn create_repository(dir: &Path, files: &[(&str, &str)]) {
     std::fs::remove_dir_all(&work).expect("remove the seed directory");
     let hook = dir.join("hooks/update");
     std::fs::create_dir_all(dir.join("hooks")).expect("create the hook directory");
-    std::fs::write(&hook, UPDATE_HOOK).expect("write the update hook");
-    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-    std::fs::set_permissions(&hook, mode).expect("make the hook executable");
+    write_executable(&hook, UPDATE_HOOK);
 }
 
 fn run(command: &mut Command) {

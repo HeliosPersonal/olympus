@@ -12,6 +12,7 @@ use olympus_domain::clock::Clock;
 pub mod artifact_contract;
 pub mod artifact_service;
 pub mod azurite;
+pub mod executable;
 pub mod git;
 pub mod github;
 
