@@ -593,7 +593,7 @@
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t9.md",
       "dod": "Replay attributed and missing-usage fixtures from the adapter and verify budget stop, redaction, audit and deduplicated totals. Include a quota-exhausted attempt with a reset time, two concurrent attempts against a one-slot account and a subscription run without a billed amount. Assert cost per pull request equals the sum of its attempts and a price change keeps historical totals. Record actual evidence and close after independent review.",
       "agents": [
