@@ -1,13 +1,16 @@
 //! Reserving the Job row and the provider account of an attempt.
 
 use chrono::{DateTime, Utc};
-use olympus_app::agent_jobs::ports::{JobRequest, JobRow, JobState, Reservation, job_ids};
+use olympus_app::{
+    agent_jobs::ports::{JobRequest, JobRow, JobState, Reservation, job_ids},
+    execution::Claim,
+};
 use olympus_domain::{
     agent_contract::TaskEnvelope,
     agent_jobs::{Grant, JobDenied, authorize, job_name, operation_key},
     clock::Clock,
     domain::actor::Actor,
-    ids::ProjectId,
+    ids::{ProjectId, StepId},
 };
 use serde_json::json;
 use sqlx::{PgConnection, PgPool, Row};
@@ -86,15 +89,12 @@ pub(super) async fn reserve(
         return Ok(Reservation::Previous(decode(&previous)?));
     }
 
-    let Some((account, secret_ref)) = free_account(&mut tx, claim.project_id, env).await? else {
-        let has = |status| has_account(claim.project_id, env, status);
-        if has("active").fetch_one(&mut *tx).await? {
-            return Ok(Reservation::NoCapacity);
-        }
-        if has("auth_expired").fetch_one(&mut *tx).await? {
-            return Ok(Reservation::AccountExpired);
-        }
-        return deny(tx, actor, request, JobDenied::NoAccount, now).await;
+    let (account, secret_ref) = match choose_account(&mut tx, claim, env, now).await? {
+        Choice::Free(account, secret_ref) => (account, secret_ref),
+        Choice::Busy => return Ok(Reservation::NoCapacity),
+        Choice::Parked(until) => return Ok(Reservation::QuotaParked(until)),
+        Choice::Expired => return Ok(Reservation::AccountExpired),
+        Choice::Missing => return deny(tx, actor, request, JobDenied::NoAccount, now).await,
     };
     let row = JobRow {
         attempt_id: claim.attempt_id,
@@ -167,54 +167,107 @@ async fn load_grant(conn: &mut PgConnection, id: Uuid) -> Result<Option<Grant>, 
     }))
 }
 
-/// The id and the Secret name of the first active account without an unfinished Job. Its row
-/// is locked before the check, so that two attempts cannot both find it free.
-async fn free_account(
+enum Choice {
+    /// The id and the Secret name of a locked account without an unfinished Job.
+    Free(Uuid, String),
+    Busy,
+    /// The earliest reset of the parked accounts.
+    Parked(DateTime<Utc>),
+    Expired,
+    Missing,
+}
+
+/// The account a step stays on: the one its quota ran out on, until the owner disables it.
+/// The row is locked, so that it cannot be disabled while it is chosen.
+async fn pinned_account(
     conn: &mut PgConnection,
-    project: ProjectId,
-    env: &TaskEnvelope,
-) -> Result<Option<(Uuid, String)>, sqlx::Error> {
-    let candidates: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM olympus.provider_account \
-         WHERE project_id=$1 AND client=$2 AND status='active' ORDER BY name",
+    step: StepId,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    let account: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT a.id,a.status FROM olympus.agent_job j \
+         JOIN olympus.provider_account a ON a.id=j.account_id \
+         WHERE j.step_id=$1 AND j.outcome='quota_exhausted' \
+         ORDER BY j.finished_at DESC,j.attempt_id DESC LIMIT 1 FOR UPDATE OF a",
     )
-    .bind(project.as_uuid())
-    .bind(env.client.as_str())
-    .fetch_all(&mut *conn)
+    .bind(step.as_uuid())
+    .fetch_optional(conn)
     .await?;
+    Ok(account
+        .filter(|(_, status)| status != "disabled")
+        .map(|(id, _)| id))
+}
+
+/// The first active account by name that is neither parked nor busy. Each row is locked
+/// before the check, so that two attempts cannot both find it free.
+async fn choose_account(
+    conn: &mut PgConnection,
+    claim: &Claim,
+    env: &TaskEnvelope,
+    now: DateTime<Utc>,
+) -> Result<Choice, sqlx::Error> {
+    let pinned = pinned_account(conn, claim.step_id).await?;
+    let candidates: Vec<Uuid> = match pinned {
+        Some(id) => vec![id],
+        None => {
+            sqlx::query_scalar(
+                "SELECT id FROM olympus.provider_account \
+                 WHERE project_id=$1 AND client=$2 AND status='active' ORDER BY name",
+            )
+            .bind(claim.project_id.as_uuid())
+            .bind(env.client.as_str())
+            .fetch_all(&mut *conn)
+            .await?
+        }
+    };
+    let (mut busy, mut parked) = (false, None::<DateTime<Utc>>);
     for id in candidates {
-        let locked: Option<String> = sqlx::query_scalar(
-            "SELECT secret_ref FROM olympus.provider_account \
+        let locked: Option<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT secret_ref,quota_reset_at FROM olympus.provider_account \
              WHERE id=$1 AND status='active' FOR UPDATE",
         )
         .bind(id)
         .fetch_optional(&mut *conn)
         .await?;
-        let Some(secret_ref) = locked else { continue };
-        let busy: bool = sqlx::query_scalar(
+        let Some((secret_ref, reset)) = locked else {
+            continue;
+        };
+        if let Some(reset) = reset.filter(|reset| *reset > now) {
+            parked = Some(parked.map_or(reset, |earliest| earliest.min(reset)));
+            continue;
+        }
+        let taken: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM olympus.agent_job \
              WHERE account_id=$1 AND state<>'finished')",
         )
         .bind(id)
         .fetch_one(&mut *conn)
         .await?;
-        if !busy {
-            return Ok(Some((id, secret_ref)));
+        if !taken {
+            return Ok(Choice::Free(id, secret_ref));
         }
+        busy = true;
     }
-    Ok(None)
-}
-
-type Exists<'q> = sqlx::query::QueryScalar<'q, sqlx::Postgres, bool, sqlx::postgres::PgArguments>;
-
-fn has_account<'q>(project: ProjectId, env: &TaskEnvelope, status: &'q str) -> Exists<'q> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM olympus.provider_account \
-         WHERE project_id=$1 AND client=$2 AND status=$3)",
-    )
-    .bind(project.as_uuid())
-    .bind(env.client.as_str())
-    .bind(status)
+    if busy {
+        return Ok(Choice::Busy);
+    }
+    if let Some(until) = parked {
+        return Ok(Choice::Parked(until));
+    }
+    // A pinned account that is not active here has an expired login.
+    let expired = pinned.is_some()
+        || sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM olympus.provider_account \
+             WHERE project_id=$1 AND client=$2 AND status='auth_expired')",
+        )
+        .bind(claim.project_id.as_uuid())
+        .bind(env.client.as_str())
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(if expired {
+        Choice::Expired
+    } else {
+        Choice::Missing
+    })
 }
 
 /// Records the denial and commits.

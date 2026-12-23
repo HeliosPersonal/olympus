@@ -133,6 +133,9 @@ async fn execution_tables_carry_project_id() {
         "attempt_pin",
         "attempt_client_record",
         "capability_catalogue",
+        "pricing_revision",
+        "job_charge",
+        "attempt_usage",
     ] {
         assert!(
             APPEND_ONLY_TABLES.contains(&table),
@@ -1078,4 +1081,18 @@ async fn artifact_table_is_append_only_and_references_receipts() {
     let fk: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.table_constraints WHERE table_schema = 'olympus' AND table_name = 'step_receipt_artifact' AND constraint_type = 'FOREIGN KEY' AND constraint_name IN (SELECT constraint_name FROM information_schema.constraint_column_usage WHERE table_schema = 'olympus' AND table_name = 'artifact')")
         .fetch_one(&db.admin).await.unwrap();
     assert_eq!(fk, 1);
+}
+
+/// Parking and reservation read the newest Job of a step.
+#[tokio::test]
+async fn jobs_are_indexed_by_step_and_creation() {
+    let db = TestDb::fresh().await;
+    let found: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='olympus' \
+         AND tablename='agent_job' AND indexdef LIKE '%(step_id, created_at)' )",
+    )
+    .fetch_one(&db.admin)
+    .await
+    .unwrap();
+    assert!(found, "missing index on agent_job (step_id, created_at)");
 }

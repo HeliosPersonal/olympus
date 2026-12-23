@@ -14,6 +14,7 @@ mod runs;
 pub mod storage;
 mod tasks;
 pub mod tools;
+pub mod usage;
 mod webhooks;
 pub mod workflow;
 

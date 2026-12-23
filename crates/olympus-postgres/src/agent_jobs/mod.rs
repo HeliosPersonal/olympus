@@ -27,6 +27,7 @@ use crate::storage::{
 };
 
 mod admin;
+mod charge;
 mod defer;
 mod reserve;
 
@@ -111,18 +112,22 @@ impl PgJobLedger {
     ) -> Result<(), StorageError> {
         let now = self.clock.now();
         let mut tx = self.pool.begin().await?;
-        let closed: Option<(Uuid, Uuid)> = sqlx::query_as(
+        // Locked first, so that of two closes only one sees the row open.
+        let Some(job) = charge::lock_open(&mut tx, attempt).await? else {
+            return Ok(());
+        };
+        sqlx::query(
             "UPDATE olympus.agent_job SET state='finished',outcome=$2,finished_at=$3,updated_at=$3 \
-             WHERE attempt_id=$1 AND state<>'finished' RETURNING project_id,account_id",
+             WHERE attempt_id=$1",
         )
         .bind(attempt.as_uuid())
         .bind(outcome.label())
         .bind(now)
-        .fetch_optional(&mut *tx)
+        .execute(&mut *tx)
         .await?;
-        if let Some((project, account)) = closed
-            && *outcome == AttemptOutcome::Adapter(AdapterFailure::AuthExpired)
-        {
+        charge::record(&mut tx, attempt, &job, outcome, now).await?;
+        let (project, account) = (job.project_id, job.account_id);
+        if *outcome == AttemptOutcome::Adapter(AdapterFailure::AuthExpired) {
             let expired = sqlx::query(
                 "UPDATE olympus.provider_account SET status='auth_expired',updated_at=$2 \
                  WHERE id=$1 AND status='active'",

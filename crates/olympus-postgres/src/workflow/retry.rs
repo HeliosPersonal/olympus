@@ -60,3 +60,50 @@ pub async fn resume_parked_run(
     tx.commit().await?;
     Ok(())
 }
+
+/// Readies the steps that wait for a login and runs a run parked for it. Quota-parked steps
+/// keep their timers. Returns `false` for a run that is not parked for a login.
+pub async fn resume_auth_expired(
+    pool: &sqlx::PgPool,
+    clock: &dyn crate::clock::Clock,
+    run: crate::ids::RunId,
+    actor: &crate::domain::actor::Actor,
+) -> Result<bool, RetryError> {
+    let mut tx = pool.begin().await?;
+    let parked: Option<uuid::Uuid> = sqlx::query_scalar(
+        "SELECT project_id FROM olympus.run WHERE id=$1 AND status='blocked' \
+         AND status_reason='auth_expired' FOR UPDATE",
+    )
+    .bind(run.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(project) = parked else {
+        return Ok(false);
+    };
+    let now = clock.now();
+    sqlx::query(
+        "UPDATE olympus.step SET status='ready',status_reason=NULL,available_at=$2,updated_at=$2 \
+         WHERE run_id=$1 AND status='blocked' AND status_reason='auth_expired'",
+    )
+    .bind(run.as_uuid())
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE olympus.run SET status='running',status_reason=NULL,updated_at=$2 WHERE id=$1",
+    )
+    .bind(run.as_uuid())
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,event_name,schema_version,from_status,to_status,actor,payload,occurred_at) VALUES ($1,$2,$3,'workflow.run.resumed',1,'blocked','running',$4,'{}',$5)").bind(crate::ids::new_id()).bind(project).bind(run.as_uuid()).bind(actor.as_history_string()).bind(now).execute(&mut *tx).await?;
+    let resumed = RunContext {
+        project_id: crate::ids::ProjectId::from_uuid(project),
+        run_id: run,
+        actor,
+        now,
+    };
+    reevaluate::settle(&mut tx, &resumed).await?;
+    tx.commit().await?;
+    Ok(true)
+}
