@@ -1,19 +1,23 @@
 //! `olympus-admin`: operator commands that write to the Olympus database.
 
+mod delivery;
 mod register_project;
 
 use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use delivery::{DeliveryCommand, DeliveryError};
 use olympus_app::{
     capacity::{CapacityControl, CapacityError},
+    delivery::ports::AdminError as DeliveryAdminError,
     projects::ProjectError,
 };
 use olympus_domain::domain::actor::Actor;
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
     PgCapacity, PgPool, PgProjectRegistry,
+    delivery::PgDeliveryAdmin,
     storage::{
         StorageError, pool,
         settings::{DbSettings, SettingsError},
@@ -23,7 +27,9 @@ use register_project::{RegisterError, Registration};
 use serde_json::json;
 
 const USAGE: &str = "usage: olympus-admin set-job-cap <max_active, 0..=1000>
-       olympus-admin register-project --slug <slug> --name <name>";
+       olympus-admin register-project --slug <slug> --name <name>
+       olympus-admin publish-agent-workflow --slug <slug>
+       olympus-admin set-repository --slug <slug> --repo <owner/name> [--ci-workflow <file>]";
 
 #[derive(Debug, thiserror::Error)]
 enum AdminError {
@@ -35,6 +41,8 @@ enum AdminError {
     Capacity(#[from] CapacityError),
     #[error(transparent)]
     Register(#[from] RegisterError),
+    #[error(transparent)]
+    Delivery(#[from] DeliveryError),
     #[error("cannot write the result: {0}")]
     Output(#[from] std::io::Error),
 }
@@ -48,6 +56,7 @@ fn env_lookup(key: &str) -> Option<String> {
 enum Command {
     SetJobCap(i32),
     RegisterProject(Registration),
+    Delivery(DeliveryCommand),
 }
 
 fn parse(args: &[String]) -> Option<Command> {
@@ -60,6 +69,7 @@ fn parse(args: &[String]) -> Option<Command> {
         [command, flags @ ..] if command == "register-project" => {
             register_project::parse(flags).map(Command::RegisterProject)
         }
+        [command, flags @ ..] => delivery::parse(command, flags).map(Command::Delivery),
         _ => None,
     }
 }
@@ -84,6 +94,12 @@ async fn register(registration: &Registration) -> Result<(), AdminError> {
     Ok(())
 }
 
+async fn administer(command: &DeliveryCommand) -> Result<(), AdminError> {
+    let admin = PgDeliveryAdmin::new(connect().await?, Arc::new(SystemClock));
+    delivery::run(&admin, command).await?;
+    Ok(())
+}
+
 fn fail(message: &str, code: u8) -> ExitCode {
     // Nothing is left to do when stderr itself cannot be written.
     let _ = writeln!(std::io::stderr(), "{message}");
@@ -95,6 +111,11 @@ fn exit_code(error: &AdminError) -> u8 {
     match error {
         AdminError::Register(RegisterError::Project(
             ProjectError::InvalidSlug | ProjectError::InvalidName,
+        ))
+        | AdminError::Delivery(DeliveryError::Admin(
+            DeliveryAdminError::UnknownProject
+            | DeliveryAdminError::InvalidRepository
+            | DeliveryAdminError::InvalidWorkflow,
         )) => 2,
         _ => 1,
     }
@@ -109,6 +130,7 @@ async fn main() -> ExitCode {
     let done = match command {
         Command::SetJobCap(max_active) => set_job_cap(max_active).await,
         Command::RegisterProject(registration) => register(&registration).await,
+        Command::Delivery(command) => administer(&command).await,
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

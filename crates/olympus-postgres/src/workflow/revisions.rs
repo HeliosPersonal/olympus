@@ -5,7 +5,7 @@ use crate::{
     ids::{ProjectId, WorkflowRevisionId, new_id},
 };
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 #[derive(Debug, Clone)]
 pub struct WorkflowRevisionRow {
@@ -40,10 +40,7 @@ pub async fn publish_revision(
         RevisionError::InvalidGraph(errors.into_iter().map(|error| error.to_string()).collect())
     })?;
     let mut tx = pool.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(format!("workflow.publish:{project}:{workflow_key}"))
-        .execute(&mut *tx)
-        .await?;
+    lock_publish(&mut tx, project, workflow_key).await?;
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM olympus.project WHERE id=$1)")
             .bind(project.0)
@@ -52,7 +49,35 @@ pub async fn publish_revision(
     if !exists {
         return Err(RevisionError::ProjectNotFound);
     }
-    let revision: i32 = sqlx::query_scalar("SELECT COALESCE(max(revision),0)+1 FROM olympus.workflow_revision WHERE project_id=$1 AND workflow_key=$2").bind(project.0).bind(workflow_key).fetch_one(&mut *tx).await?;
+    let row = insert_revision(&mut tx, clock.now(), project, workflow_key, graph, actor).await?;
+    tx.commit().await?;
+    Ok(row)
+}
+
+/// Makes the publishes of one workflow key run one after another, until the transaction ends.
+pub(crate) async fn lock_publish(
+    conn: &mut PgConnection,
+    project: ProjectId,
+    workflow_key: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("workflow.publish:{project}:{workflow_key}"))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Adds the next revision of the key and its audit event. The caller has checked the graph
+/// and holds [`lock_publish`].
+pub(crate) async fn insert_revision(
+    conn: &mut PgConnection,
+    published_at: DateTime<Utc>,
+    project: ProjectId,
+    workflow_key: &str,
+    graph: &WorkflowGraph,
+    actor: &Actor,
+) -> Result<WorkflowRevisionRow, sqlx::Error> {
+    let revision: i32 = sqlx::query_scalar("SELECT COALESCE(max(revision),0)+1 FROM olympus.workflow_revision WHERE project_id=$1 AND workflow_key=$2").bind(project.0).bind(workflow_key).fetch_one(&mut *conn).await?;
     let row = WorkflowRevisionRow {
         id: WorkflowRevisionId(new_id()),
         project_id: project,
@@ -62,12 +87,11 @@ pub async fn publish_revision(
         graph: graph.clone(),
         graph_sha256: graph.sha256(),
         published_by: actor.as_history_string(),
-        published_at: clock.now(),
+        published_at,
     };
     sqlx::query("INSERT INTO olympus.workflow_revision (id,project_id,workflow_key,revision,schema_version,graph,graph_sha256,published_by,published_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
-        .bind(row.id.0).bind(project.0).bind(workflow_key).bind(revision).bind(row.schema_version).bind(sqlx::types::Json(graph)).bind(row.graph_sha256.as_slice()).bind(&row.published_by).bind(row.published_at).execute(&mut *tx).await?;
+        .bind(row.id.0).bind(project.0).bind(workflow_key).bind(revision).bind(row.schema_version).bind(sqlx::types::Json(graph)).bind(row.graph_sha256.as_slice()).bind(&row.published_by).bind(row.published_at).execute(&mut *conn).await?;
     sqlx::query("INSERT INTO olympus.audit_event (id,project_id,actor,event_name,schema_version,payload,occurred_at) VALUES ($1,$2,$3,'workflow.revision.published',1,$4,$5)")
-        .bind(new_id()).bind(project.0).bind(&row.published_by).bind(serde_json::json!({"workflow_key": workflow_key, "revision": revision, "workflow_revision_id": row.id})).bind(row.published_at).execute(&mut *tx).await?;
-    tx.commit().await?;
+        .bind(new_id()).bind(project.0).bind(&row.published_by).bind(serde_json::json!({"workflow_key": workflow_key, "revision": revision, "workflow_revision_id": row.id})).bind(row.published_at).execute(conn).await?;
     Ok(row)
 }
