@@ -438,7 +438,7 @@
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t7.md",
       "dod": "Run paired_verification with matched and mixed commit pairs, QA test tampering, changed criteria, merge conflicts and a stale previous green run. Record actual evidence and close after independent review.",
       "agents": [
