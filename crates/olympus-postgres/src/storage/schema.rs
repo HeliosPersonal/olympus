@@ -22,6 +22,7 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "capability_catalogue",
     "egress_allowlist_revision",
     "project_protected_path",
+    "verification_verdict",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",
