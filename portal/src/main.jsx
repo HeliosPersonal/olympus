@@ -235,7 +235,8 @@ function App() {
     [filter, F] = useState("all");
   const [config, Config] = useState({}),
     [prefs, Prefs] = useState({}),
-    [locale, Locale] = useState(language());
+    [locale, Locale] = useState(language()),
+    [busy, Busy] = useState(false);
   const rev = useRef(0),
     saving = useRef(false),
     latest = useRef(db);
@@ -409,6 +410,7 @@ function App() {
   const change = async (fn, label, auditProject = p.id) => {
     if (!admin || saving.current) return false;
     saving.current = true;
+    Busy(true);
     try {
       const before = latest.current,
         d = structuredClone(before),
@@ -455,6 +457,7 @@ function App() {
       return false;
     } finally {
       saving.current = false;
+      Busy(false);
     }
   };
   const switchP = (id, destination = "overview") => {
@@ -1080,6 +1083,7 @@ function App() {
                             <B
                               key={a}
                               primary={!i}
+                              isDisabled={busy}
                               onClick={() =>
                                 edit(task, (t) => act(t, selected.id, a))
                               }
@@ -1102,7 +1106,7 @@ function App() {
                               {tx("Уточнення критеріїв")}{" "}
                               <input name="reply" required />
                             </label>
-                            <button className="btn">
+                            <button className="btn" disabled={busy}>
                               {tx("Передати агенту")}
                             </button>
                           </form>
