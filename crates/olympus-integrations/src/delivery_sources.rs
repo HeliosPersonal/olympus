@@ -29,6 +29,8 @@ use crate::{
 const TIME_LIMIT: Duration = Duration::from_secs(600);
 /// No role or integration branch has this form, and nothing pushes or lists these refs.
 const BUNDLE_REFS: &str = "refs/heads/olympus/bundle/";
+/// The most bytes of objects that are read to scan what a push sends.
+const MAX_PUSHED_BYTES: u64 = 256 * 1024 * 1024;
 
 /// [`RunSources`] over the mirrors under `mirror_root`.
 pub struct GitRunSources {
@@ -57,6 +59,29 @@ async fn succeed(mut command: Command) -> Result<Output, WorktreeGitError> {
         return Err(WorktreeGitError::Git(stderr(&output)));
     }
     Ok(output)
+}
+
+/// The objects named in the file `asked`, after their sizes are known to be within the limit.
+async fn read_objects(mirror: &Path, asked: &Path) -> Result<Vec<u8>, WorktreeGitError> {
+    let batch = async |format: &str| {
+        let mut command = git_in(mirror);
+        command
+            .args(["cat-file", format])
+            .stdin(tokio::fs::File::open(asked).await?.into_std().await);
+        Ok::<_, WorktreeGitError>(succeed(command).await?.stdout)
+    };
+    let sizes = batch("--batch-check=%(objectsize)").await?;
+    let mut total: u64 = 0;
+    for line in String::from_utf8_lossy(&sizes).lines() {
+        let size = line
+            .parse::<u64>()
+            .map_err(|_| WorktreeGitError::Git("an object has no size".to_owned()))?;
+        total = total.saturating_add(size);
+    }
+    if total > MAX_PUSHED_BYTES {
+        return Err(WorktreeGitError::BundleTooLarge(total));
+    }
+    batch("--batch").await
 }
 
 fn is_sha(value: &str) -> bool {
@@ -106,6 +131,37 @@ impl RunSources for GitRunSources {
         };
         self.remove_scratch(&out).await;
         bytes
+    }
+
+    /// The paths and the objects that `git rev-list` picks for a push of `base..head`.
+    async fn pushed_content(
+        &self,
+        slug: &str,
+        base_sha: &str,
+        head_sha: &str,
+    ) -> Result<Vec<u8>, WorktreeGitError> {
+        if !is_valid_slug(slug) || !is_sha(base_sha) || !is_sha(head_sha) {
+            return Err(WorktreeGitError::Git(
+                "invalid project slug or commit id".to_owned(),
+            ));
+        }
+        let mirror = self.mirror(slug);
+        let mut list = git_in(&mirror);
+        let range = format!("{base_sha}..{head_sha}");
+        list.args(["rev-list", "--objects", &range, "--"]);
+        let mut content = succeed(list).await?.stdout;
+        let ids: Vec<u8> = content
+            .split(|byte| *byte == b'\n')
+            .filter_map(|line| line.get(..40))
+            .flat_map(|id| [id, b"\n"].concat())
+            .collect();
+        // From a file, because a pipe could fill up while git writes its answers.
+        let asked = self.scratch_path(&format!("{}.objects", Uuid::now_v7()));
+        self.write_scratch(&asked, &ids).await?;
+        let objects = read_objects(&mirror, &asked).await;
+        self.remove_scratch(&asked).await;
+        content.extend(objects?);
+        Ok(content)
     }
 
     /// Every use of a scratch file starts here, so the directory is made here: `git` writes

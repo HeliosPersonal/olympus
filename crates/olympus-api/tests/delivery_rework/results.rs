@@ -1,7 +1,7 @@
 //! Job results are untrusted, and how each end of a Job becomes a step result. Each case counts
 //! the Jobs, because each Job is paid.
 
-use olympus_app::{delivery::StepHandler, execution::Claim};
+use olympus_app::execution::Claim;
 use olympus_domain::workflow::{failure::FailureClass, roles::Role, step_result::StepResult};
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -569,7 +569,7 @@ async fn job_failures_map() {
         bundle_max_bytes: Some(1),
         ..Limits::default()
     };
-    let outcome = delivery.steps_with(limits).handle(&claim).await;
+    let outcome = delivery.handle_with(limits, &claim).await;
     assert_eq!(outcome.result, blocked("bundle_too_large"));
     assert_eq!(delivery.jobs(run, Role::Developer), 0);
 

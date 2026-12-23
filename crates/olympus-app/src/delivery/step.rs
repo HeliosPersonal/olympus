@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use chrono::TimeDelta;
 use olympus_domain::{
-    delivery::BUDGET_EXHAUSTED,
+    delivery::{BUDGET_EXHAUSTED, Gate},
     domain::{actor::Actor, status::NodeKind},
     workflow::{
         failure::FailureClass,
@@ -33,7 +33,7 @@ impl StepOutcome {
         }
     }
 
-    fn ended(result: StepResult) -> Self {
+    pub(super) fn ended(result: StepResult) -> Self {
         Self {
             result,
             artifacts: Vec::new(),
@@ -112,29 +112,50 @@ impl DeliverySteps {
         }
     }
 
-    /// The budget of the run is checked before any Job or write.
+    /// The budget of the run is checked before any Job, check run or write. A gate that has
+    /// decided before gives that decision, whatever changed since.
     async fn run_step(&self, claim: &Claim) -> Result<StepOutcome, Halt> {
         let facts = self.ports.agents.run_facts(claim).await.map_err(ledger)?;
+        let Some(node) = facts.graph.nodes.iter().find(|n| n.key == claim.node_key) else {
+            return Err(permanent("unknown node"));
+        };
+        let gate = match (node.kind, node.key.as_str()) {
+            (NodeKind::Gate, "gate_implementation") => Some(Gate::Implementation),
+            (NodeKind::Gate, "gate_tests") => Some(Gate::Tests),
+            (NodeKind::Gate, "ci_gate") => Some(Gate::Ci),
+            _ => None,
+        };
+        if gate.is_some()
+            && let Some(outcome) = self.decided(claim).await?
+        {
+            return Ok(outcome);
+        }
         let budget = i64::try_from(facts.max_wall_clock_ms)
             .ok()
             .and_then(TimeDelta::try_milliseconds)
             .unwrap_or(TimeDelta::MAX);
         if self.clock.now() - facts.created_at >= budget {
+            if gate.is_some() {
+                return self.out_of_budget(claim).await;
+            }
             return Err(Halt(StepResult::Rejected {
                 reason: BUDGET_EXHAUSTED.to_owned(),
             }));
         }
-        let Some(node) = facts.graph.nodes.iter().find(|n| n.key == claim.node_key) else {
-            return Err(permanent("unknown node"));
-        };
-        match node.kind {
-            NodeKind::Agent => {
+        if let Some(gate) = gate {
+            return self.gate_step(claim, gate).await;
+        }
+        match (node.kind, node.config["operation"].as_str()) {
+            (NodeKind::Agent, _) => {
                 let role = node.role.as_deref().unwrap_or_default();
                 let role: Role = role.parse().map_err(|_| permanent("unknown role"))?;
                 self.agent_step(claim, &facts, role).await
             }
-            // Verification, the gates and CI are not composed into this handler yet.
-            _ => Err(permanent("not composed")),
+            (NodeKind::Operation, Some("paired_verification")) => {
+                self.verify_step(claim, &facts).await
+            }
+            (NodeKind::Operation, Some("ci")) => self.ci_step(claim, &facts).await,
+            _ => Err(permanent("the step is not one of the delivery")),
         }
     }
 }

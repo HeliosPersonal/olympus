@@ -143,6 +143,8 @@ pub struct WorkflowRunInfo {
     pub display_title: String,
     pub head_sha: String,
     pub status: String,
+    /// How a completed run ended.
+    pub conclusion: Option<String>,
 }
 
 /// Every call after the token uses the repository of its token.

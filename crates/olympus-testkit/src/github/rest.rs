@@ -313,11 +313,13 @@ fn answer(
                 .iter()
                 .filter(|(repo, run)| repo == repository && run.head_sha == head)
                 .map(|(_, run)| {
+                    let concluded = inner.conclusions.get(&(repository.to_owned(), run.run_id));
                     json!({
                         "id": run.run_id,
                         "display_title": run.display_title,
                         "head_sha": run.head_sha,
-                        "status": "queued",
+                        "status": if concluded.is_some() { "completed" } else { "queued" },
+                        "conclusion": concluded,
                     })
                 })
                 .collect();

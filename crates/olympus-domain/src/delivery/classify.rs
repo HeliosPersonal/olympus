@@ -17,6 +17,18 @@ pub enum FailureCategory {
 }
 
 impl FailureCategory {
+    /// The category of a value of the `category` column.
+    pub fn from_column(value: &str) -> Option<Self> {
+        [
+            Self::Implementation,
+            Self::Qa,
+            Self::Environment,
+            Self::Requirement,
+        ]
+        .into_iter()
+        .find(|category| category.as_str() == value)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Implementation => "implementation",

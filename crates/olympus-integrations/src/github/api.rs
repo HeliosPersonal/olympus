@@ -297,6 +297,7 @@ impl GithubApi for HttpGithub {
                     display_title: text(&run["display_title"])?,
                     head_sha: text(&run["head_sha"])?,
                     status: text(&run["status"])?,
+                    conclusion: optional_text(&run["conclusion"])?,
                 })
             })
             .collect()

@@ -9,9 +9,10 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use olympus_domain::{
     agent_contract::{FindingSeverity, ResolvedModel, Responsible, TurnRecord, Usage},
-    delivery::CiConclusion,
+    delivery::{CiConclusion, GateDecision},
     domain::actor::Actor,
-    ids::{ProjectId, RunId, TaskId},
+    ids::{AttemptId, ProjectId, RunId, StepId, TaskId},
+    tools::OperationKind,
     workflow::graph::WorkflowGraph,
 };
 use serde::Serialize;
@@ -183,6 +184,16 @@ pub trait RunSources: Send + Sync {
         commit_sha: &str,
     ) -> Result<Vec<u8>, WorktreeGitError>;
 
+    /// Everything that a push of `head_sha` sends to a remote that has `base_sha`: the paths,
+    /// and the commits, trees and blobs, not compressed. `BundleTooLarge` when that is more
+    /// than is read.
+    async fn pushed_content(
+        &self,
+        slug: &str,
+        base_sha: &str,
+        head_sha: &str,
+    ) -> Result<Vec<u8>, WorktreeGitError>;
+
     fn scratch_path(&self, name: &str) -> PathBuf;
 
     async fn read_scratch(&self, path: &Path) -> Result<Vec<u8>, WorktreeGitError>;
@@ -197,4 +208,92 @@ pub trait RunSources: Send + Sync {
         requested_model: &str,
         now: DateTime<Utc>,
     ) -> TranscriptFacts;
+}
+
+/// The recorded review of a correction to the checks of QA.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QaReview {
+    pub id: Uuid,
+    pub run_id: RunId,
+    pub verdict_id: Uuid,
+    pub reviewer_attempt: AttemptId,
+    pub approved: bool,
+    pub rationale: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewDecision {
+    pub verdict_id: Option<Uuid>,
+    pub review_id: Option<Uuid>,
+    pub decision: GateDecision,
+    pub reason: String,
+    pub finding_detail: Value,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ReviewError {
+    #[error("the attempt is not an Oracle review of the run")]
+    NotOracle,
+    #[error("the run has no such verdict")]
+    UnknownVerdict,
+    #[error("the rationale needs 10 to 1000 characters")]
+    RationaleLength,
+    #[error("delivery ledger: {0}")]
+    Ledger(AdapterError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallStatus {
+    /// The state of the tool call.
+    pub state: String,
+    pub finished_at: Option<DateTime<Utc>>,
+}
+
+/// What the gates read and write of a run.
+#[async_trait]
+pub trait GateLedger: Send + Sync {
+    /// Whether an agent of the run asked for a change of scope.
+    async fn scope_change_requested(&self, run: RunId) -> Result<bool, DeliveryLedgerError>;
+
+    async fn review(&self, verdict: Uuid) -> Result<Option<QaReview>, DeliveryLedgerError>;
+
+    /// The first review of a verdict stands.
+    async fn record_qa_review(
+        &self,
+        actor: &Actor,
+        run: RunId,
+        reviewer_attempt: AttemptId,
+        review: NewQaReview,
+    ) -> Result<QaReview, ReviewError>;
+
+    async fn decision(&self, step: StepId) -> Result<Option<GateDecision>, DeliveryLedgerError>;
+
+    /// Stores the decision of the claimed gate and its finding, unless the step has one, and
+    /// returns the stored decision.
+    async fn record_decision(
+        &self,
+        claim: &Claim,
+        new: NewDecision,
+    ) -> Result<GateDecision, DeliveryLedgerError>;
+
+    /// Every attempt of the run, whose tokens nothing that leaves may hold.
+    async fn attempt_ids(&self, run: RunId) -> Result<Vec<AttemptId>, DeliveryLedgerError>;
+}
+
+/// What the CI step reads of the tool calls of a run.
+#[async_trait]
+pub trait CiLedger: Send + Sync {
+    async fn call(&self, id: Uuid) -> Result<CallStatus, DeliveryLedgerError>;
+
+    /// The newest succeeded call of the integration role for the head, of one step or of any.
+    async fn succeeded_call(
+        &self,
+        run: RunId,
+        step: Option<StepId>,
+        operation: OperationKind,
+        head_sha: &str,
+    ) -> Result<Option<CallStatus>, DeliveryLedgerError>;
+
+    /// Whether the integration role of the run has a pull request.
+    async fn has_pull_request(&self, run: RunId) -> Result<bool, DeliveryLedgerError>;
 }

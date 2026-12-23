@@ -3,7 +3,10 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use async_trait::async_trait;
@@ -17,8 +20,8 @@ use olympus_app::{
         store::{ArtifactStore, ByteStream, ObjectStream, PutLimits, StoreError, StoredObject},
     },
     delivery::ports::{
-        AgentLedger, CiReceipt, DeliveryLedgerError, NewQaReview, OutOfScope, RunFacts, RunSources,
-        StoredFinding, TranscriptFacts,
+        AgentLedger, CallStatus, CiLedger, CiReceipt, DeliveryLedgerError, NewQaReview, OutOfScope,
+        RunFacts, RunSources, StoredFinding, TranscriptFacts,
     },
     execution::Claim,
     profiles::{ProfileError, RoleProfiles},
@@ -34,8 +37,9 @@ use olympus_domain::{
     agent_contract::{AdapterOutcome, ClientKind, TaskEnvelope},
     artifacts::key::StorageKey,
     domain::actor::Actor,
-    ids::{AttemptId, ProjectId, RunId},
+    ids::{AttemptId, ProjectId, RunId, StepId},
     profiles::{NewProfile, ProfileRevision},
+    tools::OperationKind,
     workflow::{attempt_pin::PinRejection, roles::Role},
 };
 use olympus_integrations::delivery_sources::GitRunSources;
@@ -121,6 +125,13 @@ pub struct Faults {
     /// Text that the store swaps for other text of the same length when it is read, although
     /// the stored object stays as it is.
     pub swap: Mutex<Option<(&'static str, &'static str)>>,
+    /// Signalled each time the CI step looks at a tool call that it waits for.
+    pub call_read: Notify,
+    /// How often the content of a push was read to be scanned.
+    pub scans: AtomicU32,
+    /// The next question whether the run has a pull request is answered with no, as when the
+    /// pull request appears right after it.
+    pub miss_pull_request: Mutex<bool>,
 }
 
 fn once(fault: &Mutex<bool>) -> bool {
@@ -144,6 +155,16 @@ impl RunSources for Sources {
         commit_sha: &str,
     ) -> Result<Vec<u8>, WorktreeGitError> {
         self.real.commit_bundle(slug, commit_sha).await
+    }
+
+    async fn pushed_content(
+        &self,
+        slug: &str,
+        base_sha: &str,
+        head_sha: &str,
+    ) -> Result<Vec<u8>, WorktreeGitError> {
+        self.faults.scans.fetch_add(1, Ordering::SeqCst);
+        self.real.pushed_content(slug, base_sha, head_sha).await
     }
 
     fn scratch_path(&self, name: &str) -> PathBuf {
@@ -436,5 +457,38 @@ impl AttemptInputs for Inputs {
 
     async fn require_current(&self, run: RunId, brief_id: Uuid) -> Result<(), CurrentBriefError> {
         self.real.require_current(run, brief_id).await
+    }
+}
+
+pub struct Ci {
+    pub real: PgDeliveryLedger,
+    pub faults: Arc<Faults>,
+}
+
+#[async_trait]
+impl CiLedger for Ci {
+    async fn call(&self, id: Uuid) -> Result<CallStatus, DeliveryLedgerError> {
+        let status = self.real.call(id).await;
+        self.faults.call_read.notify_one();
+        status
+    }
+
+    async fn succeeded_call(
+        &self,
+        run: RunId,
+        step: Option<StepId>,
+        operation: OperationKind,
+        head_sha: &str,
+    ) -> Result<Option<CallStatus>, DeliveryLedgerError> {
+        self.real
+            .succeeded_call(run, step, operation, head_sha)
+            .await
+    }
+
+    async fn has_pull_request(&self, run: RunId) -> Result<bool, DeliveryLedgerError> {
+        if once(&self.faults.miss_pull_request) {
+            return Ok(false);
+        }
+        self.real.has_pull_request(run).await
     }
 }

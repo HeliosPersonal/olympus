@@ -9,6 +9,7 @@ use crate::{
     agent_jobs::{JobRunner, ports::JobLedger},
     artifacts::{ArtifactCatalog, store::ArtifactStore},
     profiles::RoleProfiles,
+    tools::{GithubApi, ToolExecutor, ToolLedger},
     verification::VerificationService,
     workflow::{attempt_pin::AttemptInputs, ledger::BriefLedger},
     worktrees::roles::RoleWorktrees,
@@ -17,11 +18,15 @@ use crate::{
 mod accept;
 mod agent;
 mod blobs;
+mod ci;
 mod envelope;
+mod gate;
 mod inputs;
 pub mod ports;
+mod publish;
 mod result;
 mod step;
+mod verify;
 mod workspace;
 
 pub use step::{StepHandler, StepOutcome};
@@ -40,6 +45,11 @@ pub struct DeliveryPorts {
     pub job_ledger: Arc<dyn JobLedger>,
     pub catalog: Arc<dyn ArtifactCatalog>,
     pub store: Arc<dyn ArtifactStore>,
+    pub gates: Arc<dyn ports::GateLedger>,
+    pub ci: Arc<dyn ports::CiLedger>,
+    pub tools: Arc<ToolExecutor>,
+    pub tool_ledger: Arc<dyn ToolLedger>,
+    pub github: Arc<dyn GithubApi>,
 }
 
 /// The waits of the steps that look at external work.
@@ -63,8 +73,7 @@ impl Default for DeliverySettings {
 /// Runs the steps of the agent delivery workflow.
 pub struct DeliverySteps {
     ports: DeliveryPorts,
-    /// Read by the CI step, which this handler does not run yet.
-    _settings: DeliverySettings,
+    settings: DeliverySettings,
     redactor: Redactor,
     clock: SharedClock,
 }
@@ -78,7 +87,7 @@ impl DeliverySteps {
     ) -> Self {
         Self {
             ports,
-            _settings: settings,
+            settings,
             redactor,
             clock,
         }

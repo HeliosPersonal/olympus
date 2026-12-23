@@ -38,7 +38,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::Notify;
 
-use crate::support::{COMMANDS, DEVELOPER_PATH, MODEL, NAMESPACE, QA_PATH, actor};
+use crate::support::{COMMANDS, DEVELOPER_PATH, MODEL, NAMESPACE, QA_PATH, actor, git};
 
 pub const RESULT_NAME: &str = "agent-result.json";
 pub const RESULT_MEDIA: &str = "application/vnd.olympus.agent-result+json";
@@ -71,7 +71,17 @@ pub struct Work {
     pub result: Value,
     /// The model that the transcript reports.
     pub model: String,
+    /// The agent token of the attempt, as the Job holds it.
+    pub token: String,
+    /// Commits made one after the other before the result, each a list of files to write, or to
+    /// remove with `None`. With any, the Job makes its own bundle, as a test command of an agent
+    /// can, so that no scan of the runner sees it.
+    pub history: Vec<Commit>,
+    /// The message of each commit of `history`.
+    pub message: String,
 }
+
+pub type Commit = Vec<(String, Option<String>)>;
 
 #[derive(Debug, Clone, Default)]
 pub enum End {
@@ -143,6 +153,8 @@ impl Act {
 pub struct Seen {
     pub job_name: String,
     pub envelope: TaskEnvelope,
+    /// The agent token that the Job was given.
+    pub token: String,
     /// The content of each input artifact by name.
     pub inputs: BTreeMap<String, Vec<u8>>,
 }
@@ -322,7 +334,12 @@ impl FakeCluster {
         }
     }
 
-    fn standard(&self, env: &TaskEnvelope, inputs: &BTreeMap<String, Vec<u8>>) -> Work {
+    fn standard(
+        &self,
+        env: &TaskEnvelope,
+        inputs: &BTreeMap<String, Vec<u8>>,
+        token: &str,
+    ) -> Work {
         let round = self.round.fetch_add(1, Ordering::SeqCst) + 1;
         let mut edits = Vec::new();
         let mut data = None;
@@ -357,10 +374,13 @@ impl FakeCluster {
             edits,
             result,
             model: MODEL.to_owned(),
+            token: token.to_owned(),
+            history: Vec::new(),
+            message: "agent work".to_owned(),
         }
     }
 
-    async fn bundle(&self, env: &TaskEnvelope, edits: &[(String, String)]) -> Option<Vec<u8>> {
+    async fn bundle(&self, env: &TaskEnvelope, work: &Work) -> Option<Vec<u8>> {
         let input = env.workspace_bundle.as_ref()?;
         let scratch = TempDir::new().expect("job directory");
         let bytes = read_artifact(
@@ -385,12 +405,36 @@ impl FakeCluster {
         if !matches!(env.role, Role::Developer | Role::Qa) {
             return None;
         }
-        for (path, content) in edits {
+        let out = scratch.path().join(BUNDLE_NAME);
+        if !work.history.is_empty() {
+            for commit in &work.history {
+                for (path, content) in commit {
+                    let target = repo.join(path);
+                    match content {
+                        Some(content) => {
+                            std::fs::create_dir_all(target.parent().expect("a parent"))
+                                .expect("a directory");
+                            std::fs::write(target, content).expect("write a file");
+                        }
+                        None => std::fs::remove_file(target).expect("remove a file"),
+                    }
+                }
+                git(&repo, &["add", "--all", "--force"]);
+                git(&repo, &["commit", "--quiet", "--message", &work.message]);
+            }
+            let target = out.to_str().expect("a UTF-8 path");
+            let base = format!("^{start}");
+            git(
+                &repo,
+                &["bundle", "create", "--quiet", target, "HEAD", &base],
+            );
+            return Some(std::fs::read(&out).expect("read the result bundle"));
+        }
+        for (path, content) in &work.edits {
             let target = repo.join(path);
             std::fs::create_dir_all(target.parent().expect("a parent")).expect("a directory");
             std::fs::write(target, content).expect("write a file");
         }
-        let out = scratch.path().join(BUNDLE_NAME);
         let registry = SecretRegistry::new();
         let commit = workspace
             .bundle_result(ResultRequest {
@@ -420,12 +464,12 @@ impl FakeCluster {
             .await;
             inputs.insert(input.name.clone(), bytes);
         }
-        let mut work = self.standard(&env, &inputs);
+        let mut work = self.standard(&env, &inputs, &spec.token);
         if let Some(change) = act.work.take() {
             change(&mut work);
         }
         let mut uploads = Vec::new();
-        if let Some(bytes) = self.bundle(&env, &work.edits).await {
+        if let Some(bytes) = self.bundle(&env, &work).await {
             uploads.push(Upload::new(BUNDLE_NAME, BUNDLE_MEDIA, bytes));
         }
         uploads.push(Upload::new(
@@ -463,6 +507,7 @@ impl FakeCluster {
         self.seen.lock().expect("seen").push(Seen {
             job_name: job_name.to_owned(),
             envelope: env,
+            token: spec.token.clone(),
             inputs,
         });
     }

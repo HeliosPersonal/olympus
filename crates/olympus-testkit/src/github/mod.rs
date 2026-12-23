@@ -187,6 +187,15 @@ impl FakeGithub {
             .collect()
     }
 
+    /// Ends a dispatched workflow run: it lists `completed` with this conclusion. Until then
+    /// it lists `queued` with a null conclusion.
+    pub fn complete_run(&self, repository: &str, run_id: u64, conclusion: &str) {
+        self.shared
+            .lock()
+            .conclusions
+            .insert((repository.to_owned(), run_id), conclusion.to_owned());
+    }
+
     pub fn set_check_runs(&self, repository: &str, head_sha: &str, runs: &[(&str, Option<&str>)]) {
         let runs = runs
             .iter()
