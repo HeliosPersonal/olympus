@@ -67,6 +67,16 @@ pub enum ToolError {
     Ledger(#[from] ToolLedgerError),
 }
 
+impl ToolError {
+    /// What may be logged.
+    pub(super) fn kind(&self) -> &'static str {
+        match self {
+            Self::Prepare(_) => "prepare",
+            Self::Ledger(_) => "ledger",
+        }
+    }
+}
+
 pub struct ToolExecutor {
     pub(super) ports: ToolPorts,
     redactor: Redactor,

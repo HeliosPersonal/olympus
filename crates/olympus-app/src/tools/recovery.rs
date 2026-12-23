@@ -6,7 +6,7 @@ use olympus_domain::tools::{BlockReason, Judgement, Operation, judge};
 use super::{
     dispatch::{Done, IN_PROGRESS, Tally},
     execute::{ToolError, ToolExecutor},
-    operations::{Due, OperationRecord},
+    operations::{Due, OperationRecord, UnreadableRow},
     ports::{ToolCall, WriteResult},
     prepare::PrepareError,
 };
@@ -16,7 +16,8 @@ const PREPARE_FAILED: &str = "prepare_failed";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecoverReport {
-    /// Each examined call counts in one of the four below, except `sent`.
+    /// Each examined row counts in one of `confirmed`, `blocked`, `open`, `failed` and
+    /// `errors`.
     pub examined: usize,
     pub confirmed: usize,
     /// Writes made by this pass.
@@ -25,6 +26,8 @@ pub struct RecoverReport {
     /// Still `performing`.
     pub open: usize,
     pub failed: usize,
+    /// Rows that could not be read or handled. Each is deferred.
+    pub errors: u32,
 }
 
 impl RecoverReport {
@@ -40,21 +43,36 @@ impl RecoverReport {
 }
 
 impl ToolExecutor {
-    /// Handles at most `limit` due operations and abandoned calls.
+    /// Handles at most `limit` due operations and abandoned calls. One row that fails does
+    /// not stop the pass. An error before a row is known ends it.
     pub async fn recover(&self, limit: usize) -> Result<RecoverReport, ToolError> {
         let mut report = RecoverReport::default();
         while report.examined < limit {
-            let Some(due) = self.ports.ledger.take_due(&self.actor).await? else {
-                break;
+            let outcome = match self.ports.ledger.take_due(&self.actor).await {
+                Ok(Some(due)) => self.handle(&due).await,
+                Ok(None) => break,
+                Err(error) if error.0.is::<UnreadableRow>() => Err(ToolError::Ledger(error)),
+                Err(error) => return Err(error.into()),
             };
             report.examined += 1;
-            let done = match &due.operation {
-                Some(record) => self.resolve(&due, record).await?,
-                None => self.restart(&due).await?,
-            };
-            report.count(&done);
+            match outcome {
+                Ok(done) => report.count(&done),
+                Err(error) => {
+                    report.errors += 1;
+                    // The kind only, because an error can quote a program or a provider.
+                    let kind = error.kind();
+                    tracing::error!(kind, "a due row was not recovered");
+                }
+            }
         }
         Ok(report)
+    }
+
+    async fn handle(&self, due: &Due) -> Result<Done, ToolError> {
+        match &due.operation {
+            Some(record) => self.resolve(due, record).await,
+            None => self.restart(due).await,
+        }
     }
 
     /// A call that stopped before its reservation takes the whole path again.

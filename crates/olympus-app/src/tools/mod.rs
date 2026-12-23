@@ -15,7 +15,9 @@ pub use github::{
     BranchPush, GithubApi, GithubError, InstallationToken, NewPullRequest, PullRequestInfo,
     PullRequestPatch, RemoteBranches, WorkflowRunInfo, WriteError,
 };
-pub use operations::{DispatchGate, Due, OperationLedger, OperationRecord, Reservation};
+pub use operations::{
+    DispatchGate, Due, OperationLedger, OperationRecord, Reservation, UnreadableRow,
+};
 pub use ports::{
     DuePullRequest, GrantError, ProtectError, PullRequestRecords, Submission, Taken, ToolCall,
     ToolLedger, ToolLedgerError, WriteResult,

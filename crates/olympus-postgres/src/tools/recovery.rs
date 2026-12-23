@@ -71,15 +71,44 @@ async fn load(
     Ok((call, created_at + GIVE_UP_AFTER <= now))
 }
 
+/// A row that was taken: its deferral is committed, and the inner error is about it alone.
+pub(super) type Taken = Option<Result<Due, sqlx::Error>>;
+
+/// The record and the oldest performing call of a locked operation.
+async fn read_operation(
+    conn: &mut PgConnection,
+    id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<Due, sqlx::Error> {
+    let calls: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM olympus.tool_call WHERE operation_id=$1 AND state='performing' \
+         ORDER BY created_at,id",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let oldest = *calls.first().ok_or(sqlx::Error::RowNotFound)?;
+    let row = operations::by_id(conn, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    let (call, expired) = load(conn, oldest, now).await?;
+    Ok(Due {
+        call,
+        operation: Some(row.record()),
+        last_call: calls.len() == 1,
+        expired,
+    })
+}
+
 impl PgToolLedger {
-    pub(super) async fn take_next_due(&self) -> Result<Option<Due>, StorageError> {
+    pub(super) async fn take_next_due(&self) -> Result<Taken, StorageError> {
         match self.take_operation().await? {
             Some(due) => Ok(Some(due)),
             None => self.take_unreserved().await,
         }
     }
 
-    async fn take_operation(&self) -> Result<Option<Due>, StorageError> {
+    async fn take_operation(&self) -> Result<Taken, StorageError> {
         let now = self.clock.now();
         let candidates: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
             "SELECT o.id,o.run_id,o.step_id FROM olympus.operation o \
@@ -109,37 +138,20 @@ impl PgToolLedger {
             if still_due.is_none() {
                 continue;
             }
-            let calls: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM olympus.tool_call WHERE operation_id=$1 AND state='performing' \
-                 ORDER BY created_at,id",
-            )
-            .bind(id)
-            .fetch_all(&mut *tx)
-            .await?;
-            let Some(&oldest) = calls.first() else {
-                continue;
-            };
-            let Some(row) = operations::by_id(&mut tx, id).await? else {
-                continue;
-            };
-            let (call, expired) = load(&mut tx, oldest, now).await?;
+            // Deferred before it is read, so that a broken row does not come back at once.
             sqlx::query("UPDATE olympus.operation SET reconcile_after=$2 WHERE id=$1")
                 .bind(id)
                 .bind(now + ABANDONED_AFTER)
                 .execute(&mut *tx)
                 .await?;
+            let due = read_operation(&mut tx, id, now).await;
             tx.commit().await?;
-            return Ok(Some(Due {
-                call,
-                operation: Some(row.record()),
-                last_call: calls.len() == 1,
-                expired,
-            }));
+            return Ok(Some(due));
         }
         Ok(None)
     }
 
-    async fn take_unreserved(&self) -> Result<Option<Due>, StorageError> {
+    async fn take_unreserved(&self) -> Result<Taken, StorageError> {
         let now = self.clock.now();
         let abandoned = now - ABANDONED_AFTER;
         let candidates: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
@@ -166,19 +178,19 @@ impl PgToolLedger {
             if still_due.is_none() {
                 continue;
             }
-            let (call, expired) = load(&mut tx, id, now).await?;
             sqlx::query("UPDATE olympus.tool_call SET updated_at=$2 WHERE id=$1")
                 .bind(id)
                 .bind(now)
                 .execute(&mut *tx)
                 .await?;
+            let loaded = load(&mut tx, id, now).await;
             tx.commit().await?;
-            return Ok(Some(Due {
+            return Ok(Some(loaded.map(|(call, expired)| Due {
                 call,
                 operation: None,
                 last_call: true,
                 expired,
-            }));
+            })));
         }
         Ok(None)
     }

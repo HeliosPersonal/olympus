@@ -49,22 +49,38 @@ async fn branch(
     .await
 }
 
+/// The head and the flagged paths of the push of the branch whose operation was confirmed
+/// last. A call that joined an older push ended later, so its own end does not count.
+pub(super) async fn newest_push(
+    conn: &mut PgConnection,
+    run: Uuid,
+    role: OperationRole,
+    repository: &str,
+) -> Result<Option<(String, Option<Json<Vec<String>>>)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT c.result->>'sha',c.result->'flagged' FROM olympus.tool_call c \
+         LEFT JOIN olympus.operation o ON o.id=c.operation_id \
+         WHERE c.run_id=$1 AND c.role=$2 AND c.repository=$3 AND c.operation='git_push' \
+         AND c.state='succeeded' \
+         ORDER BY coalesce(o.updated_at,c.finished_at) DESC,coalesce(o.id,c.id) DESC LIMIT 1",
+    )
+    .bind(run)
+    .bind(role.as_str())
+    .bind(repository)
+    .fetch_optional(conn)
+    .await
+}
+
 /// What the run and role pushed last and opened.
 async fn target_facts(
     conn: &mut PgConnection,
     claim: &Claim,
     request: &ToolRequest,
 ) -> Result<TargetFacts, sqlx::Error> {
-    let pushed_head: Option<String> = sqlx::query_scalar(
-        "SELECT result->>'sha' FROM olympus.tool_call WHERE run_id=$1 AND role=$2 \
-         AND repository=$3 AND operation='git_push' AND state='succeeded' \
-         ORDER BY finished_at DESC,id DESC LIMIT 1",
-    )
-    .bind(claim.run_id.as_uuid())
-    .bind(request.role.as_str())
-    .bind(&request.repository)
-    .fetch_optional(&mut *conn)
-    .await?;
+    let run = claim.run_id.as_uuid();
+    let pushed_head = newest_push(conn, run, request.role, &request.repository)
+        .await?
+        .map(|(head, _)| head);
     let row: Option<(i32, String)> = sqlx::query_as(
         "SELECT number,repository FROM olympus.pull_request WHERE run_id=$1 AND role=$2",
     )

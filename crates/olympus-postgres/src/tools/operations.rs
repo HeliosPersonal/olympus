@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use olympus_app::tools::{
     CallEnd, DispatchGate, Due, OperationLedger, OperationRecord, Reservation, ToolCall,
-    ToolLedgerError,
+    ToolLedgerError, UnreadableRow,
 };
 use olympus_domain::{
     domain::actor::Actor,
@@ -410,6 +410,10 @@ impl OperationLedger for PgToolLedger {
     async fn take_due(&self, actor: &Actor) -> Result<Option<Due>, ToolLedgerError> {
         // Taking a row writes no event.
         let _ = actor;
-        self.take_next_due().await.map_err(ledger)
+        match self.take_next_due().await.map_err(ledger)? {
+            None => Ok(None),
+            Some(Ok(due)) => Ok(Some(due)),
+            Some(Err(error)) => Err(ledger(UnreadableRow(Box::new(error)))),
+        }
     }
 }

@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use olympus_app::tools::{DispatchGate, OperationRecord, ToolCall};
 use olympus_domain::{
     domain::actor::Actor,
-    tools::{ABANDONED_AFTER, BlockReason, SETTLE_AFTER, ToolDenied},
+    tools::{ABANDONED_AFTER, BlockReason, Operation, SETTLE_AFTER, ToolDenied},
     workflow::operations::OperationState,
 };
 use serde_json::json;
@@ -16,7 +16,7 @@ use super::{
     PgToolLedger,
     finish::{end_denied, fail_calls},
     lock_step, operations,
-    submit::{Step, standing},
+    submit::{Step, newest_push, standing},
 };
 use crate::storage::StorageError;
 
@@ -98,6 +98,33 @@ async fn fail_operation(
     Ok(())
 }
 
+/// Blocks the key for good: the finding and every performing call of the operation.
+async fn block_locked(
+    conn: &mut PgConnection,
+    actor: &Actor,
+    call: &ToolCall,
+    operation: &operations::Row,
+    reason: BlockReason,
+    now: DateTime<Utc>,
+) -> Result<(), StorageError> {
+    let failure = reason.as_str();
+    fail_operation(conn, operation.id, Some(reason), failure, now).await?;
+    operations::finding(conn, call, &operation.key, reason, now).await?;
+    fail_calls(conn, actor, operation.id, failure, now).await?;
+    Ok(())
+}
+
+/// Whether the call may not be sent because a newer head was pushed since its submission.
+async fn is_superseded(conn: &mut PgConnection, call: &ToolCall) -> Result<bool, sqlx::Error> {
+    let Operation::CiStart { head_sha, .. } = &call.request.operation else {
+        return Ok(false);
+    };
+    let run = call.run_id.as_uuid();
+    let request = &call.request;
+    let newest = newest_push(conn, run, request.role, &request.repository).await?;
+    Ok(newest.is_none_or(|(head, _)| head != *head_sha))
+}
+
 /// The denial rule: only this call is denied. The operation stays for the other calls, else it
 /// is released, or blocked when a send may still arrive.
 pub(super) async fn deny_linked(
@@ -155,6 +182,12 @@ impl PgToolLedger {
             deny_linked(&mut tx, actor, call, &operation, &denied, now).await?;
             tx.commit().await?;
             return Ok(DispatchGate::Denied(denied));
+        }
+        if is_superseded(&mut tx, call).await? {
+            let reason = BlockReason::ExternalStateDiverged;
+            block_locked(&mut tx, actor, call, &operation, reason, now).await?;
+            tx.commit().await?;
+            return Ok(DispatchGate::Blocked(reason));
         }
         sqlx::query(
             "UPDATE olympus.operation SET state='dispatched',dispatch_count=dispatch_count+1,\
@@ -246,10 +279,7 @@ impl PgToolLedger {
             return Ok(false);
         };
         let now = self.clock.now();
-        let failure = reason.as_str();
-        fail_operation(&mut tx, operation.id, Some(reason), failure, now).await?;
-        operations::finding(&mut tx, call, &operation.key, reason, now).await?;
-        fail_calls(&mut tx, actor, operation.id, failure, now).await?;
+        block_locked(&mut tx, actor, call, &operation, reason, now).await?;
         tx.commit().await?;
         Ok(true)
     }
