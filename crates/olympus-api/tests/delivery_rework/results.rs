@@ -697,6 +697,21 @@ async fn job_failures_map() {
     assert_eq!(delivery.all_jobs(run), 1);
     assert_eq!(delivery.run_state(run).await.0, "blocked");
 
+    // The account stays unavailable until the reported reset: another run pays for no Job.
+    let (parked, claim) = context(&delivery).await;
+    let outcome = delivery.step(&claim).await;
+    assert_eq!(
+        class_of(&outcome.result),
+        Some(FailureClass::QuotaExhausted)
+    );
+    assert_eq!(delivery.all_jobs(parked), 0);
+    assert!(delivery.job_rows(parked, Role::Explorer).await.is_empty());
+    assert_eq!(delivery.run_state(parked).await.0, "blocked");
+    // Past the reset. No retry timer is fired, so both parked runs stay blocked and only the
+    // runs below are claimed; the leases that end meanwhile are not reclaimed.
+    delivery.world.advance(3601);
+    assert_eq!(delivery.all_jobs(run), 1);
+
     let (run, claim) = context(&delivery).await;
     delivery.cluster.script(
         Role::Explorer,
