@@ -136,7 +136,7 @@ pub(crate) async fn start_rework(
     for (node_key, _, _) in missing {
         let id = StepId::from_uuid(new_id());
         let target = *node_key == edge.to;
-        sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,project_id,run_id,node_key,node_kind,$2,$3::olympus.step_status,max_attempts,$4,$4,$4 FROM olympus.step WHERE run_id=$5 AND node_key=$6 ORDER BY iteration DESC LIMIT 1")
+        sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,s.project_id,s.run_id,s.node_key,s.node_kind,$2,$3::olympus.step_status,(r.budget->>'max_attempts_per_step')::int,$4,$4,$4 FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id WHERE s.run_id=$5 AND s.node_key=$6 ORDER BY s.iteration DESC LIMIT 1")
             .bind(id.as_uuid())
             .bind(iteration)
             .bind(if target { "ready" } else { "pending" })

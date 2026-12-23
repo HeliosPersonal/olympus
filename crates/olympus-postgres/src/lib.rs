@@ -2,6 +2,8 @@ pub mod agent;
 pub mod agent_jobs;
 pub mod artifact_migration;
 mod capacity;
+pub mod delivery;
+pub mod evidence;
 mod execution;
 pub mod identity;
 mod members;

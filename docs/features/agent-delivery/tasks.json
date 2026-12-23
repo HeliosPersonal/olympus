@@ -438,7 +438,7 @@
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t7.md",
       "dod": "Run paired_verification with matched and mixed commit pairs, QA test tampering, changed criteria, merge conflicts and a stale previous green run. Record actual evidence and close after independent review.",
       "agents": [
@@ -474,6 +474,7 @@
         "AC-08"
       ],
       "files_hint": [
+        "crates/olympus-api/examples/poc_fixture.rs",
         "crates/olympus-domain/src/delivery/",
         "crates/olympus-domain/src/workflow/agent_graph.rs",
         "crates/olympus-domain/src/workflow/mod.rs",
@@ -511,7 +512,7 @@
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t8.md",
       "dod": "Run rework cases for each failure category, checkpoint resume, immutable prior evidence, duplicate outcome, approval-required scope change and exhausted limits. Add a failed CI check and an Oracle finding. Record actual evidence and close after independent review.",
       "agents": [

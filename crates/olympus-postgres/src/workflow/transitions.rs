@@ -1,6 +1,9 @@
-use olympus_domain::workflow::{
-    settlement::{self, RunAction},
-    step_result::StepResult,
+use olympus_domain::{
+    delivery::BUDGET_EXHAUSTED,
+    workflow::{
+        settlement::{self, RunAction},
+        step_result::StepResult,
+    },
 };
 use std::collections::HashMap;
 
@@ -170,6 +173,10 @@ pub async fn settle_and_unblock(
         let (run, reason, severity) = match action {
             RunAction::Fail => ("failed", "step_failed", "blocking"),
             RunAction::BlockLimit => ("blocked", "rework_limit_reached", "blocking"),
+            // The reason keeps a rerun refused: a run out of budget can only be cancelled.
+            _ if matches!(&settlement.result, StepResult::Rejected { reason } if reason == BUDGET_EXHAUSTED) => {
+                ("blocked", BUDGET_EXHAUSTED, "blocking")
+            }
             _ => ("blocked", "step_rejected", "blocking"),
         };
         sqlx::query("UPDATE olympus.run SET status=$2::olympus.run_status,status_reason=$3,updated_at=$4,finished_at=CASE WHEN $2='failed' THEN $4 ELSE finished_at END WHERE id=$1").bind(step.run_id.as_uuid()).bind(run).bind(reason).bind(clock.now()).execute(&mut *conn).await?;
