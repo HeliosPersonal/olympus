@@ -1,11 +1,14 @@
-//! AC-09 pure rules of prices, the subscription share and exhaustion reasons (agent-delivery T9).
+//! AC-09 pure rules of prices, the subscription share, exhaustion reasons, usage bounds,
+//! estimates and quota-parked time (agent-delivery T9).
 
+use chrono::{DateTime, TimeDelta, Utc};
 use olympus_domain::{
-    agent_contract::{AdapterFailure, ConfigProblem},
+    agent_contract::{AdapterFailure, ConfigProblem, Usage},
     agent_jobs::AttemptOutcome,
     usage::{
-        DEFAULT_QUOTA_WAIT_SECONDS, MAX_CHARGED_MS, MAX_PARK_RAISES, PriceProblem, exhaustion_of,
-        parse_price_list, share_usd_micros,
+        DEFAULT_QUOTA_WAIT_SECONDS, MAX_CHARGED_MS, MAX_PARK_RAISES, MAX_QUOTA_CREDIT_MS,
+        MAX_TOKEN_COUNT, PriceProblem, Rates, bound_usage, estimate_usd_micros, exhaustion_of,
+        is_complete, parse_price_list, quota_parked_ms, share_usd_micros, wall_exhausted,
     },
 };
 use serde_json::{Map, Value, json};
@@ -167,4 +170,157 @@ fn exhaustion_rules() {
     }
     assert_eq!(DEFAULT_QUOTA_WAIT_SECONDS, 900);
     assert_eq!(MAX_PARK_RAISES, 20);
+}
+
+/// The prices of `claude-sonnet-5` that the acceptance tests use.
+const SONNET: Rates = Rates {
+    input: 3_000_000,
+    output: 15_000_000,
+    cache_read: 300_000,
+    cache_write: 3_750_000,
+};
+
+fn reported(input: u64, output: u64, cache_read: Option<u64>, cache_write: Option<u64>) -> Usage {
+    Usage::Reported {
+        input_tokens: input,
+        output_tokens: output,
+        cache_read_tokens: cache_read,
+        cache_write_tokens: cache_write,
+    }
+}
+
+#[test]
+fn estimate_rules() {
+    let full = reported(3_000, 500, Some(1_200), Some(300));
+    assert_eq!(estimate_usd_micros(&full, &SONNET), Some(17_985));
+    // A missing cache count adds nothing.
+    let no_read = reported(3_000, 500, None, Some(300));
+    assert_eq!(estimate_usd_micros(&no_read, &SONNET), Some(17_625));
+    let no_cache = reported(3_000, 500, None, None);
+    assert_eq!(estimate_usd_micros(&no_cache, &SONNET), Some(16_500));
+    assert_eq!(estimate_usd_micros(&Usage::Unknown, &SONNET), None);
+    assert_eq!(
+        estimate_usd_micros(&reported(0, 0, Some(0), Some(0)), &SONNET),
+        Some(0)
+    );
+
+    // Each count is rounded up on its own.
+    let cheap = Rates {
+        input: 1,
+        output: 1,
+        cache_read: 1,
+        cache_write: 1,
+    };
+    assert_eq!(
+        estimate_usd_micros(&reported(1, 0, None, None), &cheap),
+        Some(1)
+    );
+    assert_eq!(
+        estimate_usd_micros(&reported(1, 1, Some(1), Some(1)), &cheap),
+        Some(4)
+    );
+
+    // The sum saturates at the largest stored amount.
+    let most = Rates {
+        input: MAX_RATE,
+        output: MAX_RATE,
+        cache_read: MAX_RATE,
+        cache_write: MAX_RATE,
+    };
+    let endless = reported(u64::MAX, u64::MAX, Some(u64::MAX), Some(u64::MAX));
+    assert_eq!(
+        estimate_usd_micros(&endless, &most),
+        Some(i64::MAX.unsigned_abs())
+    );
+}
+
+#[test]
+fn is_complete_rule() {
+    let full = reported(1, 1, Some(0), Some(0));
+    assert!(is_complete(true, &full));
+    assert!(!is_complete(false, &full));
+    for partial in [
+        reported(1, 1, None, Some(0)),
+        reported(1, 1, Some(0), None),
+        Usage::Unknown,
+    ] {
+        assert!(!is_complete(true, &partial), "{partial:?}");
+    }
+}
+
+#[test]
+fn huge_counts_are_clamped() {
+    assert_eq!(MAX_TOKEN_COUNT, 1_000_000_000_000);
+    let limit = MAX_TOKEN_COUNT;
+    let endless = reported(u64::MAX, u64::MAX, Some(u64::MAX), Some(u64::MAX));
+    assert_eq!(
+        bound_usage(&endless),
+        (reported(limit, limit, Some(limit), Some(limit)), true)
+    );
+    // One count over the limit is enough to say that something was cut.
+    for (over, cut) in [
+        (
+            reported(limit + 1, 2, None, None),
+            reported(limit, 2, None, None),
+        ),
+        (
+            reported(2, limit + 1, None, None),
+            reported(2, limit, None, None),
+        ),
+        (
+            reported(2, 3, Some(limit + 1), None),
+            reported(2, 3, Some(limit), None),
+        ),
+        (
+            reported(2, 3, None, Some(limit + 1)),
+            reported(2, 3, None, Some(limit)),
+        ),
+    ] {
+        assert_eq!(bound_usage(&over), (cut, true), "{over:?}");
+    }
+    for kept in [
+        reported(limit, limit, Some(limit), Some(limit)),
+        reported(1, 2, None, None),
+        Usage::Unknown,
+    ] {
+        assert_eq!(bound_usage(&kept), (kept.clone(), false));
+    }
+}
+
+#[test]
+fn quota_time_rules() {
+    const HOUR_MS: u64 = 3_600_000;
+    const DAY_MS: u64 = 24 * HOUR_MS;
+    let t0: DateTime<Utc> = "2026-12-14T10:00:00Z".parse().expect("test instant");
+    let at = |ms: u64| t0 + TimeDelta::milliseconds(i64::try_from(ms).expect("a short time"));
+    let span = |from: u64, to: u64| (at(from * HOUR_MS), at(to * HOUR_MS));
+
+    assert_eq!(quota_parked_ms(&[]), 0);
+    // Overlapping parks count once, in any order.
+    assert_eq!(quota_parked_ms(&[span(0, 2), span(1, 3)]), 3 * HOUR_MS);
+    assert_eq!(quota_parked_ms(&[span(1, 3), span(0, 2)]), 3 * HOUR_MS);
+    assert_eq!(quota_parked_ms(&[span(0, 4), span(1, 2)]), 4 * HOUR_MS);
+    assert_eq!(quota_parked_ms(&[span(0, 1), span(1, 2)]), 2 * HOUR_MS);
+    assert_eq!(quota_parked_ms(&[span(0, 1), span(5, 6)]), 2 * HOUR_MS);
+    // A span that ends before it starts counts nothing.
+    assert_eq!(quota_parked_ms(&[span(3, 1), span(5, 6)]), HOUR_MS);
+    // The sum of the spans is not capped here.
+    assert_eq!(
+        quota_parked_ms(&[span(0, 120), span(240, 360)]),
+        10 * DAY_MS
+    );
+
+    assert_eq!(MAX_QUOTA_CREDIT_MS, 7 * DAY_MS);
+    let budget = 4 * HOUR_MS;
+    let exhausted = |elapsed: u64, parked: u64| wall_exhausted(t0, at(elapsed), parked, budget);
+    assert!(!exhausted(budget - 1, 0));
+    assert!(exhausted(budget, 0));
+    assert!(!exhausted(budget + HOUR_MS - 1, HOUR_MS));
+    assert!(exhausted(budget + HOUR_MS, HOUR_MS));
+    // Only 7 days are credited.
+    assert!(!exhausted(7 * DAY_MS + budget - 1, 10 * DAY_MS));
+    assert!(exhausted(7 * DAY_MS + budget, 10 * DAY_MS));
+    // Parked longer than the run is old, and a clock behind the start of the run.
+    assert!(!exhausted(HOUR_MS, 2 * HOUR_MS));
+    assert!(!wall_exhausted(t0, t0 - TimeDelta::hours(1), 0, budget));
 }

@@ -4,6 +4,10 @@
 mod cost;
 #[path = "run_graph/support.rs"]
 mod support;
+#[path = "run_graph/usage.rs"]
+mod usage;
+#[path = "run_graph/usage_support.rs"]
+mod usage_support;
 
 use axum::http::StatusCode;
 use cost::{FailingCost, FixedCost, OtherCost, RUN_USD_MICROS, TASK_USD_MICROS, pull_requests};
