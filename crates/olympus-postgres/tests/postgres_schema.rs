@@ -1082,3 +1082,17 @@ async fn artifact_table_is_append_only_and_references_receipts() {
         .fetch_one(&db.admin).await.unwrap();
     assert_eq!(fk, 1);
 }
+
+/// Parking and reservation read the newest Job of a step.
+#[tokio::test]
+async fn jobs_are_indexed_by_step_and_creation() {
+    let db = TestDb::fresh().await;
+    let found: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='olympus' \
+         AND tablename='agent_job' AND indexdef LIKE '%(step_id, created_at)' )",
+    )
+    .fetch_one(&db.admin)
+    .await
+    .unwrap();
+    assert!(found, "missing index on agent_job (step_id, created_at)");
+}

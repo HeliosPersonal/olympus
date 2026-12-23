@@ -262,18 +262,19 @@ async fn admin_register_account() {
     assert_eq!(audits(&db, "agent.account.registered").await.len(), 2);
 }
 
-/// One run of the project whose only step is blocked on an expired login.
-async fn expired_run(db: &TestDb, project: ProjectId) -> (uuid::Uuid, uuid::Uuid) {
+/// One run of the project whose only step is blocked on an expired login. `key` names its
+/// task and request.
+async fn expired_run(db: &TestDb, project: ProjectId, key: &str) -> (uuid::Uuid, uuid::Uuid) {
     let graph: WorkflowGraph = serde_json::from_value(json!({"schema_version":1,"edges":[],
         "nodes":[{"key":"root","kind":"agent","title":"root","role":null,"config":{}}]}))
     .expect("the graph deserializes");
     publish_revision(&db.app, &SystemClock, project, "w", &graph, &Actor::System)
         .await
         .expect("publish the graph");
-    let task = fixtures::insert_task(db, project, "T-1", "Task").await;
+    let task = fixtures::insert_task(db, project, key, "Task").await;
     let command = StartRunCommand {
         project_id: project,
-        request_key: RequestKey::try_from("t9").expect("a request key"),
+        request_key: RequestKey::try_from(key).expect("a request key"),
         task_id: task.id,
         expected_task_revision: 1,
         workflow_key: "w".into(),
@@ -339,7 +340,7 @@ async fn admin_reactivate() {
     let (db, url, project_id) = project().await;
     let registered = printed(&admin(Some(&url), &register("main", SECRET)));
     let id = registered["account_id"].clone();
-    let (run, step) = expired_run(&db, ProjectId::from_uuid(project_id)).await;
+    let (run, step) = expired_run(&db, ProjectId::from_uuid(project_id), "T-1").await;
     set_status(&db, "auth_expired").await;
     assert_eq!(
         states(&db, run, step).await,
@@ -377,6 +378,70 @@ async fn admin_reactivate() {
     refused(Some(&url), &usage);
     refused(None, &usage);
     assert_eq!(audits(&db, "agent.account.reactivated").await.len(), 1);
+}
+
+#[tokio::test]
+async fn admin_reactivate_reports_a_run_that_cannot_resume() {
+    let (db, url, project_id) = project().await;
+    let registered = printed(&admin(Some(&url), &register("main", SECRET)));
+    let project = ProjectId::from_uuid(project_id);
+    let mut runs = Vec::new();
+    for key in ["T-1", "T-2", "T-3"] {
+        runs.push(expired_run(&db, project, key).await);
+    }
+    set_status(&db, "auth_expired").await;
+    // The database refuses every change of the oldest run.
+    let (broken, broken_step) = runs[0];
+    sqlx::query(
+        "CREATE FUNCTION olympus.refuse_run() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$",
+    )
+    .execute(&db.admin)
+    .await
+    .expect("create the function");
+    sqlx::query(&format!(
+        "CREATE TRIGGER refuse_run BEFORE UPDATE ON olympus.run FOR EACH ROW \
+         WHEN (OLD.id = '{broken}') EXECUTE FUNCTION olympus.refuse_run()"
+    ))
+    .execute(&db.admin)
+    .await
+    .expect("create the trigger");
+
+    let args = on_account("reactivate-provider-account", SLUG, "main");
+    let output = admin(Some(&url), &args);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    no_secret_name(&output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains(&broken.to_string()), "{stderr}");
+    for (run, _) in &runs[1..] {
+        assert!(!stderr.contains(&run.to_string()), "{stderr}");
+    }
+    assert_eq!(status(&db, "main").await, "active");
+    assert_eq!(
+        states(&db, broken, broken_step).await,
+        ("blocked".into(), "blocked".into())
+    );
+    for &(run, step) in &runs[1..] {
+        assert_eq!(
+            states(&db, run, step).await,
+            ("running".into(), "ready".into())
+        );
+    }
+
+    // Once the cause is gone, the command resumes the run that was left.
+    sqlx::query("DROP TRIGGER refuse_run ON olympus.run")
+        .execute(&db.admin)
+        .await
+        .expect("drop the trigger");
+    assert_eq!(
+        printed(&admin(Some(&url), &args)),
+        json!({"event":"provider_account_reactivated","account_id":registered["account_id"],
+            "changed":false,"runs_resumed":1})
+    );
+    assert_eq!(
+        states(&db, broken, broken_step).await,
+        ("running".into(), "ready".into())
+    );
 }
 
 #[tokio::test]

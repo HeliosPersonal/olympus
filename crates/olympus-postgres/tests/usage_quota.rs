@@ -46,6 +46,7 @@ use olympus_postgres::{
     profiles::PgRoleProfiles,
     usage::PgProviderAccounts,
     workflow::{
+        retry::resume_auth_expired,
         revisions::publish_revision,
         start_run::{RequestKey, StartRunCommand, start_run},
         timers::fire_due,
@@ -1039,5 +1040,88 @@ async fn concurrent_finish_charges_once() {
             .execute(&world.db.admin)
             .await
             .expect("free the account");
+    }
+}
+
+#[tokio::test]
+async fn park_waits_for_the_pin_not_the_last_account() {
+    let world = World::new(3).await;
+    world.account("a", None).await;
+    world.account("b", None).await;
+    let claims = world.claim_all().await;
+    let (exhausted, step, other) = (&claims["s0"], &claims["s1"], &claims["s2"]);
+    let in_an_hour = start() + TimeDelta::hours(1);
+    assert_eq!(world.submit(exhausted).await, "olympus-provider-a");
+    // The last Job of the step ran on `b` and was evicted.
+    assert_eq!(world.submit(step).await, "olympus-provider-b");
+    world.finish(exhausted, &quota(Some(in_an_hour))).await;
+    world.finish(step, &AttemptOutcome::Evicted).await;
+    world
+        .commit(step, AttemptOutcome::Evicted.step_result())
+        .await;
+    // Another step then uses up `b` for six days.
+    assert_eq!(world.submit(other).await, "olympus-provider-b");
+    let in_six_days = start() + TimeDelta::days(6);
+    world.finish(other, &quota(Some(in_six_days))).await;
+
+    world.advance(6);
+    let again = world.claim().await;
+    assert_eq!(again.step_id, step.step_id);
+    let end = world.run_without_a_job(&again).await;
+    assert_eq!(end, JobEnd::Finished(quota(Some(in_an_hour))));
+    world.commit(&again, end.step_result()).await;
+    assert_eq!(world.step(&again).await, parked(2, 4));
+    assert_eq!(world.pending_due(&again).await, in_an_hour);
+}
+
+#[tokio::test]
+async fn pinned_expired_account_expires_the_step() {
+    let world = World::new(1).await;
+    world.account("a", None).await;
+    world.account("b", None).await;
+    let claim = world.claim().await;
+    assert_eq!(world.submit(&claim).await, "olympus-provider-a");
+    let again = park_and_retry(&world, &claim).await;
+    assert_eq!(world.step(&again).await.3, 4);
+    // Another Job found the login of `a` expired.
+    sqlx::query("UPDATE olympus.provider_account SET status='auth_expired' WHERE name='a'")
+        .execute(&world.db.admin)
+        .await
+        .expect("expire the account");
+
+    let reservation = world.reserve(&again).await;
+    assert!(
+        matches!(reservation, Reservation::AccountExpired),
+        "`b` is free: {reservation:?}"
+    );
+    let end = world.run_without_a_job(&again).await;
+    let auth = AttemptOutcome::Adapter(AdapterFailure::AuthExpired);
+    assert_eq!(end, JobEnd::Finished(auth));
+    world.commit(&again, end.step_result()).await;
+    let blocked = ("blocked".into(), Some("auth_expired".into()), 2, 5);
+    assert_eq!(world.step(&again).await, blocked);
+}
+
+#[tokio::test]
+async fn login_parks_share_the_raise_limit() {
+    let world = World::new(1).await;
+    let auth = AttemptOutcome::Adapter(AdapterFailure::AuthExpired);
+    // Login parks and quota parks take turns; together they give at most 20 attempts back.
+    for park in 1..=23 {
+        let claim = world.claim().await;
+        let login = park % 2 == 1;
+        let outcome = if login { auth.clone() } else { quota(None) };
+        world.commit(&claim, outcome.step_result()).await;
+        assert_eq!(world.step(&claim).await.3, 3 + park.min(20), "park {park}");
+        if login {
+            let resumed =
+                resume_auth_expired(&world.db.app, world.clock.as_ref(), world.run, &owner())
+                    .await
+                    .expect("resume the run");
+            assert!(resumed, "park {park}");
+        } else {
+            world.advance(900);
+            assert_eq!(world.fire().await, 1, "park {park}");
+        }
     }
 }
