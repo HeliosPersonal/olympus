@@ -264,14 +264,15 @@ async fn token_budget_stops_before_the_job() {
             ("blocked".to_owned(), Some("budget_exhausted".to_owned()))
         );
         assert_eq!(exhausted_events(&delivery).await, 1);
-        let blockers: Vec<_> = delivery
+        // The engine adds its own `budget_exhausted` finding without a detail.
+        let limited = delivery
             .findings(run)
             .await
             .into_iter()
             .filter(|found| found.kind == "budget_exhausted")
-            .map(|found| found.detail)
-            .collect();
-        assert_eq!(blockers, [json!({"limit": "tokens"})]);
+            .filter(|found| found.detail == json!({"limit": "tokens"}))
+            .count();
+        assert_eq!(limited, 1);
         let rerun = delivery
             .board()
             .rerun(delivery.project(), run.id, "analysis", &actor())
