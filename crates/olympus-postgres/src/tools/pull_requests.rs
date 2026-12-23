@@ -70,11 +70,12 @@ pub(super) async fn opened(
     .fetch_one(&mut *conn)
     .await?;
     let id = new_id();
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO olympus.pull_request (id,project_id,run_id,role,repository,number,url,\
          head_ref,base_ref,head_sha,state,check_state,review_state,flagged_paths,\
          flagged_head_sha,provider_updated_at,reconcile_after,created_at,updated_at) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'none','none',$12,$13,$14,$15,$15,$15)",
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'none','none',$12,$13,$14,$15,$15,$15) \
+         ON CONFLICT DO NOTHING",
     )
     .bind(id)
     .bind(call.project_id.as_uuid())
@@ -93,6 +94,10 @@ pub(super) async fn opened(
     .bind(now)
     .execute(&mut *conn)
     .await?;
+    // A row of the run and role is there already, so the history of its opening is too.
+    if inserted.rows_affected() == 0 {
+        return Ok(());
+    }
     let event = NewHistory {
         project_id: call.project_id,
         run_id: call.run_id,
