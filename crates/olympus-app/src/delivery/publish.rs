@@ -5,7 +5,9 @@ use chrono::{DateTime, TimeDelta, Utc};
 use olympus_domain::{
     delivery::holds_attempt_token,
     evidence::VerdictRow,
-    tools::{CI_ENVIRONMENT, Operation, OperationKind, OperationRole, ToolGrant, ToolRequest},
+    tools::{
+        CI_ENVIRONMENT, Operation, OperationKind, OperationRole, ToolDenied, ToolGrant, ToolRequest,
+    },
     workflow::role_branch::integration_branch_name,
 };
 use uuid::Uuid;
@@ -40,7 +42,7 @@ fn grant_failure(cause: GrantError) -> Halt {
 impl DeliverySteps {
     /// Refuses a commit whose history holds a token of an attempt of the run. It runs before
     /// any grant, tool call or provider call.
-    pub(super) async fn scan_pushed(&self, published: &Published<'_>) -> Result<(), Halt> {
+    async fn scan_pushed(&self, published: &Published<'_>) -> Result<(), Halt> {
         let claim = published.claim;
         let attempts = self.ports.gates.attempt_ids(claim.run_id).await;
         let attempts = attempts.map_err(ledger)?;
@@ -53,14 +55,18 @@ impl DeliverySteps {
                 &published.verdict.composed_commit_sha,
             )
             .await;
-        match content {
-            Ok(content) if !holds_attempt_token(&content, &attempts) => Ok(()),
+        let content = match content {
+            Ok(content) => content,
             // What is too large to scan is not published either.
-            Ok(_) | Err(WorktreeGitError::BundleTooLarge(_)) => {
-                Err(self.block(claim, "untrusted_result").await)
+            Err(WorktreeGitError::BundleTooLarge(_)) => {
+                return Err(self.block(claim, "untrusted_result").await);
             }
-            Err(cause) => Err(transient("pushed history", &cause)),
+            Err(cause) => return Err(transient("pushed history", &cause)),
+        };
+        if holds_attempt_token(&content, &attempts) {
+            return Err(self.block(claim, "untrusted_result").await);
         }
+        Ok(())
     }
 
     /// A call that failed, was denied or did not end in time is tried again, and blocks the
@@ -90,7 +96,7 @@ impl DeliverySteps {
         Err(self.tool_failed(published).await)
     }
 
-    /// Pushes the composed commit, unless a push of it succeeded.
+    /// Scans and pushes the composed commit, unless a push of it succeeded.
     pub(super) async fn push(&self, published: &Published<'_>) -> Result<(), Halt> {
         let claim = published.claim;
         let head = &published.verdict.composed_commit_sha;
@@ -103,6 +109,7 @@ impl DeliverySteps {
         if pushed.is_some() {
             return Ok(());
         }
+        self.scan_pushed(published).await?;
         let publication = self
             .ports
             .verification
@@ -128,14 +135,14 @@ impl DeliverySteps {
         Ok(())
     }
 
-    /// Submits one call of the integration role and waits for it.
-    async fn perform(
+    /// Submits one call of the integration role.
+    async fn submit(
         &self,
         published: &Published<'_>,
         grant: &ToolGrant,
         request_id: String,
         operation: Operation,
-    ) -> Result<CallStatus, Halt> {
+    ) -> Result<Submission, Halt> {
         let claim = published.claim;
         let branch = integration_branch_name(&published.facts.task_key, claim.run_id)
             .ok_or_else(|| permanent("the task key gives no branch"))?;
@@ -151,12 +158,21 @@ impl DeliverySteps {
             operation,
         };
         let submitted = self.ports.tools.submit(claim, request).await;
-        let call = match submitted {
-            Ok(Submission::Accepted(id) | Submission::Existing { id, .. }) => id,
-            Ok(Submission::Denied(_)) => return Err(self.block(claim, "tool_denied").await),
-            Err(cause) => return Err(transient("tool call", &cause)),
-        };
-        self.wait_for(published, call).await
+        submitted.map_err(|cause| transient("tool call", &cause))
+    }
+
+    /// Waits for a submitted call. A denied one blocks the run.
+    async fn finish(
+        &self,
+        published: &Published<'_>,
+        submitted: Submission,
+    ) -> Result<CallStatus, Halt> {
+        match submitted {
+            Submission::Accepted(id) | Submission::Existing { id, .. } => {
+                self.wait_for(published, id).await
+            }
+            Submission::Denied(_) => Err(self.block(published.claim, "tool_denied").await),
+        }
     }
 
     /// Opens the pull request and starts CI for this step, each once. Returns when the
@@ -204,7 +220,13 @@ impl DeliverySteps {
                         ),
                     };
                     let id = format!("ci-pr-{head}");
-                    self.perform(published, &grant, id, operation).await?;
+                    match self.submit(published, &grant, id, operation).await? {
+                        // The run has its pull request already, so the step goes on.
+                        Submission::Denied(ToolDenied::PullRequestExists) => {}
+                        submitted => {
+                            self.finish(published, submitted).await?;
+                        }
+                    }
                 }
                 match started {
                     Some(status) => status,
@@ -214,7 +236,8 @@ impl DeliverySteps {
                             head_sha: head.clone(),
                         };
                         let id = format!("ci-start-{head}");
-                        self.perform(published, &grant, id, operation).await?
+                        let submitted = self.submit(published, &grant, id, operation).await?;
+                        self.finish(published, submitted).await?
                     }
                 }
             }

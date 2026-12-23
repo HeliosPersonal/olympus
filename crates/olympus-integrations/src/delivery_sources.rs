@@ -49,36 +49,6 @@ impl GitRunSources {
     fn mirror(&self, slug: &str) -> PathBuf {
         self.mirror_root.join(format!("{slug}.git"))
     }
-
-    /// The paths and the raw objects of `base..head`, as `git rev-list` picks them for a push.
-    async fn pushed_objects(
-        &self,
-        slug: &str,
-        base: &str,
-        head: &str,
-    ) -> Result<Vec<u8>, WorktreeGitError> {
-        if !is_valid_slug(slug) || !is_sha(base) || !is_sha(head) {
-            return Err(WorktreeGitError::Git(
-                "invalid project slug or commit id".to_owned(),
-            ));
-        }
-        let mirror = self.mirror(slug);
-        let mut list = git_in(&mirror);
-        list.args(["rev-list", "--objects", &format!("{base}..{head}"), "--"]);
-        let mut content = succeed(list).await?.stdout;
-        let ids: Vec<u8> = content
-            .split(|byte| *byte == b'\n')
-            .filter_map(|line| line.get(..40))
-            .flat_map(|id| [id, b"\n"].concat())
-            .collect();
-        // From a file, because a pipe could fill up while git writes its answers.
-        let asked = self.scratch_path(&format!("{}.objects", Uuid::now_v7()));
-        self.write_scratch(&asked, &ids).await?;
-        let objects = read_objects(&mirror, &asked).await;
-        self.remove_scratch(&asked).await;
-        content.extend(objects?);
-        Ok(content)
-    }
 }
 
 async fn succeed(mut command: Command) -> Result<Output, WorktreeGitError> {
@@ -125,15 +95,11 @@ impl RunSources for GitRunSources {
         (reader.clone(), reader)
     }
 
-    /// A range `base..head` gives the content that `pushed_content` describes.
     async fn commit_bundle(
         &self,
         slug: &str,
         commit_sha: &str,
     ) -> Result<Vec<u8>, WorktreeGitError> {
-        if let Some((base, head)) = commit_sha.split_once("..") {
-            return self.pushed_objects(slug, base, head).await;
-        }
         if !is_valid_slug(slug) || !is_sha(commit_sha) {
             return Err(WorktreeGitError::Git(
                 "invalid project slug or commit id".to_owned(),
@@ -165,6 +131,37 @@ impl RunSources for GitRunSources {
         };
         self.remove_scratch(&out).await;
         bytes
+    }
+
+    /// The paths and the objects that `git rev-list` picks for a push of `base..head`.
+    async fn pushed_content(
+        &self,
+        slug: &str,
+        base_sha: &str,
+        head_sha: &str,
+    ) -> Result<Vec<u8>, WorktreeGitError> {
+        if !is_valid_slug(slug) || !is_sha(base_sha) || !is_sha(head_sha) {
+            return Err(WorktreeGitError::Git(
+                "invalid project slug or commit id".to_owned(),
+            ));
+        }
+        let mirror = self.mirror(slug);
+        let mut list = git_in(&mirror);
+        let range = format!("{base_sha}..{head_sha}");
+        list.args(["rev-list", "--objects", &range, "--"]);
+        let mut content = succeed(list).await?.stdout;
+        let ids: Vec<u8> = content
+            .split(|byte| *byte == b'\n')
+            .filter_map(|line| line.get(..40))
+            .flat_map(|id| [id, b"\n"].concat())
+            .collect();
+        // From a file, because a pipe could fill up while git writes its answers.
+        let asked = self.scratch_path(&format!("{}.objects", Uuid::now_v7()));
+        self.write_scratch(&asked, &ids).await?;
+        let objects = read_objects(&mirror, &asked).await;
+        self.remove_scratch(&asked).await;
+        content.extend(objects?);
+        Ok(content)
     }
 
     /// Every use of a scratch file starts here, so the directory is made here: `git` writes

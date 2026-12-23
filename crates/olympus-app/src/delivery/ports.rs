@@ -187,19 +187,12 @@ pub trait RunSources: Send + Sync {
     /// Everything that a push of `head_sha` sends to a remote that has `base_sha`: the paths,
     /// and the commits, trees and blobs, not compressed. `BundleTooLarge` when that is more
     /// than is read.
-    ///
-    /// It asks [`RunSources::commit_bundle`] for the range `base..head`, which an
-    /// implementation answers with that content instead of a bundle. One that does not
-    /// refuses the range, so nothing is published unscanned.
     async fn pushed_content(
         &self,
         slug: &str,
         base_sha: &str,
         head_sha: &str,
-    ) -> Result<Vec<u8>, WorktreeGitError> {
-        self.commit_bundle(slug, &format!("{base_sha}..{head_sha}"))
-            .await
-    }
+    ) -> Result<Vec<u8>, WorktreeGitError>;
 
     fn scratch_path(&self, name: &str) -> PathBuf;
 

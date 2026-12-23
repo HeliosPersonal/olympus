@@ -8,10 +8,10 @@ use base64::{
 
 use crate::ids::AttemptId;
 
-/// The text of the needle, and what stays of it inside base64 text at each of the three
-/// alignments, in both alphabets.
-fn forms(needle: &[u8]) -> Vec<Vec<u8>> {
-    let mut forms = vec![needle.to_vec()];
+/// What stays of the needle inside base64 text at each of the three alignments, in both
+/// alphabets.
+fn encoded_forms(needle: &[u8]) -> Vec<Vec<u8>> {
+    let mut forms = Vec::new();
     for (offset, first) in [(0, 0), (1, 2), (2, 3)] {
         let shifted = [&[0; 2][..offset], needle].concat();
         // Characters past this one also depend on the bytes after the needle.
@@ -35,22 +35,38 @@ fn found(content: &[u8], forms: &[Vec<u8>]) -> bool {
     })
 }
 
-/// Whether the content holds a token of one of the attempts, as text or base64 encoded, also
-/// when the encoding is wrapped into lines.
-pub fn holds_attempt_token(content: &[u8], attempts: &[AttemptId]) -> bool {
-    let forms: Vec<Vec<u8>> = attempts
-        .iter()
-        .flat_map(|attempt| forms(format!("v1.{attempt}.").as_bytes()))
-        .collect();
-    if found(content, &forms) {
-        return true;
+/// Whether the content without the skipped bytes holds one of the forms. Content that has
+/// none of them was searched as it is.
+fn found_without(content: &[u8], skipped: fn(&u8) -> bool, forms: &[Vec<u8>]) -> bool {
+    content.iter().any(skipped) && {
+        let joined: Vec<u8> = content
+            .iter()
+            .copied()
+            .filter(|byte| !skipped(byte))
+            .collect();
+        found(&joined, forms)
     }
-    let unwrapped: Vec<u8> = content
+}
+
+fn is_line_break(byte: &u8) -> bool {
+    matches!(byte, b'\r' | b'\n')
+}
+
+/// Whether the content holds a token of one of the attempts, as text or base64 encoded. The
+/// text may be wrapped into lines, and the encoding also indented.
+pub fn holds_attempt_token(content: &[u8], attempts: &[AttemptId]) -> bool {
+    let text: Vec<Vec<u8>> = attempts
         .iter()
-        .copied()
-        .filter(|byte| !matches!(byte, b'\r' | b'\n'))
+        .map(|attempt| format!("v1.{attempt}.").into_bytes())
         .collect();
-    unwrapped.len() != content.len() && found(&unwrapped, &forms)
+    let encoded: Vec<Vec<u8>> = text
+        .iter()
+        .flat_map(|needle| encoded_forms(needle))
+        .collect();
+    found(content, &text)
+        || found(content, &encoded)
+        || found_without(content, is_line_break, &text)
+        || found_without(content, u8::is_ascii_whitespace, &encoded)
 }
 
 #[cfg(test)]

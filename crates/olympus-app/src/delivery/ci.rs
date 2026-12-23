@@ -54,7 +54,6 @@ impl DeliverySteps {
             verdict: &verdict,
             repository: &project.repository,
         };
-        self.scan_pushed(&published).await?;
         self.push(&published).await?;
         let dispatched = self.start_ci(&published, &project.ci_workflow).await?;
         let head = &verdict.composed_commit_sha;
