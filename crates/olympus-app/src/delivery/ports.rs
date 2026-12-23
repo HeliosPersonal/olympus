@@ -72,6 +72,8 @@ pub struct RunFacts {
     pub source_revision: String,
     pub created_at: DateTime<Utc>,
     pub max_wall_clock_ms: u64,
+    /// How long steps of the run have been parked on quota, not capped.
+    pub quota_parked_ms: u64,
     pub graph: WorkflowGraph,
     /// The attempts that the claimed step may use.
     pub step_max_attempts: i32,

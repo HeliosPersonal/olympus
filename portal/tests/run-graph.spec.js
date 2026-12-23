@@ -310,18 +310,131 @@ test("cost_shown_when_recorded", async ({ page }) => {
   const costRun = await startRun(page);
   await gotoGraph(page, seed.project_main, costRun);
   const view = graph(page);
-  await expect(view.getByText("Run cost $1.23", { exact: true })).toBeVisible();
-  await expect(view.getByText("Task cost $2.47", { exact: true })).toBeVisible();
+  for (const line of [
+    "Run cost at least $1.23",
+    "Provider-reported tokens at least 12,345 in / 3,210 out",
+    "API-equivalent estimate at least $1.23",
+    "Allocated subscription share $0.40",
+    "2 attempts without complete usage",
+    "Task cost $2.47",
+  ]) {
+    await expect(view.getByText(line, { exact: true })).toBeVisible();
+  }
+  await expect(view.getByText(/without a price/)).toHaveCount(0);
+  await expect(view).not.toContainText(/billed/i);
   const pullRequests = view.getByRole("list", { name: "Pull requests" });
   const pr7 = pullRequests.getByRole("listitem").filter({ hasText: "#7" });
   const pr8 = pullRequests.getByRole("listitem").filter({ hasText: "#8" });
   await expect(pr7).toContainText("$1.00");
+  for (const line of [
+    "Provider-reported tokens 10,000 in / 2,000 out",
+    "API-equivalent estimate $1.00",
+    "Allocated subscription share $0.30",
+  ]) {
+    await expect(pr7.getByText(line, { exact: true })).toBeVisible();
+  }
+  await expect(pr7).not.toContainText("at least");
   await expect(pr8).toContainText("$0.23");
+  await expect(pr8).not.toContainText(/Provider-reported|API-equivalent|Allocated/);
 
   await page.evaluate((h) => {
     window.location.hash = h;
   }, `#poc/${seed.project_main}`);
   await expect(item(page, "T-1")).toContainText("Cost $2.47");
+  await expect(item(page, "T-1").getByTitle("API-equivalent estimate")).toHaveText("Cost $2.47");
+  await expect(item(page, "T-1")).not.toContainText("at least");
+});
+
+const TASKS_URL = /\/api\/v1\/projects\/[^/]+\/tasks(\?[^/]*)?$/;
+
+// A breakdown with one of its gaps set by `changes`.
+const usage = (changes) => ({
+  input_tokens: 1000,
+  output_tokens: 100,
+  api_equivalent_usd_micros: null,
+  allocated_share_usd_micros: null,
+  incomplete_attempts: 0,
+  unpriced_attempts: 0,
+  unshared_attempts: 0,
+  pricing_revisions: [],
+  ...changes,
+});
+
+// Answers `url` with the body of the API after `change` rewrote it.
+const rewrite = (page, url, change) =>
+  page.route(url, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const headers = { ...route.request().headers() };
+    delete headers["if-none-match"];
+    const response = await route.fetch({ headers });
+    const body = await response.json();
+    change(body);
+    await route.fulfill({ response, json: body });
+  });
+
+test("cost_amounts_flag_gaps", async ({ page }) => {
+  seed = await control("/reset", "POST", { cost: "fake" });
+  await setIdentity("owner-sub");
+  await openPoc(page);
+  const runId = await startRun(page);
+
+  const pull = (number, usd_micros, changes) => ({
+    number,
+    url: `https://github.com/olympus-fixture/repo/pull/${number}`,
+    usd_micros,
+    ...changes,
+  });
+  let cost = {
+    task_usd_micros: 2469134,
+    run_usd_micros: 1234567,
+    task_usage: usage({ unpriced_attempts: 1 }),
+    run_usage: usage({ incomplete_attempts: 1 }),
+    pull_requests: [
+      pull(7, 1000000, { usage: usage({ incomplete_attempts: 1 }) }),
+      pull(9, null),
+    ],
+  };
+  await rewrite(page, GRAPH_URL, (body) => {
+    body.cost = cost;
+  });
+  await gotoGraph(page, seed.project_main, runId);
+  const view = graph(page);
+  await expect(view.getByText("Run cost at least $1.23", { exact: true })).toBeVisible();
+  await expect(view.getByText("Task cost at least $2.47", { exact: true })).toBeVisible();
+  const pullRequests = view.getByRole("list", { name: "Pull requests" });
+  const pr7 = pullRequests.getByRole("listitem").filter({ hasText: "#7" });
+  await expect(pr7).toContainText("at least $1.00");
+  await expect(view).not.toContainText("at least Usage");
+
+  // Tokens without any amount or pull request are still usage.
+  cost = {
+    task_usd_micros: null,
+    run_usd_micros: null,
+    run_usage: usage({ incomplete_attempts: 3 }),
+    pull_requests: [],
+  };
+  await expect(view.getByText("3 attempts without complete usage", { exact: true })).toBeVisible();
+  await expect(
+    view.getByText("Provider-reported tokens at least 1,000 in / 100 out", { exact: true }),
+  ).toBeVisible();
+
+  // The task list flags the amount the same way, and shows none without an amount.
+  await rewrite(page, TASKS_URL, (body) => {
+    const task = body.tasks.find((t) => t.task_key === "T-1");
+    task.cost_usage = usage({ unpriced_attempts: 1 });
+    body.tasks.push({
+      ...task,
+      id: "00000000-0000-7000-8000-000000000900",
+      task_key: "T-900",
+      cost_usd_micros: null,
+    });
+  });
+  await page.evaluate((h) => {
+    window.location.hash = h;
+  }, `#poc/${seed.project_main}`);
+  await expect(item(page, "T-1")).toContainText("Cost at least $2.47");
+  await expect(item(page, "T-900")).toBeVisible();
+  await expect(item(page, "T-900")).not.toContainText("Cost");
 });
 
 

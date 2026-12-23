@@ -15,6 +15,8 @@ import { createClient } from "../api/client.ts";
 import {
   accessibleName,
   announcement,
+  describeUsage,
+  formatAmount,
   formatCost,
   iterationLabel,
   layout,
@@ -24,7 +26,7 @@ import {
 } from "../api/graph.ts";
 import { classify } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs, isStale, shouldPoll } from "../api/poll.ts";
-import type { GraphNodeState, NodeStateName, RunGraph } from "../api/types.ts";
+import type { Breakdown, GraphNodeState, NodeStateName, RunGraph } from "../api/types.ts";
 import { tr } from "./i18n.js";
 import { RunNodeDetail } from "./run-node-detail.tsx";
 import "../styles/poc-run.css";
@@ -229,15 +231,24 @@ function Tree({ data, onOpen }: TreeProps) {
   );
 }
 
+function UsageLines({ usage }: { usage: Breakdown | undefined }) {
+  return describeUsage(usage, tr).map((line) => (
+    <p key={line} className="poc-muted">
+      {line}
+    </p>
+  ));
+}
+
 function Cost({ cost }: { cost: RunGraph["cost"] }) {
-  const { run_usd_micros: run, task_usd_micros: task, pull_requests: pulls } = cost;
-  if (run === null && task === null && pulls.length === 0) {
+  const { run_usd_micros: run, task_usd_micros: task, pull_requests: pulls, run_usage, task_usage } = cost;
+  if (run === null && task === null && !run_usage && !task_usage && pulls.length === 0) {
     return <p className="poc-muted">{formatCost(null, tr)}</p>;
   }
   return (
     <div className="poc-panel">
-      <p>{`${tr("Run cost", "Вартість запуску")} ${formatCost(run, tr)}`}</p>
-      <p>{`${tr("Task cost", "Вартість задачі")} ${formatCost(task, tr)}`}</p>
+      <p>{`${tr("Run cost", "Вартість запуску")} ${formatAmount(run, run_usage, tr)}`}</p>
+      <UsageLines usage={run_usage} />
+      <p>{`${tr("Task cost", "Вартість задачі")} ${formatAmount(task, task_usage, tr)}`}</p>
       <h3>{tr("Pull requests", "Pull request-и")}</h3>
       <ul aria-label={tr("Pull requests", "Pull request-и")}>
         {pulls.map((pull) => (
@@ -245,7 +256,8 @@ function Cost({ cost }: { cost: RunGraph["cost"] }) {
             <a href={pull.url} target="_blank" rel="noreferrer">
               #{pull.number}
             </a>{" "}
-            {formatCost(pull.usd_micros, tr)}
+            {formatAmount(pull.usd_micros, pull.usage, tr)}
+            <UsageLines usage={pull.usage} />
           </li>
         ))}
       </ul>

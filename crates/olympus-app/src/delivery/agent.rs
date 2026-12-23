@@ -48,6 +48,7 @@ impl DeliverySteps {
         }
         let profile = self.profile(&step).await?;
         let grant = self.grant(&step).await?;
+        self.check_token_budget(&step, &profile).await?;
         let documents = self.documents(&step).await?;
         let mut workspace = self.workspace(&step).await?;
         let inputs = self.role_inputs(&step, &documents, &workspace).await?;
@@ -71,7 +72,10 @@ impl DeliverySteps {
             .run(&request)
             .await
             .map_err(|cause| transient("agent Job ledger", &cause))?;
-        // Only the artifacts of a Job that succeeded are read.
+        if let JobEnd::Finished(outcome) = &end {
+            self.record_usage(&step, &envelope, outcome).await;
+        }
+        // Of a Job that did not succeed only the usage is read.
         if end != JobEnd::Finished(AttemptOutcome::Succeeded) {
             return Err(Halt(end.step_result()));
         }

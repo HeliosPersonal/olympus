@@ -7,7 +7,10 @@ use axum::{
     extract::{Path, Query, State},
     response::{IntoResponse, Response},
 };
-use olympus_app::tasks::{TaskError, TaskFilter, TaskOrder, TaskView};
+use olympus_app::{
+    cost::Breakdown,
+    tasks::{TaskError, TaskFilter, TaskOrder, TaskView},
+};
 use olympus_domain::{
     ids::{ProjectId, TaskId},
     tasks::TaskState,
@@ -29,6 +32,8 @@ struct Costed {
     #[serde(flatten)]
     task: TaskView,
     cost_usd_micros: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cost_usage: Option<Breakdown>,
 }
 
 /// Adds the costs with one read of the cost source.
@@ -38,7 +43,7 @@ async fn costed(
     tasks: Vec<TaskView>,
 ) -> Result<Vec<Costed>, Response> {
     let ids: Vec<TaskId> = tasks.iter().map(|task| task.id).collect();
-    let costs = state
+    let mut costs = state
         .cost
         .task_costs(project, &ids)
         .await
@@ -48,9 +53,16 @@ async fn costed(
         })?;
     Ok(tasks
         .into_iter()
-        .map(|task| Costed {
-            cost_usd_micros: costs.get(&task.id).copied(),
-            task,
+        .map(|task| {
+            let (cost_usd_micros, cost_usage) = match costs.remove(&task.id) {
+                Some(cost) => (cost.usd_micros, cost.usage),
+                None => (None, None),
+            };
+            Costed {
+                task,
+                cost_usd_micros,
+                cost_usage,
+            }
         })
         .collect())
 }

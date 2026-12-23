@@ -126,6 +126,12 @@ impl Act {
         self
     }
 
+    /// The act with another end of the Job.
+    pub fn and_end(mut self, end: End) -> Self {
+        self.end = end;
+        self
+    }
+
     pub fn uploads(change: impl FnOnce(&mut Vec<Upload>) + Send + 'static) -> Self {
         Self {
             uploads: Some(Box::new(change)),

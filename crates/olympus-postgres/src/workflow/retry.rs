@@ -40,7 +40,8 @@ pub async fn resume_parked_run(
     let steps: Vec<crate::ids::StepId> = sqlx::query_scalar("SELECT id FROM olympus.step WHERE run_id=$1 AND status='blocked' AND status_reason IN ('quota_exhausted','auth_expired') ORDER BY id FOR UPDATE").bind(run.as_uuid()).fetch_all(&mut *tx).await?.into_iter().map(crate::ids::StepId::from_uuid).collect();
     for step in steps {
         sqlx::query("UPDATE olympus.step SET status='ready',status_reason=NULL,available_at=$2,updated_at=$2 WHERE id=$1").bind(step.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
-        sqlx::query("UPDATE olympus.timer SET state='cancelled' WHERE step_id=$1 AND kind='retry' AND state='pending'").bind(step.as_uuid()).execute(&mut *tx).await?;
+        // `fired_at` ends the quota park here, not when it was due.
+        sqlx::query("UPDATE olympus.timer SET state='cancelled',fired_at=$2 WHERE step_id=$1 AND kind='retry' AND state='pending'").bind(step.as_uuid()).bind(clock.now()).execute(&mut *tx).await?;
     }
     sqlx::query(
         "UPDATE olympus.run SET status='running',status_reason=NULL,updated_at=$2 WHERE id=$1",

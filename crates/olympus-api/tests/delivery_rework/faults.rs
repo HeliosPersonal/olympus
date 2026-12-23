@@ -25,6 +25,7 @@ use olympus_app::{
     },
     execution::Claim,
     profiles::{ProfileError, RoleProfiles},
+    usage::{AttemptUsage, TokenGate, UsageError, UsageLedger},
     workflow::attempt_pin::{AttemptInputPin, AttemptInputs, CurrentBriefError, PinError},
     workflow::repo::RepoReader,
     worktrees::ports::{
@@ -35,6 +36,7 @@ use olympus_app::{
 use olympus_blobstore::PvcStore;
 use olympus_domain::{
     agent_contract::{AdapterOutcome, ClientKind, TaskEnvelope},
+    agent_jobs::JobIds,
     artifacts::key::StorageKey,
     domain::actor::Actor,
     ids::{AttemptId, ProjectId, RunId, StepId},
@@ -47,6 +49,7 @@ use olympus_postgres::{
     agent::PgAttemptRecords,
     delivery::PgDeliveryLedger,
     profiles::PgRoleProfiles,
+    usage::PgUsageLedger,
     workflow::{attempt_pin::PgAttemptInputs, role_branch::PgRoleBranches},
 };
 use serde_json::Value;
@@ -132,6 +135,10 @@ pub struct Faults {
     /// The next question whether the run has a pull request is answered with no, as when the
     /// pull request appears right after it.
     pub miss_pull_request: Mutex<bool>,
+    /// The next write of usage fails as a lost database does.
+    pub lose_usage: Mutex<bool>,
+    /// The next look at the token budget fails the same way.
+    pub lose_token_check: Mutex<bool>,
 }
 
 fn once(fault: &Mutex<bool>) -> bool {
@@ -490,5 +497,32 @@ impl CiLedger for Ci {
             return Ok(false);
         }
         self.real.has_pull_request(run).await
+    }
+}
+
+pub struct Usage {
+    pub real: PgUsageLedger,
+    pub faults: Arc<Faults>,
+}
+
+#[async_trait]
+impl UsageLedger for Usage {
+    async fn record(&self, ids: &JobIds, usage: &AttemptUsage) -> Result<bool, UsageError> {
+        if once(&self.faults.lose_usage) {
+            return Err(UsageError("the database is gone".into()));
+        }
+        self.real.record(ids, usage).await
+    }
+
+    async fn check_run_tokens(
+        &self,
+        actor: &Actor,
+        ids: &JobIds,
+        max_run_tokens: u64,
+    ) -> Result<TokenGate, UsageError> {
+        if once(&self.faults.lose_token_check) {
+            return Err(UsageError("the database is gone".into()));
+        }
+        self.real.check_run_tokens(actor, ids, max_run_tokens).await
     }
 }

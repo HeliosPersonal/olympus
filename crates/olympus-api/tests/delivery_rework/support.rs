@@ -64,6 +64,7 @@ use olympus_postgres::{
     evidence::PgVerificationLedger,
     profiles::PgRoleProfiles,
     tools::{PgPullRequests, PgToolLedger},
+    usage::PgUsageLedger,
     workflow::{
         attempt_pin::PgAttemptInputs,
         context_pack::PgBriefLedger,
@@ -89,7 +90,7 @@ pub use world::{REPO, World, actor, git};
 pub use crate::faults::{Faults, Profile, stop_at};
 use crate::{
     cluster::FakeCluster,
-    faults::{Branches, Ci, Inputs, Ledger, Profiles, Records, Sources, Store},
+    faults::{Branches, Ci, Inputs, Ledger, Profiles, Records, Sources, Store, Usage},
 };
 
 pub const COMMANDS: [&str; 2] = ["cargo test", "cargo clippy"];
@@ -413,6 +414,16 @@ impl Delivery {
     }
 
     pub async fn start_run_titled(&self, title: &str) -> Run {
+        self.start_run_with(title, None).await
+    }
+
+    /// A run whose budget limits money to this amount.
+    pub async fn start_run_costing(&self, max_cost_usd_micros: u64) -> Run {
+        self.start_run_with("Add the feature", Some(max_cost_usd_micros))
+            .await
+    }
+
+    async fn start_run_with(&self, title: &str, max_cost_usd_micros: Option<u64>) -> Run {
         let number = self.runs.fetch_add(1, Ordering::SeqCst) + 2;
         let task = olympus_testkit::fixtures::insert_task(
             &self.world.db,
@@ -436,7 +447,7 @@ impl Delivery {
                 "schema_version": 1,
                 "max_wall_clock_ms": 14_400_000,
                 "max_attempts_per_step": 3,
-                "max_cost_usd_micros": null
+                "max_cost_usd_micros": max_cost_usd_micros
             }))
             .expect("a budget"),
             route: serde_json::from_value(json!({
@@ -549,6 +560,10 @@ impl Delivery {
             briefs: Arc::new(PgBriefLedger::new(pool.clone(), clock.clone())),
             profiles: Arc::new(Profiles {
                 real: PgRoleProfiles::new(pool.clone(), clock.clone()),
+                faults: self.faults.clone(),
+            }),
+            usage: Arc::new(Usage {
+                real: PgUsageLedger::new(pool.clone(), clock.clone()),
                 faults: self.faults.clone(),
             }),
             records: Arc::new(Records {

@@ -170,8 +170,8 @@ impl JobLedger for PgJobLedger {
             .map_err(ledger)
     }
 
-    async fn set_state(&self, attempt: AttemptId, state: JobState) -> Result<(), JobLedgerError> {
-        sqlx::query(
+    async fn set_state(&self, attempt: AttemptId, state: JobState) -> Result<bool, JobLedgerError> {
+        let changed = sqlx::query(
             "UPDATE olympus.agent_job SET state=$2,updated_at=$3 \
              WHERE attempt_id=$1 AND state<>'finished'",
         )
@@ -181,7 +181,7 @@ impl JobLedger for PgJobLedger {
         .execute(&self.pool)
         .await
         .map_err(ledger)?;
-        Ok(())
+        Ok(changed.rows_affected() == 1)
     }
 
     async fn holds(&self, claim: &ClaimRef) -> Result<bool, JobLedgerError> {

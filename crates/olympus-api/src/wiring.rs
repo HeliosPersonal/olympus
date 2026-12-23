@@ -2,6 +2,7 @@
 use crate::app::AppState;
 use olympus_app::agent_jobs::ports::JobInputs;
 use olympus_app::artifacts::{ArtifactCatalog, AttemptDirectory, RunDirectory};
+use olympus_app::cost::CostSource;
 use olympus_app::execution::WorkQueue;
 use olympus_app::identity::IdentityStore;
 use olympus_app::members::MemberAdmin;
@@ -12,6 +13,7 @@ use olympus_app::webhooks::WebhookLedger;
 use olympus_domain::clock::SharedClock;
 use olympus_postgres::PgPool;
 use olympus_postgres::agent_jobs::PgJobLedger;
+use olympus_postgres::usage::PgCostSource;
 use olympus_postgres::{
     PgArtifactCatalog, PgAttemptDirectory, PgExecution, PgIdentity, PgMemberAdmin, PgPortalReads,
     PgRunCommands, PgRunDirectory, PgTaskBoard, PgWebhookLedger,
@@ -35,11 +37,14 @@ impl AppState {
             clock,
             artifacts: Arc::new(crate::artifacts::UnconfiguredStore),
             artifact_max_bytes: 268_435_456,
-            cost: Arc::new(olympus_app::cost::NoUsage),
+            cost: cost(&pool),
         }
     }
 }
 
+pub fn cost(pool: &PgPool) -> Arc<dyn CostSource> {
+    Arc::new(PgCostSource::new(pool.clone()))
+}
 pub fn artifact_catalog(pool: &PgPool) -> Arc<dyn ArtifactCatalog> {
     Arc::new(PgArtifactCatalog::new(pool.clone()))
 }

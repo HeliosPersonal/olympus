@@ -14,6 +14,7 @@ use olympus_domain::{
     clock::SharedClock,
     delivery::CiConclusion,
     ids::{ArtifactId, RunId, TaskId},
+    usage::quota_parked_ms,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -75,7 +76,7 @@ fn decoded<T: DeserializeOwned>(value: Value) -> Result<T, DeliveryLedgerError> 
     serde_json::from_value(value).map_err(adapter)
 }
 
-fn run_facts(row: &PgRow) -> Result<RunFacts, DeliveryLedgerError> {
+fn run_facts(row: &PgRow, quota_parked_ms: u64) -> Result<RunFacts, DeliveryLedgerError> {
     let repository: Option<String> = row.try_get("repository").map_err(adapter)?;
     let repository = match repository {
         Some(repository) => Some(ProjectRepository {
@@ -94,6 +95,7 @@ fn run_facts(row: &PgRow) -> Result<RunFacts, DeliveryLedgerError> {
         source_revision: row.try_get("source_revision").map_err(adapter)?,
         created_at: row.try_get("created_at").map_err(adapter)?,
         max_wall_clock_ms: u64::try_from(wall).map_err(adapter)?,
+        quota_parked_ms,
         graph: decoded(row.try_get("graph").map_err(adapter)?)?,
         step_max_attempts: row.try_get("max_attempts").map_err(adapter)?,
         repository,
@@ -154,7 +156,18 @@ impl AgentLedger for PgDeliveryLedger {
         .fetch_one(&self.pool)
         .await
         .map_err(adapter)?;
-        run_facts(&row)
+        // Only a quota park creates a `retry` timer. It lasts until it was due or ended.
+        let parks: Vec<(DateTime<Utc>, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT created_at,LEAST(due_at,COALESCE(fired_at,$3)) FROM olympus.timer \
+             WHERE run_id=$1 AND project_id=$2 AND kind='retry'",
+        )
+        .bind(claim.run_id.as_uuid())
+        .bind(claim.project_id.as_uuid())
+        .bind(self.clock.now())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(adapter)?;
+        run_facts(&row, quota_parked_ms(&parks))
     }
 
     async fn claim_live(&self, claim: &Claim) -> Result<bool, DeliveryLedgerError> {

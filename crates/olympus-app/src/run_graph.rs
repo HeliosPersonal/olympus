@@ -11,7 +11,7 @@ use olympus_domain::{
 };
 
 use crate::{
-    cost::{CostError, CostSource, PullRequestCost},
+    cost::{Breakdown, CostError, CostSource, PullRequestCost},
     reads::{PortalReads, ReadError},
 };
 
@@ -41,6 +41,10 @@ pub struct CostView {
     pub task_usd_micros: Option<u64>,
     pub run_usd_micros: Option<u64>,
     pub pull_requests: Vec<PullRequestCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task_usage: Option<Breakdown>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_usage: Option<Breakdown>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -70,10 +74,14 @@ pub async fn run_graph(
         return Ok(None);
     };
     let task = snapshot.run.task_id;
-    let task_usd_micros = cost.task_costs(project, &[task]).await?.get(&task).copied();
-    let (run_usd_micros, pull_requests) = match cost.run_cost(project, run).await? {
-        Some(found) => (Some(found.run_usd_micros), found.pull_requests),
-        None => (None, Vec::new()),
+    let (task_usd_micros, task_usage) = match cost.task_costs(project, &[task]).await?.remove(&task)
+    {
+        Some(found) => (found.usd_micros, found.usage),
+        None => (None, None),
+    };
+    let (run_usd_micros, pull_requests, run_usage) = match cost.run_cost(project, run).await? {
+        Some(found) => (found.run_usd_micros, found.pull_requests, found.usage),
+        None => (None, Vec::new(), None),
     };
     Ok(Some(RunGraphView {
         graph: GraphView::from(&snapshot.graph),
@@ -83,6 +91,8 @@ pub async fn run_graph(
             task_usd_micros,
             run_usd_micros,
             pull_requests,
+            task_usage,
+            run_usage,
         },
     }))
 }

@@ -1,10 +1,10 @@
 //! What every step of the delivery does first, and how a step ends early.
 
 use async_trait::async_trait;
-use chrono::TimeDelta;
 use olympus_domain::{
     delivery::{BUDGET_EXHAUSTED, Gate},
     domain::{actor::Actor, status::NodeKind},
+    usage::wall_exhausted,
     workflow::{
         failure::FailureClass,
         roles::Role,
@@ -130,11 +130,12 @@ impl DeliverySteps {
         {
             return Ok(outcome);
         }
-        let budget = i64::try_from(facts.max_wall_clock_ms)
-            .ok()
-            .and_then(TimeDelta::try_milliseconds)
-            .unwrap_or(TimeDelta::MAX);
-        if self.clock.now() - facts.created_at >= budget {
+        if wall_exhausted(
+            facts.created_at,
+            self.clock.now(),
+            facts.quota_parked_ms,
+            facts.max_wall_clock_ms,
+        ) {
             if gate.is_some() {
                 return self.out_of_budget(claim).await;
             }

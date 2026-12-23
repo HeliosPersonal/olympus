@@ -1,7 +1,7 @@
 //! Test cost sources installed with `AppState::with_cost` (rust-core T15).
 
 use async_trait::async_trait;
-use olympus_app::cost::{CostError, CostSource, PullRequestCost, RunCost};
+use olympus_app::cost::{CostError, CostSource, PullRequestCost, RunCost, TaskCost};
 use olympus_domain::ids::{ProjectId, RunId, TaskId};
 use std::collections::HashMap;
 
@@ -23,12 +23,14 @@ pub fn pull_requests() -> Vec<PullRequestCost> {
         PullRequestCost {
             number: 7,
             url: "https://github.com/olympus-fixture/repo/pull/7".into(),
-            usd_micros: 1_000_000,
+            usd_micros: Some(1_000_000),
+            usage: None,
         },
         PullRequestCost {
             number: 8,
             url: "https://github.com/olympus-fixture/repo/pull/8".into(),
-            usd_micros: 234_567,
+            usd_micros: Some(234_567),
+            usage: None,
         },
     ]
 }
@@ -37,8 +39,9 @@ pub fn pull_requests() -> Vec<PullRequestCost> {
 impl CostSource for FixedCost {
     async fn run_cost(&self, _: ProjectId, _: RunId) -> Result<Option<RunCost>, CostError> {
         Ok(Some(RunCost {
-            run_usd_micros: RUN_USD_MICROS,
+            run_usd_micros: Some(RUN_USD_MICROS),
             pull_requests: pull_requests(),
+            usage: None,
         }))
     }
 
@@ -46,8 +49,12 @@ impl CostSource for FixedCost {
         &self,
         _: ProjectId,
         tasks: &[TaskId],
-    ) -> Result<HashMap<TaskId, u64>, CostError> {
-        Ok(tasks.iter().map(|task| (*task, TASK_USD_MICROS)).collect())
+    ) -> Result<HashMap<TaskId, TaskCost>, CostError> {
+        let cost = || TaskCost {
+            usd_micros: Some(TASK_USD_MICROS),
+            usage: None,
+        };
+        Ok(tasks.iter().map(|task| (*task, cost())).collect())
     }
 }
 
@@ -55,8 +62,9 @@ impl CostSource for FixedCost {
 impl CostSource for OtherCost {
     async fn run_cost(&self, _: ProjectId, _: RunId) -> Result<Option<RunCost>, CostError> {
         Ok(Some(RunCost {
-            run_usd_micros: 1,
+            run_usd_micros: Some(1),
             pull_requests: vec![],
+            usage: None,
         }))
     }
 
@@ -64,7 +72,7 @@ impl CostSource for OtherCost {
         &self,
         _: ProjectId,
         _: &[TaskId],
-    ) -> Result<HashMap<TaskId, u64>, CostError> {
+    ) -> Result<HashMap<TaskId, TaskCost>, CostError> {
         Ok(HashMap::new())
     }
 }
@@ -79,7 +87,7 @@ impl CostSource for FailingCost {
         &self,
         _: ProjectId,
         _: &[TaskId],
-    ) -> Result<HashMap<TaskId, u64>, CostError> {
+    ) -> Result<HashMap<TaskId, TaskCost>, CostError> {
         Err(CostError("cost ledger unavailable".into()))
     }
 }

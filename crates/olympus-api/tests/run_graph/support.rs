@@ -122,7 +122,7 @@ impl World {
         Self { db, main, other }
     }
 
-    /// The router with `cost` installed, or the default wiring (`NoUsage`) for `None`.
+    /// The router with `cost` installed, or the default wiring (the recorded usage) for `None`.
     pub fn router(&self, cost: Option<Arc<dyn CostSource>>) -> Router {
         let config = AuthConfig::from_lookup(|key| match key {
             "OLYMPUS_ENV" => Some("development".into()),
