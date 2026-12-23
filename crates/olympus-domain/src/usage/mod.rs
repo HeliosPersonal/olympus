@@ -1,7 +1,7 @@
-//! Rules of provider accounts, prices, usage, the subscription share, exhaustion reasons and
-//! quota-parked time.
+//! Rules of provider accounts, prices, usage, the subscription share, exhaustion reasons,
+//! quota-parked time and the summary of a cost.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -190,4 +190,61 @@ pub fn wall_exhausted(
 ) -> bool {
     let elapsed = u64::try_from((now - created_at).num_milliseconds()).unwrap_or_default();
     elapsed.saturating_sub(quota_parked_ms.min(MAX_QUOTA_CREDIT_MS)) >= max_wall_clock_ms
+}
+
+/// What is known about one attempt of a cost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttemptFigures {
+    pub has_job: bool,
+    pub complete: bool,
+    pub input: Option<u64>,
+    pub output: Option<u64>,
+    /// The API-equivalent estimate.
+    pub estimate: Option<u64>,
+    pub revision: Option<i32>,
+    /// The allocated subscription share.
+    pub share: Option<u64>,
+}
+
+/// The labelled sums of some attempts. A sum is over the known values and is `None` when
+/// there is none; the counts say how much is missing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Breakdown {
+    pub input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
+    pub api_equivalent_usd_micros: Option<u64>,
+    pub allocated_share_usd_micros: Option<u64>,
+    pub incomplete_attempts: u32,
+    pub unpriced_attempts: u32,
+    pub unshared_attempts: u32,
+    /// Distinct and ascending.
+    pub pricing_revisions: Vec<i32>,
+}
+
+/// `None` for no attempts.
+pub fn summarize(attempts: &[AttemptFigures]) -> Option<Breakdown> {
+    if attempts.is_empty() {
+        return None;
+    }
+    let sum = |figure: fn(&AttemptFigures) -> Option<u64>| {
+        attempts
+            .iter()
+            .filter_map(figure)
+            .reduce(u64::saturating_add)
+    };
+    let count = |missing: fn(&AttemptFigures) -> bool| {
+        let found = attempts.iter().filter(|attempt| missing(attempt)).count();
+        u32::try_from(found).unwrap_or(u32::MAX)
+    };
+    let revisions: BTreeSet<i32> = attempts.iter().filter_map(|a| a.revision).collect();
+    Some(Breakdown {
+        input_tokens: sum(|a| a.input),
+        output_tokens: sum(|a| a.output),
+        api_equivalent_usd_micros: sum(|a| a.estimate),
+        allocated_share_usd_micros: sum(|a| a.share),
+        incomplete_attempts: count(|a| !a.complete),
+        unpriced_attempts: count(|a| a.input.is_some() && a.estimate.is_none()),
+        unshared_attempts: count(|a| a.has_job && a.share.is_none()),
+        pricing_revisions: revisions.into_iter().collect(),
+    })
 }

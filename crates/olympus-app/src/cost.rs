@@ -1,21 +1,34 @@
-//! Port of recorded usage cost. Agent delivery implements it; until then there is no usage.
+//! Port of recorded usage cost.
+//!
+//! An amount is the API-equivalent estimate. It is the sum of what is known, so it is a lower
+//! bound when its breakdown has incomplete or unpriced attempts.
 
 use std::collections::HashMap;
 
 use async_trait::async_trait;
 use olympus_domain::ids::{ProjectId, RunId, TaskId};
+pub use olympus_domain::usage::Breakdown;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PullRequestCost {
     pub number: u32,
     pub url: String,
-    pub usd_micros: u64,
+    pub usd_micros: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Breakdown>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunCost {
-    pub run_usd_micros: u64,
+    pub run_usd_micros: Option<u64>,
     pub pull_requests: Vec<PullRequestCost>,
+    pub usage: Option<Breakdown>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskCost {
+    pub usd_micros: Option<u64>,
+    pub usage: Option<Breakdown>,
 }
 
 /// Failure of a cost read. The message is the adapter error's own.
@@ -32,10 +45,10 @@ pub trait CostSource: Send + Sync {
         &self,
         project: ProjectId,
         tasks: &[TaskId],
-    ) -> Result<HashMap<TaskId, u64>, CostError>;
+    ) -> Result<HashMap<TaskId, TaskCost>, CostError>;
 }
 
-/// The source of a deployment that records no usage.
+/// The source that knows no usage.
 pub struct NoUsage;
 
 #[async_trait]
@@ -48,7 +61,7 @@ impl CostSource for NoUsage {
         &self,
         _: ProjectId,
         _: &[TaskId],
-    ) -> Result<HashMap<TaskId, u64>, CostError> {
+    ) -> Result<HashMap<TaskId, TaskCost>, CostError> {
         Ok(HashMap::new())
     }
 }
