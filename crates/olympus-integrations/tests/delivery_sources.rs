@@ -228,3 +228,47 @@ async fn transcript_facts() {
     assert_eq!(empty.resolved_model.name, "claude-requested");
     assert_eq!(empty.resolved_model.source, ModelSource::Requested);
 }
+
+/// What a push would send is read as it is. A bundle is compressed, so a scan of one finds
+/// nothing, and `commit_bundle` must not pass a range off as one.
+#[tokio::test]
+async fn pushed_content_is_read_uncompressed_and_a_range_is_no_bundle() {
+    let repo = Repo::new().await;
+    let work = repo.scratch.path().join("work");
+    let mirror = repo.mirror();
+    git(
+        repo.scratch.path(),
+        &["clone", "--quiet", mirror.to_str().expect("a path"), "work"],
+    );
+    std::fs::write(work.join("removed-later.txt"), "content-marker\n").expect("write a file");
+    git(&work, &["add", "--all"]);
+    git(&work, &["commit", "--quiet", "--message", "message-marker"]);
+    git(&work, &["rm", "--quiet", "removed-later.txt"]);
+    git(&work, &["commit", "--quiet", "--message", "remove it"]);
+    let head = git(&work, &["rev-parse", "HEAD"]);
+    git(
+        &work,
+        &[
+            "push",
+            "--quiet",
+            "origin",
+            "HEAD:refs/olympus/verify/run/pushed",
+        ],
+    );
+    let refs = repo.refs();
+    let sources = repo.sources();
+
+    let content = sources
+        .pushed_content(SLUG, &repo.base, &head)
+        .await
+        .expect("the content of the push");
+
+    let text = String::from_utf8_lossy(&content);
+    for marker in ["content-marker", "message-marker", "removed-later.txt"] {
+        assert!(text.contains(marker), "{marker} is not in the content");
+    }
+    let range = format!("{}..{head}", repo.base);
+    let bundled = sources.commit_bundle(SLUG, &range).await;
+    assert!(bundled.is_err(), "a range was answered as a bundle");
+    assert_eq!(repo.refs(), refs);
+}

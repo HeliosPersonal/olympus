@@ -1,7 +1,7 @@
 //! The CI step: what it publishes and scans, how it waits and what it takes as a success (T8,
 //! pull request C). Each case counts the Jobs and the provider calls.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::atomic::Ordering};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use olympus_app::delivery::ports::DeliveryAdmin;
@@ -703,4 +703,94 @@ async fn token_in_any_pushed_commit_blocks_the_publication() {
     let (_, outcome) = delivery.run_to(run, "ci").await;
     assert!(transient(&outcome.result), "{:?}", outcome.result);
     assert_published_once(&delivery, run);
+}
+
+/// A role whose own bundle names its token outside the content of every file: in the message of
+/// a commit, or in the name of a file that a later commit removes.
+fn naming_the_token(in_message: bool) -> Act {
+    Act::work(move |work| {
+        let file = if in_message {
+            "src/debug.txt".to_owned()
+        } else {
+            format!("src/{}", work.token)
+        };
+        if in_message {
+            work.message = format!("debug {}", work.token);
+        }
+        work.history = vec![
+            vec![(file.clone(), Some("debug\n".to_owned()))],
+            vec![
+                (file, None),
+                (
+                    DEVELOPER_PATH.to_owned(),
+                    Some("pub fn feature() {}\n".to_owned()),
+                ),
+            ],
+        ];
+    })
+}
+
+#[tokio::test]
+async fn token_in_a_message_or_a_path_blocks_the_publication() {
+    let delivery = Delivery::new().await;
+    for (case, in_message) in [("commit message", true), ("changed path", false)] {
+        let run = delivery.start_run().await;
+        delivery
+            .cluster
+            .script(Role::Developer, naming_the_token(in_message));
+        let claim = delivery.claim_step(run, "ci").await;
+        let jobs = delivery.all_jobs(run);
+        let mark = delivery.world.mark();
+
+        let outcome = delivery.step_as_dispatched(&claim).await;
+
+        assert_eq!(outcome.result, blocked("untrusted_result"), "{case}");
+        assert!(delivery.tool_calls(run).await.is_empty(), "{case}");
+        assert!(delivery.grant_roles(run).await.is_empty(), "{case}");
+        delivery.world.assert_no_calls_since(mark, case);
+        assert_eq!(delivery.all_jobs(run), jobs, "{case}");
+        delivery.assert_nothing_to_claim(run).await;
+    }
+    assert_eq!(delivery.pushes(), 0);
+}
+
+#[tokio::test]
+async fn pushed_content_is_scanned_until_the_push_succeeded() {
+    let delivery = Delivery::new().await;
+    let (run, _) = dispatched(&delivery).await;
+    let scans = || delivery.faults.scans.load(Ordering::SeqCst);
+    assert_eq!(scans(), 1);
+
+    for _ in 0..2 {
+        let (_, outcome) = delivery.look(run).await;
+        assert!(transient(&outcome.result), "{:?}", outcome.result);
+    }
+    delivery.conclude(run, "success", &GREEN);
+    let (_, outcome) = delivery.look(run).await;
+
+    assert_eq!(outcome.result, StepResult::Succeeded);
+    assert_eq!(scans(), 1, "a pushed head was scanned again");
+}
+
+#[tokio::test]
+async fn pr_open_denied_for_an_existing_pull_request_continues() {
+    let delivery = Delivery::new().await;
+    let (run, _) = dispatched(&delivery).await;
+    delivery.conclude(run, "failure", &RED);
+    delivery.look(run).await;
+    let (_, outcome) = delivery.run_to(run, "ci_gate").await;
+    assert_eq!(outcome.result, gate_failed("ci_failed"));
+
+    *delivery.faults.miss_pull_request.lock().expect("fault") = true;
+    let (_, outcome) = delivery.run_to(run, "ci").await;
+
+    assert!(
+        !*delivery.faults.miss_pull_request.lock().expect("fault"),
+        "the step did not ask for the pull request"
+    );
+    assert!(transient(&outcome.result), "{:?}", outcome.result);
+    assert_eq!(delivery.count_kind(run, "tool_denied").await, 0);
+    assert_eq!(delivery.dispatches(run).len(), 2);
+    assert_eq!(delivery.pushes(), 2);
+    assert_eq!(delivery.pull_requests().len(), 1);
 }

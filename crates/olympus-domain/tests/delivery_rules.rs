@@ -1,14 +1,19 @@
 //! AC-08 the agent delivery graph, the failure classification and the gate decisions
 //! (agent-delivery T8).
 
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, URL_SAFE},
+};
 use olympus_domain::{
     agent_contract::{FindingSeverity, Responsible},
     delivery::{
         CiConclusion, Classification, FailureCategory, FindingLite, Gate, GateFacts, Route,
-        VerdictInput, classify, decide_gate,
+        VerdictInput, classify, decide_gate, holds_attempt_token,
     },
     domain::status::NodeKind,
     evidence::ExitKind,
+    ids::AttemptId,
     workflow::{
         agent_graph::agent_delivery_graph,
         graph::{EdgeKind, WorkflowGraph},
@@ -18,6 +23,7 @@ use olympus_domain::{
     },
 };
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 /// Whether `to` follows `from` along `next` edges.
 fn reaches(graph: &WorkflowGraph, from: &str, to: &str) -> bool {
@@ -548,5 +554,28 @@ fn route_and_category_column_values() {
         (FailureCategory::Requirement, "requirement"),
     ] {
         assert_eq!(category.as_str(), column);
+    }
+}
+
+/// A file can hold an encoded token wrapped and indented, as YAML and PEM blocks are.
+#[test]
+fn a_wrapped_and_indented_encoded_token_is_found() {
+    let attempt = AttemptId::from_uuid(Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0001));
+    let token = format!("v1.{attempt}.7.1800000000.c2lnbmF0dXJl");
+    for separator in ["\n    ", "\r\n\t\t", "\n \t ", " "] {
+        for prefix in ["", "a", "ab"] {
+            let plain = format!("{prefix}{token} and more");
+            for encoded in [STANDARD.encode(&plain), URL_SAFE.encode(&plain)] {
+                let wrapped: Vec<u8> = encoded
+                    .as_bytes()
+                    .chunks(16)
+                    .flat_map(|line| [separator.as_bytes(), line].concat())
+                    .collect();
+                assert!(
+                    holds_attempt_token(&wrapped, &[attempt]),
+                    "{separator:?} {prefix:?}"
+                );
+            }
+        }
     }
 }

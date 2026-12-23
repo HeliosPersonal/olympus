@@ -77,6 +77,8 @@ pub struct Work {
     /// remove with `None`. With any, the Job makes its own bundle, as a test command of an agent
     /// can, so that no scan of the runner sees it.
     pub history: Vec<Commit>,
+    /// The message of each commit of `history`.
+    pub message: String,
 }
 
 pub type Commit = Vec<(String, Option<String>)>;
@@ -374,6 +376,7 @@ impl FakeCluster {
             model: MODEL.to_owned(),
             token: token.to_owned(),
             history: Vec::new(),
+            message: "agent work".to_owned(),
         }
     }
 
@@ -417,7 +420,7 @@ impl FakeCluster {
                     }
                 }
                 git(&repo, &["add", "--all", "--force"]);
-                git(&repo, &["commit", "--quiet", "--message", "agent work"]);
+                git(&repo, &["commit", "--quiet", "--message", &work.message]);
             }
             let target = out.to_str().expect("a UTF-8 path");
             let base = format!("^{start}");

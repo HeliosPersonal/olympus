@@ -3,7 +3,10 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use async_trait::async_trait;
@@ -124,6 +127,11 @@ pub struct Faults {
     pub swap: Mutex<Option<(&'static str, &'static str)>>,
     /// Signalled each time the CI step looks at a tool call that it waits for.
     pub call_read: Notify,
+    /// How often the content of a push was read to be scanned.
+    pub scans: AtomicU32,
+    /// The next question whether the run has a pull request is answered with no, as when the
+    /// pull request appears right after it.
+    pub miss_pull_request: Mutex<bool>,
 }
 
 fn once(fault: &Mutex<bool>) -> bool {
@@ -147,6 +155,16 @@ impl RunSources for Sources {
         commit_sha: &str,
     ) -> Result<Vec<u8>, WorktreeGitError> {
         self.real.commit_bundle(slug, commit_sha).await
+    }
+
+    async fn pushed_content(
+        &self,
+        slug: &str,
+        base_sha: &str,
+        head_sha: &str,
+    ) -> Result<Vec<u8>, WorktreeGitError> {
+        self.faults.scans.fetch_add(1, Ordering::SeqCst);
+        self.real.pushed_content(slug, base_sha, head_sha).await
     }
 
     fn scratch_path(&self, name: &str) -> PathBuf {
@@ -468,6 +486,9 @@ impl CiLedger for Ci {
     }
 
     async fn has_pull_request(&self, run: RunId) -> Result<bool, DeliveryLedgerError> {
+        if once(&self.faults.miss_pull_request) {
+            return Ok(false);
+        }
         self.real.has_pull_request(run).await
     }
 }
