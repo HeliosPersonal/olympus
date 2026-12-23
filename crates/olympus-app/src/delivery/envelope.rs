@@ -64,7 +64,7 @@ impl DeliverySteps {
         step: &AgentStep<'_>,
         revision: &ProfileRevision,
         documents: &Documents,
-        workspace: &Workspace,
+        workspace: &mut Workspace,
         inputs: Vec<ArtifactRef>,
     ) -> Result<TaskEnvelope, Halt> {
         let (claim, profile) = (step.claim, &revision.profile);
@@ -73,7 +73,7 @@ impl DeliverySteps {
                 claim,
                 "workspace.bundle",
                 BUNDLE_MEDIA_TYPE,
-                workspace.bundle.clone(),
+                std::mem::take(&mut workspace.bundle),
             )
             .await
             .map_err(|cause| transient("workspace bundle", &cause))?;

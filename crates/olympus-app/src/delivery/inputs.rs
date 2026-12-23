@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::{
     DeliverySteps,
     agent::{AgentStep, Documents},
+    result::storable_json,
     step::{Halt, ledger, transient},
     workspace::Workspace,
 };
@@ -36,6 +37,7 @@ impl DeliverySteps {
                 "context_pack_id": documents.pack.as_ref().map(|pack| pack.id),
                 "task": step.facts.task_snapshot,
             });
+            let task = storable_json(&self.redactor, &task);
             let bytes = task.to_string().into_bytes();
             let stored = self.store_input(claim, "task.json", JSON, bytes).await;
             inputs.push(stored.map_err(unstored)?);

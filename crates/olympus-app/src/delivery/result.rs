@@ -3,8 +3,8 @@
 
 use olympus_domain::{
     agent_contract::{
-        AdapterOutcome, AgentResultBody, TaskEnvelope, compose_prompt, instructions_sha256,
-        parse_result,
+        AdapterOutcome, AgentResultBody, ResultStatus, TaskEnvelope, compose_prompt,
+        instructions_sha256, parse_result,
     },
     evidence::clean_text,
     redact::{Redactor, Surface},
@@ -30,6 +30,7 @@ const BUNDLE_MEDIA_TYPE: &str = "application/x-git-bundle";
 
 const MAX_RESULT_BYTES: usize = 1 << 20;
 const MAX_TRANSCRIPT_BYTES: usize = 64 << 20;
+const MAX_TRANSCRIPT_LINES: usize = 200_000;
 /// The largest bundle limit that the worktree settings accept.
 const MAX_BUNDLE_BYTES: usize = 1 << 30;
 const RATIONALE_CHARS: std::ops::RangeInclusive<usize> = 10..=1000;
@@ -77,6 +78,18 @@ fn outputs<'a>(views: &'a [ArtifactView], transcript: &str, role: Role) -> Optio
         bundle,
     })
     .filter(|_| bundle_accepted)
+}
+
+/// The lines of a transcript, unless there are too many. They are counted before any is copied.
+fn transcript_lines(bytes: &[u8]) -> Option<Vec<String>> {
+    let lines = || bytes.split_inclusive(|byte| *byte == b'\n');
+    if lines().nth(MAX_TRANSCRIPT_LINES).is_some() {
+        return None;
+    }
+    let lines = lines()
+        .map(|line| String::from_utf8_lossy(line).trim_end().to_owned())
+        .collect();
+    Some(lines)
 }
 
 fn storable_text(redactor: &Redactor, text: &str) -> String {
@@ -167,10 +180,7 @@ impl DeliverySteps {
         let transcript = self
             .read_artifact(claim, outputs.transcript.id, MAX_TRANSCRIPT_BYTES)
             .await?;
-        let transcript = String::from_utf8_lossy(&transcript)
-            .lines()
-            .map(str::to_owned)
-            .collect();
+        let transcript = transcript_lines(&transcript).ok_or(ReadError::Untrusted)?;
         let bundle = match outputs.bundle {
             Some(view) => Some(self.read_artifact(claim, view.id, MAX_BUNDLE_BYTES).await?),
             None => None,
@@ -248,7 +258,7 @@ impl DeliverySteps {
         let review = workspace
             .verdict
             .as_ref()
-            .filter(|_| step.role == Role::Oracle)
+            .filter(|_| step.role == Role::Oracle && body.status == ResultStatus::Succeeded)
             .and_then(|verdict| review(&self.redactor, body.data.as_ref(), verdict.id));
         Report {
             findings,

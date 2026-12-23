@@ -2,7 +2,9 @@
 
 use bytes::Bytes;
 use futures::StreamExt;
-use olympus_domain::{ids::ArtifactId, workflow::step_result::ArtifactRef};
+use olympus_domain::{
+    delivery::ContentDigest, ids::ArtifactId, workflow::step_result::ArtifactRef,
+};
 
 use super::{DeliverySteps, step::actor};
 use crate::{
@@ -99,16 +101,22 @@ impl DeliverySteps {
         artifacts::verify(catalog, store, claim.project_id, artifact)
             .await
             .map_err(read_error)?;
-        let (_, mut object) = artifacts::open(catalog, store, claim.project_id, artifact)
+        let (view, mut object) = artifacts::open(catalog, store, claim.project_id, artifact)
             .await
             .map_err(read_error)?;
         let mut bytes = Vec::new();
+        // The bytes that are used are checked, not only the object before it was opened.
+        let mut digest = ContentDigest::default();
         while let Some(chunk) = object.stream.next().await {
             let chunk = chunk.map_err(ReadError::Stream)?;
             if bytes.len() + chunk.len() > max_bytes {
                 return Err(ReadError::Untrusted);
             }
+            digest.update(&chunk);
             bytes.extend_from_slice(&chunk);
+        }
+        if !digest.matches(&view.sha256) {
+            return Err(ReadError::Untrusted);
         }
         Ok(bytes)
     }

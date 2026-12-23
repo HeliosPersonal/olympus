@@ -49,10 +49,10 @@ impl DeliverySteps {
         let profile = self.profile(&step).await?;
         let grant = self.grant(&step).await?;
         let documents = self.documents(&step).await?;
-        let workspace = self.workspace(&step).await?;
+        let mut workspace = self.workspace(&step).await?;
         let inputs = self.role_inputs(&step, &documents, &workspace).await?;
         let envelope = self
-            .envelope(&step, &profile, &documents, &workspace, inputs)
+            .envelope(&step, &profile, &documents, &mut workspace, inputs)
             .await?;
         self.ports
             .records
@@ -79,8 +79,9 @@ impl DeliverySteps {
 
         let produced = self.produced(&step, &envelope).await?;
         self.record_client(&step, &envelope, &produced).await?;
+        // Stored before the work is taken, so that a refused or lost import keeps the report.
+        self.record_result(&step, &workspace, &produced).await?;
         if produced.body.status == ResultStatus::Failed {
-            self.record_result(&step, &workspace, &produced).await?;
             return Err(self.block(claim, "agent_reported_failure").await);
         }
         self.accept(&step, &workspace, &produced).await?;
@@ -184,7 +185,7 @@ impl DeliverySteps {
     }
 
     /// Stores what the result reports. A stale worker writes nothing.
-    pub(super) async fn record_result(
+    async fn record_result(
         &self,
         step: &AgentStep<'_>,
         workspace: &super::workspace::Workspace,

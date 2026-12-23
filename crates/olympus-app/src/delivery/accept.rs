@@ -33,12 +33,9 @@ impl DeliverySteps {
         produced: &Produced,
     ) -> Result<(), Halt> {
         match step.role {
-            Role::Explorer | Role::Analyst => {
-                self.record_result(step, workspace, produced).await?;
-                self.submit_document(step, produced).await
-            }
+            Role::Explorer | Role::Analyst => self.submit_document(step, produced).await,
             Role::Developer | Role::Qa => self.accept_commits(step, workspace, produced).await,
-            Role::Oracle => self.record_result(step, workspace, produced).await,
+            Role::Oracle => Ok(()),
         }
     }
 
@@ -95,8 +92,6 @@ impl DeliverySteps {
         }
     }
 
-    /// The bundle is imported before the findings are stored, so that a refused one leaves
-    /// nothing of the result.
     async fn accept_commits(
         &self,
         step: &AgentStep<'_>,
@@ -113,7 +108,6 @@ impl DeliverySteps {
             self.require_live(claim).await?;
             contributed |= self.import(step, worktree, bundle).await?;
         }
-        self.record_result(step, workspace, produced).await?;
         if contributed {
             return Ok(());
         }
@@ -163,6 +157,8 @@ impl DeliverySteps {
                 ),
             ) => Err(self.block(claim, "untrusted_result").await),
             Err(cause) => {
+                // A stale worker must not remove the checkout of the live one.
+                self.require_live(claim).await?;
                 if let Err(left) = self.ports.roles.remove(worktree).await {
                     tracing::warn!(cause = %left, "the role worktree was not removed");
                 }

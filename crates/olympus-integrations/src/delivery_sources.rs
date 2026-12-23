@@ -84,7 +84,6 @@ impl RunSources for GitRunSources {
         let id = Uuid::now_v7();
         let reference = format!("{BUNDLE_REFS}{commit_sha}-{id}");
         let out = std::path::absolute(self.scratch_path(&format!("{id}.bundle")))?;
-        tokio::fs::create_dir_all(&self.scratch_root).await?;
         // A bundle of a ref outside `refs/heads` would clone empty.
         let mut create_ref = git_in(&mirror);
         create_ref.args(["update-ref", &reference, commit_sha]);
@@ -109,7 +108,13 @@ impl RunSources for GitRunSources {
         bytes
     }
 
+    /// Every use of a scratch file starts here, so the directory is made here: `git` writes
+    /// some of them itself.
     fn scratch_path(&self, name: &str) -> PathBuf {
+        // A directory that cannot be made fails the use of the path, which reports it.
+        if let Err(cause) = std::fs::create_dir_all(&self.scratch_root) {
+            tracing::warn!(%cause, "the scratch directory was not created");
+        }
         self.scratch_root.join(name)
     }
 
