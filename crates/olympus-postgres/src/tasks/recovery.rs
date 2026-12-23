@@ -77,7 +77,7 @@ pub(super) async fn next_iteration(
         status,
         reason: None,
     };
-    sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,project_id,run_id,node_key,node_kind,$2,$3::olympus.step_status,max_attempts,$4,$4,$4 FROM olympus.step WHERE id=$5")
+    sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,iteration,status,max_attempts,available_at,created_at,updated_at) SELECT $1,s.project_id,s.run_id,s.node_key,s.node_kind,$2,$3::olympus.step_status,(r.budget->>'max_attempts_per_step')::int,$4,$4,$4 FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id WHERE s.id=$5")
         .bind(next.id.as_uuid())
         .bind(next.iteration)
         .bind(status.as_db_str())

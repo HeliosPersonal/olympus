@@ -3,6 +3,7 @@ pub mod agent_jobs;
 pub mod agent_token;
 pub mod artifacts;
 pub mod clock;
+pub mod delivery;
 pub mod domain;
 pub mod evidence;
 pub mod ids;
