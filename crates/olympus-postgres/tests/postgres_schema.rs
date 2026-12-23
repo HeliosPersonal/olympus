@@ -133,6 +133,9 @@ async fn execution_tables_carry_project_id() {
         "attempt_pin",
         "attempt_client_record",
         "capability_catalogue",
+        "pricing_revision",
+        "job_charge",
+        "attempt_usage",
     ] {
         assert!(
             APPEND_ONLY_TABLES.contains(&table),

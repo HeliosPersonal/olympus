@@ -108,6 +108,7 @@ pub fn held(reservation: Reservation) -> JobRow {
         Reservation::Held(row) => row,
         Reservation::Previous(_) => panic!("an earlier Job of the step is open"),
         Reservation::NoCapacity => panic!("no free account"),
+        Reservation::QuotaParked(until) => panic!("the account is parked until {until}"),
         Reservation::AccountExpired => panic!("the account is expired"),
         Reservation::Denied(denied) => panic!("denied: {}", denied.label()),
         Reservation::LeaseLost => panic!("the lease is lost"),
