@@ -24,13 +24,15 @@ async fn moved_after_failure(delivery: &Delivery, endpoint: Endpoint) -> (Run, C
     let outcome = delivery.step_as_dispatched(&claim).await;
     assert!(transient(&outcome.result), "{:?}", outcome.result);
 
-    PgDeliveryAdmin::new(delivery.world.db.app.clone(), delivery.world.clock.clone())
-        .set_repository(
-            &actor(),
-            &delivery.world.slug,
-            MOVED_REPO,
-            "candidate-build.yml",
-        )
+    let admin = PgDeliveryAdmin::new(delivery.world.db.app.clone(), delivery.world.clock.clone());
+    let actor = actor();
+    let moved = admin.set_repository(
+        &actor,
+        &delivery.world.slug,
+        MOVED_REPO,
+        "candidate-build.yml",
+    );
+    within("moving the repository", moved)
         .await
         .expect("set the repository");
     let claim = delivery.claim(run).await;
