@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use olympus_domain::{
     tools::{Operation, OperationRole, ProtectedPaths, ToolDenied, workflow_changes},
-    workflow::roles::Role,
+    workflow::{roles::Role, scope::ChangedPath},
 };
 
 use super::{
@@ -36,15 +36,12 @@ pub enum PrepareError {
 
 impl ToolExecutor {
     pub async fn prepare(&self, call: &ToolCall) -> Result<Prepared, PrepareError> {
-        let ports = &self.ports;
-        let slug = ports
-            .roles
-            .project_slug(call.project_id)
-            .await
-            .map_err(PrepareError::Roles)?
+        let slug = self
+            .slug(call)
+            .await?
             .ok_or(PrepareError::Denied(ToolDenied::HeadNotRecorded))?;
         let mut prepared = Prepared {
-            mirror_dir: ports.git.mirror_dir(&slug),
+            mirror_dir: self.ports.git.mirror_dir(&slug),
             flagged: Vec::new(),
         };
         let Operation::GitPush { head_sha } = &call.request.operation else {
@@ -52,26 +49,65 @@ impl ToolExecutor {
         };
         self.require_recorded(&slug, call, head_sha).await?;
 
-        let changes = ports
-            .git
-            .changes(&slug, &call.source_revision, head_sha)
-            .await
-            .map_err(PrepareError::Git)?;
+        let changes = self.changes(&slug, call, head_sha).await?;
         let workflows = workflow_changes(&changes);
         if !workflows.is_empty() {
             return Err(PrepareError::Denied(ToolDenied::ProtectedWorkflowChange(
                 workflows,
             )));
         }
-        let patterns = ports
+        prepared.flagged = self.protected(call, &changes).await?;
+        Ok(prepared)
+    }
+
+    /// The protected paths of a push that happened already, so without the checks before one.
+    pub(super) async fn pushed_flags(
+        &self,
+        call: &ToolCall,
+        head_sha: &str,
+    ) -> Result<Vec<String>, PrepareError> {
+        let slug = self.slug(call).await?.ok_or_else(|| {
+            PrepareError::Ledger(ToolLedgerError("the project has no slug".into()))
+        })?;
+        let changes = self.changes(&slug, call, head_sha).await?;
+        self.protected(call, &changes).await
+    }
+
+    async fn slug(&self, call: &ToolCall) -> Result<Option<String>, PrepareError> {
+        self.ports
+            .roles
+            .project_slug(call.project_id)
+            .await
+            .map_err(PrepareError::Roles)
+    }
+
+    async fn changes(
+        &self,
+        slug: &str,
+        call: &ToolCall,
+        head_sha: &str,
+    ) -> Result<Vec<ChangedPath>, PrepareError> {
+        self.ports
+            .git
+            .changes(slug, &call.source_revision, head_sha)
+            .await
+            .map_err(PrepareError::Git)
+    }
+
+    async fn protected(
+        &self,
+        call: &ToolCall,
+        changes: &[ChangedPath],
+    ) -> Result<Vec<String>, PrepareError> {
+        let patterns = self
+            .ports
             .ledger
             .protected_patterns(call.project_id)
             .await
             .map_err(PrepareError::Ledger)?;
         let protected = ProtectedPaths::new(&patterns)
             .map_err(|error| PrepareError::Ledger(ToolLedgerError(Box::new(error))))?;
-        prepared.flagged = protected.changed(&changes);
-        Ok(prepared)
+        Ok(protected.changed(changes))
     }
 
     /// Developer and QA push their own recorded head. Integration pushes a commit that holds

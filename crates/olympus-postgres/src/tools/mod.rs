@@ -26,7 +26,10 @@ use crate::storage::{
 
 mod finish;
 mod grants;
+mod operations;
 pub(crate) mod pull_requests;
+mod recovery;
+mod sends;
 mod submit;
 
 pub use pull_requests::PgPullRequests;
@@ -70,12 +73,17 @@ async fn claim_is_live(
 
 /// Locks the run and then the step, so that the lease cannot move during the transaction.
 async fn lock_claim(conn: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
+    lock_step(conn, claim.run_id.as_uuid(), claim.step_id.as_uuid()).await
+}
+
+/// The locks of `lock_claim` by the ids of the run and the step.
+async fn lock_step(conn: &mut PgConnection, run: Uuid, step: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT 1 FROM olympus.run WHERE id=$1 FOR KEY SHARE")
-        .bind(claim.run_id.as_uuid())
+        .bind(run)
         .execute(&mut *conn)
         .await?;
     sqlx::query("SELECT 1 FROM olympus.step WHERE id=$1 FOR UPDATE")
-        .bind(claim.step_id.as_uuid())
+        .bind(step)
         .execute(&mut *conn)
         .await?;
     Ok(())

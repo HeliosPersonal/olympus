@@ -363,14 +363,21 @@
         "AC-06"
       ],
       "files_hint": [
-        "crates/olympus-orchestrator/src/tools/",
-        "crates/olympus-orchestrator/tests/tool_reconciliation.rs",
-        "crates/olympus-orchestrator/src/lib.rs",
-        "crates/olympus-orchestrator/src/main.rs",
-        "crates/olympus-orchestrator/Cargo.toml",
-        "migrations/"
+        "crates/olympus-postgres/src/workflow/receipts.rs",
+        "crates/olympus-api/tests/scoped_tools/support.rs",
+        "crates/olympus-domain/src/tools/",
+        "crates/olympus-domain/tests/tool_recovery.rs",
+        "crates/olympus-app/src/tools/",
+        "crates/olympus-postgres/src/tools/",
+        "crates/olympus-api/tests/tool_reconciliation.rs",
+        "crates/olympus-api/tests/tool_reconciliation/",
+        "migrations/",
+        "docs/task-inventory.md",
+        "docs/features/agent-delivery/tasks/t6.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t6.md",
       "dod": "Run tool_reconciliation against a fake Git and CI service. Kill the worker immediately after each accepted mutation, retry the same key and verify one effect. Exercise wrong revision and unresolved response denial. Record actual evidence and close after independent review.",
       "agents": [
@@ -392,9 +399,12 @@
       ],
       "traces": [
         "PA-03",
-        "ARCH-23"
+        "ARCH-03",
+        "ARCH-23",
+        "ARCH-42",
+        "ARCH-44"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
