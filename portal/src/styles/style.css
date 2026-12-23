@@ -957,12 +957,12 @@ kbd {
   margin: 12px 0;
 }
 .btn:disabled,
-.btn[aria-disabled="true"],
+.btn:where([aria-disabled="true"]),
 fieldset:disabled {
   opacity: 0.55;
 }
 .btn:disabled,
-.btn[aria-disabled="true"] {
+.btn:where([aria-disabled="true"]) {
   cursor: default;
 }
 .verbatim,
