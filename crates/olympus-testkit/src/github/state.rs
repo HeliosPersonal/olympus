@@ -58,6 +58,8 @@ pub(super) struct Inner {
     pub check_runs: HashMap<(String, String), CheckRuns>,
     pub reviews: HashMap<(String, i32), Vec<(String, String)>>,
     pub dispatches: Vec<(String, Dispatch)>,
+    /// The conclusion of each completed workflow run.
+    pub conclusions: HashMap<(String, u64), String>,
     pub faults: HashMap<Endpoint, VecDeque<Fault>>,
     pub lost: HashMap<Endpoint, u32>,
     pub widen_next: bool,

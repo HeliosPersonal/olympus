@@ -17,8 +17,8 @@ use olympus_app::{
         store::{ArtifactStore, ByteStream, ObjectStream, PutLimits, StoreError, StoredObject},
     },
     delivery::ports::{
-        AgentLedger, CiReceipt, DeliveryLedgerError, NewQaReview, OutOfScope, RunFacts, RunSources,
-        StoredFinding, TranscriptFacts,
+        AgentLedger, CallStatus, CiLedger, CiReceipt, DeliveryLedgerError, NewQaReview, OutOfScope,
+        RunFacts, RunSources, StoredFinding, TranscriptFacts,
     },
     execution::Claim,
     profiles::{ProfileError, RoleProfiles},
@@ -34,8 +34,9 @@ use olympus_domain::{
     agent_contract::{AdapterOutcome, ClientKind, TaskEnvelope},
     artifacts::key::StorageKey,
     domain::actor::Actor,
-    ids::{AttemptId, ProjectId, RunId},
+    ids::{AttemptId, ProjectId, RunId, StepId},
     profiles::{NewProfile, ProfileRevision},
+    tools::OperationKind,
     workflow::{attempt_pin::PinRejection, roles::Role},
 };
 use olympus_integrations::delivery_sources::GitRunSources;
@@ -121,6 +122,8 @@ pub struct Faults {
     /// Text that the store swaps for other text of the same length when it is read, although
     /// the stored object stays as it is.
     pub swap: Mutex<Option<(&'static str, &'static str)>>,
+    /// Signalled each time the CI step looks at a tool call that it waits for.
+    pub call_read: Notify,
 }
 
 fn once(fault: &Mutex<bool>) -> bool {
@@ -436,5 +439,35 @@ impl AttemptInputs for Inputs {
 
     async fn require_current(&self, run: RunId, brief_id: Uuid) -> Result<(), CurrentBriefError> {
         self.real.require_current(run, brief_id).await
+    }
+}
+
+pub struct Ci {
+    pub real: PgDeliveryLedger,
+    pub faults: Arc<Faults>,
+}
+
+#[async_trait]
+impl CiLedger for Ci {
+    async fn call(&self, id: Uuid) -> Result<CallStatus, DeliveryLedgerError> {
+        let status = self.real.call(id).await;
+        self.faults.call_read.notify_one();
+        status
+    }
+
+    async fn succeeded_call(
+        &self,
+        run: RunId,
+        step: Option<StepId>,
+        operation: OperationKind,
+        head_sha: &str,
+    ) -> Result<Option<CallStatus>, DeliveryLedgerError> {
+        self.real
+            .succeeded_call(run, step, operation, head_sha)
+            .await
+    }
+
+    async fn has_pull_request(&self, run: RunId) -> Result<bool, DeliveryLedgerError> {
+        self.real.has_pull_request(run).await
     }
 }

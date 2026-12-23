@@ -2,8 +2,8 @@
 //! workflow per case, the real PostgreSQL ports, the fake cluster of `cluster.rs`, a scripted
 //! check runner and port wrappers that stop the code under test at a chosen point.
 //!
-//! Routing and CI tests (T8, pull request C) extend `Delivery::ports` with the new fields of
-//! `DeliveryPorts` and `Delivery::complete` with the steps that they drive through the handler.
+//! Every step is driven as the `Dispatcher` does it: a `join` is committed by the driver, an
+//! `operation` is reserved first, and T6's `ToolWorker` performs the accepted calls meanwhile.
 
 use std::{
     path::{Path, PathBuf},
@@ -29,6 +29,7 @@ use olympus_app::{
     },
     execution::{Claim, StepEngine, WorkQueue},
     profiles::RoleProfiles,
+    tools::{PullRequestReconciler, RECONCILE_EVERY, ToolWorker, ToolWorkerSettings},
     verification::{
         VerificationPorts, VerificationService,
         ports::{CheckRequest, CheckRunner, CheckRunnerError},
@@ -62,7 +63,7 @@ use olympus_postgres::{
     delivery::{PgDeliveryAdmin, PgDeliveryLedger},
     evidence::PgVerificationLedger,
     profiles::PgRoleProfiles,
-    tools::PgToolLedger,
+    tools::{PgPullRequests, PgToolLedger},
     workflow::{
         attempt_pin::PgAttemptInputs,
         context_pack::PgBriefLedger,
@@ -73,19 +74,22 @@ use olympus_postgres::{
 use serde_json::{Value, json};
 use sqlx::Row;
 use tempfile::TempDir;
-use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::{
+    sync::{Semaphore, SemaphorePermit, watch},
+    task::JoinHandle,
+};
 use uuid::Uuid;
 
 #[path = "../scoped_tools/support.rs"]
 #[allow(dead_code)]
 mod world;
 
-pub use world::{World, actor, git};
+pub use world::{REPO, World, actor, git};
 
 pub use crate::faults::{Faults, Profile, stop_at};
 use crate::{
     cluster::FakeCluster,
-    faults::{Branches, Inputs, Ledger, Profiles, Records, Sources, Store},
+    faults::{Branches, Ci, Inputs, Ledger, Profiles, Records, Sources, Store},
 };
 
 pub const COMMANDS: [&str; 2] = ["cargo test", "cargo clippy"];
@@ -110,17 +114,38 @@ static WORLDS: Semaphore = Semaphore::const_new(3);
 #[derive(Default)]
 pub struct ScriptedRunner {
     failures: Mutex<Vec<ExitKind>>,
+    errors: AtomicU32,
+    runs: AtomicU32,
 }
 
 impl ScriptedRunner {
     pub fn fail_next(&self, exit: ExitKind) {
         self.failures.lock().expect("failures").push(exit);
     }
+
+    /// The next `times` requests find no runner.
+    pub fn unavailable(&self, times: u32) {
+        self.errors.store(times, Ordering::SeqCst);
+    }
+
+    /// The check runs that were asked for.
+    pub fn runs(&self) -> u32 {
+        self.runs.load(Ordering::SeqCst)
+    }
 }
 
 #[async_trait]
 impl CheckRunner for ScriptedRunner {
     async fn run(&self, request: &CheckRequest) -> Result<CheckReport, CheckRunnerError> {
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        let gone = self
+            .errors
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            });
+        if gone.is_ok() {
+            return Err(CheckRunnerError::Unavailable("no runner".into()));
+        }
         let failure = self.failures.lock().expect("failures").pop();
         let mut results: Vec<CheckResult> = request
             .commands
@@ -175,6 +200,12 @@ pub struct Limits {
     pub bundle_max_bytes: Option<u64>,
 }
 
+/// The running tool worker.
+struct Worker {
+    stop: watch::Sender<bool>,
+    handle: JoinHandle<()>,
+}
+
 pub struct Delivery {
     pub world: World,
     pub cluster: Arc<FakeCluster>,
@@ -184,6 +215,7 @@ pub struct Delivery {
     pub store: Arc<PvcStore>,
     runs: AtomicU32,
     scratch: TempDir,
+    worker: Mutex<Option<Worker>>,
     _permit: SemaphorePermit<'static>,
 }
 
@@ -224,11 +256,46 @@ impl Delivery {
             store,
             runs: AtomicU32::new(0),
             scratch,
+            worker: Mutex::default(),
             world,
             _permit: permit,
         };
         delivery.set_up().await;
+        // Recovery and reconciliation run once, before there is anything to read.
+        delivery.start_worker(Duration::from_secs(3600));
         delivery
+    }
+
+    /// T6's worker, as a process of its own would run beside the orchestrator.
+    pub fn start_worker(&self, maintenance_every: Duration) {
+        let records = Arc::new(PgPullRequests::new(
+            self.world.db.app.clone(),
+            self.world.clock.clone(),
+        ));
+        let reconciler = PullRequestReconciler::new(
+            records,
+            self.world.client(),
+            self.world.clock.clone(),
+            RECONCILE_EVERY,
+        );
+        let settings = ToolWorkerSettings {
+            idle: Duration::from_millis(20),
+            maintenance_every,
+            batch: 50,
+        };
+        let worker = ToolWorker::new(self.world.executor(), reconciler, settings);
+        let (stop, stopped) = watch::channel(false);
+        let handle = tokio::spawn(async move { worker.run(stopped).await });
+        *self.worker.lock().expect("worker") = Some(Worker { stop, handle });
+    }
+
+    /// Returns after the worker finished the call that it performs.
+    pub async fn stop_worker(&self) {
+        let worker = self.worker.lock().expect("worker").take();
+        if let Some(worker) = worker {
+            worker.stop.send(true).expect("the worker listens");
+            worker.handle.await.expect("the worker ends");
+        }
     }
 
     /// What an operator sets up before a project can use the agent delivery.
@@ -443,6 +510,14 @@ impl Delivery {
             faults: self.faults.clone(),
         });
         DeliveryPorts {
+            gates: Arc::new(PgDeliveryLedger::new(pool.clone(), clock.clone())),
+            ci: Arc::new(Ci {
+                real: PgDeliveryLedger::new(pool.clone(), clock.clone()),
+                faults: self.faults.clone(),
+            }),
+            tools: Arc::new(self.world.executor()),
+            tool_ledger: Arc::new(self.world.ledger()),
+            github: self.world.client(),
             agents: Arc::new(Ledger {
                 real: PgDeliveryLedger::new(pool.clone(), clock.clone()),
                 faults: self.faults.clone(),
@@ -502,7 +577,7 @@ impl Delivery {
         self.steps_with(Limits::default()).handle(claim).await
     }
 
-    fn queue(&self) -> PgExecution {
+    pub fn queue(&self) -> PgExecution {
         PgExecution::new(self.world.db.app.clone(), self.world.clock.clone())
     }
 
@@ -576,27 +651,42 @@ impl Delivery {
             .expect("commit")
     }
 
-    /// Drives a claimed step to success. In pull request B the handler does not run
-    /// `paired_verify`, so the verdict is made here.
+    /// What the `Dispatcher` does with a claim: it commits a `join` itself and reserves an
+    /// `operation` before the handler runs it.
+    pub async fn step_as_dispatched(&self, claim: &Claim) -> StepOutcome {
+        if claim.node_key == "join_dev_qa" {
+            let outcome = StepOutcome {
+                result: StepResult::Succeeded,
+                artifacts: vec![],
+                detail: json!({}),
+            };
+            self.commit(claim, StepResult::Succeeded).await;
+            return outcome;
+        }
+        self.reserve(claim).await;
+        self.step(claim).await
+    }
+
+    pub async fn reserve(&self, claim: &Claim) {
+        if matches!(claim.node_key.as_str(), "paired_verify" | "ci" | "deploy") {
+            self.queue()
+                .reserve_operation(claim)
+                .await
+                .expect("reserve the operation");
+        }
+    }
+
+    /// Drives a claimed step to success. A `ci` step passes with a green run and check.
     pub async fn complete(&self, claim: &Claim) {
         match claim.node_key.as_str() {
-            "join_dev_qa" => {
-                self.commit(claim, StepResult::Succeeded).await;
-            }
-            "paired_verify" => {
-                self.queue()
-                    .reserve_operation(claim)
-                    .await
-                    .expect("reserve the operation");
-                self.verification()
-                    .verify_pair(&actor(), claim)
-                    .await
-                    .expect("a verdict");
-                self.commit(claim, StepResult::Succeeded).await;
-            }
+            "ci" => self.pass_ci(claim).await,
             node => {
-                let outcome = self.step(claim).await;
-                assert_eq!(outcome.result, StepResult::Succeeded, "{node}");
+                let expected = match node {
+                    "gate_implementation" | "gate_tests" | "ci_gate" => StepResult::GatePassed,
+                    _ => StepResult::Succeeded,
+                };
+                let outcome = self.step_as_dispatched(claim).await;
+                assert_eq!(outcome.result, expected, "{node}");
             }
         }
     }
