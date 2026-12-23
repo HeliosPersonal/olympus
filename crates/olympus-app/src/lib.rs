@@ -3,6 +3,7 @@ pub mod agent_jobs;
 pub mod artifacts;
 pub mod capacity;
 pub mod cost;
+pub mod delivery;
 pub mod execution;
 pub mod identity;
 pub mod members;

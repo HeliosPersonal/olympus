@@ -9,7 +9,7 @@
 | T5 | [Authorize named Git, PR and CI tools per role and project](t5.md) | `olympus` | `fixture-only` | done | [PR 117](https://github.com/HeliosPersonal/olympus/pull/117): scoped push, pull request and CI tools through the GitHub App; gate 951 passed, arch 0; live GitHub not exercised |
 | T6 | [Reconcile scoped branch, PR and CI operations after a lost response](t6.md) | `olympus` | `fixture-only` | done | [PR 118](https://github.com/HeliosPersonal/olympus/pull/118): reserved operations, recovery from GitHub state and the tool worker; gate 991 passed, arch 0; live GitHub not exercised |
 | T7 | [Verify the exact Developer and QA commit pair](t7.md) | `olympus` | `fixture-only` | done | [PR 119](https://github.com/HeliosPersonal/olympus/pull/119): exact pair composition, verdicts and publish; gate 1036 passed, arch 0; live push and real check runner not exercised |
-| T8 | [Return failed verification to the responsible role with retained evidence](t8.md) | `olympus` | `fixture-only` | todo | |
+| T8 | [Return failed verification to the responsible role with retained evidence](t8.md) | `olympus` | `fixture-only` | in_progress | A: [PR 120](https://github.com/HeliosPersonal/olympus/pull/120), engine limits, delivery graph and rules; gate 1050 passed, arch 0 |
 | T9 | [Account for provider accounts, quotas, usage and budget outcomes](t9.md) | `olympus` | `fixture-only` | todo | |
 | T10 | [Exercise a browser-closed task through independent agent verification](t10.md) | `olympus` | `fixture-only` | todo | |
 | T11 | [Dispatch the approved release workflow through the GitHub App](t11.md) | `olympus` | `fixture-only` | todo | |

@@ -474,31 +474,52 @@
         "AC-08"
       ],
       "files_hint": [
-        "crates/olympus-domain/src/workflow/mod.rs",
-        "crates/olympus-postgres/src/workflow/mod.rs",
-        "crates/olympus-domain/src/findings/",
-        "crates/olympus-postgres/src/findings/",
-        "crates/olympus-orchestrator/src/workflow/",
-        "crates/olympus-orchestrator/tests/rework.rs",
+        "crates/olympus-api/examples/poc_fixture.rs",
+        "crates/olympus-domain/src/delivery/",
         "crates/olympus-domain/src/workflow/agent_graph.rs",
-        "crates/olympus-postgres/src/workflow/agent_graph.rs",
+        "crates/olympus-domain/src/workflow/mod.rs",
         "crates/olympus-domain/src/lib.rs",
+        "crates/olympus-domain/tests/delivery_rules.rs",
+        "crates/olympus-app/src/delivery/",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-app/src/agent_jobs/ports.rs",
+        "crates/olympus-app/src/tools/github.rs",
+        "crates/olympus-integrations/src/delivery_sources.rs",
+        "crates/olympus-integrations/src/lib.rs",
+        "crates/olympus-integrations/src/github/api.rs",
+        "crates/olympus-integrations/tests/delivery_sources.rs",
+        "crates/olympus-postgres/src/delivery/",
         "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-postgres/src/storage/schema.rs",
-        "crates/olympus-domain/tests/findings_classify.rs",
-        "crates/olympus-postgres/tests/agent_graph.rs",
+        "crates/olympus-postgres/src/workflow/reevaluate.rs",
+        "crates/olympus-postgres/src/workflow/transitions.rs",
+        "crates/olympus-postgres/src/workflow/revisions.rs",
+        "crates/olympus-postgres/src/tasks/mod.rs",
+        "crates/olympus-postgres/src/tasks/recovery.rs",
+        "crates/olympus-postgres/src/tasks/write.rs",
+        "crates/olympus-postgres/tests/rework_attempts.rs",
+        "crates/olympus-orchestrator/src/delivery.rs",
         "crates/olympus-orchestrator/src/lib.rs",
-        "crates/olympus-api/src/bin/olympus-admin.rs",
-        "migrations/"
+        "crates/olympus-orchestrator/tests/delivery_executor.rs",
+        "crates/olympus-api/src/bin/olympus-admin/",
+        "crates/olympus-api/tests/admin_delivery.rs",
+        "crates/olympus-api/tests/delivery_rework.rs",
+        "crates/olympus-api/tests/delivery_rework/",
+        "crates/olympus-testkit/src/github/",
+        "migrations/",
+        "docs/task-inventory.md",
+        "docs/features/agent-delivery/tasks/t8.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t8.md",
       "dod": "Run rework cases for each failure category, checkpoint resume, immutable prior evidence, duplicate outcome, approval-required scope change and exhausted limits. Add a failed CI check and an Oracle finding. Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
           "tier": "balanced",
-          "effort": "medium"
+          "effort": "high"
         },
         {
           "role": "implementer",
@@ -508,14 +529,14 @@
         {
           "role": "reviewer",
           "tier": "balanced",
-          "effort": "medium"
+          "effort": "high"
         }
       ],
       "traces": [
         "PR-06",
         "ARCH-19"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T9",
