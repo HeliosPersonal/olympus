@@ -1215,60 +1215,69 @@ impl JobLedger for ReapedFirst {
 
 #[tokio::test]
 async fn reaped_reservation_creates_no_job() {
-    let world = World::new(2).await;
-    world.account("a", None).await;
-    world.account("b", None).await;
-    let claims = world.claim_all().await;
+    within("the test", async {
+        let world = World::new(2).await;
+        world.account("a", None).await;
+        world.account("b", None).await;
+        let claims = world.claim_all().await;
 
-    // The port says whether an open row was changed.
-    let open = &claims["s1"];
-    world.hold(open).await;
-    let changed = world
-        .ledger
-        .set_state(open.attempt_id, JobState::Uncertain)
+        // The port says whether an open row was changed.
+        let open = &claims["s1"];
+        world.hold(open).await;
+        let changed = world
+            .ledger
+            .set_state(open.attempt_id, JobState::Uncertain)
+            .await
+            .expect("mark an open row");
+        assert!(changed);
+        world.finish(open, &AttemptOutcome::Deleted).await;
+        let changed = world
+            .ledger
+            .set_state(open.attempt_id, JobState::Submitted)
+            .await
+            .expect("mark a closed row");
+        assert!(!changed);
+
+        let claim = &claims["s0"];
+        let cluster = Arc::new(FakeCluster::completing(&world));
+        let key = AgentTokenKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+            .expect("a 32 byte key");
+        let runner = JobRunner::new(
+            Arc::new(ReapedFirst(world.ledger.clone())),
+            cluster.clone(),
+            world.clock.clone(),
+            key,
+            worker(),
+        )
+        .with_pace(JobPace {
+            poll: Duration::from_millis(10),
+            submit_tries: 1,
+            gone_polls: 2,
+        });
+        let envelope = world.envelope(claim);
+        let request = JobRequest {
+            claim,
+            grant_id: world.grant,
+            envelope: &envelope,
+        };
+
+        let end = within("the runner", runner.run(&request))
+            .await
+            .expect("the runner");
+
+        assert!(cluster.states_at_create().is_empty(), "a Job was created");
+        assert_ne!(end, JobEnd::Finished(AttemptOutcome::Succeeded));
+        assert_eq!(world.job_rows(claim).await, 1);
+        assert_eq!(world.charge(claim).await, None, "nothing was sent");
+    })
+    .await;
+}
+
+/// `work`, or a failure that says what did not end.
+async fn within<T>(what: &str, work: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(120), work)
         .await
-        .expect("mark an open row");
-    assert!(changed);
-    world.finish(open, &AttemptOutcome::Deleted).await;
-    let changed = world
-        .ledger
-        .set_state(open.attempt_id, JobState::Submitted)
-        .await
-        .expect("mark a closed row");
-    assert!(!changed);
-
-    let claim = &claims["s0"];
-    let cluster = Arc::new(FakeCluster::completing(&world));
-    let key = AgentTokenKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-        .expect("a 32 byte key");
-    let runner = JobRunner::new(
-        Arc::new(ReapedFirst(world.ledger.clone())),
-        cluster.clone(),
-        world.clock.clone(),
-        key,
-        worker(),
-    )
-    .with_pace(JobPace {
-        poll: Duration::from_millis(10),
-        submit_tries: 1,
-        gone_polls: 2,
-    });
-    let envelope = world.envelope(claim);
-    let request = JobRequest {
-        claim,
-        grant_id: world.grant,
-        envelope: &envelope,
-    };
-
-    let end = tokio::time::timeout(Duration::from_secs(60), runner.run(&request))
-        .await
-        .expect("the runner ends")
-        .expect("the runner");
-
-    assert!(cluster.states_at_create().is_empty(), "a Job was created");
-    assert_ne!(end, JobEnd::Finished(AttemptOutcome::Succeeded));
-    assert_eq!(world.job_rows(claim).await, 1);
-    assert_eq!(world.charge(claim).await, None, "nothing was sent");
+        .unwrap_or_else(|_| panic!("{what} did not end"))
 }
 
 fn usage_of(world: &World) -> PgUsageLedger {
@@ -1276,146 +1285,203 @@ fn usage_of(world: &World) -> PgUsageLedger {
 }
 
 async fn gate(world: &World, claim: &Claim, max_run_tokens: u64) -> TokenGate {
-    usage_of(world)
-        .check_run_tokens(&worker(), &job_ids(claim), max_run_tokens)
+    let ledger = usage_of(world);
+    let ids = job_ids(claim);
+    let actor = worker();
+    let check = ledger.check_run_tokens(&actor, &ids, max_run_tokens);
+    within("the token check", check)
         .await
         .expect("check the token budget")
 }
 
 async fn unverified(world: &World) -> i64 {
     world
-        .count("SELECT count(*) FROM olympus.finding WHERE kind='usage_unverified'")
+        .count(
+            "SELECT count(*) FROM olympus.finding \
+             WHERE kind='usage_unverified' AND NOT detail ? 'agent'",
+        )
         .await
+}
+
+async fn agent_reports_unverified(world: &World) {
+    sqlx::query(
+        "INSERT INTO olympus.finding (id,project_id,run_id,kind,severity,summary,detail,\
+         created_at) VALUES ($1,$2,$3,'usage_unverified','warning','Reported by an agent.',\
+         '{\"agent\":{}}',$4)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(world.project.as_uuid())
+    .bind(world.run.as_uuid())
+    .bind(world.clock.now())
+    .execute(&world.db.admin)
+    .await
+    .expect("insert the agent finding");
+}
+
+/// Both token checks at once. The run stays locked until each of them waits for a lock, so
+/// neither can have seen the other's finding before both are on their way to write.
+async fn checked_together(world: &World, first: &Claim, second: &Claim) -> (TokenGate, TokenGate) {
+    let mut held = world.db.admin.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM olympus.run WHERE id=$1 FOR UPDATE")
+        .bind(world.run.as_uuid())
+        .execute(&mut *held)
+        .await
+        .expect("lock the run");
+    let release = async {
+        let waiting = "SELECT count(*) FROM pg_stat_activity \
+                       WHERE datname=current_database() AND wait_event_type='Lock'";
+        within("both checks waiting", async {
+            while world.count(waiting).await < 2 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        held.commit().await.expect("release the run");
+    };
+    let (one, two, ()) = tokio::join!(
+        gate(world, first, 3_500),
+        gate(world, second, 3_500),
+        release
+    );
+    (one, two)
 }
 
 #[tokio::test]
 async fn token_gate_counts_finished_jobs_once() {
-    let world = World::new(3).await;
-    for name in ["a", "b", "c"] {
-        world.account(name, None).await;
-    }
-    let claims = world.claim_all().await;
-    let (first, second, third) = (&claims["s0"], &claims["s1"], &claims["s2"]);
+    within("the test", async {
+        let world = World::new(3).await;
+        for name in ["a", "b", "c"] {
+            world.account(name, None).await;
+        }
+        let claims = world.claim_all().await;
+        let (first, second, third) = (&claims["s0"], &claims["s1"], &claims["s2"]);
+        agent_reports_unverified(&world).await;
 
-    // The Job is over, its step is not: its usage may not be written yet.
-    world.job(first, &AttemptOutcome::Succeeded).await;
-    assert!(matches!(
-        gate(&world, second, 3_500).await,
-        TokenGate::Within
-    ));
-    assert_eq!(unverified(&world).await, 0);
-
-    // Once the step is over, the Job without usage is named once, however many roles ask.
-    world.commit(first, StepResult::Succeeded).await;
-    let (one, two) = tokio::join!(gate(&world, second, 3_500), gate(&world, third, 3_500));
-    assert!(matches!(one, TokenGate::Within));
-    assert!(matches!(two, TokenGate::Within));
-    assert!(matches!(
-        gate(&world, third, 3_500).await,
-        TokenGate::Within
-    ));
-    assert_eq!(unverified(&world).await, 1);
-    let (severity, summary, step, attempt, detail): (String, String, Uuid, Uuid, Value) =
-        sqlx::query_as(
-            "SELECT severity::text,summary,step_id,attempt_id,detail FROM olympus.finding \
-             WHERE kind='usage_unverified' AND run_id=$1",
-        )
-        .bind(world.run.as_uuid())
-        .fetch_one(&world.db.admin)
-        .await
-        .expect("read the finding");
-    assert_eq!(
-        (severity.as_str(), summary.as_str(), detail),
-        ("warning", "usage_unverified", json!({}))
-    );
-    let callers =
-        [second, third].map(|claim| (claim.step_id.as_uuid(), claim.attempt_id.as_uuid()));
-    assert!(callers.contains(&(step, attempt)));
-
-    // The reported input and output count, the caches do not.
-    let reported = AttemptUsage {
-        model: "claude-sonnet-5".into(),
-        usage: Usage::Reported {
-            input_tokens: 3_000,
-            output_tokens: 500,
-            cache_read_tokens: Some(1_200),
-            cache_write_tokens: Some(300),
-        },
-        turn_count: 3,
-        complete: true,
-    };
-    let inserted = usage_of(&world)
-        .record(&job_ids(first), &reported)
-        .await
-        .expect("record the usage");
-    assert!(inserted);
-    assert!(matches!(
-        gate(&world, second, 3_501).await,
-        TokenGate::Within
-    ));
-    let exhausted = "SELECT count(*) FROM olympus.audit_event \
-                     WHERE event_name='usage.budget.exhausted'";
-    assert_eq!(world.count(exhausted).await, 0);
-    for claim in [second, third] {
+        // The Job is over, its step is not: its usage may not be written yet.
+        world.job(first, &AttemptOutcome::Succeeded).await;
         assert!(matches!(
-            gate(&world, claim, 3_500).await,
-            TokenGate::Exhausted {
-                reported_tokens: 3_500
-            }
+            gate(&world, second, 3_500).await,
+            TokenGate::Within
         ));
-    }
-    // Every refused dispatch is audited.
-    let events: Vec<Value> = sqlx::query_scalar(
-        "SELECT payload FROM olympus.audit_event \
+        assert_eq!(unverified(&world).await, 0);
+
+        // Once the step is over, the Job without usage is named once, however many roles ask.
+        world.commit(first, StepResult::Succeeded).await;
+        let (one, two) = checked_together(&world, second, third).await;
+        assert!(matches!(one, TokenGate::Within));
+        assert!(matches!(two, TokenGate::Within));
+        assert!(matches!(
+            gate(&world, third, 3_500).await,
+            TokenGate::Within
+        ));
+        assert_eq!(unverified(&world).await, 1);
+        let (severity, summary, step, attempt, detail): (String, String, Uuid, Uuid, Value) =
+            sqlx::query_as(
+                "SELECT severity::text,summary,step_id,attempt_id,detail FROM olympus.finding \
+             WHERE kind='usage_unverified' AND NOT detail ? 'agent' AND run_id=$1",
+            )
+            .bind(world.run.as_uuid())
+            .fetch_one(&world.db.admin)
+            .await
+            .expect("read the finding");
+        assert_eq!(
+            (severity.as_str(), summary.as_str(), detail),
+            ("warning", "usage_unverified", json!({}))
+        );
+        let callers =
+            [second, third].map(|claim| (claim.step_id.as_uuid(), claim.attempt_id.as_uuid()));
+        assert!(callers.contains(&(step, attempt)));
+
+        // The reported input and output count, the caches do not.
+        let reported = AttemptUsage {
+            model: "claude-sonnet-5".into(),
+            usage: Usage::Reported {
+                input_tokens: 3_000,
+                output_tokens: 500,
+                cache_read_tokens: Some(1_200),
+                cache_write_tokens: Some(300),
+            },
+            turn_count: 3,
+            complete: true,
+        };
+        let inserted = usage_of(&world)
+            .record(&job_ids(first), &reported)
+            .await
+            .expect("record the usage");
+        assert!(inserted);
+        assert!(matches!(
+            gate(&world, second, 3_501).await,
+            TokenGate::Within
+        ));
+        let exhausted = "SELECT count(*) FROM olympus.audit_event \
+                     WHERE event_name='usage.budget.exhausted'";
+        assert_eq!(world.count(exhausted).await, 0);
+        for claim in [second, third] {
+            assert!(matches!(
+                gate(&world, claim, 3_500).await,
+                TokenGate::Exhausted {
+                    reported_tokens: 3_500
+                }
+            ));
+        }
+        // Every refused dispatch is audited.
+        let events: Vec<Value> = sqlx::query_scalar(
+            "SELECT payload FROM olympus.audit_event \
          WHERE event_name='usage.budget.exhausted' ORDER BY seq",
-    )
-    .fetch_all(&world.db.admin)
-    .await
-    .expect("read the audit events");
-    let expected = [second, third].map(|claim| {
-        json!({
-            "schema_version": 1,
-            "run_id": world.run.as_uuid(),
-            "attempt_id": claim.attempt_id.as_uuid(),
-            "limit": "tokens",
-            "reported_tokens": 3_500,
-            "max_run_tokens": 3_500,
-        })
-    });
-    assert_eq!(events, expected);
-    assert_eq!(unverified(&world).await, 1);
+        )
+        .fetch_all(&world.db.admin)
+        .await
+        .expect("read the audit events");
+        let expected = [second, third].map(|claim| {
+            json!({
+                "schema_version": 1,
+                "run_id": world.run.as_uuid(),
+                "attempt_id": claim.attempt_id.as_uuid(),
+                "limit": "tokens",
+                "reported_tokens": 3_500,
+                "max_run_tokens": 3_500,
+            })
+        });
+        assert_eq!(events, expected);
+        assert_eq!(unverified(&world).await, 1);
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn cluster_quota_deferral_is_not_counted() {
-    let world = World::new(2).await;
-    world.account("a", None).await;
-    let claims = world.claim_all().await;
-    let (deferred, other) = (&claims["s0"], &claims["s1"]);
+    within("the test", async {
+        let world = World::new(2).await;
+        world.account("a", None).await;
+        let claims = world.claim_all().await;
+        let (deferred, other) = (&claims["s0"], &claims["s1"]);
 
-    // The cluster refuses the Job: the step waits, no agent ran, the close still charges.
-    let envelope = world.envelope(deferred);
-    let request = JobRequest {
-        claim: deferred,
-        grant_id: world.grant,
-        envelope: &envelope,
-    };
-    let cluster = Arc::new(FakeCluster::out_of_quota(&world));
-    let end = world.runner(cluster).run(&request).await;
-    assert_eq!(
-        end.expect("the runner"),
-        JobEnd::Deferred(DeferReason::ClusterQuota)
-    );
-    assert!(world.charge(deferred).await.is_some());
+        // The cluster refuses the Job: the step waits, no agent ran, the close still charges.
+        let envelope = world.envelope(deferred);
+        let request = JobRequest {
+            claim: deferred,
+            grant_id: world.grant,
+            envelope: &envelope,
+        };
+        let cluster = Arc::new(FakeCluster::out_of_quota(&world));
+        let runner = world.runner(cluster);
+        let end = within("the runner", runner.run(&request)).await;
+        assert_eq!(
+            end.expect("the runner"),
+            JobEnd::Deferred(DeferReason::ClusterQuota)
+        );
+        assert!(world.charge(deferred).await.is_some());
 
-    assert!(matches!(gate(&world, other, 1).await, TokenGate::Within));
-    assert_eq!(unverified(&world).await, 0);
+        assert!(matches!(gate(&world, other, 1).await, TokenGate::Within));
+        assert_eq!(unverified(&world).await, 0);
 
-    // A Job that ran and reported nothing is named.
-    world.job(other, &AttemptOutcome::Succeeded).await;
-    world.commit(other, StepResult::Succeeded).await;
-    assert!(matches!(gate(&world, deferred, 1).await, TokenGate::Within));
-    assert_eq!(unverified(&world).await, 1);
+        // A Job that ran and reported nothing is named.
+        world.job(other, &AttemptOutcome::Succeeded).await;
+        world.commit(other, StepResult::Succeeded).await;
+        assert!(matches!(gate(&world, deferred, 1).await, TokenGate::Within));
+        assert_eq!(unverified(&world).await, 1);
+    })
+    .await;
 }
 
 const SPAN_MS: u64 = 3_600_000;
@@ -1458,77 +1524,83 @@ async fn insert_timer(
 
 #[tokio::test]
 async fn quota_parked_time_is_a_union() {
-    // Two parks of parallel steps overlap by an hour.
-    let world = World::new(2).await;
-    world.account("a", None).await;
-    let claims = world.claim_all().await;
-    let (first, second) = (&claims["s0"], &claims["s1"]);
-    assert_eq!(parked_ms(&world, first).await, 0);
-    let outcome = quota(Some(start() + TimeDelta::hours(2)));
-    world.job(first, &outcome).await;
-    world.commit(first, outcome.step_result()).await;
-    insert_timer(
-        &world,
-        second,
-        "retry",
-        "fired",
-        (HOUR, 3 * HOUR, Some(3 * HOUR)),
-    )
-    .await;
-    world.advance(4 * HOUR);
-    assert_eq!(parked_ms(&world, first).await, 3 * SPAN_MS);
+    within("the test", async {
+        // Two parks of parallel steps overlap by an hour.
+        let world = World::new(2).await;
+        world.account("a", None).await;
+        let claims = world.claim_all().await;
+        let (first, second) = (&claims["s0"], &claims["s1"]);
+        assert_eq!(parked_ms(&world, first).await, 0);
+        let outcome = quota(Some(start() + TimeDelta::hours(2)));
+        world.job(first, &outcome).await;
+        world.commit(first, outcome.step_result()).await;
+        insert_timer(
+            &world,
+            second,
+            "retry",
+            "fired",
+            (HOUR, 3 * HOUR, Some(3 * HOUR)),
+        )
+        .await;
+        world.advance(4 * HOUR);
+        assert_eq!(parked_ms(&world, first).await, 3 * SPAN_MS);
 
-    // A pending park lasts until now. A resume by the owner ends it there.
-    let world = World::new(1).await;
-    world.account("a", None).await;
-    let claim = world.claim().await;
-    let outcome = quota(Some(start() + TimeDelta::hours(2)));
-    world.job(&claim, &outcome).await;
-    world.commit(&claim, outcome.step_result()).await;
-    world.advance(HOUR / 2);
-    assert_eq!(parked_ms(&world, &claim).await, SPAN_MS / 2);
-    resume_parked_run(
-        &world.db.app,
-        world.clock.as_ref(),
-        world.run,
-        &Actor::Owner(MemberId(Uuid::now_v7())),
-    )
-    .await
-    .expect("resume the run");
-    world.advance(HOUR / 2);
-    assert_eq!(parked_ms(&world, &claim).await, SPAN_MS / 2);
+        // A pending park lasts until now. A resume by the owner ends it there.
+        let world = World::new(1).await;
+        world.account("a", None).await;
+        let claim = world.claim().await;
+        let outcome = quota(Some(start() + TimeDelta::hours(2)));
+        world.job(&claim, &outcome).await;
+        world.commit(&claim, outcome.step_result()).await;
+        world.advance(HOUR / 2);
+        assert_eq!(parked_ms(&world, &claim).await, SPAN_MS / 2);
+        resume_parked_run(
+            &world.db.app,
+            world.clock.as_ref(),
+            world.run,
+            &Actor::Owner(MemberId(Uuid::now_v7())),
+        )
+        .await
+        .expect("resume the run");
+        world.advance(HOUR / 2);
+        assert_eq!(parked_ms(&world, &claim).await, SPAN_MS / 2);
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn quota_parked_time_is_uncapped() {
-    const DAY: i64 = 24 * HOUR;
-    let world = World::new(1).await;
-    let claim = world.claim().await;
-    for from in [-20 * DAY, -10 * DAY] {
-        let span = (from, from + 5 * DAY, Some(from + 5 * DAY));
-        insert_timer(&world, &claim, "retry", "fired", span).await;
-    }
-    assert_eq!(parked_ms(&world, &claim).await, 240 * SPAN_MS);
+    within("the test", async {
+        const DAY: i64 = 24 * HOUR;
+        let world = World::new(1).await;
+        let claim = world.claim().await;
+        for from in [-20 * DAY, -10 * DAY] {
+            let span = (from, from + 5 * DAY, Some(from + 5 * DAY));
+            insert_timer(&world, &claim, "retry", "fired", span).await;
+        }
+        assert_eq!(parked_ms(&world, &claim).await, 240 * SPAN_MS);
 
-    // Cancelled without firing: it ends when it was due.
-    insert_timer(
-        &world,
-        &claim,
-        "retry",
-        "cancelled",
-        (-3 * DAY, -3 * DAY + HOUR, None),
-    )
-    .await;
-    assert_eq!(parked_ms(&world, &claim).await, 241 * SPAN_MS);
+        // Cancelled without firing: it ends when it was due.
+        insert_timer(
+            &world,
+            &claim,
+            "retry",
+            "cancelled",
+            (-3 * DAY, -3 * DAY + HOUR, None),
+        )
+        .await;
+        assert_eq!(parked_ms(&world, &claim).await, 241 * SPAN_MS);
 
-    // Only quota parks count.
-    insert_timer(
-        &world,
-        &claim,
-        "wait_timeout",
-        "fired",
-        (-2 * DAY, -DAY, Some(-DAY)),
-    )
+        // Only quota parks count.
+        insert_timer(
+            &world,
+            &claim,
+            "wait_timeout",
+            "fired",
+            (-2 * DAY, -DAY, Some(-DAY)),
+        )
+        .await;
+        assert_eq!(parked_ms(&world, &claim).await, 241 * SPAN_MS);
+    })
     .await;
-    assert_eq!(parked_ms(&world, &claim).await, 241 * SPAN_MS);
 }

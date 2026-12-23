@@ -37,6 +37,13 @@ use crate::support::World;
 
 pub const MODEL: &str = "claude-sonnet-5";
 
+/// `work`, or a failure that says what did not end.
+pub async fn within<T>(what: &str, work: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(120), work)
+        .await
+        .unwrap_or_else(|_| panic!("{what} did not end"))
+}
+
 pub fn owner() -> Actor {
     Actor::Machine("olympus-admin".into())
 }

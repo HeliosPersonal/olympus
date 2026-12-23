@@ -31,7 +31,7 @@ use crate::{
     support::World,
     usage_support::{
         MODEL, actor, attempt, fixture, ledger, open_jobs, pin, publish_prices, record, reported,
-        start_job, world,
+        start_job, within, world,
     },
 };
 
@@ -117,219 +117,236 @@ async fn task_of(w: &World, claim: &Claim) -> TaskId {
 
 #[tokio::test]
 async fn replayed_fixtures_record_usage() {
-    let w = world().await;
-    publish_prices(&w).await;
-    let with_job = attempt(&w, "replay-success").await;
-    let grant = open_jobs(&w, None).await;
-    start_job(&w, grant, &with_job, Role::Developer, JobState::Submitted).await;
+    within("the test", async {
+        let w = world().await;
+        publish_prices(&w).await;
+        let with_job = attempt(&w, "replay-success").await;
+        let grant = open_jobs(&w, None).await;
+        start_job(&w, grant, &with_job, Role::Developer, JobState::Submitted).await;
 
-    let success = facts("success");
-    assert!(record(&w, &with_job, &recorded(&success)).await);
-    assert_eq!(
-        row(&w, &with_job).await,
-        Row {
-            role: Some("developer".into()),
-            billing_mode: "subscription".into(),
-            model: MODEL.into(),
-            turn_count: 3,
-            complete: true,
-            input_tokens: Some(3_000),
-            output_tokens: Some(500),
-            cache_read_tokens: Some(1_200),
-            cache_write_tokens: Some(300),
-            pricing_revision: Some(1),
-            estimate_usd_micros: Some(17_985),
-            exhaustion: None,
-        }
-    );
-
-    let without = attempt(&w, "replay-missing").await;
-    let missing = facts("success_missing_usage");
-    assert!(record(&w, &without, &recorded(&missing)).await);
-    let stored = row(&w, &without).await;
-    assert_eq!(
-        (stored.model.as_str(), stored.turn_count, stored.complete),
-        (MODEL, 3, false)
-    );
-    assert_eq!(
-        (
-            stored.input_tokens,
-            stored.output_tokens,
-            stored.cache_read_tokens,
-            stored.cache_write_tokens,
-            stored.pricing_revision,
-            stored.estimate_usd_micros,
-        ),
-        (None, None, None, None, None, None),
-        "unknown usage is not zero"
-    );
-}
-
-#[tokio::test]
-async fn duplicate_usage_does_not_add_cost() {
-    let w = world().await;
-    publish_prices(&w).await;
-
-    let claim = attempt(&w, "duplicate-twice").await;
-    assert!(record(&w, &claim, &reported(1_000, 100)).await);
-    let first = row(&w, &claim).await;
-    assert_eq!(first.estimate_usd_micros, Some(4_500));
-    // A later report of the same attempt changes nothing, whatever it says.
-    publish_prices(&w).await;
-    assert!(!record(&w, &claim, &reported(9_000, 900)).await);
-    assert_eq!(row(&w, &claim).await, first);
-
-    let claim = attempt(&w, "duplicate-concurrent").await;
-    let usage = reported(1_000, 100);
-    let inserted = join_all((0..6).map(|_| record(&w, &claim, &usage))).await;
-    assert_eq!(inserted.iter().filter(|new| **new).count(), 1);
-    let stored = row(&w, &claim).await;
-    assert_eq!(
-        (stored.input_tokens, stored.output_tokens),
-        (Some(1_000), Some(100))
-    );
-}
-
-#[tokio::test]
-async fn attempt_without_job_is_api_key() {
-    let w = world().await;
-    let claim = attempt(&w, "no-job").await;
-    pin(&w, &claim, None).await;
-    assert!(record(&w, &claim, &reported(10, 1)).await);
-
-    let stored = row(&w, &claim).await;
-    assert_eq!(stored.billing_mode, "api_key");
-    assert_eq!(stored.role.as_deref(), Some("developer"), "of the profile");
-    assert_eq!(
-        (stored.pricing_revision, stored.estimate_usd_micros),
-        (None, None),
-        "no prices are published"
-    );
-    let charges = "SELECT count(*) FROM olympus.job_charge WHERE attempt_id=$1";
-    assert_eq!(
-        count(&w, charges, claim.attempt_id.as_uuid()).await,
-        0,
-        "no share"
-    );
-    let cost = run_cost(&w, &claim).await;
-    assert_eq!(
-        cost,
-        json!({
-            "input_tokens": 10,
-            "output_tokens": 1,
-            "api_equivalent_usd_micros": null,
-            "allocated_share_usd_micros": null,
-            "incomplete_attempts": 0,
-            "unpriced_attempts": 1,
-            "unshared_attempts": 0,
-            "pricing_revisions": []
-        })
-    );
-}
-
-#[tokio::test]
-async fn attempt_over_max_tokens_is_recorded() {
-    let w = world().await;
-    // Cache counts are not part of the limit.
-    let over = |input, output| {
-        let mut usage = reported(input, output);
-        usage.usage = Usage::Reported {
-            input_tokens: input,
-            output_tokens: output,
-            cache_read_tokens: Some(500),
-            cache_write_tokens: Some(500),
-        };
-        usage
-    };
-    for (key, output, expected) in [("at-limit", 40, None), ("over-limit", 41, Some("tokens"))] {
-        let claim = attempt(&w, key).await;
-        pin(&w, &claim, Some(100)).await;
-        assert!(record(&w, &claim, &over(60, output)).await);
+        let success = facts("success");
+        assert!(record(&w, &with_job, &recorded(&success)).await);
         assert_eq!(
-            row(&w, &claim).await.exhaustion.as_deref(),
-            expected,
-            "{key}"
+            row(&w, &with_job).await,
+            Row {
+                role: Some("developer".into()),
+                billing_mode: "subscription".into(),
+                model: MODEL.into(),
+                turn_count: 3,
+                complete: true,
+                input_tokens: Some(3_000),
+                output_tokens: Some(500),
+                cache_read_tokens: Some(1_200),
+                cache_write_tokens: Some(300),
+                pricing_revision: Some(1),
+                estimate_usd_micros: Some(17_985),
+                exhaustion: None,
+            }
         );
-    }
-}
 
-#[tokio::test]
-async fn huge_counts_still_trip_the_budget() {
-    const LIMIT: i64 = 1_000_000_000_000;
-    let w = world().await;
-    publish_prices(&w).await;
-    let first = attempt(&w, "huge").await;
-    w.commit(first.clone(), StepResult::Succeeded).await;
-    let second = w.claim("analysis").await;
-    assert_eq!(second.run_id, first.run_id);
-
-    let endless = AttemptUsage {
-        model: MODEL.into(),
-        usage: Usage::Reported {
-            input_tokens: u64::MAX,
-            output_tokens: u64::MAX,
-            cache_read_tokens: Some(u64::MAX),
-            cache_write_tokens: Some(u64::MAX),
-        },
-        turn_count: u32::MAX,
-        complete: true,
-    };
-    for claim in [&first, &second] {
-        assert!(record(&w, claim, &endless).await);
-        let stored = row(&w, claim).await;
+        let without = attempt(&w, "replay-missing").await;
+        let missing = facts("success_missing_usage");
+        assert!(record(&w, &without, &recorded(&missing)).await);
+        let stored = row(&w, &without).await;
+        assert_eq!(
+            (stored.model.as_str(), stored.turn_count, stored.complete),
+            (MODEL, 3, false)
+        );
         assert_eq!(
             (
                 stored.input_tokens,
                 stored.output_tokens,
                 stored.cache_read_tokens,
                 stored.cache_write_tokens,
-                stored.turn_count,
-                stored.complete,
+                stored.pricing_revision,
                 stored.estimate_usd_micros,
             ),
-            (
-                Some(LIMIT),
-                Some(LIMIT),
-                Some(LIMIT),
-                Some(LIMIT),
-                i32::MAX,
-                false,
-                Some(22_050_000_000_000),
-            )
+            (None, None, None, None, None, None),
+            "unknown usage is not zero"
         );
-    }
+    })
+    .await;
+}
 
-    let gate = ledger(&w)
-        .check_run_tokens(&actor(), &job_ids(&second), 3_500)
-        .await
-        .expect("check the budget");
-    assert!(matches!(
-        gate,
-        TokenGate::Exhausted {
-            reported_tokens: 4_000_000_000_000
+#[tokio::test]
+async fn duplicate_usage_does_not_add_cost() {
+    within("the test", async {
+        let w = world().await;
+        publish_prices(&w).await;
+
+        let claim = attempt(&w, "duplicate-twice").await;
+        assert!(record(&w, &claim, &reported(1_000, 100)).await);
+        let first = row(&w, &claim).await;
+        assert_eq!(first.estimate_usd_micros, Some(4_500));
+        // A later report of the same attempt changes nothing, whatever it says.
+        publish_prices(&w).await;
+        assert!(!record(&w, &claim, &reported(9_000, 900)).await);
+        assert_eq!(row(&w, &claim).await, first);
+
+        let claim = attempt(&w, "duplicate-concurrent").await;
+        let usage = reported(1_000, 100);
+        let writes = join_all((0..6).map(|_| record(&w, &claim, &usage)));
+        let inserted = within("the concurrent writes", writes).await;
+        assert_eq!(inserted.iter().filter(|new| **new).count(), 1);
+        let stored = row(&w, &claim).await;
+        assert_eq!(
+            (stored.input_tokens, stored.output_tokens),
+            (Some(1_000), Some(100))
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn attempt_without_job_is_api_key() {
+    within("the test", async {
+        let w = world().await;
+        let claim = attempt(&w, "no-job").await;
+        pin(&w, &claim, None).await;
+        assert!(record(&w, &claim, &reported(10, 1)).await);
+
+        let stored = row(&w, &claim).await;
+        assert_eq!(stored.billing_mode, "api_key");
+        assert_eq!(stored.role.as_deref(), Some("developer"), "of the profile");
+        assert_eq!(
+            (stored.pricing_revision, stored.estimate_usd_micros),
+            (None, None),
+            "no prices are published"
+        );
+        let charges = "SELECT count(*) FROM olympus.job_charge WHERE attempt_id=$1";
+        assert_eq!(
+            count(&w, charges, claim.attempt_id.as_uuid()).await,
+            0,
+            "no share"
+        );
+        let cost = run_cost(&w, &claim).await;
+        assert_eq!(
+            cost,
+            json!({
+                "input_tokens": 10,
+                "output_tokens": 1,
+                "api_equivalent_usd_micros": null,
+                "allocated_share_usd_micros": null,
+                "incomplete_attempts": 0,
+                "unpriced_attempts": 1,
+                "unshared_attempts": 0,
+                "pricing_revisions": []
+            })
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn attempt_over_max_tokens_is_recorded() {
+    within("the test", async {
+        let w = world().await;
+        // Cache counts are not part of the limit.
+        let over = |input, output| {
+            let mut usage = reported(input, output);
+            usage.usage = Usage::Reported {
+                input_tokens: input,
+                output_tokens: output,
+                cache_read_tokens: Some(500),
+                cache_write_tokens: Some(500),
+            };
+            usage
+        };
+        for (key, output, expected) in [("at-limit", 40, None), ("over-limit", 41, Some("tokens"))]
+        {
+            let claim = attempt(&w, key).await;
+            pin(&w, &claim, Some(100)).await;
+            assert!(record(&w, &claim, &over(60, output)).await);
+            assert_eq!(
+                row(&w, &claim).await.exhaustion.as_deref(),
+                expected,
+                "{key}"
+            );
         }
-    ));
-    assert_eq!(
-        run_cost(&w, &second).await,
-        json!({
-            "input_tokens": 2 * LIMIT,
-            "output_tokens": 2 * LIMIT,
-            "api_equivalent_usd_micros": 44_100_000_000_000_u64,
-            "allocated_share_usd_micros": null,
-            "incomplete_attempts": 2,
-            "unpriced_attempts": 0,
-            "unshared_attempts": 0,
-            "pricing_revisions": [1]
-        })
-    );
-    let tasks = [task_of(&w, &second).await];
-    let by_task = PgCostSource::new(w.db.app.clone())
-        .task_costs(w.main, &tasks)
-        .await
-        .expect("read the task cost");
-    assert_eq!(by_task[&tasks[0]].usd_micros, Some(44_100_000_000_000));
-    let whole = run_usd_micros(&w.db.app, w.main, second.run_id)
-        .await
-        .expect("read the run cost");
-    assert_eq!(whole, None, "a sum with incomplete attempts is not whole");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn huge_counts_still_trip_the_budget() {
+    within("the test", async {
+        const LIMIT: i64 = 1_000_000_000_000;
+        let w = world().await;
+        publish_prices(&w).await;
+        let first = attempt(&w, "huge").await;
+        w.commit(first.clone(), StepResult::Succeeded).await;
+        let second = w.claim("analysis").await;
+        assert_eq!(second.run_id, first.run_id);
+
+        let endless = AttemptUsage {
+            model: MODEL.into(),
+            usage: Usage::Reported {
+                input_tokens: u64::MAX,
+                output_tokens: u64::MAX,
+                cache_read_tokens: Some(u64::MAX),
+                cache_write_tokens: Some(u64::MAX),
+            },
+            turn_count: u32::MAX,
+            complete: true,
+        };
+        for claim in [&first, &second] {
+            assert!(record(&w, claim, &endless).await);
+            let stored = row(&w, claim).await;
+            assert_eq!(
+                (
+                    stored.input_tokens,
+                    stored.output_tokens,
+                    stored.cache_read_tokens,
+                    stored.cache_write_tokens,
+                    stored.turn_count,
+                    stored.complete,
+                    stored.estimate_usd_micros,
+                ),
+                (
+                    Some(LIMIT),
+                    Some(LIMIT),
+                    Some(LIMIT),
+                    Some(LIMIT),
+                    i32::MAX,
+                    false,
+                    Some(22_050_000_000_000),
+                )
+            );
+        }
+
+        let gate = ledger(&w)
+            .check_run_tokens(&actor(), &job_ids(&second), 3_500)
+            .await
+            .expect("check the budget");
+        assert!(matches!(
+            gate,
+            TokenGate::Exhausted {
+                reported_tokens: 4_000_000_000_000
+            }
+        ));
+        assert_eq!(
+            run_cost(&w, &second).await,
+            json!({
+                "input_tokens": 2 * LIMIT,
+                "output_tokens": 2 * LIMIT,
+                "api_equivalent_usd_micros": 44_100_000_000_000_u64,
+                "allocated_share_usd_micros": null,
+                "incomplete_attempts": 2,
+                "unpriced_attempts": 0,
+                "unshared_attempts": 0,
+                "pricing_revisions": [1]
+            })
+        );
+        let tasks = [task_of(&w, &second).await];
+        let by_task = PgCostSource::new(w.db.app.clone())
+            .task_costs(w.main, &tasks)
+            .await
+            .expect("read the task cost");
+        assert_eq!(by_task[&tasks[0]].usd_micros, Some(44_100_000_000_000));
+        let whole = run_usd_micros(&w.db.app, w.main, second.run_id)
+            .await
+            .expect("read the run cost");
+        assert_eq!(whole, None, "a sum with incomplete attempts is not whole");
+    })
+    .await;
 }
