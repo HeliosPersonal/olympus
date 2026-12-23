@@ -5,58 +5,35 @@
 // reason: test code reads the fixture through std
 #![allow(clippy::disallowed_methods)]
 
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
 
 use chrono::Utc;
 use futures::future::join_all;
 use olympus_app::{
-    agent_jobs::ports::job_ids,
+    agent_jobs::ports::{JobState, job_ids},
+    cost::CostSource,
     delivery::ports::{RunSources, TranscriptFacts},
     execution::Claim,
-    usage::{AttemptUsage, ProviderAdmin, TokenGate, UsageLedger},
+    usage::{AttemptUsage, TokenGate, UsageLedger},
 };
 use olympus_domain::{
     agent_contract::Usage,
-    domain::actor::Actor,
-    usage::{is_complete, parse_price_list},
-    workflow::step_result::StepResult,
+    ids::TaskId,
+    usage::is_complete,
+    workflow::{roles::Role, step_result::StepResult},
 };
 use olympus_integrations::delivery_sources::GitRunSources;
-use olympus_platform::clock::SystemClock;
-use olympus_postgres::usage::{PgProviderAccounts, PgUsageLedger};
+use olympus_postgres::usage::{PgCostSource, run_usd_micros};
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
     support::World,
-    usage_support::{MODEL, fixture, owner, pin, submit_job, world},
+    usage_support::{
+        MODEL, actor, attempt, fixture, ledger, open_jobs, pin, publish_prices, record, reported,
+        start_job, world,
+    },
 };
-
-fn actor() -> Actor {
-    Actor::Orchestrator("t9-usage".into())
-}
-
-fn ledger(w: &World) -> PgUsageLedger {
-    PgUsageLedger::new(w.db.app.clone(), Arc::new(SystemClock))
-}
-
-/// The first attempt of a new run.
-async fn attempt(w: &World, key: &str) -> Claim {
-    w.running(&format!("Usage {key}"), key).await;
-    w.claim("context").await
-}
-
-async fn publish_prices(w: &World) {
-    let prices = parse_price_list(&json!({MODEL: {
-        "input": 3_000_000, "output": 15_000_000,
-        "cache_read": 300_000, "cache_write": 3_750_000
-    }}))
-    .expect("a price list");
-    PgProviderAccounts::new(w.db.app.clone(), Arc::new(SystemClock))
-        .publish_pricing(&owner(), "main", prices)
-        .await
-        .expect("publish the prices");
-}
 
 /// What the parser of the delivery reads from a recorded run of the CLI.
 fn facts(name: &str) -> TranscriptFacts {
@@ -76,27 +53,6 @@ fn recorded(facts: &TranscriptFacts) -> AttemptUsage {
         turn_count: u32::try_from(facts.turns.len()).expect("few turns"),
         usage: facts.usage.clone(),
     }
-}
-
-fn reported(input: u64, output: u64) -> AttemptUsage {
-    AttemptUsage {
-        model: MODEL.into(),
-        usage: Usage::Reported {
-            input_tokens: input,
-            output_tokens: output,
-            cache_read_tokens: Some(0),
-            cache_write_tokens: Some(0),
-        },
-        turn_count: 1,
-        complete: true,
-    }
-}
-
-async fn record(w: &World, claim: &Claim, usage: &AttemptUsage) -> bool {
-    ledger(w)
-        .record(&job_ids(claim), usage)
-        .await
-        .expect("record the usage")
 }
 
 #[derive(Debug, PartialEq, sqlx::FromRow)]
@@ -140,12 +96,32 @@ async fn count(w: &World, sql: &str, id: Uuid) -> i64 {
         .expect("count rows")
 }
 
+/// The summary of the run of the attempt, as the cost source reads it.
+async fn run_cost(w: &World, claim: &Claim) -> serde_json::Value {
+    let cost = PgCostSource::new(w.db.app.clone())
+        .run_cost(w.main, claim.run_id)
+        .await
+        .expect("read the run cost")
+        .expect("a cost");
+    serde_json::to_value(&cost.usage).expect("a breakdown serializes")
+}
+
+async fn task_of(w: &World, claim: &Claim) -> TaskId {
+    let task = sqlx::query_scalar("SELECT task_id FROM olympus.run WHERE id=$1")
+        .bind(claim.run_id.as_uuid())
+        .fetch_one(&w.db.admin)
+        .await
+        .expect("read the task");
+    TaskId(task)
+}
+
 #[tokio::test]
 async fn replayed_fixtures_record_usage() {
     let w = world().await;
     publish_prices(&w).await;
     let with_job = attempt(&w, "replay-success").await;
-    submit_job(&w, &with_job).await;
+    let grant = open_jobs(&w, None).await;
+    start_job(&w, grant, &with_job, Role::Developer, JobState::Submitted).await;
 
     let success = facts("success");
     assert!(record(&w, &with_job, &recorded(&success)).await);
@@ -235,6 +211,20 @@ async fn attempt_without_job_is_api_key() {
         0,
         "no share"
     );
+    let cost = run_cost(&w, &claim).await;
+    assert_eq!(
+        cost,
+        json!({
+            "input_tokens": 10,
+            "output_tokens": 1,
+            "api_equivalent_usd_micros": null,
+            "allocated_share_usd_micros": null,
+            "incomplete_attempts": 0,
+            "unpriced_attempts": 1,
+            "unshared_attempts": 0,
+            "pricing_revisions": []
+        })
+    );
 }
 
 #[tokio::test]
@@ -319,4 +309,27 @@ async fn huge_counts_still_trip_the_budget() {
             reported_tokens: 4_000_000_000_000
         }
     ));
+    assert_eq!(
+        run_cost(&w, &second).await,
+        json!({
+            "input_tokens": 2 * LIMIT,
+            "output_tokens": 2 * LIMIT,
+            "api_equivalent_usd_micros": 44_100_000_000_000_u64,
+            "allocated_share_usd_micros": null,
+            "incomplete_attempts": 2,
+            "unpriced_attempts": 0,
+            "unshared_attempts": 0,
+            "pricing_revisions": [1]
+        })
+    );
+    let tasks = [task_of(&w, &second).await];
+    let by_task = PgCostSource::new(w.db.app.clone())
+        .task_costs(w.main, &tasks)
+        .await
+        .expect("read the task cost");
+    assert_eq!(by_task[&tasks[0]].usd_micros, Some(44_100_000_000_000));
+    let whole = run_usd_micros(&w.db.app, w.main, second.run_id)
+        .await
+        .expect("read the run cost");
+    assert_eq!(whole, None, "a sum with incomplete attempts is not whole");
 }

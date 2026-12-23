@@ -1,14 +1,16 @@
 //! AC-09 pure rules of prices, the subscription share, exhaustion reasons, usage bounds,
-//! estimates and quota-parked time (agent-delivery T9).
+//! estimates, quota-parked time and the
+//! summary of a cost (agent-delivery T9).
 
 use chrono::{DateTime, TimeDelta, Utc};
 use olympus_domain::{
     agent_contract::{AdapterFailure, ConfigProblem, Usage},
     agent_jobs::AttemptOutcome,
     usage::{
-        DEFAULT_QUOTA_WAIT_SECONDS, MAX_CHARGED_MS, MAX_PARK_RAISES, MAX_QUOTA_CREDIT_MS,
-        MAX_TOKEN_COUNT, PriceProblem, Rates, bound_usage, estimate_usd_micros, exhaustion_of,
-        is_complete, parse_price_list, quota_parked_ms, share_usd_micros, wall_exhausted,
+        AttemptFigures, DEFAULT_QUOTA_WAIT_SECONDS, MAX_CHARGED_MS, MAX_PARK_RAISES,
+        MAX_QUOTA_CREDIT_MS, MAX_TOKEN_COUNT, PriceProblem, Rates, bound_usage,
+        estimate_usd_micros, exhaustion_of, is_complete, parse_price_list, quota_parked_ms,
+        share_usd_micros, summarize, wall_exhausted,
     },
 };
 use serde_json::{Map, Value, json};
@@ -323,4 +325,103 @@ fn quota_time_rules() {
     // Parked longer than the run is old, and a clock behind the start of the run.
     assert!(!exhausted(HOUR_MS, 2 * HOUR_MS));
     assert!(!wall_exhausted(t0, t0 - TimeDelta::hours(1), 0, budget));
+}
+
+/// An attempt of a Job that nothing is known about.
+fn silent() -> AttemptFigures {
+    AttemptFigures {
+        has_job: true,
+        complete: false,
+        input: None,
+        output: None,
+        estimate: None,
+        revision: None,
+        share: None,
+    }
+}
+
+/// An attempt with a Job whose usage is complete and priced.
+fn priced(tokens: (u64, u64), estimate: u64, revision: i32, share: u64) -> AttemptFigures {
+    AttemptFigures {
+        has_job: true,
+        complete: true,
+        input: Some(tokens.0),
+        output: Some(tokens.1),
+        estimate: Some(estimate),
+        revision: Some(revision),
+        share: Some(share),
+    }
+}
+
+fn summary(attempts: &[AttemptFigures]) -> Value {
+    let breakdown = summarize(attempts).expect("a summary");
+    serde_json::to_value(&breakdown).expect("a breakdown serializes")
+}
+
+#[test]
+fn summaries_flag_gaps() {
+    assert!(summarize(&[]).is_none());
+    // A sum over nothing is unknown, not zero. The JSON has these eight fields only.
+    assert_eq!(
+        summary(&[silent()]),
+        json!({
+            "input_tokens": null,
+            "output_tokens": null,
+            "api_equivalent_usd_micros": null,
+            "allocated_share_usd_micros": null,
+            "incomplete_attempts": 1,
+            "unpriced_attempts": 0,
+            "unshared_attempts": 1,
+            "pricing_revisions": []
+        })
+    );
+
+    let unpriced = AttemptFigures {
+        complete: false,
+        estimate: None,
+        revision: None,
+        share: None,
+        ..priced((200, 20), 0, 0, 0)
+    };
+    // Without a Job there is no share to miss.
+    let without_job = AttemptFigures {
+        has_job: false,
+        share: None,
+        ..priced((1, 1), 3, 1, 0)
+    };
+    let charged_only = AttemptFigures {
+        share: Some(4),
+        ..silent()
+    };
+    assert_eq!(
+        summary(&[
+            priced((100, 10), 5, 2, 7),
+            unpriced,
+            without_job,
+            charged_only,
+            priced((0, 0), 0, 2, 0),
+        ]),
+        json!({
+            "input_tokens": 301,
+            "output_tokens": 31,
+            "api_equivalent_usd_micros": 8,
+            "allocated_share_usd_micros": 11,
+            "incomplete_attempts": 2,
+            "unpriced_attempts": 1,
+            "unshared_attempts": 1,
+            "pricing_revisions": [1, 2]
+        })
+    );
+
+    let most = priced((u64::MAX, u64::MAX), u64::MAX, 1, u64::MAX);
+    let again = priced((u64::MAX, u64::MAX), u64::MAX, 1, u64::MAX);
+    let saturated = summary(&[most, again]);
+    for field in [
+        "input_tokens",
+        "output_tokens",
+        "api_equivalent_usd_micros",
+        "allocated_share_usd_micros",
+    ] {
+        assert_eq!(saturated[field], json!(u64::MAX), "{field}");
+    }
 }

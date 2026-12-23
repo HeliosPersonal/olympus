@@ -2,6 +2,8 @@
 
 #[path = "run_graph/cost.rs"]
 mod cost;
+#[path = "run_graph/cost_source.rs"]
+mod cost_source;
 #[path = "run_graph/support.rs"]
 mod support;
 #[path = "run_graph/usage.rs"]
