@@ -51,7 +51,7 @@ fn ledger(error: impl std::error::Error + Send + Sync + 'static) -> ToolLedgerEr
 }
 
 /// The claim names a `claimed` step with a live lease and its `started` attempt.
-async fn claim_is_live(
+pub(crate) async fn claim_is_live(
     conn: &mut PgConnection,
     claim: &Claim,
     now: DateTime<Utc>,
@@ -72,7 +72,7 @@ async fn claim_is_live(
 }
 
 /// Locks the run and then the step, so that the lease cannot move during the transaction.
-async fn lock_claim(conn: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
+pub(crate) async fn lock_claim(conn: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
     lock_step(conn, claim.run_id.as_uuid(), claim.step_id.as_uuid()).await
 }
 

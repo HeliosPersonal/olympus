@@ -21,6 +21,7 @@ use olympus_domain::{
 };
 
 mod bundle;
+mod composition;
 mod diff;
 mod exec;
 mod registry;

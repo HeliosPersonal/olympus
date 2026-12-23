@@ -28,6 +28,16 @@ impl Default for HeadLimits {
 }
 
 impl RoleWorktrees {
+    /// Checks the recorded head of a role again, with the limits that held when it was recorded.
+    pub async fn recheck(
+        &self,
+        slug: &str,
+        row: &RoleBranchRow,
+        rules: &ScopeRules,
+    ) -> Result<Vec<ChangedPath>, WorktreeError> {
+        self.check_head(slug, row, &row.head_sha, rules).await
+    }
+
     /// Checks a commit of the mirror against the role branch and writes nothing.
     pub(super) async fn check_head(
         &self,
