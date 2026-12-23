@@ -1,7 +1,11 @@
 //! Ports of provider accounts and prices.
 
 use async_trait::async_trait;
-use olympus_domain::{domain::actor::Actor, ids::ProjectId, usage::PriceList};
+use olympus_domain::{
+    domain::actor::Actor,
+    ids::{ProjectId, RunId},
+    usage::PriceList,
+};
 use uuid::Uuid;
 
 use crate::execution::AdapterError;
@@ -26,6 +30,8 @@ pub struct Reactivated {
     pub account_id: Uuid,
     pub changed: bool,
     pub runs_resumed: usize,
+    /// The runs that are still parked because resuming them failed, with the cause.
+    pub failed_runs: Vec<(RunId, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,7 +68,8 @@ pub trait ProviderAdmin: Send + Sync {
         new: NewProviderAccount,
     ) -> Result<Registered, ProviderAdminError>;
 
-    /// Activates an expired account and resumes the runs that wait for a login.
+    /// Activates an expired account and resumes the runs that wait for a login. A run that
+    /// cannot be resumed does not stop the others.
     async fn reactivate(
         &self,
         actor: &Actor,

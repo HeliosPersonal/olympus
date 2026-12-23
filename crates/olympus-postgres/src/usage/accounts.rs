@@ -203,19 +203,19 @@ impl ProviderAdmin for PgProviderAccounts {
         .fetch_all(&self.pool)
         .await
         .map_err(other)?;
-        let mut runs_resumed = 0;
-        for run in runs {
-            let run = RunId::from_uuid(run);
-            let resumed = resume_auth_expired(&self.pool, self.clock.as_ref(), run, actor)
-                .await
-                .map_err(other)?;
-            runs_resumed += usize::from(resumed);
-        }
-        Ok(Reactivated {
+        let mut done = Reactivated {
             account_id,
             changed,
-            runs_resumed,
-        })
+            runs_resumed: 0,
+            failed_runs: Vec::new(),
+        };
+        for run in runs.into_iter().map(RunId::from_uuid) {
+            match resume_auth_expired(&self.pool, self.clock.as_ref(), run, actor).await {
+                Ok(resumed) => done.runs_resumed += usize::from(resumed),
+                Err(error) => done.failed_runs.push((run, error.to_string())),
+            }
+        }
+        Ok(done)
     }
 
     async fn publish_pricing(

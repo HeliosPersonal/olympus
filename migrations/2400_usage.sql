@@ -5,6 +5,9 @@ ALTER TABLE olympus.provider_account
         CHECK (monthly_fee_usd_micros BETWEEN 0 AND 1000000000000),
     ADD COLUMN quota_reset_at timestamptz NULL;
 
+-- Parking and reservation read the newest Job of a step.
+CREATE INDEX agent_job_step_id_created_at_idx ON olympus.agent_job (step_id, created_at);
+
 CREATE TABLE olympus.pricing_revision (
     id uuid PRIMARY KEY,
     project_id uuid NOT NULL REFERENCES olympus.project(id),

@@ -252,15 +252,14 @@ async fn execute_once(
                 .execute(&mut *tx)
                 .await?;
                 sqlx::query("UPDATE olympus.run SET status='blocked',status_reason=$2,updated_at=$3 WHERE id=$1").bind(step.run_id.as_uuid()).bind(park_reason(run_reason.as_deref(), reason)).bind(now).execute(&mut *tx).await?;
-                // Only a quota park has a timer. It counts the earlier findings of the step.
+                // Only a quota park has a timer.
                 let (kind, due_at) = if *reason == "auth_expired" {
                     ("auth_expired", None)
                 } else {
-                    (
-                        "quota_parked",
-                        Some(quota::park(&mut tx, &step, now).await?),
-                    )
+                    let due_at = quota::due_at(&mut tx, &step, now).await?;
+                    ("quota_parked", Some(due_at))
                 };
+                quota::give_attempt_back(&mut tx, step.id).await?;
                 sqlx::query("INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,summary,created_at) VALUES ($1,$2,$3,$4,$5,$6,'warning',$6,$7)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(attempt.as_uuid()).bind(kind).bind(now).execute(&mut *tx).await?;
                 if let Some(due_at) = due_at {
                     sqlx::query("INSERT INTO olympus.timer (id,project_id,run_id,step_id,kind,due_at,created_at) VALUES ($1,$2,$3,$4,'retry',$5,$6)").bind(new_id()).bind(step.project_id.as_uuid()).bind(step.run_id.as_uuid()).bind(step.id.as_uuid()).bind(due_at).bind(now).execute(&mut *tx).await?;

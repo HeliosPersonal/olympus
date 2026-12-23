@@ -70,6 +70,8 @@ pub enum AccountError {
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Prices(#[from] PriceProblem),
+    #[error("runs still parked for a login, run the command again: {0}")]
+    RunsNotResumed(String),
     #[error("cannot write the result: {0}")]
     Output(std::io::Error),
 }
@@ -79,7 +81,7 @@ impl AccountError {
     pub fn is_usage(&self) -> bool {
         !matches!(
             self,
-            Self::Admin(ProviderAdminError::Adapter(_)) | Self::Output(_)
+            Self::Admin(ProviderAdminError::Adapter(_)) | Self::RunsNotResumed(_) | Self::Output(_)
         )
     }
 }
@@ -164,6 +166,7 @@ pub fn prepare(command: AccountCommand) -> Result<Prepared, AccountError> {
 
 pub async fn run(admin: &dyn ProviderAdmin, command: Prepared) -> Result<(), AccountError> {
     let actor = Actor::Machine("olympus-admin".into());
+    let mut failed_runs = Vec::new();
     let line = match command {
         Prepared::Register { slug, new } => {
             let name = new.name.clone();
@@ -172,6 +175,7 @@ pub async fn run(admin: &dyn ProviderAdmin, command: Prepared) -> Result<(), Acc
         }
         Prepared::Reactivate { slug, name } => {
             let done = admin.reactivate(&actor, &slug, &name).await?;
+            failed_runs = done.failed_runs;
             json!({"event":"provider_account_reactivated","account_id":done.account_id,"changed":done.changed,"runs_resumed":done.runs_resumed})
         }
         Prepared::Disable { slug, name } => {
@@ -183,5 +187,13 @@ pub async fn run(admin: &dyn ProviderAdmin, command: Prepared) -> Result<(), Acc
             json!({"event":"pricing_published","project_id":project_id,"revision":revision})
         }
     };
-    writeln!(std::io::stdout(), "{line}").map_err(AccountError::Output)
+    writeln!(std::io::stdout(), "{line}").map_err(AccountError::Output)?;
+    if failed_runs.is_empty() {
+        return Ok(());
+    }
+    let failed: Vec<String> = failed_runs
+        .iter()
+        .map(|(run, cause)| format!("{} ({cause})", run.as_uuid()))
+        .collect();
+    Err(AccountError::RunsNotResumed(failed.join(", ")))
 }
