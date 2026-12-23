@@ -4,6 +4,7 @@ pub mod agent_token;
 pub mod artifacts;
 pub mod clock;
 pub mod domain;
+pub mod evidence;
 pub mod ids;
 pub mod profiles;
 pub mod project;
