@@ -15,7 +15,7 @@ use serde_json::json;
 use sqlx::{PgConnection, PgPool, Row, postgres::PgRow};
 use uuid::Uuid;
 
-use super::{grants::word, ledger};
+use super::{grants::word, ledger, submit::newest_push};
 use crate::{
     ids::new_id,
     storage::{
@@ -51,7 +51,7 @@ pub(super) async fn pushed(
     Ok(())
 }
 
-/// A new row. The flagged paths are those of the last push of the branch.
+/// A new row. The flagged paths are those of the push of the branch confirmed last.
 pub(super) async fn opened(
     conn: &mut PgConnection,
     actor: &Actor,
@@ -59,16 +59,15 @@ pub(super) async fn opened(
     info: &PullRequestInfo,
     now: DateTime<Utc>,
 ) -> Result<(), StorageError> {
-    let (flagged, flagged_head): (sqlx::types::Json<Vec<String>>, String) = sqlx::query_as(
-        "SELECT result->'flagged',result->>'sha' FROM olympus.tool_call \
-         WHERE run_id=$1 AND role=$2 AND repository=$3 AND operation='git_push' \
-         AND state='succeeded' ORDER BY finished_at DESC,id DESC LIMIT 1",
-    )
-    .bind(call.run_id.as_uuid())
-    .bind(call.request.role.as_str())
-    .bind(&call.request.repository)
-    .fetch_one(&mut *conn)
-    .await?;
+    let run = call.run_id.as_uuid();
+    let role = call.request.role;
+    let (flagged_head, Some(flagged)) =
+        newest_push(&mut *conn, run, role, &call.request.repository)
+            .await?
+            .ok_or(sqlx::Error::RowNotFound)?
+    else {
+        return Err(sqlx::Error::ColumnNotFound("flagged".to_owned()).into());
+    };
     let id = new_id();
     let inserted = sqlx::query(
         "INSERT INTO olympus.pull_request (id,project_id,run_id,role,repository,number,url,\

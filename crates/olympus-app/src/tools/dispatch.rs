@@ -331,6 +331,9 @@ impl ToolExecutor {
                 };
                 return Ok(Done::new(end, Tally::Failed));
             }
+            DispatchGate::Blocked(reason) => {
+                return Ok(Done::blocked(call, reason.as_str(), true));
+            }
             DispatchGate::Taken => return Ok(Done::open(call, IN_PROGRESS)),
         };
         let mut done = match self.write(token, call, prepared).await {

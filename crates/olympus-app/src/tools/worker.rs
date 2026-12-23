@@ -108,9 +108,6 @@ fn stopped(stop: &watch::Receiver<bool>) -> bool {
 
 /// The kind only, because an error can quote a program or a provider.
 fn log(error: &ToolError) {
-    let kind = match error {
-        ToolError::Prepare(_) => "prepare",
-        ToolError::Ledger(_) => "ledger",
-    };
+    let kind = error.kind();
     tracing::error!(kind, "a step of the tool worker failed");
 }
