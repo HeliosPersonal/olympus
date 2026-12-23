@@ -155,6 +155,89 @@ test("format_cost", async () => {
   assert.equal(graph.formatCost(null), "Usage not recorded yet");
 });
 
+// AC-09 labelled usage (agent-delivery T9).
+const usage = (changes = {}) => ({
+  input_tokens: 12345,
+  output_tokens: 3210,
+  api_equivalent_usd_micros: 1234567,
+  allocated_share_usd_micros: 400000,
+  incomplete_attempts: 0,
+  unpriced_attempts: 0,
+  unshared_attempts: 0,
+  pricing_revisions: [1],
+  ...changes,
+});
+
+const TOKENS = "Provider-reported tokens 12,345 in / 3,210 out";
+const ESTIMATE = "API-equivalent estimate $1.23";
+const SHARE = "Allocated subscription share $0.40";
+const TOKENS_AT_LEAST = "Provider-reported tokens at least 12,345 in / 3,210 out";
+const ESTIMATE_AT_LEAST = "API-equivalent estimate at least $1.23";
+const SHARE_AT_LEAST = "Allocated subscription share at least $0.40";
+
+test("format_tokens", async () => {
+  const { graph } = await modules();
+  const cases = [
+    [0, "0"],
+    [999, "999"],
+    [12345, "12,345"],
+    [1234567, "1,234,567"],
+  ];
+  for (const [count, expected] of cases) {
+    assert.equal(graph.formatTokens(count), expected);
+  }
+});
+
+test("describe_usage", async () => {
+  const { graph } = await modules();
+  const cases = [
+    [usage(), [TOKENS, ESTIMATE, SHARE]],
+    [
+      usage({ incomplete_attempts: 2 }),
+      [TOKENS_AT_LEAST, ESTIMATE_AT_LEAST, SHARE, "2 attempts without complete usage"],
+    ],
+    [
+      usage({ unpriced_attempts: 3 }),
+      [TOKENS, ESTIMATE_AT_LEAST, SHARE, "3 attempts without a price"],
+    ],
+    [usage({ unshared_attempts: 2 }), [TOKENS, ESTIMATE, SHARE_AT_LEAST]],
+    [
+      usage({ incomplete_attempts: 4, unpriced_attempts: 3, unshared_attempts: 2 }),
+      [
+        TOKENS_AT_LEAST,
+        ESTIMATE_AT_LEAST,
+        SHARE_AT_LEAST,
+        "4 attempts without complete usage",
+        "3 attempts without a price",
+      ],
+    ],
+    // An unknown sum has no line: nothing is shown as zero.
+    [usage({ input_tokens: null, output_tokens: null }), [ESTIMATE, SHARE]],
+    [usage({ api_equivalent_usd_micros: null }), [TOKENS, SHARE]],
+    [usage({ allocated_share_usd_micros: null }), [TOKENS, ESTIMATE]],
+    [
+      usage({
+        input_tokens: null,
+        output_tokens: null,
+        api_equivalent_usd_micros: null,
+        allocated_share_usd_micros: null,
+        incomplete_attempts: 2,
+        pricing_revisions: [],
+      }),
+      ["2 attempts without complete usage"],
+    ],
+    [null, []],
+    [undefined, []],
+  ];
+  for (const [breakdown, expected] of cases) {
+    assert.deepEqual(graph.describeUsage(breakdown), expected, JSON.stringify(breakdown));
+  }
+  // The lines follow the language of the portal.
+  const ukrainian = graph.describeUsage(usage(), (_, uk) => uk);
+  assert.equal(ukrainian.length, 3);
+  for (const line of ukrainian) assert.match(line, /[а-яіїєґ]/i, line);
+});
+
 test("get_run_graph_sends_etag", async () => {
   const { client } = await modules();
   const etag = 'W/"graph-abc123"';
