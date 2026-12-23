@@ -1,3 +1,86 @@
 //! Delivery of a task by agents, from the analysis to the checked commit.
 
+use std::{sync::Arc, time::Duration};
+
+use olympus_domain::{clock::SharedClock, redact::Redactor};
+
+use crate::{
+    agent::ports::AttemptRecords,
+    agent_jobs::{JobRunner, ports::JobLedger},
+    artifacts::{ArtifactCatalog, store::ArtifactStore},
+    profiles::RoleProfiles,
+    verification::VerificationService,
+    workflow::{attempt_pin::AttemptInputs, ledger::BriefLedger},
+    worktrees::roles::RoleWorktrees,
+};
+
+mod accept;
+mod agent;
+mod blobs;
+mod envelope;
+mod inputs;
 pub mod ports;
+mod result;
+mod step;
+mod workspace;
+
+pub use step::{StepHandler, StepOutcome};
+
+/// What the steps of the delivery act through.
+pub struct DeliveryPorts {
+    pub agents: Arc<dyn ports::AgentLedger>,
+    pub sources: Arc<dyn ports::RunSources>,
+    pub roles: Arc<RoleWorktrees>,
+    pub verification: Arc<VerificationService>,
+    pub inputs: Arc<dyn AttemptInputs>,
+    pub briefs: Arc<dyn BriefLedger>,
+    pub profiles: Arc<dyn RoleProfiles>,
+    pub records: Arc<dyn AttemptRecords>,
+    pub jobs: Arc<JobRunner>,
+    pub job_ledger: Arc<dyn JobLedger>,
+    pub catalog: Arc<dyn ArtifactCatalog>,
+    pub store: Arc<dyn ArtifactStore>,
+}
+
+/// The waits of the steps that look at external work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeliverySettings {
+    pub tool_wait: Duration,
+    pub tool_poll: Duration,
+    pub ci_timeout: Duration,
+}
+
+impl Default for DeliverySettings {
+    fn default() -> Self {
+        Self {
+            tool_wait: Duration::from_secs(600),
+            tool_poll: Duration::from_secs(1),
+            ci_timeout: Duration::from_secs(1800),
+        }
+    }
+}
+
+/// Runs the steps of the agent delivery workflow.
+pub struct DeliverySteps {
+    ports: DeliveryPorts,
+    /// Read by the CI step, which this handler does not run yet.
+    _settings: DeliverySettings,
+    redactor: Redactor,
+    clock: SharedClock,
+}
+
+impl DeliverySteps {
+    pub fn new(
+        ports: DeliveryPorts,
+        settings: DeliverySettings,
+        redactor: Redactor,
+        clock: SharedClock,
+    ) -> Self {
+        Self {
+            ports,
+            _settings: settings,
+            redactor,
+            clock,
+        }
+    }
+}

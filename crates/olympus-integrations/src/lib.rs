@@ -2,6 +2,7 @@
 
 pub mod agent;
 mod command;
+pub mod delivery_sources;
 pub mod git;
 pub mod github;
 pub mod kubernetes;
