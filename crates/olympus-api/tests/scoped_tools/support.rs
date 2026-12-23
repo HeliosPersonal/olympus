@@ -1,6 +1,6 @@
 //! The database, the fake GitHub, the mirror and the claims that every test of this binary uses.
 
-use std::{path::Path, process::Command, sync::Arc};
+use std::{path::Path, process::Command, sync::Arc, time::Duration};
 
 use axum::{Router, body::Body, http::Request, http::StatusCode};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -38,7 +38,7 @@ use olympus_testkit::{
     github::{FakeGithub, app_keys},
 };
 use serde_json::Value;
-use sqlx::Row;
+use sqlx::{Row, postgres::PgPoolOptions};
 use tempfile::TempDir;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -179,9 +179,26 @@ pub async fn claim_step(
     panic!("the step was not claimed");
 }
 
+/// A database whose pools hold no idle connections for long. The connection limits of the
+/// migrator (5) and application (20) roles count for the whole cluster, so the worlds of
+/// tests that run side by side share them.
+async fn fresh_database() -> TestDb {
+    let mut db = TestDb::fresh().await;
+    db.migrator.close().await;
+    db.app.close().await;
+    db.app = PgPoolOptions::new()
+        .max_connections(4)
+        .idle_timeout(Duration::from_millis(200))
+        .acquire_timeout(Duration::from_secs(120))
+        .connect(&db.url_for("olympus_app", &db.name))
+        .await
+        .expect("connect the application pool");
+    db
+}
+
 impl World {
     pub async fn new() -> Self {
-        let db = TestDb::fresh().await;
+        let db = fresh_database().await;
         let clock = Arc::new(ManualClock::new(start()));
         let github = FakeGithub::start(clock.clone(), &[REPO, OTHER_REPO], &FILES).await;
         let main = github.branch_tip(REPO, "main").expect("main exists");

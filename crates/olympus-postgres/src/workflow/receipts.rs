@@ -228,7 +228,8 @@ async fn execute_once(
             _ => None,
         };
         if let Some(state) = state {
-            sqlx::query("UPDATE olympus.operation SET state=$2::olympus.operation_state,result=$3,updated_at=$4 WHERE step_id=$1 AND state='reserved'").bind(step.id.as_uuid()).bind(state).bind(&receipt.detail).bind(now).execute(&mut *tx).await?;
+            // A tool operation ends only through its calls, so a receipt leaves it alone.
+            sqlx::query("UPDATE olympus.operation o SET state=$2::olympus.operation_state,result=$3,updated_at=$4 WHERE step_id=$1 AND state='reserved' AND reconcile_after IS NULL AND NOT EXISTS (SELECT 1 FROM olympus.tool_call c WHERE c.operation_id=o.id)").bind(step.id.as_uuid()).bind(state).bind(&receipt.detail).bind(now).execute(&mut *tx).await?;
         }
     }
     if let Some(decision) = &retry {

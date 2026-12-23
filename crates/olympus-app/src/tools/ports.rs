@@ -10,7 +10,7 @@ use olympus_domain::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::github::PullRequestInfo;
+use super::{github::PullRequestInfo, operations::OperationLedger};
 use crate::execution::{AdapterError, Claim};
 
 #[derive(Debug, thiserror::Error)]
@@ -105,7 +105,7 @@ impl WriteResult {
 
 /// Grants, accepted calls and their outcomes.
 #[async_trait]
-pub trait ToolLedger: Send + Sync {
+pub trait ToolLedger: OperationLedger {
     /// Returns the grant of the attempt when it has one for the same role and repository.
     async fn issue_grant(
         &self,
