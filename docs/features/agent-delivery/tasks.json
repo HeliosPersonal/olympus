@@ -549,6 +549,8 @@
         "AC-09"
       ],
       "files_hint": [
+        "docs/features/agent-delivery/tasks/t10.md",
+        "docs/features/agent-delivery/tasks/t14.md",
         "crates/olympus-integrations/tests/job_boundaries/support.rs",
         "crates/olympus-integrations/tests/job_boundaries/submit.rs",
         "crates/olympus-domain/src/usage/",
