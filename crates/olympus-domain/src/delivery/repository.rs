@@ -1,10 +1,13 @@
 //! The repository settings of a project, as the database checks them.
 
-/// `owner/name`, each part of ASCII letters, digits, `_`, `.` and `-`.
+/// `owner/name`, each part of ASCII letters, digits, `_`, `.` and `-`, but not `.` or `..`.
+/// The database check allows those two.
 pub fn is_valid_repository(repository: &str) -> bool {
-    repository
-        .split_once('/')
-        .is_some_and(|(owner, name)| is_name(owner) && is_name(name))
+    repository.split_once('/').is_some_and(|parts| {
+        <[&str; 2]>::from(parts)
+            .iter()
+            .all(|part| is_name(part) && !matches!(*part, "." | ".."))
+    })
 }
 
 /// A workflow file name, without a directory, ending in `.yml` or `.yaml`.

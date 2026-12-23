@@ -226,7 +226,7 @@ async fn insert_run(
     .await?
     .get("id");
     let run = new_id();
-    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,status_reason,created_by,created_at,updated_at) VALUES ($1,$2,$3,1,'{}',$4,repeat('a',40),'{}','{}','{}',1,$5::olympus.run_status,$6,'poc-fixture',now(),now())")
+    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,status_reason,created_by,created_at,updated_at) VALUES ($1,$2,$3,1,'{}',$4,repeat('a',40),'{}','{\"schema_version\":1,\"max_wall_clock_ms\":7200000,\"max_attempts_per_step\":3,\"max_cost_usd_micros\":null}','{}',1,$5::olympus.run_status,$6,'poc-fixture',now(),now())")
         .bind(run).bind(project).bind(task).bind(workflow).bind(status).bind(reason)
         .execute(admin).await?;
     Ok(run)
