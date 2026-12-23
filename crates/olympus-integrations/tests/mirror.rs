@@ -19,7 +19,7 @@ use olympus_postgres::workflow::role_branch::PgRoleBranches;
 use olympus_testkit::{
     ManualClock, TestDb,
     fixtures::insert_project,
-    git::{GitDir, require_git, temp_git_repo},
+    git::{GitDir, block_readers, require_git, temp_git_repo},
     new_id,
 };
 use sqlx::types::chrono::DateTime;
@@ -274,9 +274,14 @@ async fn invalid_slug_rejected() {
 #[tokio::test]
 async fn fetch_times_out() {
     let f = Fixture::new();
-    let mirror = GitMirror::new(&f.settings).with_timeout(Duration::ZERO);
+    f.mirror.fetch(SLUG, &f.url()).await.expect("fetch");
+    // The second fetch cannot finish: `git` on the existing mirror never gets past its config.
+    block_readers(&f.mirror_dir().join("config"));
+    let mirror = GitMirror::new(&f.settings).with_timeout(Duration::from_secs(1));
 
-    let result = mirror.fetch(SLUG, &f.url()).await;
+    let result = tokio::time::timeout(Duration::from_secs(30), mirror.fetch(SLUG, &f.url()))
+        .await
+        .expect("the fetch ends by its own time limit");
 
     assert!(matches!(result, Err(MirrorError::Timeout)));
 }

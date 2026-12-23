@@ -14,7 +14,7 @@ use std::{
 use olympus_app::agent::ports::{JobWorkspace, ResultRequest, WorkspaceError};
 use olympus_domain::redact::SecretRegistry;
 use olympus_integrations::agent::GitJobWorkspace;
-use olympus_testkit::git::temp_git_repo;
+use olympus_testkit::git::{block_readers, temp_git_repo};
 use tempfile::TempDir;
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -38,6 +38,26 @@ fn git(dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// A search path whose `git` never ends: the shell itself waits on a FIFO, without children.
+fn endless_git(dir: &Path) -> String {
+    std::fs::create_dir(dir).expect("create the search path");
+    let program = dir.join("git");
+    // A child writes the script, so no thread of this process can leave it open for writing
+    // while it is executed.
+    let written = Command::new("sh")
+        .args([
+            "-c",
+            r#"printf '#!/bin/sh\nread -r line < "$0.fifo"\n' > "$1" && chmod +x "$1""#,
+            "sh",
+        ])
+        .arg(&program)
+        .status()
+        .expect("run sh");
+    assert!(written.success(), "the script is written");
+    block_readers(&dir.join("git.fifo"));
+    dir.to_str().expect("utf-8").to_owned()
 }
 
 #[tokio::test]
@@ -134,11 +154,17 @@ async fn workspace_roundtrip() {
     assert_eq!(git(source, &["show", "FETCH_HEAD:app.txt"]), "three");
     assert_eq!(git(source, &["show", "FETCH_HEAD:new.txt"]), "new");
 
-    let hurried = GitJobWorkspace::with_limits(Duration::from_nanos(1), u64::MAX);
+    let hurried = GitJobWorkspace::with_limits(Duration::from_millis(200), u64::MAX)
+        .with_search_path(Some(endless_git(&scratch.path().join("endless"))));
     let out = scratch.path().join("late.bundle");
-    let late = hurried.bundle_result(request(&out)).await;
+    let late = tokio::time::timeout(
+        Duration::from_secs(30),
+        hurried.bundle_result(request(&out)),
+    )
+    .await
+    .expect("the command ends by its time limit");
     assert!(
-        matches!(late, Err(WorkspaceError::Git(_))),
+        matches!(&late, Err(WorkspaceError::Git(message)) if message.contains("time limit")),
         "a git command over the time limit fails, got {late:?}"
     );
 
