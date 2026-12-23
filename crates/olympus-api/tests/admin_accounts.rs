@@ -492,7 +492,11 @@ async fn admin_pricing() {
     let bad = file("bad.json", &bad.to_string());
     let text = file("text.json", "not json");
     // Valid prices, so only the size is wrong: 65 KiB.
-    let padded = |size: usize| format!("{:<size$}", prices().to_string());
+    let padded = |size: usize| {
+        let text = prices().to_string();
+        let padding = " ".repeat(size - text.len());
+        text + &padding
+    };
     let large = file("large.json", &padded(65 * 1024));
     let missing = scratch.path().join("missing.json");
     for path in [&bad, &text, &large, &missing] {
