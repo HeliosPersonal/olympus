@@ -4,7 +4,7 @@
 
 use std::{
     collections::{BTreeMap, HashSet},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU32, Ordering},
@@ -255,25 +255,6 @@ fn transcript(model: &str) -> Vec<u8> {
         .into_bytes()
 }
 
-/// Rewrites the stored object that holds `content`, keeping its length.
-fn damage(dir: &Path, content: &[u8]) -> bool {
-    for entry in std::fs::read_dir(dir).expect("read the store") {
-        let path = entry.expect("a store entry").path();
-        if path.is_dir() {
-            if damage(&path, content) {
-                return true;
-            }
-        } else if std::fs::read(&path).is_ok_and(|bytes| bytes == content) {
-            let mut altered = content.to_vec();
-            altered[0] ^= 1;
-            std::fs::remove_file(&path).expect("remove the object");
-            std::fs::write(&path, altered).expect("alter the object");
-            return true;
-        }
-    }
-    false
-}
-
 impl FakeCluster {
     pub fn new(
         catalog: Arc<PgArtifactCatalog>,
@@ -293,6 +274,22 @@ impl FakeCluster {
             deleted: Mutex::default(),
             hanging: Notify::new(),
         }
+    }
+
+    /// Alters the stored object of this artifact and of no other, keeping its length. Equal
+    /// content of an earlier run must stay as it is.
+    async fn damage(&self, project: ProjectId, artifact: ArtifactId) {
+        let (_, key) = self
+            .catalog
+            .find(project, artifact)
+            .await
+            .expect("find the artifact")
+            .expect("a stored artifact");
+        let path = self.store_root.join("objects").join(key.as_str());
+        let mut content = std::fs::read(&path).expect("read the object");
+        content[0] ^= 1;
+        std::fs::remove_file(&path).expect("remove the object");
+        std::fs::write(&path, content).expect("alter the object");
     }
 
     /// The next Job of the role plays `act`.
@@ -455,12 +452,12 @@ impl FakeCluster {
             actor(),
         );
         for upload in uploads {
-            sink.put(&upload.name, &upload.media_type, upload.bytes.clone())
+            let stored = sink
+                .put(&upload.name, &upload.media_type, upload.bytes.clone())
                 .await
                 .expect("upload an artifact");
             if act.damage == Some(upload.name.as_str()) {
-                let damaged = damage(&self.store_root, &upload.bytes);
-                assert!(damaged, "no stored object to damage");
+                self.damage(env.project_id, stored.artifact_id).await;
             }
         }
         self.seen.lock().expect("seen").push(Seen {

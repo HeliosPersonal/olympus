@@ -1,30 +1,51 @@
 //! Wrappers of the real ports that stop the code under test at a chosen point, or answer with a
 //! fault.
 
-use std::sync::{Arc, Mutex};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
 
 use async_trait::async_trait;
+use bytes::Bytes;
+use chrono::{DateTime, Utc};
+use futures::StreamExt;
 use olympus_app::{
-    agent::ports::{AttemptRecordError, AttemptRecords},
+    agent::ports::{AttemptRecordError, AttemptRecords, InstructionSource},
+    artifacts::{
+        ArtifactView,
+        store::{ArtifactStore, ByteStream, ObjectStream, PutLimits, StoreError, StoredObject},
+    },
+    delivery::ports::{
+        AgentLedger, CiReceipt, DeliveryLedgerError, NewQaReview, OutOfScope, RunFacts, RunSources,
+        StoredFinding, TranscriptFacts,
+    },
     execution::Claim,
     profiles::{ProfileError, RoleProfiles},
     workflow::attempt_pin::{AttemptInputPin, AttemptInputs, CurrentBriefError, PinError},
+    workflow::repo::RepoReader,
     worktrees::ports::{
         BranchLedgerError, NewRoleBranch, RoleBranchRow, RoleBranches, RunWorkspaceFacts,
+        WorktreeGitError,
     },
 };
+use olympus_blobstore::PvcStore;
 use olympus_domain::{
     agent_contract::{AdapterOutcome, ClientKind, TaskEnvelope},
+    artifacts::key::StorageKey,
     domain::actor::Actor,
     ids::{AttemptId, ProjectId, RunId},
     profiles::{NewProfile, ProfileRevision},
     workflow::{attempt_pin::PinRejection, roles::Role},
 };
+use olympus_integrations::delivery_sources::GitRunSources;
 use olympus_postgres::{
     agent::PgAttemptRecords,
+    delivery::PgDeliveryLedger,
     profiles::PgRoleProfiles,
     workflow::{attempt_pin::PgAttemptInputs, role_branch::PgRoleBranches},
 };
+use serde_json::Value;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -90,6 +111,170 @@ pub struct Faults {
     pub record_head: Stop,
     pub profile: Mutex<Option<Profile>>,
     pub no_brief: Mutex<bool>,
+    /// The next write of a result fails as a lost database does.
+    pub lose_result: Mutex<bool>,
+    /// The next write of the result bundle to scratch fails: after the result was stored,
+    /// before the import.
+    pub lose_bundle: Mutex<bool>,
+    /// The next write of a head fails: during the import, after the fast-forward.
+    pub lose_head: Mutex<bool>,
+    /// Text that the store swaps for other text of the same length when it is read, although
+    /// the stored object stays as it is.
+    pub swap: Mutex<Option<(&'static str, &'static str)>>,
+}
+
+fn once(fault: &Mutex<bool>) -> bool {
+    std::mem::take(&mut *fault.lock().expect("fault"))
+}
+
+pub struct Sources {
+    pub real: GitRunSources,
+    pub faults: Arc<Faults>,
+}
+
+#[async_trait]
+impl RunSources for Sources {
+    fn repo(&self, slug: &str) -> (Arc<dyn RepoReader>, Arc<dyn InstructionSource>) {
+        self.real.repo(slug)
+    }
+
+    async fn commit_bundle(
+        &self,
+        slug: &str,
+        commit_sha: &str,
+    ) -> Result<Vec<u8>, WorktreeGitError> {
+        self.real.commit_bundle(slug, commit_sha).await
+    }
+
+    fn scratch_path(&self, name: &str) -> PathBuf {
+        self.real.scratch_path(name)
+    }
+
+    async fn read_scratch(&self, path: &Path) -> Result<Vec<u8>, WorktreeGitError> {
+        self.real.read_scratch(path).await
+    }
+
+    async fn write_scratch(&self, path: &Path, bytes: &[u8]) -> Result<(), WorktreeGitError> {
+        if once(&self.faults.lose_bundle) {
+            return Err(WorktreeGitError::Git("the volume is gone".to_owned()));
+        }
+        self.real.write_scratch(path, bytes).await
+    }
+
+    async fn remove_scratch(&self, path: &Path) {
+        self.real.remove_scratch(path).await;
+    }
+
+    fn transcript(
+        &self,
+        lines: &[String],
+        requested_model: &str,
+        now: DateTime<Utc>,
+    ) -> TranscriptFacts {
+        self.real.transcript(lines, requested_model, now)
+    }
+}
+
+pub struct Store {
+    pub real: Arc<PvcStore>,
+    pub faults: Arc<Faults>,
+}
+
+#[async_trait]
+impl ArtifactStore for Store {
+    async fn put(
+        &self,
+        key: &StorageKey,
+        body: ByteStream,
+        limits: PutLimits,
+    ) -> Result<StoredObject, StoreError> {
+        self.real.put(key, body, limits).await
+    }
+
+    async fn get(&self, key: &StorageKey) -> Result<ObjectStream, StoreError> {
+        let mut object = self.real.get(key).await?;
+        let Some((from, to)) = *self.faults.swap.lock().expect("swap") else {
+            return Ok(object);
+        };
+        let mut bytes = Vec::new();
+        while let Some(chunk) = object.stream.next().await {
+            bytes.extend_from_slice(&chunk?);
+        }
+        let mut at = 0;
+        while at + from.len() <= bytes.len() {
+            if bytes[at..].starts_with(from.as_bytes()) {
+                bytes[at..at + to.len()].copy_from_slice(to.as_bytes());
+            }
+            at += 1;
+        }
+        Ok(ObjectStream {
+            size: object.size,
+            stream: Box::pin(futures::stream::iter([Ok(Bytes::from(bytes))])),
+        })
+    }
+
+    async fn head(&self, key: &StorageKey) -> Result<Option<StoredObject>, StoreError> {
+        self.real.head(key).await
+    }
+
+    async fn delete(&self, key: &StorageKey) -> Result<(), StoreError> {
+        self.real.delete(key).await
+    }
+}
+
+pub struct Ledger {
+    pub real: PgDeliveryLedger,
+    pub faults: Arc<Faults>,
+}
+
+#[async_trait]
+impl AgentLedger for Ledger {
+    async fn run_facts(&self, claim: &Claim) -> Result<RunFacts, DeliveryLedgerError> {
+        self.real.run_facts(claim).await
+    }
+
+    async fn claim_live(&self, claim: &Claim) -> Result<bool, DeliveryLedgerError> {
+        self.real.claim_live(claim).await
+    }
+
+    async fn record_blocker(
+        &self,
+        claim: &Claim,
+        kind: &'static str,
+        detail: Value,
+    ) -> Result<(), DeliveryLedgerError> {
+        self.real.record_blocker(claim, kind, detail).await
+    }
+
+    async fn attempt_artifacts(
+        &self,
+        claim: &Claim,
+    ) -> Result<Vec<ArtifactView>, DeliveryLedgerError> {
+        self.real.attempt_artifacts(claim).await
+    }
+
+    async fn record_result(
+        &self,
+        claim: &Claim,
+        findings: Vec<StoredFinding>,
+        review: Option<NewQaReview>,
+        out_of_scope: Vec<OutOfScope>,
+    ) -> Result<(), DeliveryLedgerError> {
+        if std::mem::take(&mut *self.faults.lose_result.lock().expect("result fault")) {
+            return Err(DeliveryLedgerError::Adapter("the database is gone".into()));
+        }
+        self.real
+            .record_result(claim, findings, review, out_of_scope)
+            .await
+    }
+
+    async fn oracle_findings(&self, run: RunId) -> Result<Vec<StoredFinding>, DeliveryLedgerError> {
+        self.real.oracle_findings(run).await
+    }
+
+    async fn ci_receipt(&self, run: RunId) -> Result<Option<CiReceipt>, DeliveryLedgerError> {
+        self.real.ci_receipt(run).await
+    }
 }
 
 pub struct Records {
@@ -188,6 +373,9 @@ impl RoleBranches for Branches {
         files_changed: i32,
     ) -> Result<bool, BranchLedgerError> {
         self.faults.record_head.pass().await;
+        if once(&self.faults.lose_head) {
+            return Err(BranchLedgerError::Adapter("the database is gone".into()));
+        }
         self.real
             .record_head(actor, branch, head_sha, files_changed)
             .await

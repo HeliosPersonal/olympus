@@ -14,5 +14,7 @@ mod cluster;
 mod faults;
 #[path = "delivery_rework/results.rs"]
 mod results;
+#[path = "delivery_rework/security.rs"]
+mod security;
 #[path = "delivery_rework/support.rs"]
 mod support;

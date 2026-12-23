@@ -6,7 +6,7 @@
 //! `DeliveryPorts` and `Delivery::complete` with the steps that they drive through the handler.
 
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU32, Ordering},
@@ -85,7 +85,7 @@ pub use world::{World, actor, git};
 pub use crate::faults::{Faults, Profile, stop_at};
 use crate::{
     cluster::FakeCluster,
-    faults::{Branches, Inputs, Profiles, Records},
+    faults::{Branches, Inputs, Ledger, Profiles, Records, Sources, Store},
 };
 
 pub const COMMANDS: [&str; 2] = ["cargo test", "cargo clippy"];
@@ -331,12 +331,16 @@ impl Delivery {
 
     /// A new task of the project and a run of it on the agent delivery workflow.
     pub async fn start_run(&self) -> Run {
+        self.start_run_titled("Add the feature").await
+    }
+
+    pub async fn start_run_titled(&self, title: &str) -> Run {
         let number = self.runs.fetch_add(1, Ordering::SeqCst) + 2;
         let task = olympus_testkit::fixtures::insert_task(
             &self.world.db,
             self.project(),
             &format!("FIXTURE-{number}"),
-            &format!("Add feature {number}"),
+            title,
         )
         .await;
         let command = StartRunCommand {
@@ -434,13 +438,22 @@ impl Delivery {
             gone_polls: 3,
         });
         let catalog: Arc<dyn ArtifactCatalog> = self.catalog.clone();
-        let store: Arc<dyn ArtifactStore> = self.store.clone();
+        let store: Arc<dyn ArtifactStore> = Arc::new(Store {
+            real: self.store.clone(),
+            faults: self.faults.clone(),
+        });
         DeliveryPorts {
-            agents: Arc::new(PgDeliveryLedger::new(pool.clone(), clock.clone())),
-            sources: Arc::new(GitRunSources::new(
-                self.world.settings.repo_cache.clone(),
-                self.scratch.path().join("sources"),
-            )),
+            agents: Arc::new(Ledger {
+                real: PgDeliveryLedger::new(pool.clone(), clock.clone()),
+                faults: self.faults.clone(),
+            }),
+            sources: Arc::new(Sources {
+                real: GitRunSources::new(
+                    self.world.settings.repo_cache.clone(),
+                    self.scratch_root(),
+                ),
+                faults: self.faults.clone(),
+            }),
             roles: Arc::new(self.role_worktrees(limits)),
             verification: Arc::new(self.verification()),
             inputs: Arc::new(Inputs {
@@ -463,8 +476,12 @@ impl Delivery {
         }
     }
 
+    /// The scratch directory of the sources. No test creates it.
+    pub fn scratch_root(&self) -> PathBuf {
+        self.scratch.path().join("sources")
+    }
+
     pub fn steps_with(&self, limits: Limits) -> DeliverySteps {
-        std::fs::create_dir_all(self.scratch.path().join("sources")).expect("scratch root");
         let settings = DeliverySettings {
             tool_wait: Duration::from_secs(60),
             tool_poll: Duration::from_millis(20),

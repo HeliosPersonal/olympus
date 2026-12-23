@@ -76,7 +76,6 @@ impl Repo {
             .fetch(SLUG, &source.path.to_string_lossy())
             .await
             .expect("fetch the mirror");
-        std::fs::create_dir_all(scratch.path().join("scratch")).expect("scratch root");
         Self {
             _source: source,
             base,

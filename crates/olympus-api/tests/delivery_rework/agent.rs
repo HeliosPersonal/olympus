@@ -329,6 +329,135 @@ async fn stale_worker_writes_nothing() {
     delivery.assert_nothing_to_claim(run).await;
 }
 
+/// A developer that reports a note and a follow-up.
+fn reporting_a_follow_up() -> Act {
+    Act::work(|work| {
+        work.result["findings"] = json!([
+            finding("note", "warning", "A note.", json!({})),
+            out_of_scope("Tidy the notes"),
+        ]);
+    })
+}
+
+/// The findings of the attempt that reported the note and the follow-up, with its linked task.
+async fn assert_report_kept(delivery: &Delivery, run: Run, attempt: uuid::Uuid) {
+    let mut kept: Vec<String> = delivery
+        .agent_findings(run)
+        .await
+        .into_iter()
+        .filter(|found| found.attempt_id == Some(attempt))
+        .map(|found| found.kind)
+        .collect();
+    kept.sort();
+    assert_eq!(
+        kept,
+        ["note", "out_of_scope"],
+        "the report of the attempt is lost"
+    );
+    assert_eq!(links(delivery, run).await, (1, 1), "the follow-up is lost");
+}
+
+/// The report is stored before the work is taken: without it the branch does not move.
+#[tokio::test]
+async fn failed_result_write_leaves_the_branch_unmoved() {
+    let delivery = Delivery::new().await;
+    let run = delivery.start_run().await;
+    let claim = delivery.developer_claim(run).await;
+    delivery
+        .cluster
+        .script(Role::Developer, reporting_a_follow_up());
+    *delivery.faults.lose_result.lock().expect("fault") = true;
+
+    let outcome = delivery.step(&claim).await;
+
+    assert!(transient(&outcome.result), "{:?}", outcome.result);
+    assert_eq!(
+        delivery.branch_tip(run, Role::Developer).await,
+        delivery.world.main,
+        "the branch moved without the report"
+    );
+    assert!(delivery.heads(run, Role::Developer).await.is_empty());
+    assert!(delivery.agent_findings(run).await.is_empty());
+
+    let next = delivery.claim(run).await;
+    assert_eq!(next.node_key, "developer");
+    let outcome = delivery.step(&next).await;
+
+    assert_eq!(outcome.result, StepResult::Succeeded);
+    assert_eq!(delivery.jobs(run, Role::Developer), 2);
+    assert_eq!(delivery.heads(run, Role::Developer).await.len(), 1);
+    let seen = delivery.cluster.seen(run.id, Role::Developer);
+    assert_eq!(seen[1].envelope.resume_sha, None);
+}
+
+/// A failure after the report was stored keeps it, and the next Job is the only other one. It
+/// starts from whatever the import had already taken.
+#[tokio::test]
+async fn failure_before_or_during_the_import_keeps_the_report() {
+    let delivery = Delivery::new().await;
+    for during in [false, true] {
+        let run = delivery.start_run().await;
+        let claim = delivery.developer_claim(run).await;
+        delivery
+            .cluster
+            .script(Role::Developer, reporting_a_follow_up());
+        let fault = if during {
+            &delivery.faults.lose_head
+        } else {
+            &delivery.faults.lose_bundle
+        };
+        *fault.lock().expect("fault") = true;
+
+        let outcome = delivery.step(&claim).await;
+
+        assert!(transient(&outcome.result), "{:?}", outcome.result);
+        assert_report_kept(&delivery, run, claim.attempt_id.as_uuid()).await;
+        let tip = delivery.branch_tip(run, Role::Developer).await;
+        assert_eq!(tip != delivery.world.main, during);
+        assert!(delivery.heads(run, Role::Developer).await.is_empty());
+
+        let next = delivery.claim(run).await;
+        assert_eq!(next.node_key, "developer");
+        let outcome = delivery.step(&next).await;
+
+        assert_eq!(outcome.result, StepResult::Succeeded);
+        assert_eq!(delivery.jobs(run, Role::Developer), 2);
+        let seen = delivery.cluster.seen(run.id, Role::Developer);
+        assert_eq!(seen[1].envelope.resume_sha, during.then_some(tip));
+        assert!(!delivery.heads(run, Role::Developer).await.is_empty());
+        assert_report_kept(&delivery, run, claim.attempt_id.as_uuid()).await;
+        assert_eq!(delivery.claim(run).await.node_key, "join_dev_qa");
+    }
+}
+
+/// The process stops after the branch moved: the report of that work is already stored.
+#[tokio::test]
+async fn stop_after_the_import_keeps_the_report() {
+    let delivery = Delivery::new().await;
+    let run = delivery.start_run().await;
+    let claim = delivery.developer_claim(run).await;
+    delivery
+        .cluster
+        .script(Role::Developer, reporting_a_follow_up());
+    let gate = delivery.faults.record_head.arm();
+    {
+        let mut work = Box::pin(delivery.handle(&claim));
+        stop_at(&gate, &mut work).await;
+    }
+    let tip = delivery.branch_tip(run, Role::Developer).await;
+    assert_ne!(tip, delivery.world.main);
+
+    assert_report_kept(&delivery, run, claim.attempt_id.as_uuid()).await;
+
+    delivery.lose_leases().await;
+    let next = delivery.claim(run).await;
+    assert_eq!(delivery.step(&next).await.result, StepResult::Succeeded);
+    assert_eq!(delivery.jobs(run, Role::Developer), 2);
+    let seen = delivery.cluster.seen(run.id, Role::Developer);
+    assert_eq!(seen[1].envelope.resume_sha.as_ref(), Some(&tip));
+    assert_report_kept(&delivery, run, claim.attempt_id.as_uuid()).await;
+}
+
 fn input_names(env: &TaskEnvelope) -> BTreeSet<String> {
     env.inputs.iter().map(|input| input.name.clone()).collect()
 }

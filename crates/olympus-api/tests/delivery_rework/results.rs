@@ -11,16 +11,53 @@ use crate::{
     support::{Delivery, Limits, Profile, QA_PATH, ROLES, Run, blocked, git},
 };
 
-/// The step is blocked for `kind` after one Job, and nothing of the result was kept.
-async fn assert_blocked(delivery: &Delivery, run: Run, claim: &Claim, role: Role, kind: &str) {
+/// The kinds of every finding of the run, sorted. The engine adds `step_rejected` to a rejected
+/// step and `step_failed` to a step that failed for good.
+async fn kinds(delivery: &Delivery, run: Run) -> Vec<String> {
+    let mut kinds: Vec<String> = delivery
+        .findings(run)
+        .await
+        .into_iter()
+        .map(|found| found.kind)
+        .collect();
+    kinds.sort();
+    kinds
+}
+
+fn sorted(kinds: &[&str]) -> Vec<String> {
+    let mut kinds: Vec<String> = kinds.iter().map(|kind| (*kind).to_owned()).collect();
+    kinds.sort();
+    kinds
+}
+
+/// The step is blocked for `kind` after one Job and no head was recorded. `reported` are the
+/// kinds of the agent findings that are kept.
+async fn assert_blocked(
+    delivery: &Delivery,
+    run: Run,
+    claim: &Claim,
+    role: Role,
+    kind: &str,
+    reported: &[&str],
+) {
     let outcome = delivery.step(claim).await;
     assert_eq!(outcome.result, blocked(kind), "{kind}");
     assert_eq!(delivery.jobs(run, role), 1, "{kind}");
+    let mut all = vec![kind, "step_rejected"];
+    all.extend_from_slice(reported);
+    assert_eq!(kinds(delivery, run).await, sorted(&all), "{kind}");
+    let agent: Vec<String> = delivery
+        .agent_findings(run)
+        .await
+        .into_iter()
+        .map(|found| found.kind)
+        .collect();
+    assert_eq!(agent, reported, "{kind}");
     let findings = delivery.findings(run).await;
-    let blockers: Vec<_> = findings.iter().filter(|found| found.kind == kind).collect();
-    assert_eq!(blockers.len(), 1, "{kind}: {findings:?}");
-    assert_eq!(blockers[0].severity, "blocking", "{kind}");
-    assert_eq!(blockers[0].attempt_id, Some(claim.attempt_id.as_uuid()));
+    let blocker = findings.iter().find(|found| found.kind == kind);
+    let blocker = blocker.expect("the blocker");
+    assert_eq!(blocker.severity, "blocking", "{kind}");
+    assert_eq!(blocker.attempt_id, Some(claim.attempt_id.as_uuid()));
     assert!(delivery.heads(run, role).await.is_empty(), "{kind}");
     delivery.assert_nothing_to_claim(run).await;
 }
@@ -111,7 +148,13 @@ async fn job_results_are_validated() {
     for (name, act) in cases {
         let run = delivery.start_run().await;
         let (claim, _qa) = delivery.parallel(run).await;
-        // The result also reports a finding, which must not be stored.
+        // The result also reports a finding. A result refused with the artifacts stores nothing;
+        // one whose bundle the import refuses keeps what it reported.
+        let reported: &[&str] = if matches!(name, "no bundle inside" | "orphan head") {
+            &["note"]
+        } else {
+            &[]
+        };
         delivery.cluster.script(Role::Developer, reporting(act));
         let outcome = delivery.step(&claim).await;
         assert_eq!(outcome.result, blocked("untrusted_result"), "{name}");
@@ -120,14 +163,21 @@ async fn job_results_are_validated() {
             delivery.heads(run, Role::Developer).await.is_empty(),
             "{name}"
         );
-        assert!(delivery.agent_findings(run).await.is_empty(), "{name}");
-        let kinds: Vec<String> = delivery
-            .findings(run)
+        let agent: Vec<String> = delivery
+            .agent_findings(run)
             .await
             .into_iter()
             .map(|found| found.kind)
             .collect();
-        assert_eq!(kinds, ["untrusted_result"], "{name}");
+        assert_eq!(agent, reported, "{name}");
+        assert_eq!(
+            delivery.branch_tip(run, Role::Developer).await,
+            delivery.world.main,
+            "{name}"
+        );
+        let mut all = vec!["step_rejected", "untrusted_result"];
+        all.extend_from_slice(reported);
+        assert_eq!(kinds(&delivery, run).await, sorted(&all), "{name}");
         delivery.assert_nothing_to_claim(run).await;
     }
 
@@ -138,9 +188,22 @@ async fn job_results_are_validated() {
         Role::Developer,
         Act::work(|work| {
             work.edits = vec![(QA_PATH.to_owned(), "#[test]\nfn weaker() {}\n".to_owned())];
+            work.result["findings"] = json!([finding("note", "warning", "A note.", json!({}))]);
         }),
     );
-    assert_blocked(&delivery, run, &claim, Role::Developer, "scope_violation").await;
+    assert_blocked(
+        &delivery,
+        run,
+        &claim,
+        Role::Developer,
+        "scope_violation",
+        &["note"],
+    )
+    .await;
+    assert_eq!(
+        delivery.branch_tip(run, Role::Developer).await,
+        delivery.world.main
+    );
 
     // The agent says it failed. Its findings are kept, its work is not.
     let run = delivery.start_run().await;
@@ -159,9 +222,9 @@ async fn job_results_are_validated() {
         &claim,
         Role::Developer,
         "agent_reported_failure",
+        &["cannot_do"],
     )
     .await;
-    assert_eq!(delivery.agent_findings(run).await.len(), 1);
 
     // A role that changes nothing is tried again, and blocks at the last attempt.
     let run = delivery.start_run().await;
@@ -192,11 +255,18 @@ async fn job_results_are_validated() {
     let outcome = delivery.step(&current).await;
     assert_eq!(outcome.result, blocked("missing_contribution"));
     assert_eq!(delivery.jobs(run, Role::Developer), 3);
-    let findings = delivery.findings(run).await;
-    assert_eq!(findings.len(), 1, "{findings:?}");
-    assert_eq!(findings[0].kind, "missing_contribution");
     assert_eq!(
-        findings[0].detail,
+        kinds(&delivery, run).await,
+        ["missing_contribution", "step_rejected"]
+    );
+    assert!(delivery.heads(run, Role::Developer).await.is_empty());
+    let findings = delivery.findings(run).await;
+    let blocker = findings
+        .iter()
+        .find(|found| found.kind == "missing_contribution")
+        .expect("the blocker");
+    assert_eq!(
+        blocker.detail,
         json!({"role": "developer", "responsible": "developer"})
     );
     delivery.assert_nothing_to_claim(run).await;
@@ -267,6 +337,13 @@ async fn documents_are_validated(delivery: &Delivery) {
                 .await
                 .expect("count documents");
         assert_eq!(documents, 0, "case {index}");
+        // Data that reaches the submission is recorded there as rejected.
+        let expected: &[&str] = match index {
+            2 => &["context_pack_rejected", "step_failed"],
+            5 => &["brief_rejected", "step_failed"],
+            _ => &["step_failed"],
+        };
+        assert_eq!(kinds(delivery, run).await, expected, "case {index}");
         delivery.assert_nothing_to_claim(run).await;
     }
 
@@ -282,6 +359,10 @@ async fn documents_are_validated(delivery: &Delivery) {
     let outcome = delivery.step(&claim).await;
     assert_eq!(outcome.result, blocked("untrusted_result"));
     assert_eq!(delivery.jobs(run, Role::Explorer), 1);
+    assert_eq!(
+        kinds(delivery, run).await,
+        ["step_rejected", "untrusted_result"]
+    );
     delivery.assert_nothing_to_claim(run).await;
 }
 
@@ -434,10 +515,10 @@ async fn assert_no_job(delivery: &Delivery, run: Run, claim: &Claim, kind: &str)
     let outcome = delivery.step(claim).await;
     assert_eq!(outcome.result, blocked(kind));
     assert_eq!(delivery.all_jobs(run), 0, "{kind}");
-    let findings = delivery.findings(run).await;
-    assert!(
-        findings.iter().any(|found| found.kind == kind),
-        "{kind}: {findings:?}"
+    assert_eq!(
+        kinds(delivery, run).await,
+        sorted(&[kind, "step_rejected"]),
+        "{kind}"
     );
     delivery.assert_nothing_to_claim(run).await;
 }
@@ -455,6 +536,7 @@ async fn job_failures_map() {
     let outcome = delivery.step(&claim).await;
     assert_eq!(class_of(&outcome.result), Some(FailureClass::Permanent));
     assert_eq!(delivery.all_jobs(run), 0);
+    assert_eq!(kinds(&delivery, run).await, ["step_failed"]);
     delivery.grant(&ROLES).await;
 
     for fault in [
@@ -493,15 +575,16 @@ async fn job_failures_map() {
 
     // No namespace quota: the step waits and keeps its attempts.
     let (run, claim) = context(&delivery).await;
-    let left = delivery.step_row(&claim).await.attempts_left;
+    assert_eq!(delivery.step_row(&claim).await.attempts_left, 2);
     delivery
         .cluster
         .script(Role::Explorer, Act::ending(End::NoQuota));
     let outcome = delivery.step(&claim).await;
     assert_eq!(class_of(&outcome.result), Some(FailureClass::Transient));
     let row = delivery.step_row(&claim).await;
-    assert_eq!((row.status.as_str(), row.attempts_left), ("ready", left));
+    assert_eq!((row.status.as_str(), row.attempts_left), ("ready", 3));
     assert_eq!(delivery.all_jobs(run), 0);
+    assert!(kinds(&delivery, run).await.is_empty());
     let next = delivery.claim(run).await;
     assert_eq!(delivery.step(&next).await.result, StepResult::Succeeded);
     assert_eq!(delivery.all_jobs(run), 1);
@@ -529,12 +612,13 @@ async fn job_failures_map() {
     }
     assert_eq!(delivery.all_jobs(holder), 1);
     let (run, claim) = context(&delivery).await;
-    let left = delivery.step_row(&claim).await.attempts_left;
+    assert_eq!(delivery.step_row(&claim).await.attempts_left, 2);
     let outcome = delivery.step(&claim).await;
     assert_eq!(class_of(&outcome.result), Some(FailureClass::Transient));
     let row = delivery.step_row(&claim).await;
-    assert_eq!((row.status.as_str(), row.attempts_left), ("ready", left));
+    assert_eq!((row.status.as_str(), row.attempts_left), ("ready", 3));
     assert_eq!(delivery.all_jobs(run), 0);
+    assert!(kinds(&delivery, run).await.is_empty());
     sqlx::query(
         "UPDATE olympus.agent_job SET state = 'finished', outcome = 'deleted', \
          finished_at = $1 WHERE state <> 'finished'",
@@ -579,7 +663,12 @@ async fn job_failures_map() {
             client_records(&delivery, &claim).await.is_empty(),
             "{label}"
         );
-        assert!(delivery.findings(run).await.is_empty(), "{label}");
+        let expected: &[&str] = if class == FailureClass::Permanent {
+            &["step_failed"]
+        } else {
+            &[]
+        };
+        assert_eq!(kinds(&delivery, run).await, expected, "{label}");
         if class == FailureClass::Transient {
             let next = delivery.claim(run).await;
             assert_eq!(next.node_key, "developer", "{label}");
