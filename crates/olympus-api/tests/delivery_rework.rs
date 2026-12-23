@@ -16,6 +16,8 @@ mod cluster;
 mod faults;
 #[path = "delivery_rework/flow.rs"]
 mod flow;
+#[path = "delivery_rework/refusals.rs"]
+mod refusals;
 #[path = "delivery_rework/results.rs"]
 mod results;
 #[path = "delivery_rework/rework.rs"]
