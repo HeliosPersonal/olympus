@@ -35,7 +35,7 @@ pub fn job_ids(claim: &Claim) -> JobIds {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobState {
     Reserved,
-    /// The answer to a create was lost, so the Job may exist.
+    /// A create was sent and may have succeeded.
     Uncertain,
     Submitted,
     Finished,
