@@ -3,6 +3,7 @@
 use std::io::Write;
 
 use olympus_app::delivery::ports::{AdminError, DeliveryAdmin};
+use olympus_domain::delivery::{is_valid_ci_workflow, is_valid_repository};
 use olympus_domain::domain::actor::Actor;
 use serde_json::json;
 
@@ -49,11 +50,14 @@ pub fn parse(name: &str, flags: &[String]) -> Option<DeliveryCommand> {
             Some(DeliveryCommand::PublishAgentWorkflow { slug })
         }
         ("set-repository", Some(slug), Some(repository), ci_workflow) => {
-            Some(DeliveryCommand::SetRepository {
-                slug,
-                repository,
-                ci_workflow: ci_workflow.unwrap_or_else(|| DEFAULT_CI_WORKFLOW.into()),
-            })
+            let ci_workflow = ci_workflow.unwrap_or_else(|| DEFAULT_CI_WORKFLOW.into());
+            (is_valid_repository(&repository) && is_valid_ci_workflow(&ci_workflow)).then_some(
+                DeliveryCommand::SetRepository {
+                    slug,
+                    repository,
+                    ci_workflow,
+                },
+            )
         }
         _ => None,
     }
