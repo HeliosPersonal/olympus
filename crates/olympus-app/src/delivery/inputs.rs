@@ -1,6 +1,7 @@
 //! The input artifacts of a Job.
 
 use olympus_domain::{
+    agent_contract::Responsible,
     delivery::CiConclusion,
     evidence::{CheckResult, ExitKind, VerdictRow},
     workflow::{roles::Role, step_result::ArtifactRef},
@@ -10,6 +11,7 @@ use serde_json::{Value, json};
 use super::{
     DeliverySteps,
     agent::{AgentStep, Documents},
+    ports::StoredFinding,
     result::storable_json,
     step::{Halt, ledger, transient},
     workspace::Workspace,
@@ -62,12 +64,20 @@ impl DeliverySteps {
     /// Why the run came back: what the Oracle found, the checks that failed and a failed CI.
     async fn rework_findings(&self, step: &AgentStep<'_>) -> Result<Value, Halt> {
         let (project, run) = (step.claim.project_id, step.claim.run_id);
-        let findings = self
+        let responsible = match step.role {
+            Role::Qa => Responsible::Qa,
+            _ => Responsible::Developer,
+        };
+        // What is for the other role stays with it.
+        let findings: Vec<StoredFinding> = self
             .ports
             .agents
             .oracle_findings(run)
             .await
-            .map_err(ledger)?;
+            .map_err(ledger)?
+            .into_iter()
+            .filter(|finding| finding.responsible.is_none_or(|to| to == responsible))
+            .collect();
         let current = self
             .ports
             .verification

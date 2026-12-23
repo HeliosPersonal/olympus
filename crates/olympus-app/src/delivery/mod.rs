@@ -18,10 +18,12 @@ mod accept;
 mod agent;
 mod blobs;
 mod envelope;
+mod gate;
 mod inputs;
 pub mod ports;
 mod result;
 mod step;
+mod verify;
 mod workspace;
 
 pub use step::{StepHandler, StepOutcome};
@@ -40,6 +42,7 @@ pub struct DeliveryPorts {
     pub job_ledger: Arc<dyn JobLedger>,
     pub catalog: Arc<dyn ArtifactCatalog>,
     pub store: Arc<dyn ArtifactStore>,
+    pub gates: Arc<dyn ports::GateLedger>,
 }
 
 /// The waits of the steps that look at external work.

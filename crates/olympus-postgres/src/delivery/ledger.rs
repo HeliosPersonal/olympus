@@ -1,6 +1,7 @@
 //! PostgreSQL adapter of [`AgentLedger`].
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use olympus_app::{
     artifacts::ArtifactView,
     delivery::ports::{
@@ -16,7 +17,7 @@ use olympus_domain::{
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use sqlx::{PgPool, Row, postgres::PgRow};
+use sqlx::{PgConnection, PgPool, Row, postgres::PgRow};
 
 use crate::{
     ids::new_id,
@@ -39,6 +40,35 @@ pub(super) fn adapter(
     error: impl std::error::Error + Send + Sync + 'static,
 ) -> DeliveryLedgerError {
     DeliveryLedgerError::Adapter(Box::new(error))
+}
+
+/// The blocking finding of the control plane, once for each attempt and kind.
+pub(super) async fn insert_blocker(
+    conn: &mut PgConnection,
+    claim: &Claim,
+    kind: &str,
+    detail: Value,
+    now: DateTime<Utc>,
+) -> Result<(), DeliveryLedgerError> {
+    // A finding of an agent with the same kind must not stand in for this one.
+    sqlx::query(
+        "INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,\
+         summary,detail,created_at) SELECT $1,$2,$3,$4,$5,$6,'blocking',$6,$7,$8 \
+         WHERE NOT EXISTS (SELECT 1 FROM olympus.finding WHERE attempt_id=$5 AND kind=$6 \
+         AND NOT detail ? 'agent')",
+    )
+    .bind(new_id())
+    .bind(claim.project_id.as_uuid())
+    .bind(claim.run_id.as_uuid())
+    .bind(claim.step_id.as_uuid())
+    .bind(claim.attempt_id.as_uuid())
+    .bind(kind)
+    .bind(detail)
+    .bind(now)
+    .execute(conn)
+    .await
+    .map_err(adapter)?;
+    Ok(())
 }
 
 fn decoded<T: DeserializeOwned>(value: Value) -> Result<T, DeliveryLedgerError> {
@@ -146,24 +176,7 @@ impl AgentLedger for PgDeliveryLedger {
         if !claim_is_live(&mut tx, claim, now).await.map_err(adapter)? {
             return Err(DeliveryLedgerError::LeaseLost);
         }
-        // A finding of an agent with the same kind must not stand in for this one.
-        sqlx::query(
-            "INSERT INTO olympus.finding (id,project_id,run_id,step_id,attempt_id,kind,severity,\
-             summary,detail,created_at) SELECT $1,$2,$3,$4,$5,$6,'blocking',$6,$7,$8 \
-             WHERE NOT EXISTS (SELECT 1 FROM olympus.finding WHERE attempt_id=$5 AND kind=$6 \
-             AND NOT detail ? 'agent')",
-        )
-        .bind(new_id())
-        .bind(claim.project_id.as_uuid())
-        .bind(claim.run_id.as_uuid())
-        .bind(claim.step_id.as_uuid())
-        .bind(claim.attempt_id.as_uuid())
-        .bind(kind)
-        .bind(detail)
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .map_err(adapter)?;
+        insert_blocker(&mut tx, claim, kind, detail, now).await?;
         tx.commit().await.map_err(adapter)
     }
 

@@ -50,6 +50,25 @@ impl Route {
         }
     }
 
+    /// The route of a value of the `route` column.
+    pub fn from_column(value: &str) -> Option<Self> {
+        [
+            Self::Pass,
+            Self::Developer,
+            Self::Qa,
+            Self::CiDeveloper,
+            Self::BlockedRequirement,
+            Self::BlockedAmbiguous,
+            Self::BlockedQaReview,
+            Self::BlockedEnvironment,
+            Self::BlockedScopeChange,
+            Self::BlockedBudget,
+            Self::BlockedCi,
+        ]
+        .into_iter()
+        .find(|route| route.as_str() == value)
+    }
+
     /// The result of the gate step.
     pub fn result(self) -> StepResult {
         let rejected = |reason: &str| StepResult::Rejected {

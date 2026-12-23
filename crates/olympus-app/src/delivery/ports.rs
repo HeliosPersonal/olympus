@@ -9,9 +9,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use olympus_domain::{
     agent_contract::{FindingSeverity, ResolvedModel, Responsible, TurnRecord, Usage},
-    delivery::CiConclusion,
+    delivery::{CiConclusion, GateDecision},
     domain::actor::Actor,
-    ids::{ProjectId, RunId, TaskId},
+    ids::{AttemptId, ProjectId, RunId, StepId, TaskId},
     workflow::graph::WorkflowGraph,
 };
 use serde::Serialize;
@@ -197,4 +197,64 @@ pub trait RunSources: Send + Sync {
         requested_model: &str,
         now: DateTime<Utc>,
     ) -> TranscriptFacts;
+}
+
+/// The recorded review of a correction to the checks of QA.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QaReview {
+    pub id: Uuid,
+    pub run_id: RunId,
+    pub verdict_id: Uuid,
+    pub reviewer_attempt: AttemptId,
+    pub approved: bool,
+    pub rationale: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewDecision {
+    pub verdict_id: Option<Uuid>,
+    pub review_id: Option<Uuid>,
+    pub decision: GateDecision,
+    pub reason: String,
+    pub finding_detail: Value,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ReviewError {
+    #[error("the attempt is not an Oracle review of the run")]
+    NotOracle,
+    #[error("the run has no such verdict")]
+    UnknownVerdict,
+    #[error("the rationale needs 10 to 1000 characters")]
+    RationaleLength,
+    #[error("delivery ledger: {0}")]
+    Ledger(AdapterError),
+}
+
+/// What the gates read and write of a run.
+#[async_trait]
+pub trait GateLedger: Send + Sync {
+    /// Whether an agent of the run asked for a change of scope.
+    async fn scope_change_requested(&self, run: RunId) -> Result<bool, DeliveryLedgerError>;
+
+    async fn review(&self, verdict: Uuid) -> Result<Option<QaReview>, DeliveryLedgerError>;
+
+    /// The first review of a verdict stands.
+    async fn record_qa_review(
+        &self,
+        actor: &Actor,
+        run: RunId,
+        reviewer_attempt: AttemptId,
+        review: NewQaReview,
+    ) -> Result<QaReview, ReviewError>;
+
+    async fn decision(&self, step: StepId) -> Result<Option<GateDecision>, DeliveryLedgerError>;
+
+    /// Stores the decision of the claimed gate and its finding, unless the step has one, and
+    /// returns the stored decision.
+    async fn record_decision(
+        &self,
+        claim: &Claim,
+        new: NewDecision,
+    ) -> Result<GateDecision, DeliveryLedgerError>;
 }
