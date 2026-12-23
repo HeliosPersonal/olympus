@@ -63,6 +63,7 @@ pub use world::{REPO, World, actor, git};
 
 pub const COMMANDS: [&str; 2] = ["cargo test", "cargo clippy"];
 pub const RUNNER: &str = "fixture-runner";
+pub const EXISTING_CHECK: &str = "tests/acceptance/existing.rs";
 pub const DEVELOPER_FILE: (&str, &str) = ("src/feature.rs", "pub fn feature() {}\n");
 pub const QA_FILE: (&str, &str) = ("tests/acceptance/feature.rs", "#[test]\nfn feature() {}\n");
 
@@ -241,13 +242,18 @@ impl CompositionRepository for FakeComposition {
     async fn merge_tree(
         &self,
         slug: &str,
+        base_sha: &str,
         developer_sha: &str,
         qa_sha: &str,
     ) -> Result<Merge, WorktreeGitError> {
         let conflicts = self.conflicts.lock().expect("conflicts").clone();
         match conflicts {
             Some(paths) => Ok(Merge::Conflicts(paths)),
-            None => self.real.merge_tree(slug, developer_sha, qa_sha).await,
+            None => {
+                self.real
+                    .merge_tree(slug, base_sha, developer_sha, qa_sha)
+                    .await
+            }
         }
     }
 
@@ -540,6 +546,66 @@ impl Paired {
             .await;
         let qa = self.world.work(OperationRole::Qa, &[QA_FILE]).await;
         (developer, qa)
+    }
+
+    /// Records work of `first`, then work of the other role whose history holds it and whose
+    /// net difference to the base is its own files only. Returns `(developer, qa)`.
+    pub async fn work_on_top_of(&self, first: Role) -> (String, String) {
+        use olympus_domain::tools::OperationRole;
+        let developer_files: [(&str, &str); 2] = [
+            ("src/lib.rs", "pub fn answer() -> u32 {\n    43\n}\n"),
+            DEVELOPER_FILE,
+        ];
+        let qa_files: [(&str, &str); 2] =
+            [(EXISTING_CHECK, "#[test]\nfn stricter() {}\n"), QA_FILE];
+        let (roles, earlier, later) = match first {
+            Role::Developer => (
+                (OperationRole::Developer, OperationRole::Qa),
+                developer_files,
+                qa_files,
+            ),
+            _ => (
+                (OperationRole::Qa, OperationRole::Developer),
+                qa_files,
+                developer_files,
+            ),
+        };
+        let head = self.world.work(roles.0, &earlier).await;
+        let dir = &self.world.tree(roles.1).path;
+        git(dir, &["merge", "--quiet", "--ff-only", &head]);
+        // The first file of each role exists at the base, the second is new.
+        git(
+            dir,
+            &["checkout", "--quiet", &self.world.main, "--", earlier[0].0],
+        );
+        git(dir, &["rm", "--quiet", earlier[1].0]);
+        let top = self.world.work(roles.1, &later).await;
+        let changed = git(dir, &["diff", "--name-only", &self.world.main, &top]);
+        let mut own: Vec<&str> = later.iter().map(|(path, _)| *path).collect();
+        own.sort_unstable();
+        assert_eq!(changed.lines().collect::<Vec<_>>(), own);
+        match first {
+            Role::Developer => (head, top),
+            _ => (top, head),
+        }
+    }
+
+    /// Every file of both roles is in the composed commit as its owner wrote it.
+    pub fn assert_both_contributions(&self, verdict: &VerdictRow) {
+        let blob =
+            |commit: &str, path: &str| self.mirror_git(&["rev-parse", &format!("{commit}:{path}")]);
+        for (head, paths) in [
+            (&verdict.developer_sha, ["src/lib.rs", DEVELOPER_FILE.0]),
+            (&verdict.qa_sha, [EXISTING_CHECK, QA_FILE.0]),
+        ] {
+            for path in paths {
+                assert_eq!(
+                    blob(&verdict.composed_commit_sha, path),
+                    blob(head, path),
+                    "{path}"
+                );
+            }
+        }
     }
 
     /// Stores a head without the checks of its role.

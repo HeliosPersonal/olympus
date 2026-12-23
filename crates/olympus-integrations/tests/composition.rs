@@ -98,6 +98,22 @@ impl Repo {
         git(&dir, &["rev-parse", "HEAD"])
     }
 
+    /// A commit on a new branch from `parent`, which writes a file or, without content,
+    /// removes it.
+    fn commit_from(&self, branch: &str, parent: &str, changes: &[(&str, Option<&str>)]) -> String {
+        let dir = self.work_tree();
+        git(&dir, &["checkout", "--quiet", "-b", branch, parent]);
+        for (path, content) in changes {
+            match content {
+                Some(content) => write(&dir, path, content),
+                None => std::fs::remove_file(dir.join(path)).expect("remove a file"),
+            }
+        }
+        git(&dir, &["add", "--all", "--force"]);
+        git(&dir, &["commit", "--quiet", "--message", branch]);
+        git(&dir, &["rev-parse", "HEAD"])
+    }
+
     async fn mirror(&self) -> PathBuf {
         GitMirror::new(&self.settings)
             .fetch(SLUG, &self.work_tree().to_string_lossy())
@@ -140,7 +156,7 @@ async fn commit_is_deterministic() {
     let composition = repo.composition();
 
     let merged = composition
-        .merge_tree(SLUG, &developer, &qa)
+        .merge_tree(SLUG, &repo.base, &developer, &qa)
         .await
         .expect("merge");
     let Merge::Clean { tree_sha } = merged else {
@@ -227,7 +243,7 @@ async fn conflicting_heads_are_reported() {
     repo.mirror().await;
     assert_eq!(
         repo.composition()
-            .merge_tree(SLUG, &developer, &qa)
+            .merge_tree(SLUG, &repo.base, &developer, &qa)
             .await
             .expect("merge"),
         Merge::Conflicts(vec!["src/lib.rs".to_owned()])
@@ -258,7 +274,7 @@ async fn repository_attributes_and_hooks_are_ignored() {
 
     assert_eq!(
         composition
-            .merge_tree(SLUG, &developer, &qa)
+            .merge_tree(SLUG, &repo.base, &developer, &qa)
             .await
             .expect("merge"),
         Merge::Conflicts(vec!["src/lib.rs".to_owned()])
@@ -292,4 +308,176 @@ async fn pin_outside_verify_is_refused() {
         assert_eq!(git(&mirror, &["for-each-ref"]), before, "{reference}");
     }
     assert_eq!(verify_refs(&mirror), "");
+}
+
+const LIB: &str = "pub fn answer() -> u32 {\n    42\n}\n";
+const EXISTING: &str = "// existing\n";
+
+fn role_repo() -> Repo {
+    Repo::new(&[
+        ("src/lib.rs", LIB),
+        ("tests/acceptance/existing.rs", EXISTING),
+    ])
+}
+
+/// The files of the composition of `developer` and `qa` against the pinned base, with their
+/// content.
+async fn composed_files(
+    repo: &Repo,
+    mirror: &Path,
+    developer: &str,
+    qa: &str,
+) -> Vec<(String, String)> {
+    let merged = repo
+        .composition()
+        .merge_tree(SLUG, &repo.base, developer, qa)
+        .await
+        .expect("merge");
+    let Merge::Clean { tree_sha } = merged else {
+        panic!("a clean merge: {merged:?}");
+    };
+    git(mirror, &["ls-tree", "-r", "--name-only", &tree_sha])
+        .lines()
+        .map(|path| {
+            let content = git(mirror, &["show", &format!("{tree_sha}:{path}")]);
+            (path.to_owned(), content)
+        })
+        .collect()
+}
+
+fn files(expected: &[(&str, &str)]) -> Vec<(String, String)> {
+    expected
+        .iter()
+        .map(|(path, content)| ((*path).to_owned(), content.trim_end().to_owned()))
+        .collect()
+}
+
+#[tokio::test]
+async fn qa_history_with_the_developer_commit_keeps_both_contributions() {
+    let repo = role_repo();
+    let developer = repo.commit(
+        "developer",
+        &[
+            ("src/lib.rs", "// developer\n"),
+            ("src/feature.rs", "// feature\n"),
+        ],
+    );
+    // QA builds on the developer's commit and restores everything that is not a check.
+    let qa = repo.commit_from(
+        "qa",
+        &developer,
+        &[
+            ("src/lib.rs", Some(LIB)),
+            ("src/feature.rs", None),
+            ("tests/acceptance/feature.rs", Some("// check\n")),
+        ],
+    );
+    let mirror = repo.mirror().await;
+    assert_eq!(
+        git(&mirror, &["diff", "--name-only", &repo.base, &qa]),
+        "tests/acceptance/feature.rs"
+    );
+
+    assert_eq!(
+        composed_files(&repo, &mirror, &developer, &qa).await,
+        files(&[
+            ("src/feature.rs", "// feature\n"),
+            ("src/lib.rs", "// developer\n"),
+            ("tests/acceptance/existing.rs", EXISTING),
+            ("tests/acceptance/feature.rs", "// check\n"),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn developer_history_with_the_qa_commit_keeps_both_contributions() {
+    let repo = role_repo();
+    let qa = repo.commit(
+        "qa",
+        &[
+            ("tests/acceptance/existing.rs", "// stricter\n"),
+            ("tests/acceptance/feature.rs", "// check\n"),
+        ],
+    );
+    let developer = repo.commit_from(
+        "developer",
+        &qa,
+        &[
+            ("tests/acceptance/existing.rs", Some(EXISTING)),
+            ("tests/acceptance/feature.rs", None),
+            ("src/feature.rs", Some("// feature\n")),
+        ],
+    );
+    let mirror = repo.mirror().await;
+    assert_eq!(
+        git(&mirror, &["diff", "--name-only", &repo.base, &developer]),
+        "src/feature.rs"
+    );
+
+    assert_eq!(
+        composed_files(&repo, &mirror, &developer, &qa).await,
+        files(&[
+            ("src/feature.rs", "// feature\n"),
+            ("src/lib.rs", LIB),
+            ("tests/acceptance/existing.rs", "// stricter\n"),
+            ("tests/acceptance/feature.rs", "// check\n"),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_conflict_inside_shared_history_is_reported() {
+    let repo = role_repo();
+    let first = repo.commit("first", &[("src/lib.rs", "// first\n")]);
+    let second = repo.commit_from("second", &first, &[("src/lib.rs", Some("// second\n"))]);
+    repo.mirror().await;
+    for (developer, qa) in [(&first, &second), (&second, &first)] {
+        assert_eq!(
+            repo.composition()
+                .merge_tree(SLUG, &repo.base, developer, qa)
+                .await
+                .expect("merge"),
+            Merge::Conflicts(vec!["src/lib.rs".to_owned()])
+        );
+    }
+}
+
+/// Two conflicting heads over a base whose `.gitattributes` would merge them silently.
+async fn attributed() -> (Repo, PathBuf, String, String) {
+    let repo = Repo::new(&[("src/lib.rs", LIB), (".gitattributes", "* merge=union\n")]);
+    let developer = repo.commit("developer", &[("src/lib.rs", "// developer\n")]);
+    let qa = repo.commit("qa", &[("src/lib.rs", "// qa\n")]);
+    let mirror = repo.mirror().await;
+    (repo, mirror, developer, qa)
+}
+
+async fn assert_conflict(repo: &Repo, developer: &str, qa: &str) {
+    assert_eq!(
+        repo.composition()
+            .merge_tree(SLUG, &repo.base, developer, qa)
+            .await
+            .expect("merge"),
+        Merge::Conflicts(vec!["src/lib.rs".to_owned()])
+    );
+}
+
+#[tokio::test]
+async fn attributes_of_the_mirror_head_never_apply() {
+    let (repo, mirror, developer, qa) = attributed().await;
+    git(&mirror, &["update-ref", "--no-deref", "HEAD", &repo.base]);
+    assert_eq!(git(&mirror, &["rev-parse", "HEAD"]), repo.base);
+    assert_conflict(&repo, &developer, &qa).await;
+}
+
+#[tokio::test]
+async fn attributes_of_a_configured_tree_never_apply() {
+    let (repo, mirror, developer, qa) = attributed().await;
+    git(&mirror, &["config", "attr.tree", &repo.base]);
+    // The setup works: plain `git` applies the attribute and reports no conflict.
+    let merge_base = format!("--merge-base={}", repo.base);
+    git(
+        &mirror,
+        &["merge-tree", "--write-tree", &merge_base, &developer, &qa],
+    );
+    assert_conflict(&repo, &developer, &qa).await;
 }
