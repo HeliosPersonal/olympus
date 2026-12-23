@@ -171,6 +171,7 @@ async fn two_recoveries_one_effect() {
     let (a, b) = (a.expect("recover"), b.expect("recover"));
     assert_eq!(a.examined + b.examined, 1, "{a:?} {b:?}");
     assert_eq!(a.sent + b.sent, 1, "{a:?} {b:?}");
+    assert_eq!(a.errors + b.errors, 0, "{a:?} {b:?}");
     assert_eq!(case.effects(&world, since), (1, 1));
     let rows = operations(&world).await;
     assert_eq!(rows.len(), 1, "{rows:?}");

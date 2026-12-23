@@ -2,8 +2,8 @@
 
 use chrono::TimeDelta;
 use olympus_app::tools::{
-    CallEnd, DispatchGate, OperationLedger, PrepareError, PullRequestReconciler, RECONCILE_EVERY,
-    ToolError, ToolLedger, WriteResult,
+    CallEnd, DispatchGate, OperationLedger, PullRequestReconciler, RECONCILE_EVERY, RecoverReport,
+    ToolLedger, WriteResult,
 };
 use olympus_domain::tools::{BlockReason, OperationRole, Permissions, write_target};
 use olympus_postgres::tools::PgPullRequests;
@@ -701,17 +701,10 @@ async fn lost_push_reflags_pull_request() {
 }
 
 /// `recover` while `changes` of the worktree repository always fails.
-async fn recover_failing(world: &World) -> Result<olympus_app::tools::RecoverReport, ToolError> {
+async fn recover_failing(world: &World) -> RecoverReport {
     let hooks = Hooks::new();
     hooks.fail_changes.store(true, Ordering::SeqCst);
-    hooked(world, &hooks).recover(10).await
-}
-
-fn assert_prepare_error(outcome: Result<olympus_app::tools::RecoverReport, ToolError>) {
-    assert!(
-        matches!(outcome, Err(ToolError::Prepare(PrepareError::Git(_)))),
-        "{outcome:?}"
-    );
+    hooked(world, &hooks).recover(10).await.expect("recover")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -738,11 +731,18 @@ async fn permanent_prepare_error_ends_the_call() {
         let attempted = writes(&world, Endpoint::Push, since);
 
         world.advance(301);
-        assert_prepare_error(recover_failing(&world).await);
+        assert_eq!(
+            recover_failing(&world).await,
+            RecoverReport {
+                errors: 1,
+                ..report(1, 0, 0, 0, 0, 0)
+            },
+            "{sent:?}"
+        );
         assert_eq!(world.call(id).await.state, "performing", "{sent:?}");
 
         world.advance(3300);
-        let ended = recover_failing(&world).await.expect("the call is ended");
+        let ended = recover_failing(&world).await;
         assert_eq!(ended.examined, 1, "{sent:?}");
         if sent == Sent::Unknown {
             assert_eq!(ended, report(1, 0, 0, 1, 0, 0));

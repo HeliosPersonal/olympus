@@ -9,6 +9,8 @@ mod blocked;
 mod crash;
 #[path = "tool_reconciliation/lost.rs"]
 mod lost;
+#[path = "tool_reconciliation/review.rs"]
+mod review;
 #[path = "tool_reconciliation/support.rs"]
 mod support;
 #[path = "tool_reconciliation/worker.rs"]

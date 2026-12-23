@@ -70,6 +70,7 @@ pub fn report(
         blocked,
         open,
         failed,
+        errors: 0,
     }
 }
 
@@ -343,6 +344,7 @@ pub async fn pushed_case(world: &World) -> (Case, String) {
 /// Where a wrapper stops or pauses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Point {
+    JoinEntry,
     ReserveEntry,
     ReserveReturn,
     DispatchReturn,
@@ -524,6 +526,7 @@ impl ToolLedger for Ledger {
 #[async_trait]
 impl OperationLedger for Ledger {
     async fn join(&self, actor: &Actor, call: &ToolCall) -> Result<Reservation, ToolLedgerError> {
+        self.hooks.hit(Point::JoinEntry).await;
         self.inner.join(actor, call).await
     }
 
