@@ -1083,7 +1083,7 @@ function App() {
                             <B
                               key={a}
                               primary={!i}
-                              isDisabled={busy}
+                              isPending={busy}
                               onClick={() =>
                                 edit(task, (t) => act(t, selected.id, a))
                               }
@@ -1097,6 +1097,7 @@ function App() {
                           <form
                             onSubmit={(e) => {
                               e.preventDefault();
+                              if (busy) return;
                               const text = new FormData(e.target).get("reply");
                               edit(task, (t) => answer(t, selected.id, text));
                             }}
@@ -1106,7 +1107,7 @@ function App() {
                               {tx("Уточнення критеріїв")}{" "}
                               <input name="reply" required />
                             </label>
-                            <button className="btn" disabled={busy}>
+                            <button className="btn" aria-disabled={busy}>
                               {tx("Передати агенту")}
                             </button>
                           </form>
