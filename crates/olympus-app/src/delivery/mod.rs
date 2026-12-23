@@ -10,6 +10,7 @@ use crate::{
     artifacts::{ArtifactCatalog, store::ArtifactStore},
     profiles::RoleProfiles,
     tools::{GithubApi, ToolExecutor, ToolLedger},
+    usage::UsageLedger,
     verification::VerificationService,
     workflow::{attempt_pin::AttemptInputs, ledger::BriefLedger},
     worktrees::roles::RoleWorktrees,
@@ -26,6 +27,7 @@ pub mod ports;
 mod publish;
 mod result;
 mod step;
+mod usage;
 mod verify;
 mod workspace;
 
@@ -41,6 +43,7 @@ pub struct DeliveryPorts {
     pub briefs: Arc<dyn BriefLedger>,
     pub profiles: Arc<dyn RoleProfiles>,
     pub records: Arc<dyn AttemptRecords>,
+    pub usage: Arc<dyn UsageLedger>,
     pub jobs: Arc<JobRunner>,
     pub job_ledger: Arc<dyn JobLedger>,
     pub catalog: Arc<dyn ArtifactCatalog>,

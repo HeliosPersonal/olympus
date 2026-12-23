@@ -24,12 +24,12 @@ use crate::artifacts::ArtifactView;
 
 const RESULT_NAME: &str = "agent-result.json";
 const RESULT_MEDIA_TYPE: &str = "application/vnd.olympus.agent-result+json";
-const TRANSCRIPT_MEDIA_TYPE: &str = "application/x-olympus-transcript";
+pub(super) const TRANSCRIPT_MEDIA_TYPE: &str = "application/x-olympus-transcript";
 const BUNDLE_NAME: &str = "result.bundle";
 const BUNDLE_MEDIA_TYPE: &str = "application/x-git-bundle";
 
 const MAX_RESULT_BYTES: usize = 1 << 20;
-const MAX_TRANSCRIPT_BYTES: usize = 64 << 20;
+pub(super) const MAX_TRANSCRIPT_BYTES: usize = 64 << 20;
 const MAX_TRANSCRIPT_LINES: usize = 200_000;
 /// The largest bundle limit that the worktree settings accept.
 const MAX_BUNDLE_BYTES: usize = 1 << 30;
@@ -81,7 +81,7 @@ fn outputs<'a>(views: &'a [ArtifactView], transcript: &str, role: Role) -> Optio
 }
 
 /// The lines of a transcript, unless there are too many. They are counted before any is copied.
-fn transcript_lines(bytes: &[u8]) -> Option<Vec<String>> {
+pub(super) fn transcript_lines(bytes: &[u8]) -> Option<Vec<String>> {
     let lines = || bytes.split_inclusive(|byte| *byte == b'\n');
     if lines().nth(MAX_TRANSCRIPT_LINES).is_some() {
         return None;
@@ -92,7 +92,7 @@ fn transcript_lines(bytes: &[u8]) -> Option<Vec<String>> {
     Some(lines)
 }
 
-fn storable_text(redactor: &Redactor, text: &str) -> String {
+pub(super) fn storable_text(redactor: &Redactor, text: &str) -> String {
     clean_text(&redactor.redact(Surface::Transcript, text), usize::MAX)
 }
 

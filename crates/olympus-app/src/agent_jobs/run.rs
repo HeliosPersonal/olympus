@@ -184,11 +184,15 @@ impl JobRunner {
                 expires,
             ),
         };
-        if row.state == JobState::Reserved {
-            // Before the first create, so that a row still `reserved` was never sent.
-            self.ledger
+        // Before the first create, so that a row still `reserved` was never sent.
+        if row.state == JobState::Reserved
+            && !self
+                .ledger
                 .set_state(row.attempt_id, JobState::Uncertain)
-                .await?;
+                .await?
+        {
+            // Another party closed the row, so no Job may be created for it.
+            return Ok(Submission::LeaseLost);
         }
         for attempt in 0..self.pace.submit_tries {
             if attempt > 0 {

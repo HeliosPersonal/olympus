@@ -1,11 +1,16 @@
-//! Rules of provider accounts, prices, the subscription share and exhaustion reasons.
+//! Rules of provider accounts, prices, usage, the subscription share, exhaustion reasons and
+//! quota-parked time.
 
 use std::collections::BTreeMap;
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{agent_contract::AdapterFailure, agent_jobs::AttemptOutcome};
+use crate::{
+    agent_contract::{AdapterFailure, Usage},
+    agent_jobs::AttemptOutcome,
+};
 
 /// The longest time a Job is charged for: the largest wall time, deadline margin and patience.
 pub const MAX_CHARGED_MS: u64 = 8_100_000;
@@ -13,6 +18,10 @@ pub const MAX_CHARGED_MS: u64 = 8_100_000;
 pub const DEFAULT_QUOTA_WAIT_SECONDS: i64 = 900;
 /// How many parks of a step do not count against its attempt ceiling.
 pub const MAX_PARK_RAISES: i64 = 20;
+/// The largest token count that is stored.
+pub const MAX_TOKEN_COUNT: u64 = 1_000_000_000_000;
+/// The longest time parked on quota that does not count against the wall budget of a run.
+pub const MAX_QUOTA_CREDIT_MS: u64 = 604_800_000;
 
 const THIRTY_DAYS_MS: u128 = 2_592_000_000;
 const MAX_MODELS: usize = 50;
@@ -92,4 +101,93 @@ pub fn exhaustion_of(outcome: &AttemptOutcome) -> Option<&'static str> {
         }
         _ => None,
     }
+}
+
+/// The usage with each count cut to [`MAX_TOKEN_COUNT`], and whether one was cut. The counts
+/// come from an untrusted transcript.
+pub fn bound_usage(usage: &Usage) -> (Usage, bool) {
+    let Usage::Reported {
+        input_tokens,
+        output_tokens,
+        cache_read_tokens,
+        cache_write_tokens,
+    } = *usage
+    else {
+        return (Usage::Unknown, false);
+    };
+    let bound = |count: u64| count.min(MAX_TOKEN_COUNT);
+    let bounded = Usage::Reported {
+        input_tokens: bound(input_tokens),
+        output_tokens: bound(output_tokens),
+        cache_read_tokens: cache_read_tokens.map(bound),
+        cache_write_tokens: cache_write_tokens.map(bound),
+    };
+    let cut = bounded != *usage;
+    (bounded, cut)
+}
+
+/// The API price of the reported counts, each rounded up, at most `i64::MAX`. `None` for
+/// unknown usage. A missing cache count adds nothing.
+pub fn estimate_usd_micros(usage: &Usage, rates: &Rates) -> Option<u64> {
+    let Usage::Reported {
+        input_tokens,
+        output_tokens,
+        cache_read_tokens,
+        cache_write_tokens,
+    } = *usage
+    else {
+        return None;
+    };
+    let price = |count: u64, rate: u64| (u128::from(count) * u128::from(rate)).div_ceil(1_000_000);
+    let sum = [
+        price(input_tokens, rates.input),
+        price(output_tokens, rates.output),
+        price(cache_read_tokens.unwrap_or_default(), rates.cache_read),
+        price(cache_write_tokens.unwrap_or_default(), rates.cache_write),
+    ]
+    .into_iter()
+    .fold(0, u128::saturating_add);
+    let largest = i64::MAX.unsigned_abs();
+    Some(u64::try_from(sum).map_or(largest, |sum| sum.min(largest)))
+}
+
+/// Whether the Job succeeded and reported every count.
+pub fn is_complete(succeeded: bool, usage: &Usage) -> bool {
+    succeeded
+        && matches!(
+            usage,
+            Usage::Reported {
+                cache_read_tokens: Some(_),
+                cache_write_tokens: Some(_),
+                ..
+            }
+        )
+}
+
+/// The length of the union of the spans. A span that ends before it starts counts nothing.
+pub fn quota_parked_ms(spans: &[(DateTime<Utc>, DateTime<Utc>)]) -> u64 {
+    let mut spans = spans.to_vec();
+    spans.sort_unstable();
+    let mut counted_to = None;
+    let mut total = 0_u64;
+    for (from, to) in spans {
+        let from = counted_to.map_or(from, |counted: DateTime<Utc>| counted.max(from));
+        if to > from {
+            total = total.saturating_add((to - from).num_milliseconds().unsigned_abs());
+            counted_to = Some(to);
+        }
+    }
+    total
+}
+
+/// Whether the run is out of wall time. Time parked on quota is not wall time, up to
+/// [`MAX_QUOTA_CREDIT_MS`].
+pub fn wall_exhausted(
+    created_at: DateTime<Utc>,
+    now: DateTime<Utc>,
+    quota_parked_ms: u64,
+    max_wall_clock_ms: u64,
+) -> bool {
+    let elapsed = u64::try_from((now - created_at).num_milliseconds()).unwrap_or_default();
+    elapsed.saturating_sub(quota_parked_ms.min(MAX_QUOTA_CREDIT_MS)) >= max_wall_clock_ms
 }

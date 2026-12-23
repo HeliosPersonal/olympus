@@ -1,7 +1,9 @@
-//! Ports of provider accounts and prices.
+//! Ports of provider accounts, prices and the usage of Jobs.
 
 use async_trait::async_trait;
 use olympus_domain::{
+    agent_contract::Usage,
+    agent_jobs::JobIds,
     domain::actor::Actor,
     ids::{ProjectId, RunId},
     usage::PriceList,
@@ -92,4 +94,41 @@ pub trait ProviderAdmin: Send + Sync {
         slug: &str,
         name: &str,
     ) -> Result<DisabledAccount, ProviderAdminError>;
+}
+
+/// What one attempt used, as its transcript reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttemptUsage {
+    pub model: String,
+    pub usage: Usage,
+    pub turn_count: u32,
+    /// The Job succeeded and reported every count.
+    pub complete: bool,
+}
+
+/// Whether the token budget of a run allows another Job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenGate {
+    Within,
+    Exhausted { reported_tokens: u64 },
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("usage ledger: {0}")]
+pub struct UsageError(pub AdapterError);
+
+/// The usage of the attempts and the token budget of their runs.
+#[async_trait]
+pub trait UsageLedger: Send + Sync {
+    /// Stores the usage of the attempt once and returns whether this call stored it.
+    async fn record(&self, ids: &JobIds, usage: &AttemptUsage) -> Result<bool, UsageError>;
+
+    /// Compares the reported input and output of the run with `max_run_tokens`. A pass with
+    /// Jobs whose usage is unknown records that once for the run.
+    async fn check_run_tokens(
+        &self,
+        actor: &Actor,
+        ids: &JobIds,
+        max_run_tokens: u64,
+    ) -> Result<TokenGate, UsageError>;
 }

@@ -113,8 +113,9 @@ pub trait JobLedger: Send + Sync {
         namespace: &str,
     ) -> Result<Reservation, JobLedgerError>;
 
-    /// Records `Uncertain` or `Submitted` on an unfinished row.
-    async fn set_state(&self, attempt: AttemptId, state: JobState) -> Result<(), JobLedgerError>;
+    /// Records `Uncertain` or `Submitted` on an unfinished row. `false` when no open row was
+    /// changed.
+    async fn set_state(&self, attempt: AttemptId, state: JobState) -> Result<bool, JobLedgerError>;
 
     /// Whether the claim is still current, its lease live and its Job unfinished.
     async fn holds(&self, claim: &ClaimRef) -> Result<bool, JobLedgerError>;
