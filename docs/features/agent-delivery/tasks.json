@@ -559,6 +559,7 @@
         "crates/olympus-app/src/agent_jobs/run.rs",
         "crates/olympus-app/src/delivery/",
         "crates/olympus-postgres/src/usage/",
+        "crates/olympus-postgres/src/delivery/",
         "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-postgres/src/agent_jobs/mod.rs",
         "crates/olympus-postgres/src/agent_jobs/reserve.rs",
