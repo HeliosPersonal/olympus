@@ -63,6 +63,7 @@ export type TaskReadView = {
   created_at: string;
   updated_at: string;
   cost_usd_micros?: number | null;
+  cost_usage?: Breakdown;
 };
 
 export type RunView = {
@@ -182,7 +183,19 @@ export type GraphNodeState = {
   join: { required: number; succeeded: number } | null;
 };
 
-export type PullRequestCost = { number: number; url: string; usd_micros: number };
+/** What is known of some attempts. A sum is `null` when nothing is known; the counts say what is missing. */
+export type Breakdown = {
+  input_tokens: number | null;
+  output_tokens: number | null;
+  api_equivalent_usd_micros: number | null;
+  allocated_share_usd_micros: number | null;
+  incomplete_attempts: number;
+  unpriced_attempts: number;
+  unshared_attempts: number;
+  pricing_revisions: number[];
+};
+
+export type PullRequestCost = { number: number; url: string; usd_micros: number | null; usage?: Breakdown };
 
 export type RunGraph = {
   run: {
@@ -196,5 +209,11 @@ export type RunGraph = {
   };
   graph: GraphDef;
   nodes: GraphNodeState[];
-  cost: { task_usd_micros: number | null; run_usd_micros: number | null; pull_requests: PullRequestCost[] };
+  cost: {
+    task_usd_micros: number | null;
+    run_usd_micros: number | null;
+    pull_requests: PullRequestCost[];
+    task_usage?: Breakdown;
+    run_usage?: Breakdown;
+  };
 };

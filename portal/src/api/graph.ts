@@ -1,5 +1,5 @@
 // The run graph as data: layers, keyboard moves and the texts of a node. Pure, so Node loads it.
-import type { GraphDef, GraphNodeDef, GraphNodeState, NodeStateName } from "./types.ts";
+import type { Breakdown, GraphDef, GraphNodeDef, GraphNodeState, NodeStateName } from "./types.ts";
 
 export type Translate = (en: string, uk: string) => string;
 
@@ -94,4 +94,49 @@ export function announcement(
 export function formatCost(usdMicros: number | null, t: Translate = english): string {
   if (usdMicros === null) return t("Usage not recorded yet", "Витрати ще не записані");
   return `$${(usdMicros / 1e6).toFixed(2)}`;
+}
+
+const atLeast = (partial: boolean, t: Translate) => (partial ? `${t("at least", "щонайменше")} ` : "");
+
+/** `formatCost`, marked "at least" when some attempts of the amount are incomplete or unpriced. */
+export function formatAmount(
+  usdMicros: number | null,
+  breakdown: Breakdown | null | undefined,
+  t: Translate = english,
+): string {
+  const partial =
+    usdMicros !== null && !!breakdown && (breakdown.incomplete_attempts > 0 || breakdown.unpriced_attempts > 0);
+  return `${atLeast(partial, t)}${formatCost(usdMicros, t)}`;
+}
+
+export function formatTokens(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+/** The labelled lines of a breakdown. An unknown sum has no line, it is never shown as zero. */
+export function describeUsage(b: Breakdown | null | undefined, t: Translate = english): string[] {
+  if (!b) return [];
+  const lines: string[] = [];
+  if (b.input_tokens !== null && b.output_tokens !== null) {
+    const label = t("Provider-reported tokens", "Токени за даними провайдера");
+    const counts = `${formatTokens(b.input_tokens)} ${t("in", "вхідних")} / ${formatTokens(b.output_tokens)} ${t("out", "вихідних")}`;
+    lines.push(`${label} ${atLeast(b.incomplete_attempts > 0, t)}${counts}`);
+  }
+  if (b.api_equivalent_usd_micros !== null) {
+    const label = t("API-equivalent estimate", "Оцінка за цінами API");
+    lines.push(`${label} ${formatAmount(b.api_equivalent_usd_micros, b, t)}`);
+  }
+  if (b.allocated_share_usd_micros !== null) {
+    const label = t("Allocated subscription share", "Розподілена частка підписки");
+    const share = formatCost(b.allocated_share_usd_micros, t);
+    lines.push(`${label} ${atLeast(b.unshared_attempts > 0, t)}${share}`);
+  }
+  if (b.incomplete_attempts > 0) {
+    const label = t("attempts without complete usage", "спроб без повних даних про витрати");
+    lines.push(`${b.incomplete_attempts} ${label}`);
+  }
+  if (b.unpriced_attempts > 0) {
+    lines.push(`${b.unpriced_attempts} ${t("attempts without a price", "спроб без ціни")}`);
+  }
+  return lines;
 }

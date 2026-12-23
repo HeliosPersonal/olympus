@@ -1,7 +1,7 @@
 import { Button } from "@heroui/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, cancelTask, type OlympusClient } from "../api/client.ts";
-import { formatCost } from "../api/graph.ts";
+import { formatAmount } from "../api/graph.ts";
 import { FIXTURE_SOURCE_REVISION, TASK_LIST_LIMIT, type TaskReadView, type TaskState } from "../api/types.ts";
 import { tr } from "./i18n.js";
 
@@ -48,7 +48,12 @@ function TaskRow({ task, observer, busy, onQueue, onStart, onCancel }: RowProps)
         {tr("priority", "пріоритет")} {task.priority}
       </span>
       {typeof task.cost_usd_micros === "number" && (
-        <span className="poc-muted"> {`${tr("Cost", "Вартість")} ${formatCost(task.cost_usd_micros, tr)}`}</span>
+        <>
+          {" "}
+          <span className="poc-muted" title={tr("API-equivalent estimate", "Оцінка за цінами API")}>
+            {`${tr("Cost", "Вартість")} ${formatAmount(task.cost_usd_micros, task.cost_usage, tr)}`}
+          </span>
+        </>
       )}
       <div className="poc-row">
         {queueable && (
