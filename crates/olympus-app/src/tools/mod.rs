@@ -1,11 +1,13 @@
 //! Named push, pull request and CI operations of a claimed step, and the pull request records.
 
+mod dispatch;
 mod execute;
 mod github;
 mod operations;
 mod ports;
 mod prepare;
 mod reconcile;
+mod recovery;
 
 pub use execute::{CallEnd, ToolError, ToolExecutor, ToolPorts};
 pub use github::{
@@ -19,3 +21,4 @@ pub use ports::{
 };
 pub use prepare::{PrepareError, Prepared};
 pub use reconcile::{PullRequestReconciler, RECONCILE_EVERY, ReconcileReport};
+pub use recovery::RecoverReport;
