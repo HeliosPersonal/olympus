@@ -239,7 +239,7 @@ impl VerificationService {
         let composition = &self.ports.composition;
         let (developer, qa) = (&heads.developer.head_sha, &heads.qa.head_sha);
         let tree = match composition
-            .merge_tree(slug, developer, qa)
+            .merge_tree(slug, &heads.developer.base_sha, developer, qa)
             .await
             .map_err(VerifyError::Git)?
         {

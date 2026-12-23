@@ -28,9 +28,11 @@ pub enum Merge {
 /// Composes commits in the bare mirror. Runs nothing of the repository.
 #[async_trait]
 pub trait CompositionRepository: Send + Sync {
+    /// Merges the two commits against `base_sha`, never against a base found in the history.
     async fn merge_tree(
         &self,
         slug: &str,
+        base_sha: &str,
         developer_sha: &str,
         qa_sha: &str,
     ) -> Result<Merge, WorktreeGitError>;

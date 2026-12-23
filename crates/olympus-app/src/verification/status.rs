@@ -102,7 +102,12 @@ impl VerdictReader {
     ) -> Result<GitFacts, ReadVerdictError> {
         let merged = self
             .composition
-            .merge_tree(slug, &verdict.developer_sha, &verdict.qa_sha)
+            .merge_tree(
+                slug,
+                &verdict.base_sha,
+                &verdict.developer_sha,
+                &verdict.qa_sha,
+            )
             .await
             .map_err(ReadVerdictError::Git)?;
         let reference = verify_ref(verdict.run_id, &verdict.composed_commit_sha);

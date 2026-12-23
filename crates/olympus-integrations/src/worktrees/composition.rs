@@ -14,12 +14,14 @@ use super::{GitWorktrees, check_sha, exec::Listing};
 use crate::command::{git_in, stderr, stdout};
 
 const VERIFY_REFS: &str = "refs/olympus/verify/";
+/// The tree without entries, which every SHA-1 repository knows.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 impl GitWorktrees {
-    /// `git` on the mirror, without a tree that would supply attributes.
+    /// `git` on the mirror, with attributes read from a tree that has none.
     async fn in_mirror(&self, slug: &str) -> Result<Command, WorktreeGitError> {
         let mut command = git_in(self.mirror(slug).await?);
-        command.env_remove("GIT_ATTR_SOURCE");
+        command.env("GIT_ATTR_SOURCE", EMPTY_TREE);
         Ok(command)
     }
 }
@@ -69,9 +71,11 @@ impl CompositionRepository for GitWorktrees {
     async fn merge_tree(
         &self,
         slug: &str,
+        base_sha: &str,
         developer_sha: &str,
         qa_sha: &str,
     ) -> Result<Merge, WorktreeGitError> {
+        check_sha(base_sha)?;
         check_sha(developer_sha)?;
         check_sha(qa_sha)?;
         let mut command = self.in_mirror(slug).await?;
@@ -81,6 +85,7 @@ impl CompositionRepository for GitWorktrees {
             "-z",
             "--name-only",
             "--no-messages",
+            &format!("--merge-base={base_sha}"),
             developer_sha,
             qa_sha,
         ]);
