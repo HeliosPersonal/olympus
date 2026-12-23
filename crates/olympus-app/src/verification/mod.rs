@@ -25,6 +25,7 @@ use crate::{
 mod findings;
 pub mod ports;
 mod publish;
+mod report;
 mod status;
 mod verify;
 
