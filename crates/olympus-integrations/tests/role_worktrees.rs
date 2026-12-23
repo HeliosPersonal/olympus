@@ -42,7 +42,7 @@ use olympus_postgres::workflow::role_branch::PgRoleBranches;
 use olympus_testkit::{
     ManualClock, TestDb,
     fixtures::insert_ready_steps,
-    git::{GitDir, require_git, temp_git_repo},
+    git::{GitDir, block_readers, require_git, temp_git_repo},
     new_id,
 };
 use sqlx::types::chrono::DateTime;
@@ -1607,28 +1607,37 @@ async fn inflated_blobs_above_the_limit_are_refused() {
         .expect("unchanged blobs do not count");
 }
 
+/// Fails the test instead of hanging it when a call ignores its time limit.
+async fn bounded<T>(call: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), call)
+        .await
+        .expect("the call ends by its own time limit")
+}
+
 #[tokio::test]
 async fn git_commands_on_a_worktree_time_out() {
     let f = Fixture::new().await;
     let dev = f.create(Role::Developer).await;
-    let trees = f.trees().with_timeout(Duration::ZERO);
+    // Every call below starts by reading the mirror, and no `git` command on it can finish.
+    block_readers(&f.mirror_dir().join("config"));
+    let trees = f.trees().with_timeout(Duration::from_millis(200));
     let dir = format!("{}-developer", f.run);
 
     assert!(matches!(
-        trees.inspect(&f.slug, &dir).await,
+        bounded(trees.inspect(&f.slug, &dir)).await,
         Err(WorktreeGitError::Timeout)
     ));
     assert!(matches!(
-        trees.changes(&f.slug, &f.base, &f.base).await,
+        bounded(trees.changes(&f.slug, &f.base, &f.base)).await,
         Err(WorktreeGitError::Timeout)
     ));
     let out = f.scratch.path().join("timeout.bundle");
     assert!(matches!(
-        trees.create_bundle(&f.slug, &dir, &dev.branch, &out).await,
+        bounded(trees.create_bundle(&f.slug, &dir, &dev.branch, &out)).await,
         Err(WorktreeGitError::Timeout)
     ));
     let slow = RoleWorktrees::new(ledger(&f.db), Arc::new(trees));
-    let error = refused(slow.create(&actor(), &f.spec(Role::Qa, &f.base)).await);
+    let error = refused(bounded(slow.create(&actor(), &f.spec(Role::Qa, &f.base))).await);
     assert!(
         matches!(error, WorktreeError::Git(WorktreeGitError::Timeout)),
         "{error:?}"

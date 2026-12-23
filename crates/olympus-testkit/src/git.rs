@@ -14,6 +14,23 @@ pub fn require_git() {
     assert!(available, "git is required for agent-delivery tests");
 }
 
+/// Replaces `path` with a FIFO that nothing writes to, so that a process that opens it for
+/// reading stays there until it is killed. A `git` time limit is then reached for certain,
+/// however fast the machine is.
+pub fn block_readers(path: &Path) {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            panic!("remove {}: {error}", path.display())
+        }
+        _ => {}
+    }
+    let made = Command::new("mkfifo")
+        .arg(path)
+        .status()
+        .expect("run mkfifo");
+    assert!(made.success(), "mkfifo {} failed", path.display());
+}
+
 /// The `.git` directory of a temporary repository. Dropping it removes the whole repository.
 pub struct GitDir {
     pub path: PathBuf,
