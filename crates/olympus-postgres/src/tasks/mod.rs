@@ -23,6 +23,7 @@ use olympus_domain::{
 use sqlx::PgPool;
 
 pub(crate) use shared::live_run;
+pub(crate) use write::{Draft, audit_draft, insert_draft, lock_task_keys};
 
 /// Implements [`TaskBoard`] on one pool.
 pub struct PgTaskBoard {

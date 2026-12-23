@@ -35,6 +35,70 @@ async fn insert_revision(
     Ok(())
 }
 
+/// A task to create in the draft state.
+pub(crate) struct Draft<'a> {
+    /// Trimmed and valid.
+    pub title: &'a str,
+    pub brief: Brief,
+    pub actor: &'a Actor,
+    pub at: DateTime<Utc>,
+}
+
+/// Serializes the task keys of a project. Take it before any lock on a run or a step.
+pub(crate) async fn lock_task_keys(
+    conn: &mut PgConnection,
+    project: ProjectId,
+) -> Result<(), TaskError> {
+    lock_project(conn, project).await
+}
+
+/// Inserts a draft under the next task key. The caller holds the lock of the project and calls
+/// `audit_draft` as the last statements of its transaction.
+pub(crate) async fn insert_draft(
+    conn: &mut PgConnection,
+    project: ProjectId,
+    draft: Draft<'_>,
+) -> Result<TaskView, TaskError> {
+    let number: String = sqlx::query_scalar("SELECT (COALESCE(max(substring(task_key FROM 3)::numeric),0)+1)::text FROM olympus.task WHERE project_id=$1 AND task_key ~ '^T-[0-9]+$'")
+        .bind(project.as_uuid())
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(other)?;
+    let id = TaskId::from_uuid(new_id());
+    sqlx::query("INSERT INTO olympus.task (id,project_id,task_key,title,brief,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$6)")
+        .bind(id.as_uuid())
+        .bind(project.as_uuid())
+        .bind(format!("T-{number}"))
+        .bind(draft.title)
+        .bind(sqlx::types::Json(draft.brief))
+        .bind(draft.at)
+        .execute(&mut *conn)
+        .await
+        .map_err(other)?;
+    let task = read::view(conn, project, id).await?;
+    insert_revision(conn, &task, draft.actor, draft.at).await?;
+    Ok(task)
+}
+
+pub(crate) async fn audit_draft(
+    conn: &mut PgConnection,
+    project: ProjectId,
+    task: TaskId,
+    actor: &Actor,
+    at: DateTime<Utc>,
+) -> Result<(), TaskError> {
+    let change = LifecycleChange {
+        project,
+        task,
+        actor,
+        at,
+        from: None,
+        to: TaskLifecycle::Draft,
+        cause: "create",
+    };
+    audit_lifecycle(conn, change).await
+}
+
 impl PgTaskBoard {
     pub(super) async fn create_task(
         &self,
@@ -45,38 +109,17 @@ impl PgTaskBoard {
         if !is_valid_title(title) {
             return Err(TaskError::Validation(vec![invalid("title")]));
         }
-        let title = title.trim();
         let mut tx = self.pool.begin().await.map_err(other)?;
         lock_project(&mut tx, project).await?;
-        let number: String = sqlx::query_scalar("SELECT (COALESCE(max(substring(task_key FROM 3)::numeric),0)+1)::text FROM olympus.task WHERE project_id=$1 AND task_key ~ '^T-[0-9]+$'")
-            .bind(project.as_uuid())
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(other)?;
-        let id = TaskId::from_uuid(new_id());
         let now = self.clock.now();
-        sqlx::query("INSERT INTO olympus.task (id,project_id,task_key,title,brief,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$6)")
-            .bind(id.as_uuid())
-            .bind(project.as_uuid())
-            .bind(format!("T-{number}"))
-            .bind(title)
-            .bind(sqlx::types::Json(Brief::default()))
-            .bind(now)
-            .execute(&mut *tx)
-            .await
-            .map_err(other)?;
-        let task = read::view(&mut tx, project, id).await?;
-        insert_revision(&mut tx, &task, actor, now).await?;
-        let change = LifecycleChange {
-            project,
-            task: id,
+        let draft = Draft {
+            title: title.trim(),
+            brief: Brief::default(),
             actor,
             at: now,
-            from: None,
-            to: TaskLifecycle::Draft,
-            cause: "create",
         };
-        audit_lifecycle(&mut tx, change).await?;
+        let task = insert_draft(&mut tx, project, draft).await?;
+        audit_draft(&mut tx, project, task.id, actor, now).await?;
         tx.commit().await.map_err(other)?;
         Ok(task)
     }
