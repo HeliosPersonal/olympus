@@ -120,6 +120,12 @@ impl JobRunner {
                 Reservation::NoCapacity => {
                     return self.defer(request, DeferReason::AccountAtCapacity).await;
                 }
+                Reservation::QuotaParked(until) => {
+                    let parked = AttemptOutcome::Adapter(AdapterFailure::QuotaExhausted {
+                        reset_at: Some(until),
+                    });
+                    return Ok(JobEnd::Finished(parked));
+                }
                 Reservation::AccountExpired => {
                     let expired = AttemptOutcome::Adapter(AdapterFailure::AuthExpired);
                     return Ok(JobEnd::Finished(expired));

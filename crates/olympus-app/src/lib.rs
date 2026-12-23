@@ -14,6 +14,7 @@ pub mod run_graph;
 pub mod runs;
 pub mod tasks;
 pub mod tools;
+pub mod usage;
 pub mod verification;
 pub mod webhooks;
 pub mod workflow;

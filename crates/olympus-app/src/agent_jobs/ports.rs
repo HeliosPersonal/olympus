@@ -74,6 +74,8 @@ pub enum Reservation {
     /// The unfinished Job of an earlier attempt, which must go first.
     Previous(JobRow),
     NoCapacity,
+    /// Every account that could run it waits for its quota, the first until this time.
+    QuotaParked(DateTime<Utc>),
     AccountExpired,
     Denied(JobDenied),
     LeaseLost,
