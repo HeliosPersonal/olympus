@@ -363,6 +363,8 @@
         "AC-06"
       ],
       "files_hint": [
+        "crates/olympus-postgres/src/workflow/receipts.rs",
+        "crates/olympus-api/tests/scoped_tools/support.rs",
         "crates/olympus-domain/src/tools/",
         "crates/olympus-domain/tests/tool_recovery.rs",
         "crates/olympus-app/src/tools/",

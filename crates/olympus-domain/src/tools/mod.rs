@@ -5,6 +5,7 @@ mod event;
 mod keys;
 mod operation;
 mod protected;
+mod recovery;
 mod state;
 
 pub use authorize::{CallFacts, TargetFacts, ToolDenied, ToolGrant, authorize, check_target};
@@ -15,6 +16,10 @@ pub use operation::{
     ToolRequest, required_permissions, role_operations,
 };
 pub use protected::{InvalidPattern, ProtectedPaths, workflow_changes};
+pub use recovery::{
+    ABANDONED_AFTER, BlockReason, Judgement, MAX_SENDS, Observed, ObservedPull, SETTLE_AFTER,
+    expected_revision, judge,
+};
 pub use state::{
     CheckRun, CheckState, PrState, PullRequestStatus, Review, ReviewState, aggregate_checks,
     aggregate_reviews,

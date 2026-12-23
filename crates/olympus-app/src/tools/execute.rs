@@ -1,20 +1,17 @@
 //! Submitting a call and performing an accepted one with a token for that operation alone.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 use olympus_domain::{
     domain::actor::Actor,
     redact::{Redactor, Surface},
-    tools::{EvidenceClass, Operation, ToolDenied, ToolRequest, ci_input, required_permissions},
+    tools::{EvidenceClass, Operation, ToolDenied, ToolRequest},
 };
 use serde_json::Value;
 use uuid::Uuid;
 
 use super::{
-    github::{
-        BranchPush, GithubApi, GithubError, NewPullRequest, PullRequestPatch, RemoteBranches,
-        WriteError,
-    },
+    github::{GithubApi, RemoteBranches, WriteError},
     ports::{Submission, Taken, ToolCall, ToolLedger, ToolLedgerError, WriteResult},
     prepare::{PrepareError, Prepared},
 };
@@ -46,7 +43,8 @@ pub enum CallEnd {
         id: Uuid,
         denied: ToolDenied,
     },
-    /// The write may have happened. The call stays `performing` and is not sent again.
+    /// The call stays `performing`: the write may have happened, or another caller holds its
+    /// key. Recovery reads before anything is sent again.
     Unknown {
         id: Uuid,
         reason: &'static str,
@@ -72,7 +70,7 @@ pub enum ToolError {
 pub struct ToolExecutor {
     pub(super) ports: ToolPorts,
     redactor: Redactor,
-    actor: Actor,
+    pub(super) actor: Actor,
 }
 
 impl ToolExecutor {
@@ -116,37 +114,18 @@ impl ToolExecutor {
             }
             Some(Taken::Call(call)) => call,
         };
-        let id = call.id;
         let prepared = match self.prepare(&call).await {
             Ok(prepared) => prepared,
             Err(PrepareError::Denied(denied)) => {
                 ledger.deny(&self.actor, &call, &denied).await?;
-                return Ok(Some(CallEnd::Denied { id, denied }));
+                return Ok(Some(CallEnd::Denied {
+                    id: call.id,
+                    denied,
+                }));
             }
             Err(error) => return Err(ToolError::Prepare(error)),
         };
-        let end = match self.perform(&call, &prepared).await {
-            Ok(result) => {
-                ledger
-                    .complete(&self.actor, &call, &result, &prepared.flagged)
-                    .await?;
-                CallEnd::Succeeded {
-                    id,
-                    result: result.to_json(),
-                }
-            }
-            Err(WriteError::NotSent(error) | WriteError::Refused(error)) => {
-                let reason = error.label();
-                ledger.fail(&self.actor, &call, reason).await?;
-                CallEnd::Failed { id, reason }
-            }
-            Err(WriteError::Unknown(error)) => {
-                let reason = error.label();
-                tracing::warn!(call = %id, reason, "the outcome of a tool call is unknown");
-                CallEnd::Unknown { id, reason }
-            }
-        };
-        Ok(Some(end))
+        Ok(Some(self.reserve_and_send(&call, &prepared).await?.end))
     }
 
     /// Takes a token for the operation and makes exactly one write.
@@ -155,85 +134,7 @@ impl ToolExecutor {
         call: &ToolCall,
         prepared: &Prepared,
     ) -> Result<WriteResult, WriteError> {
-        let request = &call.request;
-        let github = &self.ports.github;
-        let token = github
-            .installation_token(
-                &request.repository,
-                &required_permissions(request.operation.kind()),
-            )
-            .await
-            .map_err(WriteError::NotSent)?;
-        match &request.operation {
-            Operation::GitPush { head_sha } => {
-                let push = BranchPush {
-                    mirror_dir: &prepared.mirror_dir,
-                    branch: &request.branch,
-                    head_sha,
-                };
-                self.ports
-                    .remote
-                    .push(&token, &push)
-                    .await
-                    .map_err(written)?;
-                Ok(WriteResult::Pushed {
-                    branch: request.branch.clone(),
-                    head_sha: head_sha.clone(),
-                })
-            }
-            Operation::PrOpen { base, title, body } => {
-                let new = NewPullRequest {
-                    head: &request.branch,
-                    base,
-                    title,
-                    body,
-                };
-                github
-                    .create_pull_request(&token, &new)
-                    .await
-                    .map(WriteResult::Opened)
-                    .map_err(written)
-            }
-            Operation::PrUpdate {
-                number,
-                title,
-                body,
-            } => {
-                let patch = PullRequestPatch {
-                    title: title.as_deref(),
-                    body: body.as_deref(),
-                };
-                github
-                    .update_pull_request(&token, *number, &patch)
-                    .await
-                    .map(WriteResult::Updated)
-                    .map_err(written)
-            }
-            Operation::CiStart { workflow, head_sha } => {
-                let key = ci_input(call.run_id, &call.node_key, call.iteration, head_sha);
-                let inputs = BTreeMap::from([
-                    ("olympus_operation_key".to_owned(), key.clone()),
-                    ("source_sha".to_owned(), head_sha.clone()),
-                    ("olympus_run_id".to_owned(), call.run_id.to_string()),
-                ]);
-                let workflow_run_id = github
-                    .dispatch_workflow(&token, workflow, &request.branch, &inputs)
-                    .await
-                    .map_err(written)?;
-                Ok(WriteResult::CiStarted {
-                    operation_key: key,
-                    workflow_run_id,
-                })
-            }
-        }
-    }
-}
-
-/// What the failure of a write means.
-fn written(error: GithubError) -> WriteError {
-    if error.is_definite() {
-        WriteError::Refused(error)
-    } else {
-        WriteError::Unknown(error)
+        let token = self.token(call).await.map_err(WriteError::NotSent)?;
+        self.write(&token, call, prepared).await
     }
 }
