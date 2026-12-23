@@ -183,10 +183,7 @@ async fn crash_between_import_and_record() {
         ..Limits::default()
     };
 
-    let outcome = {
-        use olympus_app::delivery::StepHandler;
-        delivery.steps_with(limits).handle(&claim).await
-    };
+    let outcome = delivery.handle_with(limits, &claim).await;
 
     assert_eq!(outcome.result, blocked("untrusted_result"));
     assert_eq!(delivery.jobs(run, Role::Developer), 0);

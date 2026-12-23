@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::{
     flow::{RED, blamed, gate_failed, oracle, reports, transient},
-    support::{COMMANDS, Delivery, Limits, Run, actor, blocked},
+    support::{COMMANDS, Delivery, Limits, Run, actor, blocked, within},
 };
 
 fn kinds_of(input: &Value) -> Vec<String> {
@@ -949,7 +949,8 @@ async fn evaluate_often(delivery: &Delivery, claim: &olympus_app::execution::Cla
     let handlers: Vec<_> = (0..6)
         .map(|_| delivery.steps_with(Limits::default()))
         .collect();
-    let mut outcomes = join_all(handlers.iter().map(|steps| steps.handle(claim))).await;
+    let at_once = join_all(handlers.iter().map(|steps| steps.handle(claim)));
+    let mut outcomes = within("the gate evaluations", at_once).await;
     for _ in 0..2 {
         outcomes.push(delivery.handle(claim).await);
     }

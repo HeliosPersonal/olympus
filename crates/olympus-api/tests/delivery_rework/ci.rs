@@ -18,7 +18,7 @@ use std::time::Duration;
 use crate::{
     cluster::Act,
     flow::{GREEN, RED, blamed, gate_failed, oracle, transient},
-    support::{DEVELOPER_PATH, Delivery, QA_PATH, REPO, Run, actor, blocked},
+    support::{DEVELOPER_PATH, Delivery, QA_PATH, REPO, Run, actor, blocked, within},
 };
 
 const WIDGET_WORKFLOW: &str = "candidate-build.yml";
@@ -235,6 +235,27 @@ fn assert_published_once(delivery: &Delivery, run: Run) {
     assert_eq!(delivery.dispatches(run).len(), 1);
 }
 
+/// Waits until the CI operation of the run is stored as `uncertain`.
+async fn uncertain_dispatch(delivery: &Delivery, run: Run) {
+    let stored = async {
+        loop {
+            let found: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM olympus.operation \
+                 WHERE run_id = $1 AND kind = 'tool_ci_start' AND state = 'uncertain')",
+            )
+            .bind(run.id.as_uuid())
+            .fetch_one(&delivery.world.db.admin)
+            .await
+            .expect("read the operation");
+            if found {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    within("storing the CI operation as uncertain", stored).await;
+}
+
 #[tokio::test]
 async fn ci_wait_survives_restart() {
     let delivery = Delivery::new().await;
@@ -285,6 +306,10 @@ async fn ci_wait_survives_restart() {
         }
     }
     assert_eq!(delivery.dispatches(run).len(), 1);
+    // The fake records a dispatch before its answer breaks. The worker must have seen the loss
+    // before the clock moves: the settle time of the operation counts from the clock of that
+    // moment, and the clock stands still afterwards.
+    uncertain_dispatch(&delivery, run).await;
     delivery.lose_leases().await;
     let (_, outcome) = delivery.look(run).await;
     assert!(transient(&outcome.result), "{:?}", outcome.result);

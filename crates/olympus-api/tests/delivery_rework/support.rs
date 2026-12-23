@@ -106,6 +106,15 @@ pub const ROLES: [Role; 5] = [
     Role::Oracle,
 ];
 const LEASE_MS: i64 = 600_000;
+/// Real time. The waits of the steps are on the `ManualClock`, so a defect would hang them.
+const DEADLINE: Duration = Duration::from_secs(120);
+
+/// `work`, or a failure that says what did not end.
+pub async fn within<T>(what: &str, work: impl Future<Output = T>) -> T {
+    tokio::time::timeout(DEADLINE, work)
+        .await
+        .unwrap_or_else(|_| panic!("{what} did not end within {DEADLINE:?}"))
+}
 
 /// Each world holds database connections, and the application role has few of them.
 static WORLDS: Semaphore = Semaphore::const_new(3);
@@ -294,7 +303,9 @@ impl Delivery {
         let worker = self.worker.lock().expect("worker").take();
         if let Some(worker) = worker {
             worker.stop.send(true).expect("the worker listens");
-            worker.handle.await.expect("the worker ends");
+            within("the tool worker", worker.handle)
+                .await
+                .expect("the worker ends");
         }
     }
 
@@ -574,7 +585,13 @@ impl Delivery {
     }
 
     pub async fn handle(&self, claim: &Claim) -> StepOutcome {
-        self.steps_with(Limits::default()).handle(claim).await
+        self.handle_with(Limits::default(), claim).await
+    }
+
+    pub async fn handle_with(&self, limits: Limits, claim: &Claim) -> StepOutcome {
+        let steps = self.steps_with(limits);
+        let what = format!("the step {}", claim.node_key);
+        within(&what, steps.handle(claim)).await
     }
 
     pub fn queue(&self) -> PgExecution {
