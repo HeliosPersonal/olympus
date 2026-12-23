@@ -429,3 +429,51 @@ async fn late_verdict_of_old_inputs_does_not_hide_the_current_one() {
     assert_eq!(paired.rows().await, 2);
     assert_eq!(current(&paired).await.expect("current"), newer);
 }
+
+#[tokio::test]
+async fn crash_and_chain_hold_with_the_pinned_base() {
+    let paired = Paired::new().await;
+    // QA's history holds the developer's commit, so a base from history would differ.
+    paired.work_on_top_of(Role::Developer).await;
+    let service = paired.service();
+    let caller = actor();
+    let claim = &paired.world.integration;
+
+    let gate = paired.runner.block();
+    {
+        let mut running = pin!(service.verify_pair(&caller, claim));
+        stop_at(&gate, &mut running).await;
+    }
+    paired.runner.unblock();
+    let first = paired.passed().await;
+    assert_eq!(
+        paired.runner.seen()[0].commit_sha,
+        first.composed_commit_sha,
+        "the retry composes the same commit"
+    );
+    paired.assert_both_contributions(&first);
+
+    let head = paired
+        .world
+        .work(OperationRole::Developer, &[("src/more.rs", "// more\n")])
+        .await;
+    assert_invalid(
+        &paired,
+        &first,
+        &[InvalidationReason::DeveloperShaChanged { current: head }],
+    )
+    .await;
+    let second = paired.passed().await;
+    assert_eq!(
+        second.parent_composed_sha.as_ref(),
+        Some(&first.composed_commit_sha)
+    );
+    paired.assert_both_contributions(&second);
+    paired.mirror_git(&[
+        "cat-file",
+        "-e",
+        &format!("{}:src/more.rs", second.composed_commit_sha),
+    ]);
+    assert_eq!(status(&paired, &second).await, VerdictStatus::Current);
+    assert_eq!(current(&paired).await.expect("current"), second);
+}

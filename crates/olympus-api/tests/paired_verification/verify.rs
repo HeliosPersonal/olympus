@@ -5,10 +5,11 @@ use std::time::Duration;
 use futures::StreamExt;
 use olympus_app::{
     artifacts::{ArtifactCatalog, store::ArtifactStore},
+    tools::CallEnd,
     verification::{CurrentVerdictError, VerdictReader, VerifyError, ports::CheckRunnerError},
 };
 use olympus_domain::{
-    evidence::{ExitKind, ReportError, VerdictOutcome, composition_message},
+    evidence::{ExitKind, ReportError, VerdictOutcome, VerdictStatus, composition_message},
     ids::RunId,
     tools::OperationRole,
     workflow::{roles::Role, scope::ScopeViolation},
@@ -17,7 +18,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::support::{
-    COMMANDS, DEVELOPER_FILE, Paired, QA_FILE, RUNNER, actor, git, passing_report, reference,
+    COMMANDS, DEVELOPER_FILE, Paired, QA_FILE, REPO, RUNNER, actor, git, passing_report, reference,
     report_ending, same, unavailable,
 };
 
@@ -643,4 +644,57 @@ async fn verdict_rows_are_immutable() {
             &reference(row.run_id, &row.composed_commit_sha)
         ])
     );
+}
+
+/// `first` works, the other role builds on that commit, and the pair goes through
+/// verification and publication with both contributions.
+async fn shared_history_keeps_both(first: Role) {
+    let paired = Paired::new().await;
+    let world = &paired.world;
+    let (developer, qa) = paired.work_on_top_of(first).await;
+
+    let verdict = paired.passed().await;
+
+    assert_eq!(verdict.outcome, VerdictOutcome::Pass);
+    assert_eq!((&verdict.developer_sha, &verdict.qa_sha), (&developer, &qa));
+    assert_eq!(verdict.base_sha, world.main);
+    paired.assert_both_contributions(&verdict);
+    assert_eq!(
+        verdict.qa_check_manifest,
+        paired.ls_tree(&paired.mirror(), &qa)
+    );
+    assert_eq!(paired.runner.seen()[0].tree_sha, verdict.composed_tree_sha);
+
+    let service = paired.service();
+    let status = service.reader().status(&verdict).await.expect("status");
+    assert_eq!(status, VerdictStatus::Current);
+    let current = service
+        .reader()
+        .current_passing_verdict(verdict.project_id, verdict.run_id)
+        .await
+        .expect("current");
+    assert_eq!(current, verdict);
+
+    service
+        .publish(&actor(), &world.integration, verdict.id, REPO)
+        .await
+        .expect("publish");
+    let end = world.execute().await;
+    assert!(matches!(end, CallEnd::Succeeded { .. }), "{end:?}");
+    assert_eq!(
+        world
+            .github
+            .branch_tip(REPO, &world.branch(OperationRole::Integration)),
+        Some(verdict.composed_commit_sha)
+    );
+}
+
+#[tokio::test]
+async fn qa_history_with_developer_work_drops_nothing() {
+    shared_history_keeps_both(Role::Developer).await;
+}
+
+#[tokio::test]
+async fn developer_history_with_qa_checks_drops_nothing() {
+    shared_history_keeps_both(Role::Qa).await;
 }
