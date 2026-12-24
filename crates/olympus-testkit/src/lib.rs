@@ -15,6 +15,7 @@ pub mod azurite;
 pub mod executable;
 pub mod git;
 pub mod github;
+pub mod owner_channel;
 
 pub use olympus_blobstore::PvcStore;
 
