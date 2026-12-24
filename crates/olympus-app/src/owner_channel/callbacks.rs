@@ -1,5 +1,6 @@
 //! The presses of the message buttons.
 
+use chrono::{DateTime, Utc};
 use olympus_domain::{
     domain::{actor::Actor, status::RunStatus},
     ids::{MemberId, RunId},
@@ -48,6 +49,14 @@ fn finished(status: RunStatus) -> bool {
     !matches!(status, RunStatus::Running | RunStatus::Blocked)
 }
 
+/// Whether a change at `at` is the latest write of the `<status>@<microseconds>` revision.
+fn updated_by(revision: &str, at: DateTime<Utc>) -> bool {
+    revision
+        .rsplit_once('@')
+        .and_then(|(_, updated)| updated.parse::<i64>().ok())
+        .is_some_and(|updated| at.timestamp_micros() >= updated)
+}
+
 impl OwnerCommands {
     pub(super) async fn callback(
         &self,
@@ -91,11 +100,17 @@ impl OwnerCommands {
                 let reply = CommandReply::AlreadyUsed { status: run.status };
                 (refuse(&reply), "used")
             }
-            Err(TokenError::Stale { .. }) => {
+            Err(TokenError::Stale { current }) => {
                 // Read again: the change may have committed after the first read.
                 let now = self.store.run_line(run_id).await.map_err(failed)?;
                 let status = now.map_or(run.status, |now| now.status);
-                let reply = self.changed(run_id, status).await?;
+                // A change older than the run's revision did not make the button stale.
+                let reply = match self.changed(run_id, status).await? {
+                    CommandReply::ChangedBy { change, .. } if !updated_by(&current, change.at) => {
+                        CommandReply::ChangedSince { status }
+                    }
+                    reply => reply,
+                };
                 (refuse(&reply), "stale")
             }
             Err(error @ TokenError::Other(_)) => return Err(failed(error)),
