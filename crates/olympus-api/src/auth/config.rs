@@ -47,6 +47,10 @@ pub struct AuthConfig {
     pub oidc_client_secret: Option<String>,
     pub oidc_token_url: Option<String>,
     pub oidc_jwks_url: Option<String>,
+    /// Only used to build the `t.me` link.
+    pub telegram_bot_username: Option<String>,
+    /// Signs the owner-channel token; without it the owner-channel updates answer 503.
+    pub owner_channel_key: Option<Vec<u8>>,
 }
 
 impl AuthConfig {
@@ -137,7 +141,28 @@ impl AuthConfig {
             }
             None => None,
         };
+        let owner_channel_key = lookup("OLYMPUS_OWNER_CHANNEL_KEY")
+            .filter(|key| !key.is_empty())
+            .map(|key| {
+                use base64::Engine;
+                base64::engine::general_purpose::STANDARD
+                    .decode(key)
+                    .ok()
+                    .filter(|bytes| bytes.len() == 32)
+                    .ok_or(AuthConfigError::Invalid("OLYMPUS_OWNER_CHANNEL_KEY"))
+            })
+            .transpose()?;
+        let telegram_bot_username =
+            lookup("OLYMPUS_TELEGRAM_BOT_USERNAME").filter(|name| !name.is_empty());
+        if telegram_bot_username
+            .as_deref()
+            .is_some_and(|name| !is_bot_username(name))
+        {
+            return Err(AuthConfigError::Invalid("OLYMPUS_TELEGRAM_BOT_USERNAME"));
+        }
         Ok(Self {
+            telegram_bot_username,
+            owner_channel_key,
             allowed_hosts,
             github_webhook_secret: lookup("OLYMPUS_GITHUB_WEBHOOK_SECRET")
                 .filter(|secret| !secret.trim().is_empty()),
@@ -168,4 +193,11 @@ impl AuthConfig {
             oidc_jwks_url: lookup("OLYMPUS_OIDC_JWKS_URL"),
         })
     }
+}
+
+/// `^[A-Za-z][A-Za-z0-9_]{4,31}$`
+fn is_bot_username(name: &str) -> bool {
+    (5..=32).contains(&name.len())
+        && name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }

@@ -25,7 +25,8 @@ pub fn route_class(path: &str) -> RouteClass {
         "/api/v1/webhooks/github"
         | "/api/v1/machine/ci-results"
         | "/api/v1/agent/attempts/{attempt_id}/heartbeat"
-        | "/api/v1/agent/attempts/{attempt_id}/inputs/{artifact_id}" => RouteClass::Machine,
+        | "/api/v1/agent/attempts/{attempt_id}/inputs/{artifact_id}"
+        | crate::owner_channel::UPDATES_PATH => RouteClass::Machine,
         "/healthz"
         | "/readyz"
         | "/api/v1/auth/session"
@@ -38,6 +39,10 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/members/{member_id}/role"
         | "/api/v1/inbox"
         | "/api/v1/inbox/{item_id}"
+        | "/api/v1/owner-channel/binding"
+        | "/api/v1/owner-channel/binding/code"
+        | "/api/v1/owner-channel/binding/{binding_id}/confirm"
+        | "/api/v1/owner-channel/binding/{binding_id}/revoke"
         | "/api/v1/projects"
         | "/api/v1/projects/{project_id}/tasks"
         | "/api/v1/projects/{project_id}/tasks/next"
@@ -90,6 +95,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::agent::router())
         .merge(crate::artifacts::router())
         .merge(crate::inbox::router())
+        .merge(crate::owner_channel::router())
         .merge(crate::tasks::router())
         .route("/api/v1/auth/session", get(auth::session))
         .route("/api/v1/auth/login", get(auth::login))

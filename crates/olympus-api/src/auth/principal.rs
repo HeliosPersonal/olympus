@@ -25,6 +25,8 @@ pub enum MachinePrincipal {
         project_id: ProjectId,
     },
     Webhook,
+    /// The gateway of the owner channel; only the routes that name it accept it.
+    OwnerChannel,
     AgentAttempt {
         attempt_id: AttemptId,
         run_id: RunId,
@@ -48,6 +50,7 @@ impl Principal {
                 Actor::Machine(format!("github-oidc:{repository}"))
             }
             Self::Machine(MachinePrincipal::Webhook) => Actor::Machine("github-webhook".into()),
+            Self::Machine(MachinePrincipal::OwnerChannel) => Actor::Machine("owner-channel".into()),
             Self::Machine(MachinePrincipal::AgentAttempt { attempt_id, .. }) => {
                 Actor::Machine(format!("agent:{attempt_id}"))
             }
@@ -60,7 +63,7 @@ impl Principal {
                 MachinePrincipal::GithubOidc { project_id, .. }
                 | MachinePrincipal::AgentAttempt { project_id, .. },
             ) => *project_id == p,
-            Self::Machine(MachinePrincipal::Webhook) => false,
+            Self::Machine(MachinePrincipal::Webhook | MachinePrincipal::OwnerChannel) => false,
         }
     }
     pub fn can_write_project(&self, p: ProjectId) -> bool {
@@ -70,7 +73,7 @@ impl Principal {
                 MachinePrincipal::GithubOidc { project_id, .. }
                 | MachinePrincipal::AgentAttempt { project_id, .. },
             ) => *project_id == p,
-            Self::Machine(MachinePrincipal::Webhook) => false,
+            Self::Machine(MachinePrincipal::Webhook | MachinePrincipal::OwnerChannel) => false,
         }
     }
 }

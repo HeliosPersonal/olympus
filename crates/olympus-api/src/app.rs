@@ -22,6 +22,8 @@ pub struct AppState {
     pub job_inputs: std::sync::Arc<dyn olympus_app::agent_jobs::ports::JobInputs>,
     pub cost: std::sync::Arc<dyn olympus_app::cost::CostSource>,
     pub inbox: std::sync::Arc<dyn olympus_app::inbox::DecisionInbox>,
+    pub telegram_binding: std::sync::Arc<dyn olympus_app::owner_channel::TelegramBinding>,
+    pub commands: std::sync::Arc<dyn olympus_app::owner_channel::CommandDispatcher>,
 }
 
 impl AppState {
