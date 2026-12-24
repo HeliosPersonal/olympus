@@ -17,7 +17,7 @@
         "crates/olympus-app/src/lib.rs",
         "crates/olympus-postgres/src/inbox.rs",
         "crates/olympus-postgres/src/lib.rs",
-        "crates/olympus-postgres/tests/decision_inbox.rs", "crates/olympus-postgres/tests/inbox_fixture/", "crates/olympus-api/tests/inbox_support/",
+        "crates/olympus-postgres/tests/decision_inbox.rs", "crates/olympus-postgres/tests/inbox_fixture/", "crates/olympus-postgres/tests/decision_inbox/", "crates/olympus-api/tests/inbox_support/",
         "crates/olympus-api/src/inbox.rs",
         "crates/olympus-api/src/lib.rs",
         "crates/olympus-api/src/app.rs",
