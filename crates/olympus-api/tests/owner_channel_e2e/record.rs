@@ -1,30 +1,31 @@
-//! The decision timeline of the run: printed for the evidence and checked against the history
-//! and the audit.
+//! The decision timeline of the run: returned as the evidence lines and checked against the
+//! history and the audit.
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::support::{World, within};
 
-/// Prints the evidence lines and checks the timeline.
-#[allow(clippy::print_stdout)]
+/// Checks the timeline and returns the evidence lines: the `IDS` line, the `TIMELINE` lines
+/// (execution history first, then audit events; each list in its own order) and the
+/// `SKIPPED` line.
 pub async fn record(
     world: &World,
     run: Uuid,
     task_id: &str,
     approval_step: Uuid,
     started: DateTime<Utc>,
-) {
+) -> Vec<String> {
     let messages: Vec<String> = world
         .fake
         .messages()
         .iter()
         .map(|message| message.message_id.to_string())
         .collect();
-    println!(
+    let mut lines = vec![format!(
         "IDS task={task_id} run={run} approval_step={approval_step} messages={}",
         messages.join(",")
-    );
+    )];
 
     let history: Vec<(String, String)> = within(
         sqlx::query_as(
@@ -45,7 +46,7 @@ pub async fn record(
     .expect("the audit events");
 
     for (index, (name, actor)) in history.iter().chain(audit.iter()).enumerate() {
-        println!("TIMELINE {} {name} {actor}", index + 1);
+        lines.push(format!("TIMELINE {} {name} {actor}", index + 1));
     }
 
     let history_names: Vec<&str> = history.iter().map(|(name, _)| name.as_str()).collect();
@@ -74,5 +75,6 @@ pub async fn record(
     .expect("the owner rows");
     assert_eq!(owner_rows_without_telegram, 0);
 
-    println!("SKIPPED live Telegram coverage: owner-gated");
+    lines.push("SKIPPED live Telegram coverage: owner-gated".to_owned());
+    lines
 }

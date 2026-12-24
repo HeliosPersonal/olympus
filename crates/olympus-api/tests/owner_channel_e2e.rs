@@ -34,12 +34,16 @@ use uuid::Uuid;
 
 #[tokio::test]
 async fn browser_closed_run_is_steered_only_from_telegram() {
-    tokio::time::timeout(Duration::from_secs(120), scenario())
+    let lines = tokio::time::timeout(Duration::from_secs(120), scenario())
         .await
         .expect("the scenario finishes within 120 s");
+    for line in lines {
+        println!("{line}");
+    }
 }
 
-async fn scenario() {
+/// Runs the scenario and returns the evidence lines to print.
+async fn scenario() -> Vec<String> {
     let world = setup().await;
     within(
         sqlx::query("UPDATE olympus.capacity SET max_active = 6 WHERE scope = 'agent_jobs'")
@@ -208,6 +212,18 @@ async fn scenario() {
             .count(),
         3
     );
+    assert!(
+        production[0]
+            .buttons
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_array)
+            .flatten()
+            .all(|button| button.get("callback_data").is_none()),
+        "the production notice carries callback data: {:?}",
+        production[0].buttons
+    );
     let prompt = production[0].message_id;
     world.fake.push_raw(json!({"message": {
         "message_id": 9_000_001,
@@ -277,7 +293,7 @@ async fn scenario() {
         0
     );
 
-    record::record(&world, run, &task_id, approval, started).await;
+    record::record(&world, run, &task_id, approval, started).await
 }
 
 async fn cap(world: &World) -> i64 {

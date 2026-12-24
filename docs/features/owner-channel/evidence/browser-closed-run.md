@@ -6,14 +6,16 @@
 - Disposable PostgreSQL 18.6 container started by the fixture script (Docker).
 - Real router and polling gateway, fake Bot API on loopback, manual clock. No live Telegram, no secret.
 - Test: `crates/olympus-api/tests/owner_channel_e2e.rs`, test `browser_closed_run_is_steered_only_from_telegram`.
-- Result of the recorded run: `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.48s`.
+- Result of the recorded run: `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.42s`.
 
 ## Timeline
 
+The timeline is two separately ordered lists: first the execution history (by its `seq`), then the audit events (by their `seq`). The number before each `TIMELINE` line is its position in the printed sequence, so it does not imply a time order across the two lists.
+
 ```text
-IDS task=01a2a9db-6f1a-7797-b6eb-f7306412303d run=01a2a9db-6f28-70f9-a88a-ebf7f99819d9 approval_step=01a2a9db-6f2d-7629-bed6-f7cadd06eb88 messages=2,4,6,8,9,10,14,15,16,17
-TIMELINE 1 workflow.run.created owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
-TIMELINE 2 workflow.step.ready owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
+IDS task=01a2a9de-ad62-70d6-8deb-834d3fc36592 run=01a2a9de-ad6e-77ef-8ac4-77a283b69b69 approval_step=01a2a9de-ad73-730f-9872-9b6a1f2b8ed5 messages=2,4,6,8,9,10,14,15,16,17
+TIMELINE 1 workflow.run.created owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
+TIMELINE 2 workflow.step.ready owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
 TIMELINE 3 workflow.step.claimed orchestrator:worker
 TIMELINE 4 workflow.receipt.recorded orchestrator:worker
 TIMELINE 5 workflow.step.succeeded orchestrator:worker
@@ -110,7 +112,7 @@ TIMELINE 95 workflow.step.claimed orchestrator:worker
 TIMELINE 96 workflow.receipt.recorded orchestrator:worker
 TIMELINE 97 workflow.step.blocked orchestrator:worker
 TIMELINE 98 workflow.run.blocked orchestrator:worker
-TIMELINE 99 workflow.run.rerun_started owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
+TIMELINE 99 workflow.run.rerun_started owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
 TIMELINE 100 workflow.step.claimed orchestrator:worker
 TIMELINE 101 workflow.receipt.recorded orchestrator:worker
 TIMELINE 102 workflow.step.succeeded orchestrator:worker
@@ -130,14 +132,14 @@ TIMELINE 115 workflow.step.ready orchestrator:worker
 TIMELINE 116 workflow.step.claimed orchestrator:worker
 TIMELINE 117 workflow.step.waiting orchestrator:worker
 TIMELINE 118 telegram.channel.state_changed machine:owner-channel
-TIMELINE 119 telegram.command.executed owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
-TIMELINE 120 capacity.agent_jobs.changed owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
-TIMELINE 121 telegram.command.executed owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
-TIMELINE 122 capacity.agent_jobs.changed owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
-TIMELINE 123 telegram.command.executed owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
-TIMELINE 124 telegram.action.applied owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
-TIMELINE 125 telegram.command.executed owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
-TIMELINE 126 telegram.action.applied owner:01a2a9db-6ed2-7609-a553-8fefee5d9148
+TIMELINE 119 telegram.command.executed owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
+TIMELINE 120 capacity.agent_jobs.changed owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
+TIMELINE 121 telegram.command.executed owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
+TIMELINE 122 capacity.agent_jobs.changed owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
+TIMELINE 123 telegram.command.executed owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
+TIMELINE 124 telegram.action.applied owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
+TIMELINE 125 telegram.command.executed owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
+TIMELINE 126 telegram.action.applied owner:01a2a9de-ad1b-74a9-a77c-0231125ae05d
 SKIPPED live Telegram coverage: owner-gated
 ```
 
