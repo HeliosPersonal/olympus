@@ -149,7 +149,7 @@
         "crates/olympus-integrations/src/telegram/",
         "crates/olympus-runner/src/bin/olympus-telegram/",
         "crates/olympus-testkit/src/lib.rs",
-        "crates/olympus-testkit/src/telegram.rs",
+        "crates/olympus-testkit/src/telegram/",
         "crates/olympus-testkit/tests/telegram_fake.rs",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/src/app.rs",
