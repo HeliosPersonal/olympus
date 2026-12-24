@@ -1,9 +1,20 @@
 import { Button } from "@heroui/react";
 import { useEffect, useMemo, useState } from "react";
-import { confirmBinding, createClient, createLinkCode, getBinding, revokeBinding } from "../api/client.ts";
+import {
+  confirmBinding,
+  createClient,
+  createLinkCode,
+  getBinding,
+  getPause,
+  getPreferences,
+  resumeAll,
+  revokeBinding,
+  savePreferences,
+  type OlympusClient,
+} from "../api/client.ts";
 import { classify } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs } from "../api/poll.ts";
-import type { BindingStatus, LinkCode, TelegramBinding } from "../api/types.ts";
+import type { BindingStatus, BotPreferences, LinkCode, TelegramBinding } from "../api/types.ts";
 import { language, tr } from "./i18n.js";
 import "../styles/telegram-account.css";
 
@@ -62,6 +73,104 @@ function Code({ code }: { code: LinkCode }) {
         <a href={code.start_url} target="_blank" rel="noreferrer">
           {tr("Open in Telegram", "Відкрити в Telegram")}
         </a>
+      )}
+    </div>
+  );
+}
+
+const TIME_FIELDS = [
+  ["quiet_start", "Quiet hours start", "Початок тиші"],
+  ["quiet_end", "Quiet hours end", "Кінець тиші"],
+  ["digest_time", "Digest time", "Час підсумку"],
+] as const;
+
+/** The bot's language, quiet hours, digest time and zone, and the resume of a Telegram pause. */
+function BotSettings({ client }: { client: OlympusClient }) {
+  const [form, setForm] = useState<BotPreferences | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let stopped = false;
+    const load = async () => {
+      try {
+        const [preferences, pause] = await Promise.all([getPreferences(client), getPause(client)]);
+        if (stopped) return;
+        setForm(preferences);
+        setPaused(pause.paused);
+      } catch {
+        if (!stopped) setFailed(true);
+      }
+    };
+    void load();
+    return () => {
+      stopped = true;
+    };
+  }, [client]);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await action();
+    } catch {
+      setFailed(true);
+    }
+    setBusy(false);
+  };
+  const set = (field: keyof BotPreferences, value: string) =>
+    setForm((current) => (current ? { ...current, [field]: value } : current));
+
+  return (
+    <div className="telegram-panel">
+      <h3>{tr("Bot settings", "Налаштування бота")}</h3>
+      {failed && <div role="alert">{tr("The action failed", "Дію не виконано")}</div>}
+      {form && (
+        <>
+          <label className="telegram-row">
+            <span>{tr("Bot language", "Мова бота")}</span>
+            <select aria-label="Bot language" value={form.locale} onChange={(e) => set("locale", e.target.value)}>
+              <option value="en">English</option>
+              <option value="uk">Українська</option>
+            </select>
+          </label>
+          {TIME_FIELDS.map(([field, en, uk]) => (
+            <label className="telegram-row" key={field}>
+              <span>{tr(en, uk)}</span>
+              <input type="time" aria-label={en} value={form[field]} onChange={(e) => set(field, e.target.value)} />
+            </label>
+          ))}
+          <label className="telegram-row">
+            <span>{tr("Time zone", "Часовий пояс")}</span>
+            <input aria-label="Time zone" value={form.timezone} onChange={(e) => set("timezone", e.target.value)} />
+          </label>
+          <div className="telegram-row">
+            <Button
+              className="btn"
+              isDisabled={busy}
+              onPress={() => void run(async () => setForm(await savePreferences(client, form)))}
+            >
+              {tr("Save settings", "Зберегти налаштування")}
+            </Button>
+          </div>
+        </>
+      )}
+      {paused && (
+        <div className="telegram-row">
+          <Button
+            className="btn"
+            isDisabled={busy}
+            onPress={() =>
+              void run(async () => {
+                await resumeAll(client);
+                setPaused(false);
+              })
+            }
+          >
+            {tr("Resume all work", "Відновити всю роботу")}
+          </Button>
+        </div>
       )}
     </div>
   );
@@ -133,6 +242,7 @@ export function TelegramAccount() {
             {code && <Code code={code} />}
           </>
         )}
+        <BotSettings client={client} />
         <p>
           {tr("Channel", "Канал")}: {view.status.channel.state}
         </p>

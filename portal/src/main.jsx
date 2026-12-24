@@ -17,6 +17,7 @@ import {
 import { PocRun } from "./ui/poc-run.tsx";
 import { DecisionInbox } from "./ui/decision-inbox.tsx";
 import { TelegramAccount } from "./ui/telegram-account.tsx";
+import { createClient, getPreferences, savePreferences } from "./api/client.ts";
 import { RunGraphPage } from "./ui/run-graph.tsx";
 import { Cluster, Environments, Monitoring, Provision } from "./ui/operations.jsx";
 import { environmentsFor } from "./operations/operations-data.js";
@@ -110,6 +111,15 @@ const nav = [
   ["telegram", "Telegram", Send],
   ["poc", "Rust run", Orbit],
 ];
+// The bot speaks the portal's language. Without an Olympus core session this does nothing.
+async function saveBotLocale(locale) {
+  try {
+    const client = createClient();
+    await savePreferences(client, { ...(await getPreferences(client)), locale });
+  } catch {
+    // Errors are ignored: the portal language is already set.
+  }
+}
 const money = (x) => "$" + x.toFixed(3),
   time = (x) =>
     new Date(x).toLocaleTimeString(language(), {
@@ -258,6 +268,7 @@ function App() {
     updateLang = (v) => {
       setLanguage(v);
       Locale(v);
+      saveBotLocale(v);
       if (logged) setPrefs({ ...prefs, locale: v });
     };
   const setPrefs = (v) => {

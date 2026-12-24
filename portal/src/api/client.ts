@@ -3,12 +3,16 @@ import type {
   ArtifactView,
   AttemptView,
   BindingStatus,
+  BotPreferences,
   DeliveryEvidence,
   InboxItem,
   InboxKind,
   InboxPage,
   LinkCode,
+  PauseStatus,
   ProjectSummary,
+  ResumeAllResult,
+  ResumeRunResult,
   RerunResult,
   RunCancelResult,
   RunDetail,
@@ -125,6 +129,30 @@ export const createLinkCode = async (client: OlympusClient) => binding(client).c
 export const getBinding = async (client: OlympusClient) => binding(client).get();
 export const confirmBinding = async (client: OlympusClient, bindingId: string) => binding(client).confirm(bindingId);
 export const revokeBinding = async (client: OlympusClient, bindingId: string) => binding(client).revoke(bindingId);
+
+type OwnerCalls = {
+  preferences(): Promise<BotPreferences>;
+  save(preferences: BotPreferences): Promise<BotPreferences>;
+  pause(): Promise<PauseStatus>;
+  resumeAll(): Promise<ResumeAllResult>;
+  resumeRun(projectId: string, runId: string): Promise<ResumeRunResult>;
+};
+
+const ownerCalls = new WeakMap<OlympusClient, OwnerCalls>();
+
+function owner(client: OlympusClient): OwnerCalls {
+  const calls = ownerCalls.get(client);
+  if (!calls) throw new Error("not a client of createClient");
+  return calls;
+}
+
+export const getPreferences = async (client: OlympusClient) => owner(client).preferences();
+export const savePreferences = async (client: OlympusClient, preferences: BotPreferences) =>
+  owner(client).save(preferences);
+export const getPause = async (client: OlympusClient) => owner(client).pause();
+export const resumeAll = async (client: OlympusClient) => owner(client).resumeAll();
+export const resumeRun = async (client: OlympusClient, projectId: string, runId: string) =>
+  owner(client).resumeRun(projectId, runId);
 
 export function createClient(opts: ClientOptions = {}): OlympusClient {
   const fetchImpl: typeof fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
@@ -288,6 +316,15 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
     get: () => request<BindingStatus>(bindingPath),
     confirm: (id) => post<void>(`${bindingPath}/${enc(id)}/confirm`, {}),
     revoke: (id) => post<void>(`${bindingPath}/${enc(id)}/revoke`, {}),
+  });
+  const ownerPath = "/api/v1/owner-channel";
+  ownerCalls.set(client, {
+    preferences: () => request<BotPreferences>(`${ownerPath}/preferences`),
+    save: (preferences) => post<BotPreferences>(`${ownerPath}/preferences`, preferences),
+    pause: () => request<PauseStatus>(`${ownerPath}/pause`),
+    resumeAll: () => post<ResumeAllResult>(`${ownerPath}/resume`, {}),
+    resumeRun: (projectId, runId) =>
+      post<ResumeRunResult>(`${project(projectId)}/runs/${enc(runId)}/resume`, {}),
   });
   return client;
 }
