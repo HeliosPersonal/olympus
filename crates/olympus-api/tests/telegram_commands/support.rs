@@ -71,16 +71,7 @@ pub async fn setup_at(now: DateTime<Utc>) -> World {
     let clock = Arc::new(ManualClock::new(now));
     let owner = insert_owner(&db, "owner-sub").await;
     seed::bind(&db, owner, USER, now).await;
-    let key = base64::engine::general_purpose::STANDARD.encode(KEY);
-    let config = AuthConfig::from_lookup(|name| match name {
-        "OLYMPUS_ENV" => Some("development".into()),
-        "OLYMPUS_PUBLIC_ORIGIN" => Some(ORIGIN.into()),
-        "OLYMPUS_ALLOWED_HOSTS" => Some(HOST.into()),
-        "OLYMPUS_OWNER_CHANNEL_KEY" => Some(key.clone()),
-        _ => None,
-    })
-    .expect("configuration");
-    let app = build_router_with_auth(AppState::new(db.app.clone(), clock.clone()), config);
+    let app = router(&db, clock.clone());
     World {
         db,
         clock,
@@ -90,7 +81,26 @@ pub async fn setup_at(now: DateTime<Utc>) -> World {
     }
 }
 
+fn router(db: &TestDb, clock: Arc<ManualClock>) -> Router {
+    let key = base64::engine::general_purpose::STANDARD.encode(KEY);
+    let config = AuthConfig::from_lookup(|name| match name {
+        "OLYMPUS_ENV" => Some("development".into()),
+        "OLYMPUS_PUBLIC_ORIGIN" => Some(ORIGIN.into()),
+        "OLYMPUS_ALLOWED_HOSTS" => Some(HOST.into()),
+        "OLYMPUS_OWNER_CHANNEL_KEY" => Some(key.clone()),
+        _ => None,
+    })
+    .expect("configuration");
+    build_router_with_auth(AppState::new(db.app.clone(), clock), config)
+}
+
 impl World {
+    /// Replaces the router, and with it the in-memory rate limit buckets.
+    #[allow(dead_code)]
+    pub fn fresh_app(&mut self) {
+        self.app = router(&self.db, self.clock.clone());
+    }
+
     async fn call(&self, request: Request<Body>) -> (StatusCode, Value) {
         use tower::ServiceExt;
         let response = within(self.app.clone().oneshot(request))

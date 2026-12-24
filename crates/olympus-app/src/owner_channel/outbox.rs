@@ -1,7 +1,10 @@
 //! Ports of the outbox of owner notifications.
 
 use async_trait::async_trait;
-use olympus_domain::owner_channel::{ChannelChange, DeliveryResult, Locale, Notice, OutboxId};
+use olympus_domain::{
+    ids::MemberId,
+    owner_channel::{ChannelChange, DeliveryResult, Locale, Notice, OutboxId},
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum OutboxError {
@@ -24,6 +27,8 @@ pub struct Claimed {
     /// The owner's language.
     pub locale: Locale,
     pub chat_id: i64,
+    /// The bound member.
+    pub member_id: MemberId,
     /// The messages to edit; empty for a new message.
     pub edit_message_ids: Vec<i64>,
 }

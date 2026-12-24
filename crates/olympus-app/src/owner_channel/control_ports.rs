@@ -6,8 +6,8 @@ use olympus_domain::{
     domain::{actor::Actor, status::RunStatus, status::StepStatus},
     ids::{MemberId, ProjectId, RunId, TaskId},
     owner_channel::{
-        BotActionKind, InboxLine, ParkedLine, PauseOutcome, Preferences, ResumeOutcome, RunLine,
-        Target,
+        BotActionKind, InboxLine, ParkedLine, PauseOutcome, Preferences, ResumeOutcome,
+        RetryOutcome, RunChange, RunLine, SteeringEvent, Target,
     },
 };
 use uuid::Uuid;
@@ -129,6 +129,13 @@ pub trait RunControl: Send + Sync {
         run: RunId,
         channel: &str,
     ) -> Result<ResumeOutcome, ControlError>;
+    /// Runs the failed step of the run again.
+    async fn retry_run(
+        &self,
+        actor: &Actor,
+        run: RunId,
+        channel: &str,
+    ) -> Result<RetryOutcome, ControlError>;
 }
 
 type R<T> = Result<T, ControlError>;
@@ -154,6 +161,10 @@ pub trait OwnerStore: Send + Sync {
     async fn save_pause(&self, actor: &Actor, previous: i32) -> R<()>;
     async fn end_pause(&self) -> R<()>;
     async fn audit(&self, entry: AuditEntry) -> R<()>;
+    /// The newest pause, resume, rerun or cancel request of the run.
+    async fn last_change(&self, run: RunId) -> R<Option<RunChange>>;
+    /// The newest `limit` applied steering actions from Telegram, oldest first.
+    async fn steering(&self, run: RunId, limit: i64) -> R<Vec<SteeringEvent>>;
 }
 
 #[async_trait]

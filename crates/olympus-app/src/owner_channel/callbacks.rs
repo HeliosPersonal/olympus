@@ -1,17 +1,18 @@
 //! The presses of the message buttons.
 
+use chrono::{DateTime, Utc};
 use olympus_domain::{
     domain::{actor::Actor, status::RunStatus},
-    ids::MemberId,
+    ids::{MemberId, RunId},
     owner_channel::{
         BotActionKind, CONFIRM_TTL_SECS, CommandReply, InboundUpdate, Locale, PauseOutcome, Reply,
-        ReplyButton, RunLine, Target, render_command,
+        ReplyButton, ResumeOutcome, RetryOutcome, RunLine, Target, render_command,
     },
 };
 
 use super::{
     AuditEntry, BindingError, NewAction, OwnerCommands, RedeemedAction, TokenError,
-    commands::failed,
+    commands::{TITLE_CHARS, failed},
 };
 
 /// What a press does to the pressed message.
@@ -46,6 +47,14 @@ fn answer(update: &InboundUpdate, text: Option<String>) -> Vec<Reply> {
 
 fn finished(status: RunStatus) -> bool {
     !matches!(status, RunStatus::Running | RunStatus::Blocked)
+}
+
+/// Whether a change at `at` is the latest write of the `<status>@<microseconds>` revision.
+fn updated_by(revision: &str, at: DateTime<Utc>) -> bool {
+    revision
+        .rsplit_once('@')
+        .and_then(|(_, updated)| updated.parse::<i64>().ok())
+        .is_some_and(|updated| at.timestamp_micros() >= updated)
 }
 
 impl OwnerCommands {
@@ -91,8 +100,17 @@ impl OwnerCommands {
                 let reply = CommandReply::AlreadyUsed { status: run.status };
                 (refuse(&reply), "used")
             }
-            Err(TokenError::Stale { .. }) => {
-                let reply = CommandReply::ChangedSince { status: run.status };
+            Err(TokenError::Stale { current }) => {
+                // Read again: the change may have committed after the first read.
+                let now = self.store.run_line(run_id).await.map_err(failed)?;
+                let status = now.map_or(run.status, |now| now.status);
+                // A change older than the run's revision did not make the button stale.
+                let reply = match self.changed(run_id, status).await? {
+                    CommandReply::ChangedBy { change, .. } if !updated_by(&current, change.at) => {
+                        CommandReply::ChangedSince { status }
+                    }
+                    reply => reply,
+                };
                 (refuse(&reply), "stale")
             }
             Err(error @ TokenError::Other(_)) => return Err(failed(error)),
@@ -167,6 +185,46 @@ impl OwnerCommands {
                 result = "rejected";
                 already(task_key)
             }
+            BotActionKind::ResumeRun => {
+                let project = Some(run.project_id);
+                let outcome = self
+                    .control
+                    .runs
+                    .resume_run(&actor, project, run.run_id, "telegram")
+                    .await
+                    .map_err(failed)?;
+                match outcome {
+                    ResumeOutcome::Resumed { readied } => {
+                        let readied = readied.len();
+                        Press::of(CommandReply::Resumed { task_key, readied }, "applied")
+                    }
+                    ResumeOutcome::HeldAgain(reason) => {
+                        let reason = self.clean(&reason, TITLE_CHARS);
+                        Press::of(CommandReply::HeldAgain { task_key, reason }, "applied")
+                    }
+                    ResumeOutcome::NotPaused(status) => {
+                        result = "rejected";
+                        Press::of(self.changed(run.run_id, status).await?, "already")
+                    }
+                }
+            }
+            BotActionKind::RerunStep => {
+                let outcome = self
+                    .control
+                    .runs
+                    .retry_run(&actor, run.run_id, "telegram")
+                    .await
+                    .map_err(failed)?;
+                match outcome {
+                    RetryOutcome::Started => {
+                        Press::of(CommandReply::Retried { task_key }, "applied")
+                    }
+                    RetryOutcome::NotRetryable => {
+                        result = "rejected";
+                        Press::of(self.changed(run.run_id, status).await?, "already")
+                    }
+                }
+            }
             BotActionKind::Dismiss => {
                 let (reply, buttons) = self.runs(member, update.chat_id, locale).await?;
                 let mut press = Press::of(reply, "applied");
@@ -179,6 +237,15 @@ impl OwnerCommands {
             .await
             .map_err(failed)?;
         Ok(press)
+    }
+
+    /// Who changed the run, or only its state when no history tells.
+    async fn changed(&self, run: RunId, status: RunStatus) -> Result<CommandReply, BindingError> {
+        let change = self.store.last_change(run).await.map_err(failed)?;
+        Ok(match change {
+            Some(change) => CommandReply::ChangedBy { status, change },
+            None => CommandReply::ChangedSince { status },
+        })
     }
 
     async fn confirm_buttons(

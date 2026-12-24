@@ -265,20 +265,36 @@
         "AC-05"
       ],
       "files_hint": [
-        "crates/olympus-domain/src/owner_channel/",
-        "crates/olympus-postgres/src/owner_channel/",
-        "crates/olympus-api/src/owner_channel/",
+        "migrations/3000_owner_run_controls.sql",
+        "crates/olympus-domain/src/owner_channel/control.rs",
+        "crates/olympus-domain/src/owner_channel/command.rs",
+        "crates/olympus-domain/src/owner_channel/command_text.rs",
+        "crates/olympus-domain/src/owner_channel/mod.rs",
+        "crates/olympus-domain/tests/owner_channel_actions.rs",
+        "crates/olympus-app/src/owner_channel/control_ports.rs",
+        "crates/olympus-app/src/owner_channel/callbacks.rs",
+        "crates/olympus-app/src/owner_channel/commands.rs",
+        "crates/olympus-app/src/owner_channel/dispatch.rs",
+        "crates/olympus-app/src/owner_channel/outbox.rs",
+        "crates/olympus-app/src/owner_channel/mod.rs",
+        "crates/olympus-postgres/src/owner_channel/control.rs",
+        "crates/olympus-postgres/src/owner_channel/store.rs",
+        "crates/olympus-postgres/src/tasks/mod.rs",
+        "crates/olympus-postgres/src/tasks/rerun.rs",
+        "crates/olympus-postgres/src/outbox/deliver.rs",
+        "crates/olympus-api/src/owner_channel/mod.rs",
+        "crates/olympus-api/src/owner_channel/outbox_routes.rs",
+        "crates/olympus-api/src/owner_channel/provenance_routes.rs",
+        "crates/olympus-api/src/routes/mod.rs",
         "crates/olympus-api/tests/telegram_actions.rs",
-        "migrations/",
+        "crates/olympus-api/tests/telegram_commands/support.rs",
         "portal/src/api/provenance.ts",
         "portal/src/api/client.ts",
         "portal/src/ui/provenance-banner.tsx",
         "portal/src/ui/poc-run.tsx",
-        "portal/tests/provenance-banner.test.js",
-        "crates/olympus-postgres/src/storage/schema.rs",
-        "crates/olympus-api/src/routes/mod.rs"
+        "portal/tests/provenance-banner.test.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t5.md",
       "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens and a portal-only request. Assert that no action writes a signal and that every action leaves a bot action row, an audit event and a history entry. Add refusals for accept, reject, `/new` and the other portal-only requests, and provenance label cases. Record actual evidence and close after independent review.",
       "agents": [
@@ -302,7 +318,7 @@
         "PR-04",
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T6",

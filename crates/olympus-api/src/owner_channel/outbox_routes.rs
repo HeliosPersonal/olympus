@@ -49,8 +49,22 @@ fn failure(cause: &OutboxError) -> Response {
     }
 }
 
-fn message(claimed: Claimed, origin: &str, state: &AppState) -> OutboxMessage {
-    let (text, buttons) = render_notice(&claimed.notice, origin, &state.redactor, claimed.locale);
+async fn message(claimed: Claimed, origin: &str, state: &AppState) -> OutboxMessage {
+    let (text, mut buttons) =
+        render_notice(&claimed.notice, origin, &state.redactor, claimed.locale);
+    if claimed.edit_message_ids.is_empty() {
+        let found = state.commands.notice_buttons(
+            claimed.member_id,
+            claimed.chat_id,
+            claimed.locale,
+            &claimed.notice,
+        );
+        match found.await {
+            Ok(rows) => buttons.extend(rows),
+            // The message still goes out; its link leads to the portal.
+            Err(cause) => tracing::warn!(%cause, "the run buttons failed"),
+        }
+    }
     let chat_id = claimed.chat_id;
     let ops = if claimed.edit_message_ids.is_empty() {
         vec![Reply::Send {
@@ -99,10 +113,10 @@ pub(super) async fn claim(
     };
     match state.outbox.claim(request.limit, request.lease_ms).await {
         Ok(claimed) => {
-            let messages: Vec<OutboxMessage> = claimed
-                .into_iter()
-                .map(|row| message(row, origin, &state))
-                .collect();
+            let mut messages = Vec::with_capacity(claimed.len());
+            for row in claimed {
+                messages.push(message(row, origin, &state).await);
+            }
             Json(json!({ "messages": messages })).into_response()
         }
         Err(cause) => failure(&cause),

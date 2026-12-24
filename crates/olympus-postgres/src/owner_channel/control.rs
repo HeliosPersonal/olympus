@@ -1,18 +1,22 @@
 //! The owner's pause and resume of one run. No signal row is written (ARCH-34).
 
 use async_trait::async_trait;
-use olympus_app::owner_channel::{ControlError, RunControl};
+use olympus_app::{
+    owner_channel::{ControlError, RunControl},
+    tasks::TaskError,
+};
 use olympus_domain::{
     clock::SharedClock,
     domain::{actor::Actor, status::RunStatus},
     ids::{ProjectId, RunId, StepId},
-    owner_channel::{PauseOutcome, ResumeOutcome},
+    owner_channel::{PauseOutcome, ResumeOutcome, RetryOutcome},
 };
 use serde_json::json;
 use sqlx::{PgConnection, PgPool, Row};
 
 use crate::{
     storage::history::{self, NewHistory},
+    tasks::PgTaskBoard,
     workflow::reevaluate::{self, RunContext},
 };
 
@@ -180,5 +184,35 @@ impl RunControl for PgRunControl {
             }
             _ => ResumeOutcome::Resumed { readied },
         })
+    }
+
+    async fn retry_run(
+        &self,
+        actor: &Actor,
+        run: RunId,
+        channel: &str,
+    ) -> Result<RetryOutcome, ControlError> {
+        let found: Option<(uuid::Uuid, Option<String>)> = sqlx::query_as(
+            "SELECT project_id, node_key FROM olympus.decision_inbox_item WHERE item_id = $1",
+        )
+        .bind(format!("run:{}", run.as_uuid()))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(other)?;
+        let Some((project, Some(node))) = found else {
+            return Ok(RetryOutcome::NotRetryable);
+        };
+        let board = PgTaskBoard::new(self.pool.clone(), self.clock.clone());
+        let project = ProjectId::from_uuid(project);
+        match board
+            .rerun_step(project, run, &node, actor, Some(channel))
+            .await
+        {
+            Ok(_) => Ok(RetryOutcome::Started),
+            Err(
+                TaskError::NotRerunnable | TaskError::RunActive { .. } | TaskError::TaskCancelled,
+            ) => Ok(RetryOutcome::NotRetryable),
+            Err(error) => Err(ControlError::Task(error)),
+        }
     }
 }

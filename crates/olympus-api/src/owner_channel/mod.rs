@@ -2,6 +2,7 @@
 
 mod binding_routes;
 mod outbox_routes;
+mod provenance_routes;
 mod settings_routes;
 mod update_route;
 
@@ -53,6 +54,10 @@ pub(crate) fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}/resume",
             post(settings_routes::resume_run),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/provenance",
+            get(provenance_routes::read),
         )
         .route(UPDATES_PATH, post(update_route::receive))
         .route(CLAIM_PATH, post(outbox_routes::claim))
