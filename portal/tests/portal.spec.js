@@ -227,6 +227,178 @@ test("Keyboard submission of a reply keeps focus during the save", async ({
   ).toBeVisible();
   expect(saves.held).toBe(1);
 });
+// Every other control that saves: a click during another save must wait, not vanish.
+const WAIT = { timeout: 5000 };
+const visit = (page, hash) =>
+  page.evaluate((value) => (location.hash = value), hash);
+const button = (page, name) =>
+  page.getByRole("button", { name, exact: true });
+const saveConnection = async (page) => {
+  await visit(page, "cluster");
+  await button(page, "Зберегти").click(WAIT);
+};
+const toggleTriage = async (page) => {
+  await visit(page, "monitor");
+  await page.getByLabel("Автоаналіз повторних інцидентів").click(WAIT);
+};
+async function fillTask(page, title) {
+  await visit(page, "overview");
+  await button(page, "Нова задача").click(WAIT);
+  await page.getByLabel("Назва", { exact: true }).fill(title, WAIT);
+  await page.getByLabel("Очікуваний результат").fill("Картка", WAIT);
+  await page.getByLabel("Критерії приймання").fill("Її видно", WAIT);
+}
+const workspace = (page) =>
+  page.evaluate(async () => (await (await fetch("/api/workspace")).json()).data);
+const savingControls = [
+  {
+    name: "Start task",
+    async setup(page) {
+      await fillTask(page, "Чекає запуску");
+      await button(page, "Створити задачу").click(WAIT);
+      await expect(button(page, "Запустити")).toBeVisible();
+      return page.evaluate(() => location.hash);
+    },
+    async open(page, hash) {
+      await visit(page, hash);
+      return button(page, "Запустити");
+    },
+    done: (page) => expect(button(page, "Запустити")).toHaveCount(0),
+  },
+  {
+    name: "Publish workflow",
+    async open(page) {
+      await visit(page, "builder");
+      return button(page, "Опублікувати");
+    },
+    done: (page) =>
+      expect(page.getByText("Опубліковано для нових запусків")).toBeVisible(),
+  },
+  {
+    name: "Save agent profile",
+    async open(page) {
+      await visit(page, "agents");
+      await page.getByLabel("Інструкція").fill("Перевіряй межі", WAIT);
+      return button(page, "Зберегти профіль");
+    },
+    done: (page) =>
+      expect(page.getByText("Збережено для нових запусків")).toBeVisible(),
+  },
+  {
+    name: "Create task",
+    async open(page) {
+      await fillTask(page, "Не загубити задачу");
+      return button(page, "Створити задачу");
+    },
+    done: (page) =>
+      expect(
+        page.getByRole("heading", { name: "Не загубити задачу", level: 1 }),
+      ).toBeVisible(),
+  },
+  {
+    name: "Provision project",
+    async open(page) {
+      await visit(page, "projects");
+      await button(page, "Новий проєкт").click(WAIT);
+      await page.getByLabel("Назва", { exact: true }).fill("Held project", WAIT);
+      await page.getByLabel("Ціль проєкту").fill("Перевірка", WAIT);
+      return button(page, "Створити демопроєкт");
+    },
+    done: (page) =>
+      expect(page.getByLabel("Проєкт", { exact: true })).toHaveValue(
+        "held-project",
+      ),
+  },
+  {
+    name: "Save task budget",
+    async setup(page) {
+      await button(page, "Деталі").click(WAIT);
+      await expect(button(page, "Змінити ліміт")).toBeVisible();
+      return page.evaluate(() => location.hash);
+    },
+    async open(page, hash) {
+      await visit(page, hash);
+      await button(page, "Змінити ліміт").click(WAIT);
+      await page.getByLabel("Бюджет, USD").fill("7", WAIT);
+      return button(page, "Зберегти");
+    },
+    done: (page) => expect(page.getByText("Бюджет $7.000")).toBeVisible(),
+  },
+  {
+    name: "Toggle automatic triage",
+    first: saveConnection,
+    async open(page) {
+      await visit(page, "monitor");
+      return page.getByLabel("Автоаналіз повторних інцидентів");
+    },
+    done: (page) =>
+      expect(
+        page.getByLabel("Автоаналіз повторних інцидентів"),
+      ).not.toBeChecked(),
+  },
+  {
+    name: "Triage incident",
+    async open(page) {
+      await visit(page, "monitor");
+      await page.locator('a.row[href^="#monitor/"]').first().click(WAIT);
+      return button(page, "Аналізувати виняток");
+    },
+    done: (page) =>
+      expect(button(page, "Перевірити гіпотезу")).toBeVisible(),
+  },
+  {
+    name: "Save cluster connection",
+    async open(page) {
+      await visit(page, "cluster");
+      await page.getByLabel("Увімкнено").uncheck(WAIT);
+      return button(page, "Зберегти");
+    },
+    done: (page) =>
+      expect(
+        page.getByText("Integration configured · Kubernetes"),
+      ).toBeVisible(),
+  },
+  {
+    name: "Run cluster inspection",
+    async open(page) {
+      await visit(page, "env");
+      return button(page, "Запустити перевірку");
+    },
+    done: (page) => expect(page.getByText(/^Job /)).toBeVisible(),
+  },
+  {
+    name: "Save deployment settings",
+    async open(page) {
+      await visit(page, "env");
+      await button(page, "Налаштування середовищ").click(WAIT);
+      return button(page, "Зберегти налаштування розгортання");
+    },
+    done: (page) =>
+      expect
+        .poll(
+          async () => (await workspace(page)).projects[0].deploymentOrder,
+          WAIT,
+        )
+        .toBeTruthy(),
+  },
+];
+for (const { name, setup, first = toggleTriage, open, done } of savingControls)
+  test(name + " waits for an in-flight save", async ({ page }) => {
+    const prepared = await setup?.(page);
+    const saves = await holdSaves(page);
+    await first(page);
+    await expect.poll(() => saves.held, WAIT).toBe(1);
+
+    const control = await open(page, prepared);
+    await expect(control).toHaveAttribute("aria-disabled", "true");
+    await control.focus(WAIT);
+    await expect(control).toBeFocused();
+
+    const click = control.click(WAIT);
+    saves.release();
+    await click;
+    await done(page);
+  });
 test("Mobile menu and workspace remain within viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("header .mobile").click();
