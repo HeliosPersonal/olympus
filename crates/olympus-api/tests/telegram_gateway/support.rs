@@ -51,6 +51,7 @@ use olympus_testkit::{
 };
 use serde_json::Value;
 use sqlx::Row;
+use tokio::task::JoinSet;
 
 pub const ORIGIN: &str = "https://olympus.example.test";
 pub const KEY: [u8; 32] = [7; 32];
@@ -140,13 +141,8 @@ pub struct World {
     pub sleeper: Arc<FakeSleeper>,
     pub gateway: Gateway,
     outbox: PgOutbox,
-    server: tokio::task::JoinHandle<()>,
-}
-
-impl Drop for World {
-    fn drop(&mut self) {
-        self.server.abort();
-    }
+    /// Aborted when the world is dropped.
+    _server: JoinSet<()>,
 }
 
 pub async fn setup() -> World {
@@ -171,7 +167,8 @@ pub async fn setup() -> World {
     })
     .expect("configuration");
     let app = build_router_with_auth(AppState::new(db.app.clone(), clock.clone()), config);
-    let server = tokio::spawn(async move {
+    let mut server = JoinSet::new();
+    server.spawn(async move {
         axum::serve(
             listener,
             app.into_make_service_with_connect_info::<SocketAddr>(),
@@ -196,7 +193,7 @@ pub async fn setup() -> World {
         sleeper,
         gateway,
         outbox,
-        server,
+        _server: server,
     }
 }
 
