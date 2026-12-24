@@ -18,13 +18,20 @@ pub fn is_park_reason(reason: Option<&str>) -> bool {
     matches!(reason, Some("quota_exhausted" | "auth_expired"))
 }
 
+/// Whether a step that fails on a run blocked for `reason` is still retried or parked: a parked
+/// run, or one its owner paused.
+pub fn holds_retries(reason: Option<&str>) -> bool {
+    is_park_reason(reason) || reason == Some("paused_by_owner")
+}
+
 /// The reason of a run that parks for `new` while already parked for `current`. An expired
 /// login needs the owner, so it outlasts a quota park.
 pub fn park_reason(current: Option<&str>, new: &'static str) -> &'static str {
-    if current == Some("auth_expired") {
-        "auth_expired"
-    } else {
-        new
+    match current {
+        Some("auth_expired") => "auth_expired",
+        // Only the owner ends the pause.
+        Some("paused_by_owner") => "paused_by_owner",
+        _ => new,
     }
 }
 

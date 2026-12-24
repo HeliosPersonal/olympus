@@ -9,7 +9,7 @@ use axum::{
 };
 use olympus_app::owner_channel::{Claimed, OutboxError, OutboxMessage};
 use olympus_domain::owner_channel::{
-    ChannelChange, DeliveryResult, Locale, OutboxId, Reply, render_notice,
+    ChannelChange, DeliveryResult, OutboxId, Reply, render_notice,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
@@ -50,7 +50,7 @@ fn failure(cause: &OutboxError) -> Response {
 }
 
 fn message(claimed: Claimed, origin: &str, state: &AppState) -> OutboxMessage {
-    let (text, buttons) = render_notice(&claimed.notice, origin, &state.redactor, Locale::En);
+    let (text, buttons) = render_notice(&claimed.notice, origin, &state.redactor, claimed.locale);
     let chat_id = claimed.chat_id;
     let ops = if claimed.edit_message_ids.is_empty() {
         vec![Reply::Send {

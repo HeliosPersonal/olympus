@@ -1,10 +1,13 @@
 //! Owner notifications and the reports of their delivery.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::ids::{ProjectId, RunId};
+use crate::{
+    ids::{ProjectId, RunId},
+    inbox::InboxKind,
+};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[serde(transparent)]
@@ -24,6 +27,8 @@ pub enum NoticeKind {
     PullRequestOpened,
     DecisionResolved,
     Incident,
+    Reminder,
+    Digest,
 }
 
 impl NoticeKind {
@@ -41,6 +46,8 @@ impl NoticeKind {
             NoticeKind::PullRequestOpened => "pull_request_opened",
             NoticeKind::DecisionResolved => "decision_resolved",
             NoticeKind::Incident => "incident",
+            NoticeKind::Reminder => "reminder",
+            NoticeKind::Digest => "digest",
         }
     }
 }
@@ -63,6 +70,26 @@ pub struct Notice {
     pub actor: Option<String>,
     pub channel: Option<String>,
     pub at: Option<DateTime<Utc>>,
+    /// Only a reminder has it.
+    pub inbox_kind: Option<InboxKind>,
+    /// Only a digest has it.
+    pub digest: Option<DigestPage>,
+}
+
+/// One message of the daily digest.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct DigestPage {
+    pub date: NaiveDate,
+    /// From 1.
+    pub page: u32,
+    pub pages: u32,
+    pub bot_actions: u32,
+    pub usage_usd_micros: Option<u64>,
+    pub finished: u32,
+    pub parked: u32,
+    pub blocked: u32,
+    pub pending: u32,
+    pub lines: Vec<String>,
 }
 
 impl Notice {
@@ -83,6 +110,8 @@ impl Notice {
             actor: None,
             channel: None,
             at: None,
+            inbox_kind: None,
+            digest: None,
         }
     }
 }

@@ -8,15 +8,18 @@ use olympus_domain::{
     owner_channel::{Notice, NoticeKind},
 };
 use sqlx::{PgConnection, Row, postgres::PgRow};
+use std::collections::HashSet;
 use uuid::Uuid;
 
-use super::{NewOutbox, PgOutbox, enqueue, other};
+use super::{NewOutbox, PgOutbox, digest::digest, enqueue, other, reminders::remind};
+use crate::owner_channel::preferences;
+use olympus_domain::ids::MemberId;
 
 /// A stored text is far longer than the rendered one and fits the payload limit.
 const STORED_CHARS: usize = 300;
 
 /// The open decisions of the inbox as notice kinds.
-const WANTED: &str = "WITH wanted AS (SELECT i.*, CASE i.kind WHEN 'human_decision' THEN 'decision_needed' WHEN 'production_approval' THEN 'production_decision' WHEN 'rollback_approval' THEN 'rollback_decision' WHEN 'blocked_run' THEN 'run_blocked' ELSE i.kind END AS notice_kind FROM decision_inbox_item i WHERE NOT (i.kind = 'blocked_run' AND i.reason = 'paused_by_owner'))";
+pub(super) const WANTED: &str = "WITH wanted AS (SELECT i.*, CASE i.kind WHEN 'human_decision' THEN 'decision_needed' WHEN 'production_approval' THEN 'production_decision' WHEN 'rollback_approval' THEN 'rollback_decision' WHEN 'blocked_run' THEN 'run_blocked' ELSE i.kind END AS notice_kind FROM decision_inbox_item i WHERE NOT (i.kind = 'blocked_run' AND i.reason = 'paused_by_owner'))";
 
 /// What happened since the binding was confirmed.
 const EVENTS: &str = "WITH event AS (
@@ -47,7 +50,7 @@ fn stored(text: String) -> String {
     text.chars().take(STORED_CHARS).collect()
 }
 
-fn task_notice(row: &PgRow, kind: NoticeKind) -> Result<Notice, sqlx::Error> {
+pub(super) fn task_notice(row: &PgRow, kind: NoticeKind) -> Result<Notice, sqlx::Error> {
     let mut notice = Notice::new(kind);
     notice.project_id = Some(ProjectId::from_uuid(row.try_get("project_id")?));
     notice.run_id = Some(RunId::from_uuid(row.try_get("run_id")?));
@@ -62,22 +65,32 @@ async fn resolve(
     outbox: &PgOutbox,
     now: DateTime<Utc>,
 ) -> Result<usize, OutboxError> {
-    let gone = "o.resolved_at IS NULL AND o.decision_key IS NOT NULL AND o.kind <> 'decision_resolved' AND NOT EXISTS (SELECT 1 FROM wanted w WHERE w.item_id = o.decision_key AND w.notice_kind = o.kind)";
+    let gone = "o.resolved_at IS NULL AND o.decision_key IS NOT NULL AND o.kind <> 'decision_resolved' AND NOT EXISTS (SELECT 1 FROM wanted w WHERE w.item_id = o.decision_key AND (w.notice_kind = o.kind OR (o.kind = 'reminder' AND w.kind <> 'quota_parked')))";
     let unsent = "o.state = 'pending' AND o.claimed_until IS NULL";
     let rows = sqlx::query(&format!(
-        "{WANTED} UPDATE outbox o SET resolved_at = $1, state = CASE WHEN {unsent} THEN 'suppressed' ELSE o.state END, delivered_at = CASE WHEN {unsent} THEN $1 ELSE o.delivered_at END WHERE {gone} RETURNING o.id, o.state, o.decision_key, o.payload"
+        "{WANTED} UPDATE outbox o SET resolved_at = $1, state = CASE WHEN {unsent} THEN 'suppressed' ELSE o.state END, delivered_at = CASE WHEN {unsent} THEN $1 ELSE o.delivered_at END WHERE {gone} RETURNING o.id, o.kind, o.state, o.decision_key, o.payload"
     ))
     .bind(now)
     .fetch_all(&mut *conn)
     .await
     .map_err(other)?;
-    let mut added = 0;
+    let mut sent = Vec::new();
     for row in rows {
-        if row.try_get::<String, _>("state").map_err(other)? == "suppressed" {
-            continue;
+        if row.try_get::<String, _>("state").map_err(other)? != "suppressed" {
+            let reminder = row.try_get::<String, _>("kind").map_err(other)? == "reminder";
+            sent.push((reminder, row));
         }
+    }
+    // One resolution edits every message of a decision, so its own notice describes it best.
+    sent.sort_by_key(|(reminder, _)| *reminder);
+    let mut resolved = HashSet::new();
+    let mut added = 0;
+    for (_, row) in sent {
         let id: Uuid = row.try_get("id").map_err(other)?;
         let key: String = row.try_get("decision_key").map_err(other)?;
+        if !resolved.insert(key.clone()) {
+            continue;
+        }
         let mut notice: Notice =
             serde_json::from_value(row.try_get("payload").map_err(other)?).map_err(other)?;
         notice.kind = NoticeKind::DecisionResolved;
@@ -224,18 +237,24 @@ impl OutboxProjector for PgOutbox {
     async fn project(&self) -> Result<usize, OutboxError> {
         let now = self.clock.now();
         let mut tx = self.pool.begin().await.map_err(other)?;
-        let confirmed: Option<DateTime<Utc>> =
-            sqlx::query_scalar("SELECT confirmed_at FROM telegram_binding WHERE state = 'active'")
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(other)?;
-        let Some(confirmed) = confirmed else {
+        let bound: Option<(DateTime<Utc>, Uuid)> = sqlx::query_as(
+            "SELECT confirmed_at, member_id FROM telegram_binding WHERE state = 'active'",
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(other)?;
+        let Some((confirmed, member)) = bound else {
             return Ok(0);
         };
         let mut added = resolve(&mut tx, self, now).await?;
         reopen(&mut tx, confirmed, now).await?;
         added += open_decisions(&mut tx, self).await?;
         added += events(&mut tx, self, confirmed).await?;
+        added += remind(&mut tx, self, now).await?;
+        let preferences = preferences::load(&mut tx, MemberId::from_uuid(member))
+            .await
+            .map_err(other)?;
+        added += digest(&mut tx, self, &preferences, now).await?;
         tx.commit().await.map_err(other)?;
         Ok(added)
     }

@@ -288,3 +288,15 @@ export type ChannelState = {
 export type BindingStatus = { binding: TelegramBinding | null; channel: ChannelState };
 
 export type LinkCode = { code: string; expires_at: string; start_url: string | null };
+
+export type BotPreferences = {
+  locale: "en" | "uk";
+  timezone: string;
+  quiet_start: string;
+  quiet_end: string;
+  digest_time: string;
+};
+
+export type PauseStatus = { paused: boolean; paused_at: string | null; cap: number };
+export type ResumeAllResult = { outcome: "resumed" | "not_paused"; cap: number };
+export type ResumeRunResult = { outcome: "resumed" | "held_again"; run_status: string; reason: string | null };

@@ -1,6 +1,6 @@
 import { Button } from "@heroui/react";
 import { useEffect, useMemo, useState } from "react";
-import { ApiError, createClient, getInboxItem, listInbox } from "../api/client.ts";
+import { ApiError, createClient, getInboxItem, listInbox, resumeRun } from "../api/client.ts";
 import { classify } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs } from "../api/poll.ts";
 import type { InboxAction, InboxItem, InboxKind } from "../api/types.ts";
@@ -73,17 +73,33 @@ function useInbox(itemId: string | null, kind: InboxKind | "") {
       clearTimeout(timer);
     };
   }, [client, itemId, kind, epoch]);
-  return { view, reload: () => setEpoch((current) => current + 1) };
+  const resume = async (item: InboxItem) => {
+    try {
+      await resumeRun(client, item.project_id, item.run_id);
+    } finally {
+      // The list shows what the run is now.
+      setEpoch((current) => current + 1);
+    }
+  };
+  return { view, resume, reload: () => setEpoch((current) => current + 1) };
 }
 
 const when = (value: string | null) => (value ? new Date(value).toLocaleString(language()) : "—");
 const reasonOf = (item: InboxItem) => (item.redacted ? tr("Hidden", "Приховано") : (item.reason ?? "—"));
 const taskOf = (item: InboxItem) => [item.task_key, item.task_title].filter(Boolean).join(" ");
-const actionsOf = (item: InboxItem) => (
+type Resume = (item: InboxItem) => Promise<void>;
+
+const actionsOf = (item: InboxItem, onResume: Resume) => (
   <span className="inbox-actions">
-    {item.actions.map((action) => (
-      <span key={action}>{ACTIONS[action]()}</span>
-    ))}
+    {item.actions.map((action) =>
+      action === "resume_run" ? (
+        <Button key={action} className="btn" onPress={() => void onResume(item).catch(() => {})}>
+          {ACTIONS[action]()}
+        </Button>
+      ) : (
+        <span key={action}>{ACTIONS[action]()}</span>
+      ),
+    )}
   </span>
 );
 
@@ -98,7 +114,7 @@ function ApprovalLink({ item }: { item: InboxItem }) {
   );
 }
 
-function ItemView({ item }: { item: InboxItem }) {
+function ItemView({ item, onResume }: { item: InboxItem; onResume: Resume }) {
   const fields: [string, React.ReactNode][] = [
     ["Id", item.id],
     [tr("Kind", "Тип"), KINDS[item.kind]()],
@@ -110,7 +126,7 @@ function ItemView({ item }: { item: InboxItem }) {
     [tr("Reason", "Причина"), reasonOf(item)],
     [tr("Waiting since", "Очікує з"), when(item.since)],
     [tr("Deadline", "Термін"), when(item.deadline)],
-    [tr("Actions", "Дії"), actionsOf(item)],
+    [tr("Actions", "Дії"), actionsOf(item, onResume)],
   ];
   return (
     <div className="inbox-panel">
@@ -128,7 +144,7 @@ function ItemView({ item }: { item: InboxItem }) {
   );
 }
 
-function ItemTable({ items }: { items: InboxItem[] }) {
+function ItemTable({ items, onResume }: { items: InboxItem[]; onResume: Resume }) {
   if (items.length === 0) return <p>{tr("No pending decisions", "Немає рішень, що очікують")}</p>;
   return (
     <div className="inbox-scroll">
@@ -154,7 +170,7 @@ function ItemTable({ items }: { items: InboxItem[] }) {
               <td>{reasonOf(item)}</td>
               <td>{when(item.since)}</td>
               <td>{when(item.deadline)}</td>
-              <td>{actionsOf(item)}</td>
+              <td>{actionsOf(item, onResume)}</td>
               <td>
                 <span className="inbox-actions">
                   <a href={`#inbox/${item.id}`}>{tr("Open", "Відкрити")}</a>
@@ -171,11 +187,15 @@ function ItemTable({ items }: { items: InboxItem[] }) {
 
 export function DecisionInbox({ itemId }: { itemId: string | null }) {
   const [kind, setKind] = useState<InboxKind | "">("");
-  const { view, reload } = useInbox(itemId, kind);
+  const { view, resume, reload } = useInbox(itemId, kind);
 
   let body;
   if (view.items) {
-    body = itemId ? <ItemView item={view.items[0]} /> : <ItemTable items={view.items} />;
+    body = itemId ? (
+      <ItemView item={view.items[0]} onResume={resume} />
+    ) : (
+      <ItemTable items={view.items} onResume={resume} />
+    );
   } else if (view.state === "loading") {
     body = (
       <div role="status" aria-busy="true">

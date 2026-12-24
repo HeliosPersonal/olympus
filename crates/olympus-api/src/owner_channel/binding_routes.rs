@@ -20,7 +20,7 @@ use crate::{
     error::{ApiError, error},
 };
 
-fn owner(principal: Option<Extension<Principal>>) -> Result<HumanPrincipal, ApiError> {
+pub(super) fn owner(principal: Option<Extension<Principal>>) -> Result<HumanPrincipal, ApiError> {
     match principal {
         Some(Extension(Principal::Human(human))) if human.role == MemberRole::Owner => Ok(human),
         Some(_) => Err(ApiError::new(StatusCode::FORBIDDEN, "forbidden")),

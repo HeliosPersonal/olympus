@@ -2,6 +2,7 @@
 
 mod binding_routes;
 mod outbox_routes;
+mod settings_routes;
 mod update_route;
 
 use axum::{
@@ -39,6 +40,19 @@ pub(crate) fn router() -> Router<AppState> {
         .route(
             "/api/v1/owner-channel/binding/{binding_id}/revoke",
             post(binding_routes::revoke),
+        )
+        .route(
+            "/api/v1/owner-channel/preferences",
+            get(settings_routes::read_preferences).post(settings_routes::save_preferences),
+        )
+        .route("/api/v1/owner-channel/pause", get(settings_routes::pause))
+        .route(
+            "/api/v1/owner-channel/resume",
+            post(settings_routes::resume_all),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/resume",
+            post(settings_routes::resume_run),
         )
         .route(UPDATES_PATH, post(update_route::receive))
         .route(CLAIM_PATH, post(outbox_routes::claim))

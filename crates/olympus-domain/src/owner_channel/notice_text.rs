@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{Locale, Notice, NoticeKind, ReplyButton};
+use super::{Locale, Notice, NoticeKind, ReplyButton, digest_text};
 use crate::redact::{Redactor, Surface};
 
 const MESSAGE_CHARS: usize = 1_000;
@@ -101,6 +101,8 @@ pub fn render_notice(
             pick("Production incident", "Інцидент у production"),
             field(&notice.title, INCIDENT_CHARS)
         ),
+        NoticeKind::Reminder => digest_text::reminder(notice, &key, locale),
+        NoticeKind::Digest => digest_text::digest(notice.digest.as_ref(), locale),
         NoticeKind::DecisionResolved => format!(
             "{} · {key}\n{}: {}\n{}: {} {} {} {} {} UTC",
             pick("Resolved", "Вирішено"),
@@ -124,9 +126,11 @@ pub fn render_notice(
         | NoticeKind::ProductionDecision
         | NoticeKind::RollbackDecision
         | NoticeKind::RunBlocked
-        | NoticeKind::QuotaParked => Some(crate::inbox::deep_link(
+        | NoticeKind::QuotaParked
+        | NoticeKind::Reminder => Some(crate::inbox::deep_link(
             notice.item_id.as_deref().unwrap_or_default(),
         )),
+        NoticeKind::Digest => Some("/#inbox".to_owned()),
         NoticeKind::RunFailed
         | NoticeKind::TaskFinished
         | NoticeKind::CiFailed

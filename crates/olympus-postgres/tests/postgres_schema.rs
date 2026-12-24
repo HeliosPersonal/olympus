@@ -125,6 +125,9 @@ async fn execution_tables_carry_project_id() {
             "outbox",
             "telegram_message",
             "telegram_update",
+            "owner_preference",
+            "owner_pause",
+            "bot_action",
         ]
         .contains(table)
         {

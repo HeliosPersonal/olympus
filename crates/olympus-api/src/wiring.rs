@@ -7,7 +7,9 @@ use olympus_app::execution::WorkQueue;
 use olympus_app::identity::IdentityStore;
 use olympus_app::inbox::DecisionInbox;
 use olympus_app::members::MemberAdmin;
-use olympus_app::owner_channel::{OwnerOutbox, TelegramBinding, UnknownCommands};
+use olympus_app::owner_channel::{
+    OwnerCommands, OwnerControl, OwnerOutbox, OwnerPreferences, TelegramBinding,
+};
 use olympus_app::reads::PortalReads;
 use olympus_app::runs::RunCommands;
 use olympus_app::tasks::TaskBoard;
@@ -18,17 +20,33 @@ use olympus_postgres::PgPool;
 use olympus_postgres::agent_jobs::PgJobLedger;
 use olympus_postgres::inbox::PgInbox;
 use olympus_postgres::outbox::PgOutbox;
-use olympus_postgres::owner_channel::PgTelegramBinding;
+use olympus_postgres::owner_channel::{
+    PgActionTokens, PgOwnerPreferences, PgOwnerStore, PgRunControl, PgRunUsage, PgTelegramBinding,
+};
 use olympus_postgres::usage::PgCostSource;
 use olympus_postgres::{
-    PgArtifactCatalog, PgAttemptDirectory, PgExecution, PgIdentity, PgMemberAdmin, PgPortalReads,
-    PgRunCommands, PgRunDirectory, PgTaskBoard, PgWebhookLedger,
+    PgArtifactCatalog, PgAttemptDirectory, PgCapacity, PgExecution, PgIdentity, PgMemberAdmin,
+    PgPortalReads, PgRunCommands, PgRunDirectory, PgTaskBoard, PgWebhookLedger,
 };
 use std::sync::Arc;
 
 impl AppState {
     pub fn new(pool: PgPool, clock: SharedClock) -> Self {
+        let redactor = Redactor::default();
+        let owner_control = owner_control(&pool, clock.clone());
+        let preferences = preferences(&pool, clock.clone());
+        let commands = Arc::new(OwnerCommands {
+            control: owner_control.clone(),
+            store: owner_control.store.clone(),
+            tokens: Arc::new(PgActionTokens::new(pool.clone(), clock.clone())),
+            preferences: preferences.clone(),
+            usage: Arc::new(PgRunUsage::new(pool.clone())),
+            clock: clock.clone(),
+            redactor: redactor.clone(),
+        });
         Self {
+            owner_control,
+            preferences,
             identity: identity(&pool),
             members: members(&pool),
             reads: reads(&pool),
@@ -41,11 +59,9 @@ impl AppState {
             run_directory: run_directory(&pool),
             job_inputs: job_inputs(&pool, clock.clone()),
             telegram_binding: telegram_binding(&pool, clock.clone()),
-            commands: Arc::new(UnknownCommands),
+            commands,
             outbox: outbox(&pool, clock.clone()),
-            redactor: Redactor {
-                registry: Arc::default(),
-            },
+            redactor,
             clock,
             artifacts: Arc::new(crate::artifacts::UnconfiguredStore),
             artifact_max_bytes: 268_435_456,
@@ -55,6 +71,17 @@ impl AppState {
     }
 }
 
+pub fn owner_control(pool: &PgPool, clock: SharedClock) -> Arc<OwnerControl> {
+    Arc::new(OwnerControl {
+        capacity: Arc::new(PgCapacity::new(pool.clone(), clock.clone())),
+        store: Arc::new(PgOwnerStore::new(pool.clone(), clock.clone())),
+        runs: Arc::new(PgRunControl::new(pool.clone(), clock.clone())),
+        tasks: tasks(pool, clock),
+    })
+}
+pub fn preferences(pool: &PgPool, clock: SharedClock) -> Arc<dyn OwnerPreferences> {
+    Arc::new(PgOwnerPreferences::new(pool.clone(), clock))
+}
 pub fn cost(pool: &PgPool) -> Arc<dyn CostSource> {
     Arc::new(PgCostSource::new(pool.clone()))
 }

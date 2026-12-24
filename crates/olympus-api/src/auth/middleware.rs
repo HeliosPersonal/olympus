@@ -77,6 +77,9 @@ pub async fn resolve(
         "/api/v1/projects",
         "/api/v1/inbox",
         "/api/v1/owner-channel/binding",
+        "/api/v1/owner-channel/preferences",
+        "/api/v1/owner-channel/pause",
+        "/api/v1/owner-channel/resume",
     ]
     .iter()
     .any(|root| {

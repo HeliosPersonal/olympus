@@ -29,6 +29,8 @@ fn notice(kind: NoticeKind) -> Notice {
         actor: Some("owner".into()),
         channel: Some("portal".into()),
         at: Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 30, 0).unwrap()),
+        inbox_kind: None,
+        digest: None,
     }
 }
 

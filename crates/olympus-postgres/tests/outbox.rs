@@ -13,7 +13,7 @@ use olympus_platform::clock::SystemClock;
 use olympus_postgres::outbox::PgOutbox;
 use olympus_testkit::{
     ManualClock, TestDb,
-    owner_channel::{insert_binding, insert_owner},
+    owner_channel::{insert_binding, insert_owner, timeless_preferences},
     telegram::seed,
 };
 use sqlx::Row;
@@ -55,6 +55,7 @@ async fn setup() -> World {
         DateTime::from_timestamp_micros(now).expect("current time"),
     ));
     let owner = insert_owner(&db, "owner-sub").await;
+    timeless_preferences(&db, owner).await;
     let outbox = PgOutbox::new(db.app.clone(), clock.clone());
     World {
         db,

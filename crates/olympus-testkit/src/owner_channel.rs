@@ -127,3 +127,30 @@ pub fn update_group_message(
 ) -> InboundUpdate {
     update(update_id, user_id, chat_id, "group", text)
 }
+
+/// A press of an inline button in a private chat; the query id is `cb-<update_id>`.
+pub fn update_callback(
+    update_id: i64,
+    user_id: i64,
+    chat_id: i64,
+    message_id: i64,
+    data: &str,
+) -> InboundUpdate {
+    InboundUpdate {
+        kind: InboundKind::CallbackQuery,
+        text: None,
+        callback_data: Some(data.to_owned()),
+        callback_query_id: Some(format!("cb-{update_id}")),
+        message_id: Some(message_id),
+        ..update(update_id, user_id, chat_id, "private", "")
+    }
+}
+
+/// Preferences under which neither quiet hours nor the daily digest depend on the time of day.
+pub async fn timeless_preferences(db: &TestDb, member: MemberId) {
+    sqlx::query("INSERT INTO olympus.owner_preference (member_id, quiet_start, quiet_end, digest_time, updated_at) VALUES ($1, '00:00', '00:00', '23:59:59.999999', now())")
+        .bind(member.as_uuid())
+        .execute(&db.admin)
+        .await
+        .expect("insert preference fixture");
+}

@@ -146,7 +146,7 @@ pub enum Surface {
     OutboxMessage,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Redactor {
     pub registry: Arc<SecretRegistry>,
 }
