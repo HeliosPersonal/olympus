@@ -638,25 +638,31 @@
         "AC-10"
       ],
       "files_hint": [
-        "portal/tests/poc-agent-run.spec.js",
         "crates/olympus-orchestrator/tests/agent_slice.rs",
-        "tests/fixtures/poc-agent-run/",
-        "crates/olympus-orchestrator/src/slice/",
+        "crates/olympus-orchestrator/tests/agent_slice/",
         "crates/olympus-orchestrator/examples/agent_slice_fixture.rs",
-        "crates/olympus-orchestrator/src/lib.rs",
         "crates/olympus-orchestrator/Cargo.toml",
-        "crates/olympus-api/src/delivery/",
-        "crates/olympus-api/src/routes/mod.rs",
-        "crates/olympus-api/src/lib.rs",
-        "crates/olympus-domain/src/evidence/",
-        "crates/olympus-postgres/src/evidence/",
-        "tests/fixtures/agent-clients/",
+        "Cargo.lock",
+        "tools/arch/rules.toml",
+        "tests/fixtures/poc-agent-run/",
+        "crates/olympus-app/src/reads.rs",
+        "crates/olympus-postgres/src/reads.rs",
+        "crates/olympus-postgres/src/reads/",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/tests/",
+        "portal/tests/poc-agent-run.spec.js",
+        "portal/tests/rust-client.test.js",
         "portal/src/api/",
         "portal/src/ui/",
+        "portal/src/styles/",
         "portal/playwright.config.js",
         "portal/package.json",
-        "portal/package-lock.json",
-        "portal/README.md"
+        "portal/README.md",
+        "docs/features/agent-delivery/tasks/t10.md",
+        "docs/features/agent-delivery/tasks/t14.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/architecture-decisions.md"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t10.md",
@@ -682,7 +688,7 @@
         "PR-06",
         "PA-03"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T11",

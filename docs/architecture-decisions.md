@@ -111,6 +111,13 @@ Rulings under ARCH-42:
 4. **Codex.** The Codex adapter moves out of release 1. This amends ARCH-16 and ARCH-17: the runtime interface stays and Claude Code is its only release 1 adapter. The clients that develop Olympus itself are unaffected.
 5. **Telegram.** Release 1 has a live bot of its own, separate from the alert bot of `telegram-olympus`. It sends notifications and portal links and offers the read commands, pause, resume, cancel and retry. Accept and reject (ARCH-43), clarification replies, `/new`, starting a task, quota failover and budget changes stay in the portal. This narrows ARCH-25 and ARCH-34, ruling 2, for release 1. Owner-channel T8 enables the bot.
 
+## Accepted on 2026-12-23
+
+| ID | Owner decision | Consequences |
+|---|---|---|
+| ARCH-46 | For [agent-delivery T10](features/agent-delivery/tasks/t10.md) only, `olympus-orchestrator` may have a test-only dev dependency on `olympus-integrations`, with the `futures` and `tempfile` dev dependencies. The card makes the minimal `tools/arch/rules.toml` edit for them although it is not about guardrails. The coordinating agent merges that pull request after review and green CI. | The test harness runs the real worker with the real adapters. This is an exception to ARCH-45 and to the rule of `AGENTS.md` on protected files. Production code of the crate is unchanged: it holds no adapter. |
+| ARCH-47 | Repository paths stay unredacted in stored findings, in `qa_check_manifest` and in the evidence artifact. The owner accepts this risk. | A reader of the project can see them, also by downloading the evidence artifact. |
+
 ## Open decisions
 
 Open as of 2026-12-17, after the rulings of 2026-12-16 from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12):
