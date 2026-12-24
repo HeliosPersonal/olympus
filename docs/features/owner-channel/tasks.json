@@ -287,6 +287,7 @@
         "crates/olympus-api/src/owner_channel/provenance_routes.rs",
         "crates/olympus-api/src/routes/mod.rs",
         "crates/olympus-api/tests/telegram_actions.rs",
+        "crates/olympus-api/tests/telegram_commands/support.rs",
         "portal/src/api/provenance.ts",
         "portal/src/api/client.ts",
         "portal/src/ui/provenance-banner.tsx",

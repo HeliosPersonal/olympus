@@ -22,6 +22,7 @@ use olympus_domain::{
     },
     storage::claims::{ClaimConfig, ClaimRef},
     workflow::{
+        failure::FailureClass,
         graph::WorkflowGraph,
         semantics::SemanticsPolicy,
         step_result::{StepReceipt, StepResult},
@@ -142,12 +143,16 @@ impl Flow {
     }
 
     async fn succeed(&self, claim: &Claim) {
+        self.commit(claim, StepResult::Succeeded).await;
+    }
+
+    async fn commit(&self, claim: &Claim, result: StepResult) {
         let receipt = StepReceipt {
             claim: ClaimRef {
                 step_id: claim.step_id,
                 fencing_token: claim.fencing_token,
             },
-            result: StepResult::Succeeded,
+            result,
             artifacts: vec![],
             detail: json!({}),
         };
@@ -578,6 +583,39 @@ async fn portal_resume_then_tap_names_portal() {
         &world.press(&resume).await,
         &changed_by(RunStatus::Running, "portal", resumed_at),
     );
+    assert_eq!(state(&world).await, before);
+}
+
+#[tokio::test]
+async fn stale_tap_after_engine_change_names_no_one() {
+    let world = setup().await;
+    let flow = flow(&world, "T-1", &[("a", "agent")], &[]).await;
+    tap(&world, "Pause T-1").await;
+    let replies = world.send("/runs").await;
+    let resume = data(&replies, "Resume T-1");
+    tick(&world);
+    let session = session_for(&world.db, world.owner, 0).await;
+    let (status, body) = world
+        .portal(&session, "POST", &flow.resume_uri(), None)
+        .await;
+    assert_eq!(status.as_u16(), 200, "{body}");
+
+    // The engine fails the step after the owner's resume.
+    let claim = flow.claim().await;
+    tick(&world);
+    let failure = StepResult::Failed {
+        class: FailureClass::Permanent,
+        message: "failed".into(),
+    };
+    flow.commit(&claim, failure).await;
+    let later = world
+        .count(&format!("SELECT count(*) FROM olympus.run r JOIN olympus.execution_history h ON h.run_id = r.id AND h.event_name = 'workflow.run.resumed' WHERE r.id = '{}' AND r.updated_at > h.occurred_at", flow.run.0))
+        .await;
+    assert_eq!(later, 1, "fixture");
+
+    let found = world.run_state(flow.run.0).await.0.parse().expect("status");
+    let before = state(&world).await;
+    assert_says(&world.press(&resume).await, &changed_since(found));
     assert_eq!(state(&world).await, before);
 }
 
