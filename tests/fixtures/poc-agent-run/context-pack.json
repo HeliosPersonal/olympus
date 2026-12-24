@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "source_revision": "{{SOURCE_REVISION}}",
+  "files": [
+    {"path": "src/greeter.txt", "start_line": 1, "end_line": 1, "why": "The greeting."}
+  ],
+  "conventions": [],
+  "test_commands": ["require src/greeter.txt", "require tests/acceptance/greeter.txt"],
+  "decisions": ["ARCH-08"],
+  "prior_findings": [],
+  "similar_tasks": []
+}

@@ -55,8 +55,8 @@ dev_external = ["bytes", "nix", "opentelemetry", "opentelemetry_sdk", "serde_jso
 [crate.olympus-orchestrator]
 workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres"]
 external = ["async-trait", "gethostname", "serde_json", "thiserror", "tokio", "tokio-util", "tracing", "uuid"]
-dev_workspace = ["olympus-testkit"]
-dev_external = ["chrono", "nix", "serde_json", "sqlx", "tokio"]
+dev_workspace = ["olympus-integrations", "olympus-testkit"]
+dev_external = ["chrono", "futures", "nix", "serde_json", "sqlx", "tempfile", "tokio"]
 
 [crate.olympus-runner]
 workspace = ["olympus-app", "olympus-domain", "olympus-integrations", "olympus-platform"]
