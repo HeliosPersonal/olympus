@@ -188,3 +188,40 @@ test("backoff_and_stale_rules", async () => {
     assert.equal(poll.shouldPoll(status), false, status);
   }
 });
+
+test("getDelivery reads the delivery route", async () => {
+  const { client } = await modules();
+  assert.equal(typeof client.getDelivery, "function", "client.ts must export getDelivery");
+  const delivery = {
+    run_id: "r1",
+    branches: [
+      { role: "developer", branch: "olympus/t-1-0192a3b4-developer", base_sha: "a".repeat(40), head_sha: "b".repeat(40) },
+      { role: "qa", branch: "olympus/t-1-0192a3b4-qa", base_sha: "a".repeat(40), head_sha: null },
+    ],
+    verdicts: [
+      {
+        id: "v1",
+        outcome: "pass",
+        brief_revision: 1,
+        developer_sha: "b".repeat(40),
+        qa_sha: "c".repeat(40),
+        composed_tree_sha: "d".repeat(40),
+        status: "invalidated",
+        reasons: ["developer_sha_changed"],
+        evidence_artifact_id: "e1",
+      },
+    ],
+  };
+  const calls = [];
+  const api = client.createClient({
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse(200, delivery);
+    },
+  });
+  assert.deepEqual(await client.getDelivery(api, "p 1", "r/1"), delivery);
+  assert.equal(calls.length, 1, "one read, without a session request");
+  assert.equal(calls[0].url, "/api/v1/projects/p%201/runs/r%2F1/delivery");
+  assert.equal(calls[0].init.method ?? "GET", "GET");
+  assert.equal(calls[0].init.credentials, "same-origin");
+});
