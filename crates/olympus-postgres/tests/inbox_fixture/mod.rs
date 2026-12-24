@@ -73,7 +73,7 @@ pub async fn insert_run(
     reason: Option<&str>,
     at: DateTime<Utc>,
 ) -> (RunId, TaskRow) {
-    let key = format!("T-{}", &id.simple().to_string()[..8]);
+    let key = format!("T-{}", id.simple());
     let task = insert_task(db, project, &key, &format!("Task {key}")).await;
     sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,status_reason,created_by,created_at,updated_at) VALUES ($1,$2,$3,1,'{}',$4,repeat('a',40),'{}','{}','{}',1,$5::olympus.run_status,$6,'fixture',$7,$7)")
         .bind(id)

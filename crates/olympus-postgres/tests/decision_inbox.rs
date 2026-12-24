@@ -188,7 +188,7 @@ async fn resolving_step_removes_item_in_same_transaction() {
     let inbox = PgInbox::new(db.app.clone());
 
     let mut tx = db.app.begin().await.expect("begin");
-    let before = list_on(&mut *tx, &ProjectScope::All, &all())
+    let before = list_on(&mut tx, &ProjectScope::All, &all())
         .await
         .expect("list in tx");
     assert_eq!(before.total, 1);
@@ -197,7 +197,7 @@ async fn resolving_step_removes_item_in_same_transaction() {
         .execute(&mut *tx)
         .await
         .expect("settle the step");
-    let inside = list_on(&mut *tx, &ProjectScope::All, &all())
+    let inside = list_on(&mut tx, &ProjectScope::All, &all())
         .await
         .expect("list in tx");
     assert_eq!(inside.total, 0);
