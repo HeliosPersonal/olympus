@@ -958,6 +958,7 @@ kbd {
 }
 .btn:disabled,
 .btn:where([aria-disabled="true"]),
+input[type="checkbox"][aria-disabled="true"],
 fieldset:disabled {
   opacity: 0.55;
 }

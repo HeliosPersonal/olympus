@@ -43,7 +43,7 @@ function Block({ data }) {
   );
 }
 const types = { block: Block };
-function Canvas({ p, save, admin }) {
+function Canvas({ p, save, admin, busy }) {
   const [g, G] = useState(structuredClone(p.graph)),
     [id, I] = useState(g[0].id),
     [edge, Edge] = useState(null),
@@ -131,6 +131,7 @@ function Canvas({ p, save, admin }) {
         {admin && (
           <button
             className="btn primary"
+            aria-disabled={busy}
             onClick={async () => {
               if (await save(g)) S(t("Опубліковано для нових запусків"));
             }}
