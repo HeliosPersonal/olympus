@@ -3,6 +3,7 @@
 //! fixture check runner and the report. The `agent_slice_fixture` example includes it too.
 
 mod checks;
+mod ci;
 mod cluster;
 pub mod orchestrator;
 pub mod report;

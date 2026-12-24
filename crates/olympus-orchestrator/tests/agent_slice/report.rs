@@ -39,8 +39,14 @@ async fn branches(admin: &PgPool, run: RunId) -> Result<Value, SliceError> {
 }
 
 /// Deploy operations, approvals and calls outside CI of the run, and what the fake GitHub was
-/// asked beyond the fixture: a merge, another repository or another workflow.
-async fn production_mutations(admin: &PgPool, dirs: &Dirs, run: RunId) -> Result<i64, SliceError> {
+/// asked beyond the fixture: a merge, another repository or another workflow, and a `main` that
+/// is no longer the source revision of the run.
+async fn production_mutations(
+    admin: &PgPool,
+    dirs: &Dirs,
+    run: RunId,
+    source_revision: &str,
+) -> Result<i64, SliceError> {
     let recorded: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM olympus.operation WHERE run_id = $1 AND kind = 'deploy') \
          + (SELECT count(*) FROM olympus.approval WHERE run_id = $1) \
@@ -62,19 +68,23 @@ async fn production_mutations(admin: &PgPool, dirs: &Dirs, run: RunId) -> Result
     };
     let asked = count("pull_requests", |pull| pull["merged"] != json!(false))?
         + count("calls", |call| call["repository"] != json!(REPOSITORY))?
-        + count("dispatches", |run| run["workflow"] != json!(CI_WORKFLOW))?;
+        + count("dispatches", |run| run["workflow"] != json!(CI_WORKFLOW))?
+        + usize::from(github["main"].as_str() != Some(source_revision));
     Ok(recorded + i64::try_from(asked).map_err(setup("the report"))?)
 }
 
 /// The caller fills `restart`.
 pub async fn report(admin: &PgPool, dirs: &Dirs, run: RunId) -> Result<Value, SliceError> {
-    let row = sqlx::query("SELECT task_id, status::text AS status FROM olympus.run WHERE id = $1")
-        .bind(run.as_uuid())
-        .fetch_one(admin)
-        .await
-        .map_err(setup("the run"))?;
+    let row = sqlx::query(
+        "SELECT task_id, status::text AS status, source_revision FROM olympus.run WHERE id = $1",
+    )
+    .bind(run.as_uuid())
+    .fetch_one(admin)
+    .await
+    .map_err(setup("the run"))?;
     let task: uuid::Uuid = row.get("task_id");
     let status: String = row.get("status");
+    let source_revision: String = row.get("source_revision");
     let steps = list(
         admin,
         run,
@@ -136,6 +146,6 @@ pub async fn report(admin: &PgPool, dirs: &Dirs, run: RunId) -> Result<Value, Sl
         "pull_requests": pull_requests,
         "restart": {"orchestrator_restarts": 0, "api_restarts": 0},
         "live_provider": LIVE_PROVIDER,
-        "production_mutations": production_mutations(admin, dirs, run).await?,
+        "production_mutations": production_mutations(admin, dirs, run, &source_revision).await?,
     }))
 }

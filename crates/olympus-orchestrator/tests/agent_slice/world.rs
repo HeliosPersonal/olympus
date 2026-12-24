@@ -1,13 +1,7 @@
-//! The part of the fixture that no restart touches: the fake GitHub, the completer that ends
-//! every CI run 5 s after its dispatch, and what an operator sets up before the first run.
+//! The part of the fixture that no restart touches: the fake GitHub, its CI completer and what
+//! an operator sets up before the first run.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::Write,
-    path::Path,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{io::Write, path::Path, sync::Arc};
 
 use chrono::TimeDelta;
 use olympus_app::{
@@ -34,13 +28,14 @@ use olympus_postgres::{
     tools::PgToolLedger, usage::PgProviderAccounts, workflow::role_branch::PgRoleBranches,
 };
 use olympus_testkit::github::{FakeGithub, app_keys};
-use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::task::JoinHandle;
 
 use super::{
     CI_WORKFLOW, Dirs, GITHUB_FILE, PROJECT_SLUG, REPOSITORY, SliceError, WorldInfo,
-    cluster::MODEL, fixtures_dir, setup,
+    ci::{complete_ci, keep},
+    cluster::MODEL,
+    fixtures_dir, setup,
 };
 
 const REPO_FILES: [&str; 3] = ["AGENTS.md", "src/greeter.txt", "tests/acceptance/.gitkeep"];
@@ -53,8 +48,6 @@ const ROLES: [Role; 5] = [
 ];
 /// A push is refused for a project that protects no path.
 const PROTECTED_PATHS: [&str; 1] = ["/tools/deployment/**"];
-const CI_DURATION: Duration = Duration::from_secs(5);
-const CI_POLL: Duration = Duration::from_millis(200);
 
 pub(super) fn worktree_settings(dirs: &Dirs) -> WorktreeSettings {
     WorktreeSettings {
@@ -73,60 +66,6 @@ pub struct World {
 impl Drop for World {
     fn drop(&mut self) {
         self.completer.abort();
-    }
-}
-
-/// Replaces `github.json` in one step, so that a reader never sees half of it.
-fn keep(github: &FakeGithub, work: &Path) -> std::io::Result<()> {
-    let calls: Vec<Value> = github
-        .calls()
-        .iter()
-        .map(|call| {
-            json!({
-                "endpoint": format!("{:?}", call.endpoint),
-                "repository": call.repository,
-                "status": call.status,
-            })
-        })
-        .collect();
-    let dispatches: Vec<Value> = github
-        .dispatches()
-        .iter()
-        .map(|dispatch| {
-            json!({
-                "workflow": dispatch.workflow,
-                "git_ref": dispatch.git_ref,
-                "run_id": dispatch.run_id,
-                "head_sha": dispatch.head_sha,
-            })
-        })
-        .collect();
-    let state = json!({
-        "calls": calls,
-        "pull_requests": github.pull_requests(REPOSITORY),
-        "dispatches": dispatches,
-    });
-    let next = work.join("github.json.next");
-    std::fs::write(&next, state.to_string())?;
-    std::fs::rename(next, work.join(GITHUB_FILE))
-}
-
-async fn complete_ci(github: Arc<FakeGithub>, dirs: Dirs) {
-    let mut seen = BTreeMap::new();
-    let mut done = BTreeSet::new();
-    loop {
-        for dispatch in github.dispatches() {
-            let first = *seen.entry(dispatch.run_id).or_insert_with(Instant::now);
-            if first.elapsed() >= CI_DURATION && done.insert(dispatch.run_id) {
-                let checks = [("completed", Some("success"))];
-                github.set_check_runs(REPOSITORY, &dispatch.head_sha, &checks);
-                github.complete_run(REPOSITORY, dispatch.run_id, "success");
-            }
-        }
-        if let Err(error) = keep(&github, &dirs.work) {
-            tracing::error!(%error, "cannot keep the state of the fake GitHub");
-        }
-        tokio::time::sleep(CI_POLL).await;
     }
 }
 
@@ -280,7 +219,7 @@ impl World {
             .map_err(setup("world.json"))?;
         write_key(&dirs.work.join("github-app.pem")).map_err(setup("the app key"))?;
         keep(&github, &dirs.work).map_err(setup(GITHUB_FILE))?;
-        let completer = tokio::spawn(complete_ci(github.clone(), dirs));
+        let completer = tokio::spawn(complete_ci(github.clone(), admin, dirs));
         Ok(World {
             github,
             info,
