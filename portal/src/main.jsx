@@ -1027,7 +1027,7 @@ function App() {
                   <a href={"#monitor/" + task.incident}>{task.incident} ↗</a>
                 )}
                 {admin && task.status === "backlog" && (
-                  <B primary onClick={() => edit(task, start)}>
+                  <B primary isPending={busy} onClick={() => edit(task, start)}>
                     <Play size={14} /> {tx("Запустити")}{" "}
                   </B>
                 )}
@@ -1194,6 +1194,7 @@ function App() {
               key={p.id}
               admin={admin}
               p={p}
+              busy={busy}
               save={(graph) =>
                 change((d, pr) => {
                   validate(graph);
@@ -1207,6 +1208,7 @@ function App() {
             <Profiles
               project={p}
               admin={admin}
+              busy={busy}
               save={(id, values) =>
                 change((_, pr) => {
                   pr.profiles[id] = {
@@ -1244,6 +1246,7 @@ function App() {
               route={route}
               admin={admin}
               change={change}
+              busy={busy}
             />
           )}
           {page === "access" && (
@@ -1256,7 +1259,7 @@ function App() {
             />
           )}
           {page === "cluster" && (
-            <Cluster db={db} admin={admin} change={change} />
+            <Cluster db={db} admin={admin} change={change} busy={busy} />
           )}
           {page === "monitor" && (
             <Monitoring
@@ -1264,6 +1267,7 @@ function App() {
               p={p}
               admin={admin}
               change={change}
+              busy={busy}
               enabled={db.connections?.OpenTelemetry?.active !== false}
             />
           )}
@@ -1294,6 +1298,7 @@ function App() {
       {admin && modal === "task" && (
         <TaskForm
           project={p}
+          busy={busy}
           close={() => M("")}
           create={async (values) => {
             const task = Object.assign(
@@ -1324,6 +1329,7 @@ function App() {
       {admin && modal === "project" && (
         <Provision
           db={db}
+          busy={busy}
           close={() => M("")}
           create={async (values) => {
             if (
@@ -1387,7 +1393,9 @@ function App() {
               />
             </label>
             {msg && <p>{tx(msg)}</p>}
-            <button className="btn primary">{tx("Зберегти")}</button>
+            <button className="btn primary" aria-disabled={busy}>
+              {tx("Зберегти")}
+            </button>
           </form>
         </div>
       )}
