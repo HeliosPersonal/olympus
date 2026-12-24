@@ -7,9 +7,8 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use olympus_app::owner_channel::{InboundOutcome, UpdateHandler};
+use olympus_app::owner_channel::{self, UpdateHandler};
 use olympus_domain::owner_channel::InboundUpdate;
-use serde_json::json;
 
 use crate::{
     app::AppState,
@@ -20,27 +19,40 @@ use crate::{
 const MAX_CHAT_TYPE_CHARS: usize = 20;
 const MAX_TEXT_CHARS: usize = 4_096;
 
+/// The refusal of a request without a valid owner-channel token or over its rate limit.
+pub(super) fn authorize(
+    state: &AppState,
+    config: Option<Extension<AuthConfig>>,
+    headers: &HeaderMap,
+) -> Result<AuthConfig, Box<Response>> {
+    let refuse = |status, code| Box::new(error(status, code));
+    let Some(Extension(config)) = config else {
+        return Err(refuse(StatusCode::UNAUTHORIZED, "invalid_token"));
+    };
+    if config.owner_channel_key.is_none() {
+        return Err(refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "owner_channel_not_configured",
+        ));
+    }
+    let Some(machine) = owner_channel_principal(&config, headers, state.clock.now()) else {
+        return Err(refuse(StatusCode::UNAUTHORIZED, "invalid_token"));
+    };
+    let actor = Principal::Machine(machine).actor().as_history_string();
+    if let Err(retry) = config.rate_limits.consume(&actor, 600.0, 60.0) {
+        return Err(Box::new(rate_limited(retry)));
+    }
+    Ok(config)
+}
+
 pub(super) async fn receive(
     State(state): State<AppState>,
     config: Option<Extension<AuthConfig>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let Some(Extension(config)) = config else {
-        return error(StatusCode::UNAUTHORIZED, "invalid_token");
-    };
-    if config.owner_channel_key.is_none() {
-        return error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "owner_channel_not_configured",
-        );
-    }
-    let Some(machine) = owner_channel_principal(&config, &headers, state.clock.now()) else {
-        return error(StatusCode::UNAUTHORIZED, "invalid_token");
-    };
-    let actor = Principal::Machine(machine).actor().as_history_string();
-    if let Err(retry) = config.rate_limits.consume(&actor, 600.0, 60.0) {
-        return rate_limited(retry);
+    if let Err(refusal) = authorize(&state, config, &headers) {
+        return *refusal;
     }
     let Some(update) = parse(&body) else {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request");
@@ -49,13 +61,10 @@ pub(super) async fn receive(
         binding: state.telegram_binding,
         commands: state.commands,
     };
-    let (outcome, replies) = match handler.handle_update(&update).await {
-        Ok(InboundOutcome::Ignored) => ("ignored", Vec::new()),
-        Ok(InboundOutcome::Handled(replies)) => ("handled", replies),
-        Err(_) => return ApiError::internal().into_response(),
-    };
-    Json(json!({ "update_id": update.update_id, "outcome": outcome, "replies": replies }))
-        .into_response()
+    match owner_channel::receive(&handler, state.outbox.as_ref(), &update).await {
+        Ok(result) => Json(result).into_response(),
+        Err(_) => ApiError::internal().into_response(),
+    }
 }
 
 fn parse(body: &[u8]) -> Option<InboundUpdate> {

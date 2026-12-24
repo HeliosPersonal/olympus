@@ -12,7 +12,7 @@ pub async fn body_limit(request: Request, next: Next) -> Response {
         Some(65_536)
     } else if path == "/api/v1/webhooks/github" {
         Some(1_048_576)
-    } else if path == crate::owner_channel::UPDATES_PATH {
+    } else if crate::owner_channel::is_gateway_path(path) {
         Some(16_384)
     } else if path.starts_with("/api/v1/agent/attempts/") && path.ends_with("/heartbeat") {
         Some(4_096)

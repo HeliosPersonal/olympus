@@ -1,6 +1,7 @@
 //! The owner channel routes: the portal's Telegram binding and the gateway's updates.
 
 mod binding_routes;
+mod outbox_routes;
 mod update_route;
 
 use axum::{
@@ -11,6 +12,18 @@ use axum::{
 use crate::app::AppState;
 
 pub(crate) const UPDATES_PATH: &str = "/api/v1/owner-channel/updates";
+pub(crate) const CLAIM_PATH: &str = "/api/v1/owner-channel/outbox/claim";
+pub(crate) const RESULT_PATH: &str = "/api/v1/owner-channel/outbox/{outbox_id}/result";
+pub(crate) const CHANNEL_STATE_PATH: &str = "/api/v1/owner-channel/channel-state";
+
+/// Whether a request path belongs to the gateway.
+pub(crate) fn is_gateway_path(path: &str) -> bool {
+    [UPDATES_PATH, CLAIM_PATH, CHANNEL_STATE_PATH].contains(&path)
+        || path
+            .strip_prefix("/api/v1/owner-channel/outbox/")
+            .and_then(|rest| rest.strip_suffix("/result"))
+            .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+}
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
@@ -28,4 +41,7 @@ pub(crate) fn router() -> Router<AppState> {
             post(binding_routes::revoke),
         )
         .route(UPDATES_PATH, post(update_route::receive))
+        .route(CLAIM_PATH, post(outbox_routes::claim))
+        .route(RESULT_PATH, post(outbox_routes::result))
+        .route(CHANNEL_STATE_PATH, post(outbox_routes::channel_state))
 }

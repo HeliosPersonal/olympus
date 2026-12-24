@@ -1,0 +1,160 @@
+//! The gateway's outbox and channel state. Each route checks the owner-channel token.
+
+use axum::{
+    Extension, Json,
+    body::Bytes,
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+};
+use olympus_app::owner_channel::{Claimed, OutboxError, OutboxMessage};
+use olympus_domain::owner_channel::{
+    ChannelChange, DeliveryResult, Locale, OutboxId, Reply, render_notice,
+};
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::json;
+use uuid::Uuid;
+
+use super::update_route::authorize;
+use crate::{
+    app::AppState,
+    auth::config::AuthConfig,
+    error::{ApiError, error},
+};
+
+const MAX_DETAIL_CHARS: usize = 200;
+
+#[derive(Deserialize)]
+pub(super) struct ClaimRequest {
+    limit: i64,
+    lease_ms: i64,
+}
+
+fn invalid() -> Response {
+    error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request")
+}
+
+fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Box<Response>> {
+    serde_json::from_slice(body).map_err(|_| Box::new(invalid()))
+}
+
+fn failure(cause: &OutboxError) -> Response {
+    match cause {
+        OutboxError::NotFound => error(StatusCode::NOT_FOUND, "outbox_not_found"),
+        OutboxError::InvalidArgument(_) => invalid(),
+        OutboxError::Other(cause) => {
+            tracing::warn!(%cause, "the outbox failed");
+            ApiError::internal().into_response()
+        }
+    }
+}
+
+fn message(claimed: Claimed, origin: &str, state: &AppState) -> OutboxMessage {
+    let (text, buttons) = render_notice(&claimed.notice, origin, &state.redactor, Locale::En);
+    let chat_id = claimed.chat_id;
+    let ops = if claimed.edit_message_ids.is_empty() {
+        vec![Reply::Send {
+            chat_id,
+            text,
+            buttons,
+            priority: Some(claimed.priority),
+        }]
+    } else {
+        claimed
+            .edit_message_ids
+            .iter()
+            .map(|&message_id| Reply::Edit {
+                chat_id,
+                message_id,
+                text: text.clone(),
+                buttons: buttons.clone(),
+            })
+            .collect()
+    };
+    OutboxMessage {
+        outbox_id: claimed.id,
+        ops,
+    }
+}
+
+pub(super) async fn claim(
+    State(state): State<AppState>,
+    config: Option<Extension<AuthConfig>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let config = match authorize(&state, config, &headers) {
+        Ok(config) => config,
+        Err(refusal) => return *refusal,
+    };
+    let Some(origin) = config.public_origin.as_deref() else {
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "owner_channel_not_configured",
+        );
+    };
+    let request: ClaimRequest = match parse(&body) {
+        Ok(request) => request,
+        Err(refusal) => return *refusal,
+    };
+    match state.outbox.claim(request.limit, request.lease_ms).await {
+        Ok(claimed) => {
+            let messages: Vec<OutboxMessage> = claimed
+                .into_iter()
+                .map(|row| message(row, origin, &state))
+                .collect();
+            Json(json!({ "messages": messages })).into_response()
+        }
+        Err(cause) => failure(&cause),
+    }
+}
+
+pub(super) async fn result(
+    State(state): State<AppState>,
+    config: Option<Extension<AuthConfig>>,
+    Path(outbox_id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(refusal) = authorize(&state, config, &headers) {
+        return *refusal;
+    }
+    let Ok(id) = outbox_id.parse::<Uuid>() else {
+        return error(StatusCode::NOT_FOUND, "outbox_not_found");
+    };
+    let report: DeliveryResult = match parse(&body) {
+        Ok(report) => report,
+        Err(refusal) => return *refusal,
+    };
+    if matches!(&report, DeliveryResult::Failed { error } if error.chars().count() > MAX_DETAIL_CHARS)
+    {
+        return invalid();
+    }
+    match state.outbox.report(OutboxId(id), report).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(cause) => failure(&cause),
+    }
+}
+
+pub(super) async fn channel_state(
+    State(state): State<AppState>,
+    config: Option<Extension<AuthConfig>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(refusal) = authorize(&state, config, &headers) {
+        return *refusal;
+    }
+    let change: ChannelChange = match parse(&body) {
+        Ok(change) => change,
+        Err(refusal) => return *refusal,
+    };
+    let long = |detail: &String| detail.chars().count() > MAX_DETAIL_CHARS;
+    if change.detail.as_ref().is_some_and(long) {
+        return invalid();
+    }
+    match state.outbox.set_channel_state(change).await {
+        Ok(changed) => Json(json!({ "changed": changed })).into_response(),
+        Err(cause) => failure(&cause),
+    }
+}

@@ -7,15 +7,17 @@ use olympus_app::execution::WorkQueue;
 use olympus_app::identity::IdentityStore;
 use olympus_app::inbox::DecisionInbox;
 use olympus_app::members::MemberAdmin;
-use olympus_app::owner_channel::{TelegramBinding, UnknownCommands};
+use olympus_app::owner_channel::{OwnerOutbox, TelegramBinding, UnknownCommands};
 use olympus_app::reads::PortalReads;
 use olympus_app::runs::RunCommands;
 use olympus_app::tasks::TaskBoard;
 use olympus_app::webhooks::WebhookLedger;
 use olympus_domain::clock::SharedClock;
+use olympus_domain::redact::Redactor;
 use olympus_postgres::PgPool;
 use olympus_postgres::agent_jobs::PgJobLedger;
 use olympus_postgres::inbox::PgInbox;
+use olympus_postgres::outbox::PgOutbox;
 use olympus_postgres::owner_channel::PgTelegramBinding;
 use olympus_postgres::usage::PgCostSource;
 use olympus_postgres::{
@@ -40,6 +42,10 @@ impl AppState {
             job_inputs: job_inputs(&pool, clock.clone()),
             telegram_binding: telegram_binding(&pool, clock.clone()),
             commands: Arc::new(UnknownCommands),
+            outbox: outbox(&pool, clock.clone()),
+            redactor: Redactor {
+                registry: Arc::default(),
+            },
             clock,
             artifacts: Arc::new(crate::artifacts::UnconfiguredStore),
             artifact_max_bytes: 268_435_456,
@@ -54,6 +60,9 @@ pub fn cost(pool: &PgPool) -> Arc<dyn CostSource> {
 }
 pub fn telegram_binding(pool: &PgPool, clock: SharedClock) -> Arc<dyn TelegramBinding> {
     Arc::new(PgTelegramBinding::new(pool.clone(), clock))
+}
+pub fn outbox(pool: &PgPool, clock: SharedClock) -> Arc<dyn OwnerOutbox> {
+    Arc::new(PgOutbox::new(pool.clone(), clock))
 }
 pub fn inbox(pool: &PgPool) -> Arc<dyn DecisionInbox> {
     Arc::new(PgInbox::new(pool.clone()))

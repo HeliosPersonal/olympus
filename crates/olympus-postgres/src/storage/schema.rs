@@ -55,4 +55,7 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "telegram_link_code",
     "telegram_binding",
     "telegram_channel_state",
+    "outbox",
+    "telegram_message",
+    "telegram_update",
 ];
