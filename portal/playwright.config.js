@@ -1,8 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
-const RUST_SPECS = /(poc-run|task-intake|run-graph|decision-inbox|telegram-binding)\.spec\.js/;
+const RUST_SPECS = /(poc-run|task-intake|run-graph|decision-inbox|telegram-binding|telegram-preferences)\.spec\.js/;
 const useRust =
-  process.env.OLYMPUS_E2E_RUST === "1" || process.argv.some((arg) => /(poc-run|task-intake|run-graph|decision-inbox|telegram-binding)\.spec/.test(arg));
+  process.env.OLYMPUS_E2E_RUST === "1" || process.argv.some((arg) => /(poc-run|task-intake|run-graph|decision-inbox|telegram-binding|telegram-preferences)\.spec/.test(arg));
 // Workers do not see the CLI filter, so pass the decision on through the environment.
 if (useRust) process.env.OLYMPUS_E2E_RUST = "1";
 const AGENT_SPEC = /poc-agent-run\.spec\.js/;

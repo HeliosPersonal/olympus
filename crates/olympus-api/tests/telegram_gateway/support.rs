@@ -46,7 +46,7 @@ use olympus_platform::clock::SystemClock;
 use olympus_postgres::outbox::PgOutbox;
 use olympus_testkit::{
     ManualClock, TestDb,
-    owner_channel::insert_owner,
+    owner_channel::{insert_owner, timeless_preferences},
     telegram::{FakeBotApi, SentMessage, seed},
 };
 use serde_json::Value;
@@ -153,6 +153,7 @@ pub async fn setup() -> World {
     ));
     let owner = insert_owner(&db, "owner-sub").await;
     seed::bind(&db, owner, USER, clock.now()).await;
+    timeless_preferences(&db, owner).await;
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
