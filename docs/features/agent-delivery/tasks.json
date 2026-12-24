@@ -664,7 +664,7 @@
         "docs/features/agent-delivery/tasks.json",
         "docs/architecture-decisions.md"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t10.md",
       "dod": "Run cargo test --workspace and the focused Playwright poc-agent-run specification against disposable services. Record the task, run, attempt and evidence IDs, and skipped live-provider coverage. Record actual evidence and close after independent review.",
       "agents": [
