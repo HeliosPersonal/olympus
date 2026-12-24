@@ -214,7 +214,10 @@ test("loading and error states with retry", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText("Olympus core error");
 
   await page.unrouteAll({ behavior: "wait" });
+  // Retry must reload at once: the automatic retry after a failed read comes four seconds later.
+  const retried = page.waitForRequest(INBOX_API, { timeout: 2000 });
   await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await retried;
   await expect(inbox(page)).toBeVisible();
 });
 
@@ -303,6 +306,9 @@ test("a failed read keeps the rows and the next poll restores them", async ({ pa
     return route.continue();
   });
   await expect.poll(() => failures, { timeout: 30000 }).toBe(1);
+  // Right after the failed read the rows stay, and the screen says that it is reconnecting.
+  await expect(page.getByText("Reconnecting to Olympus core…", { exact: true })).toBeVisible();
+  await expect(rows(page)).toHaveCount(2);
   await expect.poll(() => served, { timeout: 30000 }).toBeGreaterThan(0);
   await expect(rows(page)).toHaveCount(2);
   await page.unrouteAll({ behavior: "wait" });
