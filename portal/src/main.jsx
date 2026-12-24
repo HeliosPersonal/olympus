@@ -15,6 +15,7 @@ import {
   TaskForm,
 } from "./ui/panels.jsx";
 import { PocRun } from "./ui/poc-run.tsx";
+import { DecisionInbox } from "./ui/decision-inbox.tsx";
 import { RunGraphPage } from "./ui/run-graph.tsx";
 import { Cluster, Environments, Monitoring, Provision } from "./ui/operations.jsx";
 import { environmentsFor } from "./operations/operations-data.js";
@@ -58,6 +59,7 @@ import {
   Braces,
   Workflow,
   Search,
+  Inbox,
 } from "lucide-react";
 import {
   seed,
@@ -102,6 +104,7 @@ const nav = [
   ["projects", "Проєкти", Layers3],
   ["cluster", "Cluster settings", Server],
   ["access", "Доступ", ShieldCheck],
+  ["inbox", "Inbox", Inbox],
   ["poc", "Rust run", Orbit],
 ];
 const money = (x) => "$" + x.toFixed(3),
@@ -111,6 +114,14 @@ const money = (x) => "$" + x.toFixed(3),
       minute: "2-digit",
     }),
   go = (x) => (location.hash = x);
+// A malformed escape stays as typed: the API then answers that there is no such item.
+const inboxItemId = (segment) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
 const B = ({ children, onClick, primary = false, ...p }) => (
   <Button
     className={"btn " + (primary ? "primary" : "")}
@@ -1202,6 +1213,12 @@ function App() {
                   pr.version++;
                 }, "Agent profile updated · " + id)
               }
+            />
+          )}
+          {page === "inbox" && (
+            <DecisionInbox
+              key={scopeId ?? "list"}
+              itemId={scopeId ? inboxItemId(scopeId) : null}
             />
           )}
           {page === "poc" &&

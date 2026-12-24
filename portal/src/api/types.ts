@@ -238,3 +238,31 @@ export type RunGraph = {
     run_usage?: Breakdown;
   };
 };
+
+export type InboxKind = "human_decision" | "production_approval" | "rollback_approval" | "blocked_run" | "quota_parked";
+
+export type InboxAction = "decide" | "open_portal_approval" | "resume_run" | "resume_now" | "rerun_step" | "cancel_run";
+
+/** One pending decision. An observer gets it redacted: the decision detail is null and `actions` empty. */
+export type InboxItem = {
+  id: string;
+  kind: InboxKind;
+  project_id: string;
+  project_slug: string;
+  task_id: string;
+  task_key: string;
+  task_title: string | null;
+  run_id: string;
+  step_id: string | null;
+  node_key: string | null;
+  iteration: number | null;
+  approval_scope: string | null;
+  reason: string | null;
+  since: string;
+  deadline: string | null;
+  actions: InboxAction[];
+  deep_link: string;
+  redacted: boolean;
+};
+
+export type InboxPage = { items: InboxItem[]; total: number };

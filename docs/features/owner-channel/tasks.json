@@ -11,13 +11,20 @@
       ],
       "files_hint": [
         "crates/olympus-domain/src/inbox/",
-        "crates/olympus-postgres/src/inbox/",
         "crates/olympus-domain/src/lib.rs",
-        "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-domain/tests/inbox_rules.rs",
-        "crates/olympus-api/src/inbox/",
+        "crates/olympus-app/src/inbox.rs",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-postgres/src/inbox.rs",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-postgres/tests/decision_inbox.rs", "crates/olympus-postgres/tests/inbox_fixture/", "crates/olympus-postgres/tests/decision_inbox/", "crates/olympus-api/tests/inbox_support/",
+        "crates/olympus-api/src/inbox.rs",
+        "crates/olympus-api/src/lib.rs",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
         "crates/olympus-api/src/routes/mod.rs",
-        "crates/olympus-api/tests/decision_inbox.rs",
+        "crates/olympus-api/src/auth/middleware.rs",
+        "crates/olympus-api/tests/inbox_routes.rs",
         "migrations/",
         "portal/src/ui/decision-inbox.tsx",
         "portal/src/styles/decision-inbox.css",
@@ -26,7 +33,7 @@
         "portal/tests/decision-inbox.spec.js",
         "portal/playwright.config.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t1.md",
       "dod": "Run decision_inbox PostgreSQL cases for each item kind, removal in the resolving transaction, observer redaction and cross-project denial. Record actual evidence and close after independent review.",
       "agents": [
@@ -49,7 +56,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",

@@ -6,6 +6,7 @@ pub mod cost;
 pub mod delivery;
 pub mod execution;
 pub mod identity;
+pub mod inbox;
 pub mod members;
 pub mod profiles;
 pub mod projects;

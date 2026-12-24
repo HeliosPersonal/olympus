@@ -3,6 +3,9 @@ import type {
   ArtifactView,
   AttemptView,
   DeliveryEvidence,
+  InboxItem,
+  InboxKind,
+  InboxPage,
   ProjectSummary,
   RerunResult,
   RunCancelResult,
@@ -65,7 +68,7 @@ export type OlympusClient = {
 
 const enc = encodeURIComponent;
 
-// The client's method set is closed, so the task cancel and the delivery read are functions beside it.
+// The client's method set is closed, so the task cancel and the other reads are functions beside it.
 const taskCancels = new WeakMap<OlympusClient, (projectId: string, taskId: string) => Promise<TaskReadView>>();
 
 export function cancelTask(client: OlympusClient, projectId: string, taskId: string): Promise<TaskReadView> {
@@ -80,6 +83,25 @@ export function getDelivery(client: OlympusClient, projectId: string, runId: str
   const read = deliveryReads.get(client);
   if (!read) return Promise.reject(new Error("not a client of createClient"));
   return read(projectId, runId);
+}
+
+type InboxReads = {
+  list(filter: { kind?: InboxKind }): Promise<InboxPage>;
+  get(itemId: string): Promise<InboxItem>;
+};
+
+const inboxReads = new WeakMap<OlympusClient, InboxReads>();
+
+export function listInbox(client: OlympusClient, filter: { kind?: InboxKind } = {}): Promise<InboxPage> {
+  const reads = inboxReads.get(client);
+  if (!reads) return Promise.reject(new Error("not a client of createClient"));
+  return reads.list(filter);
+}
+
+export function getInboxItem(client: OlympusClient, itemId: string): Promise<InboxItem> {
+  const reads = inboxReads.get(client);
+  if (!reads) return Promise.reject(new Error("not a client of createClient"));
+  return reads.get(itemId);
 }
 
 export function createClient(opts: ClientOptions = {}): OlympusClient {
@@ -234,5 +256,9 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
   deliveryReads.set(client, (projectId, runId) =>
     request<DeliveryEvidence>(`${project(projectId)}/runs/${enc(runId)}/delivery`),
   );
+  inboxReads.set(client, {
+    list: ({ kind }) => request<InboxPage>(`/api/v1/inbox${kind ? `?kind=${enc(kind)}` : ""}`),
+    get: async (itemId) => (await request<{ item: InboxItem }>(`/api/v1/inbox/${enc(itemId)}`)).item,
+  });
   return client;
 }
