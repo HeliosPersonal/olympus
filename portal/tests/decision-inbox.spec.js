@@ -266,3 +266,59 @@ test("narrow screen and keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(heading(page)).toBeVisible();
 });
+
+// Records the owner's approval through the API with the browser session, as the approval page does.
+async function decideApproval(page, runId) {
+  const session = await page.request.get("/api/v1/auth/session");
+  expect(session.ok(), "session read").toBe(true);
+  const { csrf_token: csrf } = await session.json();
+  const response = await page.request.post(
+    `/api/v1/projects/${seed.project_main}/runs/${runId}/steps/approval/decision`,
+    {
+      headers: { "x-csrf-token": csrf, origin: new URL(page.url()).origin },
+      data: { decision: "approved", subject: {} },
+      timeout: 15000,
+    },
+  );
+  expect(response.ok(), `decision -> ${response.status()}`).toBe(true);
+}
+
+test("a failed read keeps the rows and the next poll restores them", async ({ page }) => {
+  await waitingRun(page);
+  await signedIn(page, "#inbox", inbox(page));
+  await expect(rows(page)).toHaveCount(2);
+
+  let failures = 0;
+  let served = 0;
+  await page.route(INBOX_API, (route) => {
+    if (failures === 0) {
+      failures += 1;
+      return route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "internal_error", message: "x" } }),
+      });
+    }
+    served += 1;
+    return route.continue();
+  });
+  await expect.poll(() => failures, { timeout: 30000 }).toBe(1);
+  await expect.poll(() => served, { timeout: 30000 }).toBeGreaterThan(0);
+  await expect(rows(page)).toHaveCount(2);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a resolved item disappears without a reload", async ({ page }) => {
+  const runId = await waitingRun(page);
+  await signedIn(page, "#inbox", inbox(page));
+  await expect(rows(page)).toHaveCount(2);
+
+  let loads = 0;
+  page.on("load", () => {
+    loads += 1;
+  });
+  await decideApproval(page, runId);
+  await expect(rowWith(page, "Production approval")).toHaveCount(0, { timeout: 30000 });
+  await expect(rows(page)).toHaveCount(1);
+  expect(loads).toBe(0);
+});
