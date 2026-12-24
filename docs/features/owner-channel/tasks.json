@@ -391,7 +391,7 @@
         "docs/features/owner-channel/tasks/tracker.md",
         "docs/features/owner-channel/tasks.json"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t7.md",
       "dod": "Run cargo test --workspace with the owner_channel_e2e fixture against disposable services. Record the task, run, decision and message IDs and the skipped live Telegram coverage. Record actual evidence and close after independent review.",
       "agents": [
