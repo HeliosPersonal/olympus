@@ -406,10 +406,19 @@ async fn observer_cannot_resume() {
     assert_eq!(world.run_state(run.id).await, paused());
 }
 
+/// An agent step that a worker holds, so that a cancellation has to wait for it.
+async fn claimed_step(world: &World, run: &seed::Run) {
+    let step = world.step(run, "developer", "agent", "ready").await;
+    world
+        .exec(&format!("UPDATE olympus.step SET status = 'claimed', lease_owner = 'fixture', lease_expires_at = now() + interval '1 hour' WHERE id = '{step}'"))
+        .await;
+}
+
 #[tokio::test]
 async fn pause_and_cancel_write_no_signal() {
     let world = setup().await;
     let run = world.run("T-1", "First", "running", None).await;
+    claimed_step(&world, &run).await;
     pause_t1(&world).await;
     let replies = world.send("/runs").await;
     let confirm = world.press(&data(&replies, "Cancel T-1")).await;
@@ -422,6 +431,7 @@ async fn pause_and_cancel_write_no_signal() {
 async fn cancel_needs_confirmation() {
     let world = setup().await;
     let run = world.run("T-1", "First", "running", None).await;
+    claimed_step(&world, &run).await;
     let replies = world.send("/runs").await;
     let ask = data(&replies, "Cancel T-1");
     let confirm = world.press(&ask).await;
@@ -460,6 +470,7 @@ async fn evidence(world: &World, table: &str) -> Vec<Value> {
 async fn cancel_preserves_completed_evidence() {
     let world = setup().await;
     let run = world.run("T-1", "First", "running", None).await;
+    claimed_step(&world, &run).await;
     let now = world.clock.now();
     let step = seed::failed_ci(&world.db, &run, "kept", now).await;
     world
