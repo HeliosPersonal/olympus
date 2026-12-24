@@ -1,5 +1,6 @@
 //! The actions of the owner's buttons and the outcomes of the run controls.
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -18,6 +19,8 @@ pub enum BotActionKind {
     CancelRunAsk,
     CancelRun,
     Dismiss,
+    ResumeRun,
+    RerunStep,
 }
 
 impl BotActionKind {
@@ -28,6 +31,8 @@ impl BotActionKind {
             Self::CancelRunAsk => "cancel_run_ask",
             Self::CancelRun => "cancel_run",
             Self::Dismiss => "dismiss",
+            Self::ResumeRun => "resume_run",
+            Self::RerunStep => "rerun_step",
         }
     }
 
@@ -37,6 +42,8 @@ impl BotActionKind {
             Self::CancelRunAsk,
             Self::CancelRun,
             Self::Dismiss,
+            Self::ResumeRun,
+            Self::RerunStep,
         ]
         .into_iter()
         .find(|kind| kind.as_str() == name)
@@ -77,4 +84,39 @@ pub enum PauseAllOutcome {
 pub enum ResumeAllOutcome {
     Resumed { restored: i32 },
     NotPausedByBot { cap: i32 },
+}
+
+/// The latest owner or system change of a run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunChange {
+    pub by_owner: bool,
+    pub channel: String,
+    pub at: DateTime<Utc>,
+}
+
+/// One action from Telegram that steered a run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SteeringEvent {
+    pub at: DateTime<Utc>,
+    pub action: String,
+    pub update_id: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RetryOutcome {
+    Started,
+    NotRetryable,
+}
+
+/// The buttons a run offers in its state, in the order they are shown.
+pub fn run_button_kinds(status: RunStatus, reason: Option<&str>) -> Vec<BotActionKind> {
+    use BotActionKind::{CancelRunAsk, PauseRun, RerunStep, ResumeRun};
+    match (status, reason) {
+        (RunStatus::Running, _) => vec![PauseRun, CancelRunAsk],
+        (RunStatus::Blocked, Some("paused_by_owner")) => vec![ResumeRun, CancelRunAsk],
+        (RunStatus::Blocked, Some("rework_limit_reached" | "step_rejected")) => {
+            vec![RerunStep, CancelRunAsk]
+        }
+        _ => vec![CancelRunAsk],
+    }
 }

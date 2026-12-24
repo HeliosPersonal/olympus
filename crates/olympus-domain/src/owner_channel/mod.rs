@@ -24,7 +24,8 @@ pub use command_text::{
 };
 pub use control::{
     ACTION_TTL_SECS, BotActionKind, CONFIRM_TTL_SECS, PauseAllOutcome, PauseOutcome,
-    ResumeAllOutcome, ResumeOutcome, Target,
+    ResumeAllOutcome, ResumeOutcome, RetryOutcome, RunChange, SteeringEvent, Target,
+    run_button_kinds,
 };
 pub use inbound::{Command, InboundKind, InboundUpdate, classify};
 pub use notice::{

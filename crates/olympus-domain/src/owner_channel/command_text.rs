@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 
-use super::{Locale, PauseAllOutcome, ResumeAllOutcome, age, labels};
+use super::{Locale, PauseAllOutcome, ResumeAllOutcome, RunChange, age, labels};
 use crate::{
     domain::status::{RunStatus, StepStatus},
     ids::{ProjectId, RunId},
@@ -97,6 +97,22 @@ pub enum CommandReply {
         status: RunStatus,
     },
     UnknownButton,
+    Resumed {
+        task_key: String,
+        readied: usize,
+    },
+    HeldAgain {
+        task_key: String,
+        reason: String,
+    },
+    Retried {
+        task_key: String,
+    },
+    ChangedBy {
+        status: RunStatus,
+        change: RunChange,
+    },
+    PortalOnly,
 }
 
 pub fn render_command(reply: &CommandReply, locale: Locale) -> String {
@@ -297,5 +313,41 @@ pub fn render_command(reply: &CommandReply, locale: Locale) -> String {
             status(*found)
         ),
         CommandReply::UnknownButton => pick("This button is unknown.", "Невідома кнопка."),
+        CommandReply::Resumed { task_key, readied } => match locale {
+            Locale::En => format!("Resumed {task_key}. {readied} step(s) ready."),
+            Locale::Uk => format!("Відновлено {task_key}. Готових кроків: {readied}."),
+        },
+        CommandReply::HeldAgain { task_key, reason } => match locale {
+            Locale::En => format!("Not resumed: {task_key} is held again ({reason})."),
+            Locale::Uk => format!("Не відновлено: {task_key} знову утримується ({reason})."),
+        },
+        CommandReply::Retried { task_key } => {
+            format!("{} {task_key}.", pick("Retrying", "Повторюємо"))
+        }
+        CommandReply::ChangedBy {
+            status: found,
+            change,
+        } => {
+            let who = if change.by_owner {
+                pick("owner", "власник")
+            } else {
+                pick("system", "система")
+            };
+            let channel = &change.channel;
+            let at = change.at.format("%H:%M");
+            let head = format!(
+                "{} · {}",
+                pick("Changed since", "Стан уже змінився"),
+                status(*found)
+            );
+            match locale {
+                Locale::En => format!("{head} · by {who} via {channel} at {at} UTC"),
+                Locale::Uk => format!("{head} · {who} через {channel} о {at} UTC"),
+            }
+        }
+        CommandReply::PortalOnly => pick(
+            "This is portal-only. Open Olympus.",
+            "Це доступно лише в порталі. Відкрийте Olympus.",
+        ),
     }
 }

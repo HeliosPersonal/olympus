@@ -5,12 +5,12 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use olympus_domain::{
     clock::SharedClock,
-    domain::{actor::Actor, status::RunStatus},
+    domain::actor::Actor,
     ids::MemberId,
     owner_channel::{
         ACTION_TTL_SECS, BotActionKind, CommandReply, InboundKind, InboundUpdate, Locale, Msg,
         ParsedCommand, Reply, ReplyButton, RunLine, Target, TaskLine, UsageLine, parse_command,
-        plain, render, render_command, task_key,
+        plain, render, render_command, run_button_kinds, task_key,
     },
     redact::{Redactor, Surface},
 };
@@ -21,7 +21,7 @@ use super::{
 };
 
 const LINES: i64 = 10;
-const TITLE_CHARS: usize = 80;
+pub(super) const TITLE_CHARS: usize = 80;
 
 pub struct OwnerCommands {
     pub control: Arc<OwnerControl>,
@@ -75,8 +75,8 @@ impl OwnerCommands {
         let mut runs = self.store.live_runs(LINES).await.map_err(failed)?;
         let mut buttons = Vec::new();
         for run in &mut runs {
-            run.reason = run.reason.take().map(|r| self.clean(&r, TITLE_CHARS));
             buttons.push(self.run_buttons(member, chat_id, locale, run).await?);
+            run.reason = run.reason.take().map(|r| self.clean(&r, TITLE_CHARS));
         }
         Ok((CommandReply::Runs(runs), buttons))
     }
@@ -89,12 +89,13 @@ impl OwnerCommands {
         run: &RunLine,
     ) -> Result<Vec<ReplyButton>, BindingError> {
         let mut row = Vec::new();
-        let pause = (BotActionKind::PauseRun, "Pause", "Пауза");
-        let cancel = (BotActionKind::CancelRunAsk, "Cancel", "Скасувати");
-        for (action, en, uk) in [pause, cancel] {
-            if action == BotActionKind::PauseRun && run.status != RunStatus::Running {
-                continue;
-            }
+        for action in run_button_kinds(run.status, run.reason.as_deref()) {
+            let (en, uk) = match action {
+                BotActionKind::PauseRun => ("Pause", "Пауза"),
+                BotActionKind::ResumeRun => ("Resume", "Відновити"),
+                BotActionKind::RerunStep => ("Retry step", "Повторити крок"),
+                _ => ("Cancel", "Скасувати"),
+            };
             let label = match locale {
                 Locale::En => en,
                 Locale::Uk => uk,

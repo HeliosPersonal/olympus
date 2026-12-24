@@ -6,7 +6,7 @@ use olympus_domain::{
     clock::SharedClock,
     domain::{actor::Actor, status::RunStatus, status::StepStatus},
     ids::{ProjectId, RunId, TaskId},
-    owner_channel::{InboxLine, ParkedLine, RunLine},
+    owner_channel::{InboxLine, ParkedLine, RunChange, RunLine},
 };
 use serde_json::json;
 use sqlx::{PgPool, Row, postgres::PgRow};
@@ -206,5 +206,24 @@ impl OwnerStore for PgOwnerStore {
         let mut conn = self.pool.acquire().await.map_err(other)?;
         audit::append(&mut conn, &event).await.map_err(other)?;
         Ok(())
+    }
+
+    async fn last_change(&self, run: RunId) -> Result<Option<RunChange>, ControlError> {
+        let found: Option<(String, Option<String>, Option<String>, chrono::DateTime<chrono::Utc>)> = sqlx::query_as("SELECT actor, payload->>'channel', cause, occurred_at FROM olympus.execution_history WHERE run_id = $1 AND event_name IN ('workflow.run.paused', 'workflow.run.resumed', 'workflow.run.rerun_started', 'workflow.run.cancel_requested') ORDER BY seq DESC LIMIT 1")
+            .bind(run.as_uuid())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(other)?;
+        Ok(found.map(|(actor, channel, cause, at)| RunChange {
+            by_owner: actor.starts_with("owner:"),
+            channel: channel.unwrap_or_else(|| {
+                if cause.as_deref() == Some("Cancelled from Telegram") {
+                    "telegram".to_owned()
+                } else {
+                    "portal".to_owned()
+                }
+            }),
+            at,
+        }))
     }
 }
