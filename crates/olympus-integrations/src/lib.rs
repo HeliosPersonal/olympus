@@ -8,4 +8,5 @@ pub mod github;
 pub mod kubernetes;
 pub mod mirror;
 pub mod settings;
+pub mod telegram;
 pub mod worktrees;
