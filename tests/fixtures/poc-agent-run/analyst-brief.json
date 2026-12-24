@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "task_id": "{{TASK_ID}}",
+  "task_revision": "{{TASK_REVISION}}",
+  "context_pack_id": "{{PACK_ID}}",
+  "criteria": [{"id": "AC-1", "text": "The greeter greets the operator."}],
+  "cases": [
+    {
+      "id": "C-1",
+      "criterion_ids": ["AC-1"],
+      "description": "Read the greeting of the greeter.",
+      "expected": "The greeting names the operator."
+    }
+  ],
+  "interfaces": [
+    {"path": "src/greeter.txt", "symbol": "greeting", "kind": "function", "signature": "greeting"}
+  ]
+}

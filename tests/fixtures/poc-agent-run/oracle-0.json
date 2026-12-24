@@ -1,0 +1,11 @@
+{
+  "findings": [
+    {
+      "kind": "logic_defect",
+      "severity": "blocking",
+      "responsible": "developer",
+      "summary": "The greeting is not finished.",
+      "detail": {}
+    }
+  ]
+}
