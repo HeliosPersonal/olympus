@@ -6,7 +6,7 @@
 | T2 | [Bind and revoke the owner's Telegram identity](t2.md) | `olympus` | `fixture-only` | done | [PR 139](https://github.com/HeliosPersonal/olympus/pull/139): Telegram binding, oc1 credential and portal screen; 1216 tests passed |
 | T3 | [Run the polling gateway with outbox delivery](t3.md) | `olympus` | `fixture-only` | done | [PR 140](https://github.com/HeliosPersonal/olympus/pull/140): outbox, gateway and review fixes; CI ran the full gate |
 | T4 | [Answer read and risk-reducing commands](t4.md) | `olympus` | `fixture-only` | done | [PR 142](https://github.com/HeliosPersonal/olympus/pull/142): bot commands, preferences, digest; 1300 tests passed |
-| T5 | [Apply process-control actions with single-use tokens](t5.md) | `olympus` | `fixture-only` | todo | |
+| T5 | [Apply process-control actions with single-use tokens](t5.md) | `olympus` | `fixture-only` | in_progress | |
 | T6 | [Link production and rollback decisions to the portal](t6.md) | `olympus` | `fixture-only` | todo | |
 | T7 | [Steer a browser-closed run only from Telegram](t7.md) | `olympus` | `fixture-only` | todo | |
 | T8 | [Enable the owner bot in production](t8.md) | `helios` | `owner-gated-production` | todo | |
