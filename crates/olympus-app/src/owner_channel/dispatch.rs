@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use olympus_domain::{
     ids::MemberId,
-    owner_channel::{InboundKind, InboundUpdate, Locale, Msg, Reply, render},
+    owner_channel::{InboundKind, InboundUpdate, Locale, Msg, Notice, Reply, ReplyButton, render},
 };
 
 use super::BindingError;
@@ -15,6 +15,17 @@ pub trait CommandDispatcher: Send + Sync {
         member: MemberId,
         update: &InboundUpdate,
     ) -> Result<Vec<Reply>, BindingError>;
+
+    /// The run buttons of a notification; none until commands exist.
+    async fn notice_buttons(
+        &self,
+        _member: MemberId,
+        _chat_id: i64,
+        _locale: Locale,
+        _notice: &Notice,
+    ) -> Result<Vec<Vec<ReplyButton>>, BindingError> {
+        Ok(Vec::new())
+    }
 }
 
 /// The dispatcher until commands exist: every update is unknown.

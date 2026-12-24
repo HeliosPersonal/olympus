@@ -18,14 +18,14 @@ pub use binding::{
     BindingId, BindingState, BindingView, ChannelState, LINK_CODE_TTL_SECS, RevokeSource,
     link_code, link_code_hash, telegram_name,
 };
-pub use command::{ParsedCommand, age, parse_command, task_key};
+pub use command::{ParsedCommand, age, parse_command, portal_only_word, task_key};
 pub use command_text::{
     CommandReply, InboxLine, ParkedLine, RunLine, TaskLine, UsageLine, render_command,
 };
 pub use control::{
     ACTION_TTL_SECS, BotActionKind, CONFIRM_TTL_SECS, PauseAllOutcome, PauseOutcome,
     ResumeAllOutcome, ResumeOutcome, RetryOutcome, RunChange, SteeringEvent, Target,
-    run_button_kinds,
+    has_run_buttons, run_button_kinds,
 };
 pub use inbound::{Command, InboundKind, InboundUpdate, classify};
 pub use notice::{

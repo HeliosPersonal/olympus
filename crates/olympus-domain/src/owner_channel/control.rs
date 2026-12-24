@@ -3,9 +3,11 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::{Notice, NoticeKind};
 use crate::{
     domain::status::RunStatus,
     ids::{RunId, StepId},
+    inbox::InboxKind,
 };
 
 /// How long a button stays usable.
@@ -118,5 +120,17 @@ pub fn run_button_kinds(status: RunStatus, reason: Option<&str>) -> Vec<BotActio
             vec![RerunStep, CancelRunAsk]
         }
         _ => vec![CancelRunAsk],
+    }
+}
+
+/// Whether a notification is about a run that its buttons can steer.
+pub fn has_run_buttons(notice: &Notice) -> bool {
+    match notice.kind {
+        NoticeKind::RunBlocked | NoticeKind::QuotaParked => true,
+        NoticeKind::Reminder => matches!(
+            notice.inbox_kind,
+            Some(InboxKind::BlockedRun | InboxKind::QuotaParked)
+        ),
+        _ => false,
     }
 }

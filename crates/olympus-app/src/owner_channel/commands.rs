@@ -9,8 +9,9 @@ use olympus_domain::{
     ids::MemberId,
     owner_channel::{
         ACTION_TTL_SECS, BotActionKind, CommandReply, InboundKind, InboundUpdate, Locale, Msg,
-        ParsedCommand, Reply, ReplyButton, RunLine, Target, TaskLine, UsageLine, parse_command,
-        plain, render, render_command, run_button_kinds, task_key,
+        Notice, ParsedCommand, Reply, ReplyButton, RunLine, Target, TaskLine, UsageLine,
+        has_run_buttons, parse_command, plain, portal_only_word, render, render_command,
+        run_button_kinds, task_key,
     },
     redact::{Redactor, Surface},
 };
@@ -191,6 +192,21 @@ impl OwnerCommands {
         Ok(Answer::of(CommandReply::Usage(lines)))
     }
 
+    fn portal_only(locale: Locale) -> Answer {
+        let text = match locale {
+            Locale::En => "Open in Olympus",
+            Locale::Uk => "Відкрити в Olympus",
+        };
+        Answer {
+            buttons: vec![vec![ReplyButton::Url {
+                text: text.to_owned(),
+                url: "/".to_owned(),
+            }]],
+            outcome: "portal_only",
+            ..Answer::of(CommandReply::PortalOnly)
+        }
+    }
+
     /// `None` for a command the bot does not know.
     async fn answer(
         &self,
@@ -232,16 +248,27 @@ impl OwnerCommands {
     ) -> Result<Vec<Reply>, BindingError> {
         let chat_id = update.chat_id;
         let unknown = || vec![Reply::send(chat_id, render(&Msg::UnknownCommand, locale))];
-        let Some(command) = update.text.as_deref().and_then(parse_command) else {
-            return Ok(unknown());
-        };
-        let Some(answer) = self.answer(member, chat_id, locale, &command).await? else {
-            return Ok(unknown());
+        let command = update.text.as_deref().and_then(parse_command);
+        let (name, answer) = match command {
+            Some(command) if portal_only_word(&command.name) => {
+                (command.name, Self::portal_only(locale))
+            }
+            Some(command) => {
+                let Some(answer) = self.answer(member, chat_id, locale, &command).await? else {
+                    return Ok(unknown());
+                };
+                (command.name, answer)
+            }
+            // A reply in words is a clarification or a decision.
+            None if update.reply_to_message_id.is_some() => {
+                ("reply".to_owned(), Self::portal_only(locale))
+            }
+            None => return Ok(unknown()),
         };
         let entry = AuditEntry {
             member,
             update_id: update.update_id,
-            command: Some(command.name),
+            command: Some(name),
             action: None,
             target: answer.target,
             run_id: None,
@@ -269,5 +296,21 @@ impl CommandDispatcher for OwnerCommands {
             InboundKind::Message => self.message(member, preferences.locale, update).await,
             InboundKind::CallbackQuery => self.callback(member, preferences.locale, update).await,
         }
+    }
+
+    async fn notice_buttons(
+        &self,
+        member: MemberId,
+        chat_id: i64,
+        locale: Locale,
+        notice: &Notice,
+    ) -> Result<Vec<Vec<ReplyButton>>, BindingError> {
+        let Some(run_id) = notice.run_id.filter(|_| has_run_buttons(notice)) else {
+            return Ok(Vec::new());
+        };
+        let Some(run) = self.store.run_line(run_id).await.map_err(failed)? else {
+            return Ok(Vec::new());
+        };
+        Ok(vec![self.run_buttons(member, chat_id, locale, &run).await?])
     }
 }

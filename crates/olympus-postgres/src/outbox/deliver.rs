@@ -191,6 +191,7 @@ impl OwnerOutbox for PgOutbox {
                 notice,
                 locale: preferences.locale,
                 chat_id,
+                member_id: MemberId::from_uuid(member),
                 edit_message_ids,
             });
         }

@@ -30,6 +30,33 @@ pub fn parse_command(text: &str) -> Option<ParsedCommand> {
     })
 }
 
+/// Whether the command (lowercase, without the slash) asks for something only the portal does.
+pub fn portal_only_word(name: &str) -> bool {
+    matches!(
+        name,
+        "accept"
+            | "reject"
+            | "new"
+            | "failover"
+            | "budget"
+            | "config"
+            | "settings"
+            | "secret"
+            | "secrets"
+            | "member"
+            | "members"
+            | "policy"
+            | "policies"
+            | "workflow"
+            | "workflows"
+            | "profile"
+            | "profiles"
+            | "integration"
+            | "integrations"
+            | "environment"
+    )
+}
+
 /// The task key the argument names, uppercased.
 pub fn task_key(args: &str) -> Option<String> {
     TASK_KEY.is_match(args).then(|| args.to_uppercase())
