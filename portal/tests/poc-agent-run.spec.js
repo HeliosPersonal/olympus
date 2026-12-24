@@ -127,8 +127,14 @@ test("browser_closed_agent_run_keeps_its_evidence", async ({ browser }, testInfo
   expect(Object.keys(kept.branches).sort()).toEqual(["developer", "qa"]);
   expect(kept.artifacts.length).toBeGreaterThan(0);
 
-  await control("/restart-orchestrator", "POST");
-  await control("/restart-api", "POST");
+  // A restart is a new process, not an answer about the old one.
+  for (const path of ["/restart-orchestrator", "/restart-api"]) {
+    const { old_pid, new_pid } = await control(path, "POST");
+    for (const pid of [old_pid, new_pid]) {
+      expect(Number.isInteger(pid) && pid > 0, `${path} answers {old_pid, new_pid}, got ${pid}`).toBe(true);
+    }
+    expect(new_pid, `${path} started another process`).not.toBe(old_pid);
+  }
   expect(browser.contexts()).toHaveLength(0);
 
   await inBrowser(browser, testInfo, seed.project_main, async (page) => {

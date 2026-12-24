@@ -202,6 +202,36 @@ async fn delivery_route_shows_branches_and_verdicts() {
 }
 
 #[tokio::test]
+async fn delivery_route_shows_a_branch_without_a_head() {
+    let delivery = Delivery::new().await;
+    add_member(&delivery, "owner", OWNER, None).await;
+    let run = delivery.start_run().await;
+    // The role branch exists, and no head was recorded for it.
+    delivery.worktree(run, Role::Developer).await;
+    assert!(delivery.heads(run, Role::Developer).await.is_empty());
+    let (name, base_sha): (String, String) =
+        sqlx::query_as("SELECT branch, base_sha FROM olympus.role_branch WHERE run_id = $1")
+            .bind(run.id.as_uuid())
+            .fetch_one(&delivery.world.db.admin)
+            .await
+            .expect("read the branch");
+
+    let (status, body, text) = read(&delivery, delivery.project(), run.id, Some(OWNER)).await;
+
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(
+        body,
+        json!({
+            "run_id": run.id.to_string(),
+            "branches": [
+                {"role": "developer", "branch": name, "base_sha": base_sha, "head_sha": null}
+            ],
+            "verdicts": []
+        })
+    );
+}
+
+#[tokio::test]
 async fn delivery_route_hides_other_runs() {
     let delivery = Delivery::new().await;
     let project = delivery.project();
