@@ -2,7 +2,7 @@
 
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
-| T1 | [Derive the decision inbox from waiting steps](t1.md) | `olympus` | `fixture-only` | todo | |
+| T1 | [Derive the decision inbox from waiting steps](t1.md) | `olympus` | `fixture-only` | in_progress | |
 | T2 | [Bind and revoke the owner's Telegram identity](t2.md) | `olympus` | `fixture-only` | todo | |
 | T3 | [Run the polling gateway with outbox delivery](t3.md) | `olympus` | `fixture-only` | todo | |
 | T4 | [Answer read and risk-reducing commands](t4.md) | `olympus` | `fixture-only` | todo | |

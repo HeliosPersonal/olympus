@@ -33,7 +33,7 @@
         "portal/tests/decision-inbox.spec.js",
         "portal/playwright.config.js"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/owner-channel/tasks/t1.md",
       "dod": "Run decision_inbox PostgreSQL cases for each item kind, removal in the resolving transaction, observer redaction and cross-project denial. Record actual evidence and close after independent review.",
       "agents": [

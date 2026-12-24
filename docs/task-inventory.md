@@ -112,7 +112,7 @@ Requires: agent-delivery/T10
 
 | ID | Title | Class | Repository | Status | Ready | Agents | Traces |
 |---|---|---|---|---|---|---|---|
-| [T1](features/owner-channel/tasks/t1.md) | Derive the decision inbox from waiting steps | fixture-only | olympus | todo | yes | test_author haiku/gpt-6-luna; implementer sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | ARCH-25 |
+| [T1](features/owner-channel/tasks/t1.md) | Derive the decision inbox from waiting steps | fixture-only | olympus | in_progress | yes | test_author haiku/gpt-6-luna; implementer sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | ARCH-25 |
 | [T2](features/owner-channel/tasks/t2.md) | Bind and revoke the owner's Telegram identity | fixture-only | olympus | todo | no | test_author sonnet/gpt-6.1-terra; implementer sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | ARCH-25 |
 | [T3](features/owner-channel/tasks/t3.md) | Run the polling gateway with outbox delivery | fixture-only | olympus | todo | no | test_author sonnet/gpt-6.1-terra; implementer sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | ARCH-25 |
 | [T4](features/owner-channel/tasks/t4.md) | Answer read and risk-reducing commands | fixture-only | olympus | todo | no | test_author haiku/gpt-6-luna; implementer sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | ARCH-25 |
