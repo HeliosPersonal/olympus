@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | T1 | [Derive the decision inbox from waiting steps](t1.md) | `olympus` | `fixture-only` | done | [PR 132](https://github.com/HeliosPersonal/olympus/pull/132), derived decision inbox view, API and portal screen; `cargo xtask check` 1197 passed, arch 0; Playwright `rust` project 57 passed (12 `decision-inbox` cases), run locally, CI does not run it; fixtures only |
 | T2 | [Bind and revoke the owner's Telegram identity](t2.md) | `olympus` | `fixture-only` | done | [PR 139](https://github.com/HeliosPersonal/olympus/pull/139): Telegram binding, oc1 credential and portal screen; 1216 tests passed |
-| T3 | [Run the polling gateway with outbox delivery](t3.md) | `olympus` | `fixture-only` | todo | |
+| T3 | [Run the polling gateway with outbox delivery](t3.md) | `olympus` | `fixture-only` | in_progress | |
 | T4 | [Answer read and risk-reducing commands](t4.md) | `olympus` | `fixture-only` | todo | |
 | T5 | [Apply process-control actions with single-use tokens](t5.md) | `olympus` | `fixture-only` | todo | |
 | T6 | [Link production and rollback decisions to the portal](t6.md) | `olympus` | `fixture-only` | todo | |

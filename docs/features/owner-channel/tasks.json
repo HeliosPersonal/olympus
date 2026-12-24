@@ -164,7 +164,7 @@
         "crates/olympus-orchestrator/tests/support/doubles.rs",
         "docs/rust-architecture.md"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/owner-channel/tasks/t3.md",
       "dod": "Run the gateway tests against a fake Bot API with a second poller, a crash between commit and update confirmation, duplicate updates, HTTP 429 and 403, message edits and a sentinel secret that must not appear in any sent message. Assert one-minute delivery with a fake clock, a foreign webhook alarm and the low-priority message kinds. Record actual evidence and close after independent review.",
       "agents": [
