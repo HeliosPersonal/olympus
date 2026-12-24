@@ -5,6 +5,7 @@ use std::sync::Arc;
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
     PgCapacity, PgExecution,
+    outbox::PgOutbox,
     storage::{
         StorageError, pool,
         settings::{DbSettings, SettingsError},
@@ -43,6 +44,7 @@ pub fn ports(
         queue: execution.clone(),
         engine: execution.clone(),
         housekeeping: execution,
-        instances: Arc::new(PgCapacity::new(pool, clock)),
+        instances: Arc::new(PgCapacity::new(pool.clone(), clock.clone())),
+        outbox: Arc::new(PgOutbox::new(pool, clock)),
     }))
 }
