@@ -16,6 +16,7 @@ import {
 } from "./ui/panels.jsx";
 import { PocRun } from "./ui/poc-run.tsx";
 import { DecisionInbox } from "./ui/decision-inbox.tsx";
+import { TelegramAccount } from "./ui/telegram-account.tsx";
 import { RunGraphPage } from "./ui/run-graph.tsx";
 import { Cluster, Environments, Monitoring, Provision } from "./ui/operations.jsx";
 import { environmentsFor } from "./operations/operations-data.js";
@@ -60,6 +61,7 @@ import {
   Workflow,
   Search,
   Inbox,
+  Send,
 } from "lucide-react";
 import {
   seed,
@@ -105,6 +107,7 @@ const nav = [
   ["cluster", "Cluster settings", Server],
   ["access", "Доступ", ShieldCheck],
   ["inbox", "Inbox", Inbox],
+  ["telegram", "Telegram", Send],
   ["poc", "Rust run", Orbit],
 ];
 const money = (x) => "$" + x.toFixed(3),
@@ -1221,6 +1224,7 @@ function App() {
               itemId={scopeId ? inboxItemId(scopeId) : null}
             />
           )}
+          {page === "telegram" && <TelegramAccount />}
           {page === "poc" &&
             (eventId === "run" ? (
               <RunGraphPage

@@ -266,3 +266,25 @@ export type InboxItem = {
 };
 
 export type InboxPage = { items: InboxItem[]; total: number };
+
+export type BindingState = "pending" | "active" | "revoked";
+
+export type TelegramBinding = {
+  id: string;
+  state: BindingState;
+  telegram_user_id: number;
+  telegram_name: string;
+  created_at: string;
+  confirmed_at: string | null;
+  revoked_at: string | null;
+};
+
+export type ChannelState = {
+  state: "unknown" | "ok" | "degraded" | "unavailable";
+  reason: string | null;
+  updated_at: string;
+};
+
+export type BindingStatus = { binding: TelegramBinding | null; channel: ChannelState };
+
+export type LinkCode = { code: string; expires_at: string; start_url: string | null };
