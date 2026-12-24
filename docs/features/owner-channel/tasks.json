@@ -100,7 +100,7 @@
         "portal/playwright.config.js",
         "tests/fixtures/rust-api/launch.mjs"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/owner-channel/tasks/t2.md",
       "dod": "Run telegram_binding cases for expired, reused and foreign codes, an unconfirmed binding, an observer, revocation, a group chat and an unknown sender. Record actual evidence and close after independent review.",
       "agents": [
