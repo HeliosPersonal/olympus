@@ -229,7 +229,7 @@
         "portal/tests/telegram-preferences.spec.js",
         "portal/playwright.config.js"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t4.md",
       "dod": "Run telegram_commands for each command, pause and resume during active claims, cancellation with and without confirmation, audit records and the digest. Add reminder, quiet-hours and locale cases with a fake clock. Record actual evidence and close after independent review.",
       "agents": [
