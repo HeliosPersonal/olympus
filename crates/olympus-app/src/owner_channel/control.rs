@@ -26,12 +26,15 @@ pub struct OwnerControl {
 impl OwnerControl {
     /// Sets the shared Job cap to zero and remembers the previous one.
     pub async fn pause_all(&self, actor: &Actor) -> Result<PauseAllOutcome, ControlError> {
-        if self.store.active_pause().await?.is_some() {
-            return Ok(PauseAllOutcome::AlreadyPaused);
-        }
+        let active = self.store.active_pause().await?.is_some();
         let cap = self.cap().await?;
+        // An active pause with an open cap is set again, so that the pause holds.
         if cap == 0 {
-            return Ok(PauseAllOutcome::CapAlreadyZero);
+            return Ok(if active {
+                PauseAllOutcome::AlreadyPaused
+            } else {
+                PauseAllOutcome::CapAlreadyZero
+            });
         }
         self.store.save_pause(actor, cap).await?;
         if let Err(error) = self.capacity.set_max_active(actor, 0).await {

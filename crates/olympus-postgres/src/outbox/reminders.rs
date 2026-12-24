@@ -34,7 +34,8 @@ pub(super) async fn remind(
         let new = NewOutbox {
             notice,
             priority: "high",
-            dedupe_key: format!("reminder:{item}:{n}"),
+            // `since` separates the waiting episodes of one item.
+            dedupe_key: format!("reminder:{item}:{}:{n}", since.timestamp_micros()),
             decision_key: Some(item),
         };
         added += usize::from(enqueue(conn, outbox.clock.as_ref(), &new).await?);

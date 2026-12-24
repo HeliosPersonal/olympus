@@ -1,4 +1,5 @@
-//! The daily digest: one snapshot of the last 24 hours, enqueued as pages.
+//! The daily digest, enqueued as pages: the bot actions since the previous digest and the figures
+//! of the last 24 hours.
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
 use olympus_app::owner_channel::OutboxError;
@@ -57,8 +58,14 @@ async fn snapshot(
     now: DateTime<Utc>,
 ) -> Result<Vec<DigestPage>, OutboxError> {
     let from = now - Duration::hours(24);
+    // The actions reach back to the previous digest, so that a missed day loses none.
+    let previous: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT max(created_at) FROM outbox WHERE kind = 'digest'")
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(other)?;
     let lines: Vec<String> = sqlx::query_scalar(ACTIONS)
-        .bind(from)
+        .bind(previous.unwrap_or(from))
         .bind(now)
         .bind(zone)
         .fetch_all(&mut *conn)
