@@ -119,6 +119,9 @@ async fn execution_tables_carry_project_id() {
             "capacity",
             "orchestrator_instance",
             "capability_catalogue",
+            "telegram_link_code",
+            "telegram_binding",
+            "telegram_channel_state",
         ]
         .contains(table)
         {

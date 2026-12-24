@@ -52,4 +52,7 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "tool_call",
     "pull_request",
     "project_repository",
+    "telegram_link_code",
+    "telegram_binding",
+    "telegram_channel_state",
 ];

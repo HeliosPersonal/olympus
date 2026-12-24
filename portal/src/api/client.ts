@@ -2,10 +2,12 @@ import type {
   ApiErrorBody,
   ArtifactView,
   AttemptView,
+  BindingStatus,
   DeliveryEvidence,
   InboxItem,
   InboxKind,
   InboxPage,
+  LinkCode,
   ProjectSummary,
   RerunResult,
   RunCancelResult,
@@ -103,6 +105,26 @@ export function getInboxItem(client: OlympusClient, itemId: string): Promise<Inb
   if (!reads) return Promise.reject(new Error("not a client of createClient"));
   return reads.get(itemId);
 }
+
+type BindingCalls = {
+  create(): Promise<LinkCode>;
+  get(): Promise<BindingStatus>;
+  confirm(bindingId: string): Promise<void>;
+  revoke(bindingId: string): Promise<void>;
+};
+
+const bindingCalls = new WeakMap<OlympusClient, BindingCalls>();
+
+function binding(client: OlympusClient): BindingCalls {
+  const calls = bindingCalls.get(client);
+  if (!calls) throw new Error("not a client of createClient");
+  return calls;
+}
+
+export const createLinkCode = async (client: OlympusClient) => binding(client).create();
+export const getBinding = async (client: OlympusClient) => binding(client).get();
+export const confirmBinding = async (client: OlympusClient, bindingId: string) => binding(client).confirm(bindingId);
+export const revokeBinding = async (client: OlympusClient, bindingId: string) => binding(client).revoke(bindingId);
 
 export function createClient(opts: ClientOptions = {}): OlympusClient {
   const fetchImpl: typeof fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
@@ -259,6 +281,13 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
   inboxReads.set(client, {
     list: ({ kind }) => request<InboxPage>(`/api/v1/inbox${kind ? `?kind=${enc(kind)}` : ""}`),
     get: async (itemId) => (await request<{ item: InboxItem }>(`/api/v1/inbox/${enc(itemId)}`)).item,
+  });
+  const bindingPath = "/api/v1/owner-channel/binding";
+  bindingCalls.set(client, {
+    create: () => post<LinkCode>(`${bindingPath}/code`, {}),
+    get: () => request<BindingStatus>(bindingPath),
+    confirm: (id) => post<void>(`${bindingPath}/${enc(id)}/confirm`, {}),
+    revoke: (id) => post<void>(`${bindingPath}/${enc(id)}/revoke`, {}),
   });
   return client;
 }

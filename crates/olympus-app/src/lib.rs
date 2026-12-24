@@ -8,6 +8,7 @@ pub mod execution;
 pub mod identity;
 pub mod inbox;
 pub mod members;
+pub mod owner_channel;
 pub mod profiles;
 pub mod projects;
 pub mod reads;

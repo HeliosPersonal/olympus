@@ -8,6 +8,7 @@ pub mod domain;
 pub mod evidence;
 pub mod ids;
 pub mod inbox;
+pub mod owner_channel;
 pub mod profiles;
 pub mod project;
 pub mod redact;

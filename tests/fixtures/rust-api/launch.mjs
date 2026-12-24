@@ -1,7 +1,7 @@
 // Starts the Rust API fixture beside Vite (T10): seed database, fake OIDC, olympus-api and a
 // JSON control server on 127.0.0.1:4181. Needs OLYMPUS_TEST_DATABASE_URL (disposable PostgreSQL).
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,6 +41,7 @@ const secrets = {
   OLYMPUS_OIDC_CLIENT_SECRET: randomBytes(24).toString("hex"),
   OLYMPUS_AGENT_TOKEN_KEY: randomBytes(32).toString("base64"),
   OLYMPUS_GITHUB_WEBHOOK_SECRET: randomBytes(24).toString("hex"),
+  OLYMPUS_OWNER_CHANNEL_KEY: randomBytes(32).toString("base64"),
 };
 
 function fixture(args) {
@@ -76,6 +77,7 @@ function apiEnv() {
     OLYMPUS_OIDC_JWKS_URL: "http://127.0.0.1:4182/jwks",
     OLYMPUS_ARTIFACT_ROOT: artifactRoot,
     OLYMPUS_GITHUB_PINS: "[]",
+    OLYMPUS_TELEGRAM_BOT_USERNAME: "olympus_test_bot",
   };
 }
 
@@ -119,6 +121,19 @@ const oidc = await startFakeOidc({ port: 4182, audience: "olympus-portal" });
 seedDatabase();
 await startApi();
 
+// Stands in for the gateway: signs a 60-second `oc1` token and forwards one update to the API.
+async function botUpdate(update) {
+  const signed = `oc1.${Math.floor(Date.now() / 1000) + 60}`;
+  const key = Buffer.from(secrets.OLYMPUS_OWNER_CHANNEL_KEY, "base64");
+  const signature = createHmac("sha256", key).update(signed).digest("base64url");
+  return fetch(`${API}/api/v1/owner-channel/updates`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${signed}.${signature}` },
+    body: JSON.stringify(update),
+    signal: AbortSignal.timeout(10000),
+  });
+}
+
 const body = (req) =>
   new Promise((done) => {
     let raw = "";
@@ -142,6 +157,11 @@ const control = createServer(async (req, res) => {
     if (req.method === "GET" && path === "/ready") return (await healthy()) ? send(200, { ready: true }) : send(503, { ready: false });
     if (req.method === "GET" && path === "/seed") return send(200, seed);
     if (req.method !== "POST") return send(404, { error: "not_found" });
+    if (path === "/bot-update") {
+      const response = await botUpdate(input);
+      res.writeHead(response.status, { "content-type": response.headers.get("content-type") ?? "application/json" });
+      return res.end(await response.text());
+    }
     if (path === "/identity") {
       if (!["owner-sub", "observer-sub"].includes(input.subject)) return send(400, { error: "unknown subject" });
       oidc.setSubject(input.subject);

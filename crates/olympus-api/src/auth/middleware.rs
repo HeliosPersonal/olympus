@@ -2,24 +2,48 @@ use crate::{
     app::AppState,
     auth::{
         config::AuthConfig,
-        principal::{HumanPrincipal, MemberRole, Principal},
+        principal::{HumanPrincipal, MachinePrincipal, MemberRole, Principal},
     },
     error::error,
+    owner_channel::UPDATES_PATH,
 };
 use axum::{
     extract::{Request, State},
-    http::{Method, StatusCode},
+    http::{HeaderMap, Method, StatusCode},
     middleware::Next,
     response::Response,
 };
+use chrono::{DateTime, Utc};
+use olympus_domain::owner_channel::token::verify_owner_channel_token;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
+
+/// The principal of a valid owner-channel bearer token.
+pub(crate) fn owner_channel_principal(
+    config: &AuthConfig,
+    headers: &HeaderMap,
+    now: DateTime<Utc>,
+) -> Option<MachinePrincipal> {
+    let key = config.owner_channel_key.as_deref()?;
+    let token = headers
+        .get("authorization")?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")?;
+    verify_owner_channel_token(key, token, now).then_some(MachinePrincipal::OwnerChannel)
+}
 pub async fn resolve(
     State((state, config)): State<(AppState, AuthConfig)>,
     mut request: Request,
     next: Next,
 ) -> Response {
     let path = request.uri().path();
+    // The owner-channel credential opens only the routes that name it.
+    if path != UPDATES_PATH
+        && owner_channel_principal(&config, request.headers(), state.clock.now()).is_some()
+    {
+        return error(StatusCode::FORBIDDEN, "forbidden");
+    }
     let machine = crate::routes::request_class(&request) == crate::routes::RouteClass::Machine;
     if machine {
         let credential = request.headers().contains_key("authorization")
@@ -49,7 +73,13 @@ pub async fn resolve(
         }
         return next.run(request).await;
     }
-    let human_tree = ["/api/v1/projects", "/api/v1/inbox"].iter().any(|root| {
+    let human_tree = [
+        "/api/v1/projects",
+        "/api/v1/inbox",
+        "/api/v1/owner-channel/binding",
+    ]
+    .iter()
+    .any(|root| {
         path.strip_prefix(root)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     });
