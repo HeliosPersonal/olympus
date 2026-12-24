@@ -427,7 +427,7 @@ async fn blocked_and_parked_notices_carry_run_buttons() {
     );
     assert_eq!(
         buttons_of(&notices, "decision_needed", "T-3"),
-        [open.clone()]
+        std::slice::from_ref(&open)
     );
 
     world.clock.advance(Duration::seconds(3_600));
@@ -460,6 +460,11 @@ async fn resume_button_replies_for_each_outcome() {
     assert_eq!(world.run_state(build.run.0).await, running());
     assert_eq!(bot_actions(&world, "resume_run", "applied").await, 1);
     assert_eq!(audited(&world, "resume_run", "applied").await, 1);
+
+    // The resume readied `ship`; it would otherwise be claimed before the next approval.
+    let ship = build.claim().await;
+    assert_eq!(ship.node_key, "ship", "fixture");
+    build.succeed(&ship).await;
 
     let held = waiting_flow(&world, "T-2").await;
     tap(&world, "Pause T-2").await;
@@ -578,11 +583,15 @@ async fn portal_resume_then_tap_names_portal() {
 
 #[tokio::test]
 async fn portal_and_bot_race_one_resume() {
-    let world = Arc::new(setup().await);
+    let mut world = Arc::new(setup().await);
     let flow = flow(&world, "T-1", &[("a", "agent")], &[]).await;
     let session = Arc::new(session_for(&world.db, world.owner, 0).await);
     let uri = flow.resume_uri();
     for round in 1..=50 {
+        // Each round starts with a full gateway rate limit; the racers have been joined.
+        Arc::get_mut(&mut world)
+            .expect("no racer holds the world")
+            .fresh_app();
         tick(&world);
         assert_says(&tap(&world, "Pause T-1").await, "Paused T-1.");
         tick(&world);
