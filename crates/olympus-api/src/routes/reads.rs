@@ -77,3 +77,22 @@ pub async fn attempts(
         Err(_) => internal(),
     }
 }
+
+pub async fn delivery(
+    State(state): State<AppState>,
+    Path((project, run)): Path<(String, String)>,
+    principal: Option<Extension<Principal>>,
+) -> Response {
+    let (_, project) = match authorize(principal, project.parse().ok(), "project_not_found") {
+        Ok(v) => v,
+        Err(response) => return response,
+    };
+    let Ok(run) = run.parse::<RunId>() else {
+        return error(StatusCode::NOT_FOUND, "run_not_found");
+    };
+    match state.reads.delivery_evidence(project, run).await {
+        Ok(Some(evidence)) => Json(evidence).into_response(),
+        Ok(None) => error(StatusCode::NOT_FOUND, "run_not_found"),
+        Err(_) => internal(),
+    }
+}

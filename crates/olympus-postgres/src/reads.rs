@@ -1,8 +1,10 @@
 //! PostgreSQL adapter of the portal read models.
 
+mod delivery;
+
 use async_trait::async_trait;
 use olympus_app::{
-    reads::{PortalReads, ProjectScope, ReadError},
+    reads::{DeliveryEvidence, PortalReads, ProjectScope, ReadError},
     run_graph::{RunHeader, RunSnapshot},
 };
 use olympus_domain::{
@@ -75,6 +77,16 @@ impl PortalReads for PgPortalReads {
         .fetch_all(&self.pool)
         .await
         .map_err(ReadError::new)
+    }
+
+    async fn delivery_evidence(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<DeliveryEvidence>, ReadError> {
+        delivery::read(&self.pool, project, run)
+            .await
+            .map_err(ReadError::new)
     }
 
     async fn run_snapshot(
