@@ -2,6 +2,7 @@
 
 mod dispatch;
 mod gateway;
+mod gateway_delivery;
 mod gateway_ports;
 mod outbox;
 mod ports;

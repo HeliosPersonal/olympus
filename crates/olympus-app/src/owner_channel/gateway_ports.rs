@@ -19,6 +19,8 @@ pub enum BotError {
     Conflict,
     #[error("Telegram refused the request")]
     BadRequest,
+    #[error("the message already says this")]
+    NotModified,
     #[error("Telegram answered {0}")]
     Server(u16),
     #[error("Telegram was not reached")]

@@ -14,6 +14,7 @@ use super::TelegramSettings;
 const LIMIT: Duration = Duration::from_secs(30);
 /// Added to the long-poll timeout, so that Telegram answers first.
 const POLL_MARGIN: Duration = Duration::from_secs(10);
+const UNCHANGED: &str = "message is not modified";
 const MAX_TEXT_CHARS: usize = 4_096;
 
 pub struct HttpBotApi {
@@ -50,7 +51,17 @@ impl HttpBotApi {
                 let mut body = body.map_err(|_| BotError::Transport)?;
                 Ok(body["result"].take())
             }
-            400 => Err(BotError::BadRequest),
+            400 => Err(
+                if body.ok().is_some_and(|body| {
+                    body["description"]
+                        .as_str()
+                        .is_some_and(|text| text.contains(UNCHANGED))
+                }) {
+                    BotError::NotModified
+                } else {
+                    BotError::BadRequest
+                },
+            ),
             403 => Err(BotError::Forbidden),
             409 => Err(BotError::Conflict),
             429 => Err(BotError::RetryAfter(
@@ -177,8 +188,10 @@ impl BotApi for HttpBotApi {
     ) -> Result<(), BotError> {
         let mut params = json!({ "chat_id": chat_id, "message_id": message_id, "text": text });
         markup(&mut params, buttons);
-        self.call("editMessageText", params, LIMIT).await?;
-        Ok(())
+        match self.call("editMessageText", params, LIMIT).await {
+            Ok(_) | Err(BotError::NotModified) => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     async fn answer_callback_query(

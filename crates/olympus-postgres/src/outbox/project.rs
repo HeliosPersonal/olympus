@@ -63,7 +63,7 @@ async fn resolve(
     now: DateTime<Utc>,
 ) -> Result<usize, OutboxError> {
     let gone = "o.resolved_at IS NULL AND o.decision_key IS NOT NULL AND o.kind <> 'decision_resolved' AND NOT EXISTS (SELECT 1 FROM wanted w WHERE w.item_id = o.decision_key AND w.notice_kind = o.kind)";
-    let unsent = "o.state = 'pending' AND (o.claimed_until IS NULL OR o.claimed_until <= $1)";
+    let unsent = "o.state = 'pending' AND o.claimed_until IS NULL";
     let rows = sqlx::query(&format!(
         "{WANTED} UPDATE outbox o SET resolved_at = $1, state = CASE WHEN {unsent} THEN 'suppressed' ELSE o.state END, delivered_at = CASE WHEN {unsent} THEN $1 ELSE o.delivered_at END WHERE {gone} RETURNING o.id, o.state, o.decision_key, o.payload"
     ))
@@ -142,6 +142,22 @@ async fn describe_resolution(
     Ok(())
 }
 
+/// Closes the rows that only an earlier binding saw, so that a decision which still waits is
+/// enqueued again.
+async fn reopen(
+    conn: &mut PgConnection,
+    confirmed: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> Result<(), OutboxError> {
+    sqlx::query("UPDATE outbox SET resolved_at = $2 WHERE resolved_at IS NULL AND decision_key IS NOT NULL AND kind NOT IN ('decision_resolved','reminder') AND state IN ('delivered','failed') AND created_at < $1")
+        .bind(confirmed)
+        .bind(now)
+        .execute(conn)
+        .await
+        .map_err(other)?;
+    Ok(())
+}
+
 async fn open_decisions(conn: &mut PgConnection, outbox: &PgOutbox) -> Result<usize, OutboxError> {
     let rows = sqlx::query(&format!(
         "{WANTED} SELECT w.item_id, w.notice_kind, w.project_id, w.run_id, w.task_key, w.task_title, w.reason, w.deadline FROM wanted w WHERE NOT EXISTS (SELECT 1 FROM outbox o WHERE o.decision_key = w.item_id AND o.resolved_at IS NULL AND o.kind NOT IN ('decision_resolved','reminder'))"
@@ -217,6 +233,7 @@ impl OutboxProjector for PgOutbox {
             return Ok(0);
         };
         let mut added = resolve(&mut tx, self, now).await?;
+        reopen(&mut tx, confirmed, now).await?;
         added += open_decisions(&mut tx, self).await?;
         added += events(&mut tx, self, confirmed).await?;
         tx.commit().await.map_err(other)?;
