@@ -89,6 +89,24 @@ async fn digest_lists_every_action_once() {
     );
 }
 
+#[tokio::test]
+async fn digest_covers_actions_since_the_previous_one() {
+    let world = setup_at(at(MORNING)).await;
+    let outbox = outbox(&world);
+    project(&outbox).await;
+    world.clock.set(at("2027-01-15T09:00:00Z"));
+    world.send("/inbox").await;
+    // No projection on the 16th: the action is older than 24 hours at the next digest.
+    world.clock.set(at("2027-01-17T08:00:00Z"));
+    project(&outbox).await;
+
+    let pages = digests(&world).await;
+    assert_eq!(pages.len(), 2);
+    let page = pages[1].digest.as_ref().expect("digest page");
+    assert_eq!(page.bot_actions, 1);
+    assert_eq!(page.lines, ["09:00 inbox - ok"]);
+}
+
 const DIGEST_ROWS: &str = "SELECT count(*) FROM olympus.outbox WHERE kind = 'digest'";
 
 #[tokio::test]
@@ -158,9 +176,10 @@ async fn reminders_fire_on_schedule() {
     let world = setup_at(at("2027-01-15T10:00:00Z")).await;
     let run = world.run("T-1", "First", "running", None).await;
     let step = world.step(&run, "ask", "human", "waiting").await;
+    let since = world.clock.now().timestamp_micros();
     let outbox = outbox(&world);
     let reminder = |n: u32, state: &str, resolved: bool| {
-        json!({"key":format!("reminder:step:{step}:{n}"),"state":state,"priority":"high",
+        json!({"key":format!("reminder:step:{step}:{since}:{n}"),"state":state,"priority":"high",
             "decision":format!("step:{step}"),"resolved":resolved})
     };
     project(&outbox).await;
@@ -189,6 +208,36 @@ async fn reminders_fire_on_schedule() {
             reminder(2, "suppressed", true)
         ]
     );
+}
+
+#[tokio::test]
+async fn second_block_is_reminded_again() {
+    let world = setup_at(at("2027-01-15T10:00:00Z")).await;
+    let run = world
+        .run("T-1", "Stuck", "blocked", Some("gate_failed"))
+        .await;
+    let outbox = outbox(&world);
+    let block = |status: &str, reason: &str| {
+        format!(
+            "UPDATE olympus.run SET status = '{status}', status_reason = {reason}, updated_at = '{}' WHERE id = '{}'",
+            world.clock.now().to_rfc3339(),
+            run.id
+        )
+    };
+    project(&outbox).await;
+    world.clock.advance(Duration::hours(1));
+    project(&outbox).await;
+    assert_eq!(reminders(&world).await.len(), 1);
+
+    world.exec(&block("running", "NULL")).await;
+    project(&outbox).await;
+    world.clock.advance(Duration::hours(1));
+    world.exec(&block("blocked", "'gate_failed'")).await;
+    project(&outbox).await;
+    world.clock.advance(Duration::hours(1));
+    project(&outbox).await;
+    let rows = reminders(&world).await;
+    assert_eq!(rows.len(), 2, "one reminder per episode: {rows:?}");
 }
 
 #[tokio::test]

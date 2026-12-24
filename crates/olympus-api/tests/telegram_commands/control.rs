@@ -214,6 +214,21 @@ async fn pause_twice_and_resume_without_pause_are_noops() {
 }
 
 #[tokio::test]
+async fn pause_again_recovers_a_nonzero_cap() {
+    let world = setup().await;
+    world.set_cap(6).await;
+    world.send("/pause").await;
+    // An administrator, or a crash between the two writes, leaves the row active and the cap open.
+    world.set_cap(4).await;
+    assert_eq!(world.ask("/pause").await, PAUSED_ALL);
+    assert_eq!(world.cap().await, 0);
+    assert_eq!(
+        world.ask("/resume").await,
+        "Work resumed. Job cap restored to 4."
+    );
+}
+
+#[tokio::test]
 async fn cap_already_zero_is_not_overwritten() {
     let world = setup().await;
     world.set_cap(0).await;
