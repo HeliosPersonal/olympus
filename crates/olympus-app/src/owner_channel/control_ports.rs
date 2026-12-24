@@ -7,7 +7,7 @@ use olympus_domain::{
     ids::{MemberId, ProjectId, RunId, TaskId},
     owner_channel::{
         BotActionKind, InboxLine, ParkedLine, PauseOutcome, Preferences, ResumeOutcome,
-        RetryOutcome, RunChange, RunLine, Target,
+        RetryOutcome, RunChange, RunLine, SteeringEvent, Target,
     },
 };
 use uuid::Uuid;
@@ -163,6 +163,8 @@ pub trait OwnerStore: Send + Sync {
     async fn audit(&self, entry: AuditEntry) -> R<()>;
     /// The newest pause, resume, rerun or cancel request of the run.
     async fn last_change(&self, run: RunId) -> R<Option<RunChange>>;
+    /// The newest `limit` applied steering actions from Telegram, oldest first.
+    async fn steering(&self, run: RunId, limit: i64) -> R<Vec<SteeringEvent>>;
 }
 
 #[async_trait]

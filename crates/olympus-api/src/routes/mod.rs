@@ -50,6 +50,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/owner-channel/pause"
         | "/api/v1/owner-channel/resume"
         | "/api/v1/projects/{project_id}/runs/{run_id}/resume"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/provenance"
         | "/api/v1/projects"
         | "/api/v1/projects/{project_id}/tasks"
         | "/api/v1/projects/{project_id}/tasks/next"

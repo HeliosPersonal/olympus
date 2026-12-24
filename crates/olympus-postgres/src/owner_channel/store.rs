@@ -6,7 +6,7 @@ use olympus_domain::{
     clock::SharedClock,
     domain::{actor::Actor, status::RunStatus, status::StepStatus},
     ids::{ProjectId, RunId, TaskId},
-    owner_channel::{InboxLine, ParkedLine, RunChange, RunLine},
+    owner_channel::{InboxLine, ParkedLine, RunChange, RunLine, SteeringEvent},
 };
 use serde_json::json;
 use sqlx::{PgPool, Row, postgres::PgRow};
@@ -225,5 +225,22 @@ impl OwnerStore for PgOwnerStore {
             }),
             at,
         }))
+    }
+
+    async fn steering(&self, run: RunId, limit: i64) -> Result<Vec<SteeringEvent>, ControlError> {
+        let rows: Vec<(chrono::DateTime<chrono::Utc>, String, i64)> = sqlx::query_as("SELECT occurred_at, action, update_id FROM (SELECT seq, occurred_at, payload->>'action' AS action, (payload->>'update_id')::bigint AS update_id FROM olympus.audit_event WHERE event_name = 'telegram.action.applied' AND payload->>'run_id' = $1 AND payload->>'outcome' = 'applied' AND payload->>'action' IN ('pause_run', 'resume_run', 'rerun_step', 'cancel_run') ORDER BY seq DESC LIMIT $2) newest ORDER BY seq")
+            .bind(run.as_uuid().to_string())
+            .bind(limit)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(other)?;
+        Ok(rows
+            .into_iter()
+            .map(|(at, action, update_id)| SteeringEvent {
+                at,
+                action,
+                update_id,
+            })
+            .collect())
     }
 }

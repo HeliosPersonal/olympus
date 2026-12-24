@@ -26,6 +26,7 @@ import type {
   TaskReadView,
   TaskStartBody,
 } from "./types.ts";
+import type { ProvenanceEvent } from "./provenance.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -136,7 +137,10 @@ type OwnerCalls = {
   pause(): Promise<PauseStatus>;
   resumeAll(): Promise<ResumeAllResult>;
   resumeRun(projectId: string, runId: string): Promise<ResumeRunResult>;
+  provenance(projectId: string, runId: string): Promise<Provenance>;
 };
+
+type Provenance = { steered_from_telegram: boolean; events: ProvenanceEvent[] };
 
 const ownerCalls = new WeakMap<OlympusClient, OwnerCalls>();
 
@@ -153,6 +157,8 @@ export const getPause = async (client: OlympusClient) => owner(client).pause();
 export const resumeAll = async (client: OlympusClient) => owner(client).resumeAll();
 export const resumeRun = async (client: OlympusClient, projectId: string, runId: string) =>
   owner(client).resumeRun(projectId, runId);
+export const getProvenance = async (client: OlympusClient, projectId: string, runId: string) =>
+  owner(client).provenance(projectId, runId);
 
 export function createClient(opts: ClientOptions = {}): OlympusClient {
   const fetchImpl: typeof fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
@@ -325,6 +331,7 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
     resumeAll: () => post<ResumeAllResult>(`${ownerPath}/resume`, {}),
     resumeRun: (projectId, runId) =>
       post<ResumeRunResult>(`${project(projectId)}/runs/${enc(runId)}/resume`, {}),
+    provenance: (projectId, runId) => request<Provenance>(`${project(projectId)}/runs/${enc(runId)}/provenance`),
   });
   return client;
 }
