@@ -1,6 +1,8 @@
 //! Decision inbox view and `PgInbox` adapter: items derive from execution state at read time.
 
 mod inbox_fixture;
+#[path = "decision_inbox/sources.rs"]
+mod sources;
 
 use inbox_fixture::{
     all, at, custom_revision, default_revision, developer, filter, insert_run, insert_step,

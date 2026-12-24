@@ -1,12 +1,10 @@
 //! Decision inbox sources: which steps and timers project into items, and the earliest retry deadline.
 
-mod inbox_fixture;
-
-use chrono::{DateTime, Utc};
-use inbox_fixture::{
+use super::inbox_fixture::{
     Step, at, default_revision, developer, insert_run, insert_step, list_all, node, project,
     waiting,
 };
+use chrono::{DateTime, Utc};
 use olympus_domain::ids::{ProjectId, RunId, StepId};
 use olympus_domain::inbox::InboxKind;
 use olympus_testkit::{TestDb, new_id};
