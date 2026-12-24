@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use axum::http::StatusCode;
 use chrono::{DateTime, Duration};
-use olympus_app::owner_channel::Sender;
+use olympus_app::owner_channel::{InboundOutcome, Sender};
 use olympus_domain::{
     clock::Clock,
     owner_channel::{BindingState, InboundKind, link_code_hash, token::mint_owner_channel_token},
@@ -536,4 +536,56 @@ async fn updates_route_returns_replies() {
     assert_eq!(replies[0]["op"], "send");
     assert_eq!(replies[0]["chat_id"], USER);
     assert_eq!(replies[0]["text"], BINDING_REQUESTED);
+}
+
+#[tokio::test]
+async fn start_in_group_chat_leaves_the_code_unused() {
+    let world = setup().await;
+    let code = world.issue().await;
+    let before = row_counts(&world).await;
+    for (update_id, chat_type) in [(1, "group"), (2, "supergroup")] {
+        let mut update = update_group_message(update_id, USER, -100_500, &format!("/start {code}"));
+        update.chat_type = chat_type.into();
+        world.expect_ignored(&update).await;
+    }
+    assert_eq!(row_counts(&world).await, before);
+    assert_eq!(world.count("telegram_binding").await, 0);
+    assert_eq!(world.code_marks(&code).await, (false, false));
+}
+
+#[tokio::test]
+async fn owner_who_lost_ownership_is_ignored() {
+    let world = setup().await;
+    let id = insert_binding(&world.db, world.owner, USER, USER, BindingState::Active)
+        .await
+        .0;
+    let InboundOutcome::Handled(_) = world.handle(&update_message(1, USER, USER, "/inbox")).await
+    else {
+        panic!("the active owner's /inbox was ignored");
+    };
+    assert_eq!(world.commands.calls.load(Ordering::SeqCst), 1);
+
+    let before = (row_counts(&world).await, world.binding_row(id).await);
+    for (update_id, change) in [
+        (10, "role = 'observer'"),
+        (20, "role = 'owner', status = 'revoked', revoked_at = now()"),
+    ] {
+        within(
+            sqlx::query(&format!("UPDATE olympus.member SET {change} WHERE id = $1"))
+                .bind(world.owner.as_uuid())
+                .execute(&world.db.admin),
+        )
+        .await
+        .expect("change member");
+        for (offset, text) in [(0, "/inbox"), (1, "/unlink")] {
+            world
+                .expect_ignored(&update_message(update_id + offset, USER, USER, text))
+                .await;
+        }
+    }
+    assert_eq!(
+        (row_counts(&world).await, world.binding_row(id).await),
+        before
+    );
+    assert_eq!(world.commands.calls.load(Ordering::SeqCst), 1);
 }
