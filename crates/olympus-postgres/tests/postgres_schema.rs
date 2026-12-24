@@ -122,6 +122,9 @@ async fn execution_tables_carry_project_id() {
             "telegram_link_code",
             "telegram_binding",
             "telegram_channel_state",
+            "outbox",
+            "telegram_message",
+            "telegram_update",
         ]
         .contains(table)
         {
