@@ -7,6 +7,7 @@ pub mod delivery;
 pub mod domain;
 pub mod evidence;
 pub mod ids;
+pub mod inbox;
 pub mod profiles;
 pub mod project;
 pub mod redact;

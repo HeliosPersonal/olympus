@@ -6,6 +6,7 @@ pub mod delivery;
 pub mod evidence;
 mod execution;
 pub mod identity;
+pub mod inbox;
 mod members;
 pub mod profiles;
 mod projects;
