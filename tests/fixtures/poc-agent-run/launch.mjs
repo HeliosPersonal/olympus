@@ -215,17 +215,21 @@ const body = (req) =>
     });
   });
 
+// A restart proves that a running process gave way to another one, so one that had already
+// ended is an error.
+async function restart(current, startAgain) {
+  const before = current();
+  if (!before || ended(before.child)) throw new Error(`${before?.name ?? "the process"} had already ended`);
+  await stop(before);
+  await startAgain();
+  return { old_pid: before.child.pid, new_pid: current().child.pid };
+}
+
 const actions = {
   "/stop-orchestrator": () => stop(orchestrator),
   "/start-orchestrator": () => startOrchestrator(),
-  "/restart-orchestrator": async () => {
-    await stop(orchestrator);
-    await startOrchestrator();
-  },
-  "/restart-api": async () => {
-    await stop(api);
-    await startApi();
-  },
+  "/restart-orchestrator": () => restart(() => orchestrator, startOrchestrator),
+  "/restart-api": () => restart(() => api, startApi),
 };
 
 const control = createServer(async (req, res) => {
@@ -255,8 +259,7 @@ const control = createServer(async (req, res) => {
       return send(200, { subject: input.subject });
     }
     if (!Object.hasOwn(actions, path)) return send(404, { error: "not_found" });
-    await actions[path]();
-    return send(200, { done: path.slice(1) });
+    return send(200, (await actions[path]()) ?? { done: path.slice(1) });
   } catch (error) {
     console.error(error);
     return send(500, { error: String(error?.message ?? error) });
