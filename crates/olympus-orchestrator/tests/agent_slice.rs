@@ -180,6 +180,8 @@ struct Snapshot {
     verdicts: Vec<VerdictRow>,
     /// Id to name.
     artifacts: BTreeMap<Uuid, String>,
+    /// Attempt ids of the agent Jobs, by role.
+    attempts: BTreeMap<String, BTreeSet<Uuid>>,
 }
 
 async fn verdicts(db: &TestDb, project: ProjectId, run: RunId) -> Vec<VerdictRow> {
@@ -232,7 +234,12 @@ async fn capture(db: &TestDb, project: ProjectId, run: RunId) -> Snapshot {
         .iter()
         .map(|row| (row.get("id"), row.get("name")))
         .collect();
+    let mut attempts: BTreeMap<String, BTreeSet<Uuid>> = BTreeMap::new();
+    for (attempt, role, ..) in jobs(db, run).await {
+        attempts.entry(role).or_default().insert(attempt);
+    }
     Snapshot {
+        attempts,
         run,
         task: TaskId(task),
         steps,
@@ -447,6 +454,61 @@ async fn assert_artifacts(db: &TestDb, project: ProjectId, snapshot: &Snapshot, 
             .await
             .unwrap_or_else(|error| panic!("artifact {name} does not verify: {error}"));
     }
+}
+
+/// The restart ran no agent Job again, for any role.
+fn assert_same_attempts(before: &Snapshot, after: &Snapshot) {
+    assert_eq!(
+        before.attempts.keys().collect::<Vec<_>>(),
+        ["analyst", "developer", "explorer", "oracle", "qa"],
+        "every role had a Job before the restart"
+    );
+    assert_eq!(after.attempts, before.attempts, "attempt ids by role");
+}
+
+/// The file that the report counts GitHub mutations from holds what the run asked for, so a
+/// count of zero there is not the count of an empty file.
+fn assert_github_file(dirs: &Dirs, run: RunId, world: &World) {
+    let text = std::fs::read_to_string(dirs.work.join("github.json")).expect("read github.json");
+    let file: Value = serde_json::from_str(&text).expect("github.json is JSON");
+    let dispatched = world.github().dispatches();
+    let [dispatch] = list(&file, "dispatches") else {
+        panic!("one dispatch in github.json, not {}", file["dispatches"]);
+    };
+    assert_eq!(dispatch["workflow"], json!("candidate-build.yml"));
+    assert_eq!(dispatch["run_id"], json!(dispatched[0].run_id));
+    assert_eq!(dispatch["head_sha"], json!(dispatched[0].head_sha));
+    let [pull] = list(&file, "pull_requests") else {
+        panic!(
+            "one pull request in github.json, not {}",
+            file["pull_requests"]
+        );
+    };
+    let integration = integration_branch_name(TASK_KEY, run).expect("a branch name");
+    assert_eq!(pull["head"]["ref"], json!(integration));
+}
+
+/// The fake repository still has its default branch where the run started.
+fn assert_main_not_moved(world: &World, info: &WorldInfo) {
+    assert_eq!(
+        world.github().branch_tip(REPOSITORY, "main").as_deref(),
+        Some(info.source_revision.as_str()),
+        "main of the fake repository moved"
+    );
+}
+
+/// One approval step, and no decision on it.
+async fn assert_approval_pending(db: &TestDb, run: RunId) {
+    let approvals: Vec<String> = sqlx::query_scalar(
+        "SELECT COALESCE(a.decision::text, 'pending') FROM olympus.step s \
+         LEFT JOIN olympus.approval a ON a.step_id = s.id \
+         WHERE s.run_id = $1 AND s.node_key = 'approval'",
+    )
+    .bind(run.as_uuid())
+    .fetch_all(&db.admin)
+    .await
+    .expect("read the approvals");
+    assert_eq!(approvals, ["pending"]);
 }
 
 /// Everything of `before` is present and equal in `after`, and nothing was published twice.
@@ -904,6 +966,10 @@ async fn agent_slice_keeps_evidence_across_restart() {
     assert_pinned_pair(&db, &after, &dirs).await;
     assert_artifacts(&db, project, &after, &dirs).await;
     assert_retained(&db, &before, &after, &world).await;
+    assert_same_attempts(&before, &after);
+    assert_github_file(&dirs, run, &world);
+    assert_main_not_moved(&world, &info);
+    assert_approval_pending(&db, run).await;
     for (key, field) in [
         ("steps", "step_id"),
         ("attempts", "attempt_id"),
