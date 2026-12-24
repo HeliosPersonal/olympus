@@ -114,6 +114,14 @@ const money = (x) => "$" + x.toFixed(3),
       minute: "2-digit",
     }),
   go = (x) => (location.hash = x);
+// A malformed escape stays as typed: the API then answers that there is no such item.
+const inboxItemId = (segment) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
 const B = ({ children, onClick, primary = false, ...p }) => (
   <Button
     className={"btn " + (primary ? "primary" : "")}
@@ -1210,7 +1218,7 @@ function App() {
           {page === "inbox" && (
             <DecisionInbox
               key={scopeId ?? "list"}
-              itemId={scopeId ? decodeURIComponent(scopeId) : null}
+              itemId={scopeId ? inboxItemId(scopeId) : null}
             />
           )}
           {page === "poc" &&
