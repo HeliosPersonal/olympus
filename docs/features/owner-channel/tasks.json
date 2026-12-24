@@ -384,14 +384,14 @@
         "AC-07"
       ],
       "files_hint": [
-        "Cargo.lock",
-        "crates/olympus-telegram/tests/owner_channel_e2e.rs",
-        "crates/olympus-telegram/tests/support/",
-        "tests/fixtures/telegram-api/",
+        "crates/olympus-api/tests/owner_channel_e2e.rs",
+        "crates/olympus-api/tests/owner_channel_e2e/",
         "docs/features/owner-channel/evidence/",
-        "crates/olympus-telegram/Cargo.toml"
+        "docs/features/owner-channel/tasks/t7.md",
+        "docs/features/owner-channel/tasks/tracker.md",
+        "docs/features/owner-channel/tasks.json"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/owner-channel/tasks/t7.md",
       "dod": "Run cargo test --workspace with the owner_channel_e2e fixture against disposable services. Record the task, run, decision and message IDs and the skipped live Telegram coverage. Record actual evidence and close after independent review.",
       "agents": [
@@ -415,7 +415,7 @@
         "PR-06",
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
