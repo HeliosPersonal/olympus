@@ -11,13 +11,20 @@
       ],
       "files_hint": [
         "crates/olympus-domain/src/inbox/",
-        "crates/olympus-postgres/src/inbox/",
         "crates/olympus-domain/src/lib.rs",
-        "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-domain/tests/inbox_rules.rs",
-        "crates/olympus-api/src/inbox/",
+        "crates/olympus-app/src/inbox.rs",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-postgres/src/inbox.rs",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-postgres/tests/decision_inbox.rs",
+        "crates/olympus-api/src/inbox.rs",
+        "crates/olympus-api/src/lib.rs",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
         "crates/olympus-api/src/routes/mod.rs",
-        "crates/olympus-api/tests/decision_inbox.rs",
+        "crates/olympus-api/src/auth/middleware.rs",
+        "crates/olympus-api/tests/inbox_routes.rs",
         "migrations/",
         "portal/src/ui/decision-inbox.tsx",
         "portal/src/styles/decision-inbox.css",
@@ -49,7 +56,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",
