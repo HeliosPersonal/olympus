@@ -43,6 +43,7 @@ fn injected(failure: Failure) -> Response {
         ),
         Failure::Forbidden => refuse(403, "Forbidden: bot was blocked by the user"),
         Failure::Server => refuse(500, "Internal Server Error"),
+        Failure::NotModified => refuse(400, "Bad Request: message is not modified"),
         Failure::DropConnection => {
             Response::new(Body::from_stream(futures::stream::iter([Err::<
                 Bytes,
@@ -176,6 +177,8 @@ pub(super) async fn route(
         "getWebhookInfo" => ok(json!({"url": shared.lock().webhook_url,
             "has_custom_certificate": false, "pending_update_count": 0})),
         "sendMessage" => {
+            let mut held = shared.sends_held.subscribe();
+            let _ = held.wait_for(|held| !*held).await;
             let (Some(chat_id), Some(text), Some(buttons)) = (
                 params["chat_id"].as_i64(),
                 valid_text(&params),

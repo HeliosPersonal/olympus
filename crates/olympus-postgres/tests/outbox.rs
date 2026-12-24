@@ -4,10 +4,18 @@ use std::{future::Future, sync::Arc, time::Duration as StdDuration};
 
 use chrono::{DateTime, Duration, Utc};
 use olympus_app::owner_channel::{OutboxProjector, OwnerOutbox};
-use olympus_domain::{clock::Clock, ids::MemberId, owner_channel::DeliveryResult};
+use olympus_domain::{
+    clock::Clock,
+    ids::MemberId,
+    owner_channel::{BindingState, DeliveryResult, SentRef},
+};
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::outbox::PgOutbox;
-use olympus_testkit::{ManualClock, TestDb, owner_channel::insert_owner, telegram::seed};
+use olympus_testkit::{
+    ManualClock, TestDb,
+    owner_channel::{insert_binding, insert_owner},
+    telegram::seed,
+};
 use sqlx::Row;
 use uuid::Uuid;
 
@@ -284,4 +292,104 @@ async fn retry_keeps_due_at() {
             .len(),
         1
     );
+}
+
+fn delivered_to(chat_id: i64, message_id: i64) -> DeliveryResult {
+    DeliveryResult::Delivered {
+        sent: vec![SentRef {
+            op_index: 0,
+            chat_id,
+            message_id,
+        }],
+    }
+}
+
+#[tokio::test]
+async fn resolution_under_an_expired_claim_is_not_suppressed() {
+    let world = setup().await;
+    world.bind().await;
+    let (run, step) = world.waiting_step().await;
+    world.project().await;
+    let claimed = within(world.outbox.claim(10, 30_000)).await.expect("claim");
+    // The gateway is still sending when the lease runs out and the decision is taken.
+    world.clock.advance(Duration::seconds(31));
+    seed::approve(&world.db, &run, step, world.clock.now()).await;
+    world.project().await;
+    let row = world.rows().await;
+    let row = row
+        .iter()
+        .find(|r| r.kind == "decision_needed")
+        .expect("row");
+    assert_eq!(row.state, "pending", "a claimed row may still be delivered");
+
+    within(world.outbox.report(claimed[0].id, delivered_to(CHAT, 11)))
+        .await
+        .expect("report");
+    world.project().await;
+    let next = within(world.outbox.claim(10, 30_000)).await.expect("claim");
+    assert_eq!(next.len(), 1, "the resolution edit");
+    assert_eq!(next[0].edit_message_ids, [11]);
+}
+
+#[tokio::test]
+async fn new_binding_gets_the_waiting_decisions_again() {
+    const NEW_CHAT: i64 = 515_151;
+    let world = setup().await;
+    world.bind().await;
+    let (_, sent) = world.waiting_step().await;
+    world.project().await;
+    let claimed = within(world.outbox.claim(10, 30_000)).await.expect("claim");
+    within(world.outbox.report(claimed[0].id, delivered_to(CHAT, 11)))
+        .await
+        .expect("report");
+    let (_, refused) = world.waiting_step().await;
+    world.project().await;
+    for _ in 0..10 {
+        world.clock.advance(Duration::seconds(300));
+        let claimed = within(world.outbox.claim(10, 30_000)).await.expect("claim");
+        let error = "http_400".to_owned();
+        within(
+            world
+                .outbox
+                .report(claimed[0].id, DeliveryResult::Failed { error }),
+        )
+        .await
+        .expect("report");
+    }
+    assert!(world.rows().await.iter().any(|r| r.state == "failed"));
+
+    within(
+        sqlx::query("UPDATE olympus.telegram_binding SET state = 'revoked', revoked_at = now(), revoked_by = 'fixture'")
+            .execute(&world.db.admin),
+    )
+    .await
+    .expect("revoke");
+    world.clock.advance(Duration::seconds(60));
+    insert_binding(
+        &world.db,
+        world.owner,
+        NEW_CHAT,
+        NEW_CHAT,
+        BindingState::Active,
+    )
+    .await;
+    within(
+        sqlx::query("UPDATE olympus.telegram_binding SET confirmed_at = $1 WHERE state = 'active'")
+            .bind(world.clock.now())
+            .execute(&world.db.admin),
+    )
+    .await
+    .expect("confirm");
+
+    world.project().await;
+    let claimed = within(world.outbox.claim(10, 30_000)).await.expect("claim");
+    let mut items: Vec<String> = claimed
+        .iter()
+        .inspect(|c| assert_eq!(c.chat_id, NEW_CHAT))
+        .filter_map(|c| c.notice.item_id.clone())
+        .collect();
+    items.sort();
+    let mut expected = vec![format!("step:{sent}"), format!("step:{refused}")];
+    expected.sort();
+    assert_eq!(items, expected);
 }

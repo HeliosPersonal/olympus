@@ -3,6 +3,9 @@
 #[path = "telegram_gateway/support.rs"]
 mod support;
 
+#[path = "telegram_gateway/delivery.rs"]
+mod delivery;
+
 use std::{
     io::Write,
     sync::{Arc, Mutex},

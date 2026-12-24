@@ -20,10 +20,14 @@ const DATE: i64 = 1_800_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
-    TooManyRequests { retry_after: u64 },
+    TooManyRequests {
+        retry_after: u64,
+    },
     Forbidden,
     Server,
     DropConnection,
+    /// The 400 Telegram answers for an edit that changes nothing.
+    NotModified,
 }
 
 /// A message the fake accepted through `sendMessage`, with its later edits.
@@ -74,6 +78,7 @@ struct Shared {
     inner: Mutex<Inner>,
     pushed: Notify,
     held: watch::Sender<bool>,
+    sends_held: watch::Sender<bool>,
 }
 
 impl Shared {
@@ -106,6 +111,7 @@ impl FakeBotApi {
             }),
             pushed: Notify::new(),
             held: watch::Sender::new(false),
+            sends_held: watch::Sender::new(false),
         });
         let app = Router::new()
             .fallback(server::route)
@@ -207,6 +213,11 @@ impl FakeBotApi {
     /// While held, a `getUpdates` request stays open.
     pub fn hold_get_updates(&self, held: bool) {
         self.shared.held.send_replace(held);
+    }
+
+    /// While held, a `sendMessage` request is recorded as a call and stays unanswered.
+    pub fn hold_send_message(&self, held: bool) {
+        self.shared.sends_held.send_replace(held);
     }
 
     pub fn is_polling(&self) -> bool {
