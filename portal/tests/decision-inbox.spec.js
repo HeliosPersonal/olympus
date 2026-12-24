@@ -171,6 +171,17 @@ test("missing item shows not found", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText("Inbox item not found");
 });
 
+test("malformed item hash shows not found without a page error", async ({ page }) => {
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await signedIn(page, "#inbox", inbox(page));
+  await page.evaluate((h) => {
+    window.location.hash = h;
+  }, "#inbox/%");
+  await expect(page.getByRole("alert")).toHaveText("Inbox item not found");
+  expect(pageErrors).toEqual([]);
+});
+
 test("observer sees hidden reason", async ({ page }) => {
   await setIdentity("observer-sub");
   await signedIn(page, "#inbox", inbox(page));
@@ -186,11 +197,13 @@ test("empty inbox", async ({ page }) => {
 });
 
 test("loading and error states with retry", async ({ page }) => {
+  await signedIn(page, "#inbox", inbox(page));
   const held = [];
   await page.route(INBOX_API, (route) => {
     held.push(route);
   });
-  await signedIn(page, "#inbox", page.getByText("Loading inbox", { exact: true }));
+  await page.reload();
+  await expect(page.getByText("Loading inbox", { exact: true })).toBeVisible();
   await expect.poll(() => held.length).toBeGreaterThan(0);
 
   await held[0].fulfill({
@@ -232,8 +245,9 @@ test("refused access states", async ({ page }) => {
 });
 
 test("narrow screen and keyboard", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
   await signedIn(page, "#inbox", inbox(page));
+  // The shell hides its sidebar at 800 px and below, so the phone width is set after sign-in.
+  await page.setViewportSize({ width: 390, height: 844 });
 
   const fitsWidth = await page.evaluate(
     () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
