@@ -294,7 +294,7 @@
         "portal/src/ui/poc-run.tsx",
         "portal/tests/provenance-banner.test.js"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t5.md",
       "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens and a portal-only request. Assert that no action writes a signal and that every action leaves a bot action row, an audit event and a history entry. Add refusals for accept, reject, `/new` and the other portal-only requests, and provenance label cases. Record actual evidence and close after independent review.",
       "agents": [
