@@ -26,7 +26,10 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/machine/ci-results"
         | "/api/v1/agent/attempts/{attempt_id}/heartbeat"
         | "/api/v1/agent/attempts/{attempt_id}/inputs/{artifact_id}"
-        | crate::owner_channel::UPDATES_PATH => RouteClass::Machine,
+        | crate::owner_channel::UPDATES_PATH
+        | crate::owner_channel::CLAIM_PATH
+        | crate::owner_channel::RESULT_PATH
+        | crate::owner_channel::CHANNEL_STATE_PATH => RouteClass::Machine,
         "/healthz"
         | "/readyz"
         | "/api/v1/auth/session"

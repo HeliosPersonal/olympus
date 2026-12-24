@@ -24,6 +24,8 @@ pub struct AppState {
     pub inbox: std::sync::Arc<dyn olympus_app::inbox::DecisionInbox>,
     pub telegram_binding: std::sync::Arc<dyn olympus_app::owner_channel::TelegramBinding>,
     pub commands: std::sync::Arc<dyn olympus_app::owner_channel::CommandDispatcher>,
+    pub outbox: std::sync::Arc<dyn olympus_app::owner_channel::OwnerOutbox>,
+    pub redactor: olympus_domain::redact::Redactor,
 }
 
 impl AppState {

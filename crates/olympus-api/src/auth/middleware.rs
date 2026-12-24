@@ -5,7 +5,7 @@ use crate::{
         principal::{HumanPrincipal, MachinePrincipal, MemberRole, Principal},
     },
     error::error,
-    owner_channel::UPDATES_PATH,
+    owner_channel::is_gateway_path,
 };
 use axum::{
     extract::{Request, State},
@@ -39,7 +39,7 @@ pub async fn resolve(
 ) -> Response {
     let path = request.uri().path();
     // The owner-channel credential opens only the routes that name it.
-    if path != UPDATES_PATH
+    if !is_gateway_path(path)
         && owner_channel_principal(&config, request.headers(), state.clock.now()).is_some()
     {
         return error(StatusCode::FORBIDDEN, "forbidden");
