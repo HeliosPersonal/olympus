@@ -58,4 +58,7 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "outbox",
     "telegram_message",
     "telegram_update",
+    "owner_preference",
+    "owner_pause",
+    "bot_action",
 ];

@@ -51,9 +51,10 @@ pub(super) async fn receive(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = authorize(&state, config, &headers) {
-        return *refusal;
-    }
+    let config = match authorize(&state, config, &headers) {
+        Ok(config) => config,
+        Err(refusal) => return *refusal,
+    };
     let Some(update) = parse(&body) else {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request");
     };
@@ -62,7 +63,18 @@ pub(super) async fn receive(
         commands: state.commands,
     };
     match owner_channel::receive(&handler, state.outbox.as_ref(), &update).await {
-        Ok(result) => Json(result).into_response(),
+        Ok(mut result) => {
+            let origin = config.public_origin.as_deref();
+            result.replies = result
+                .replies
+                .into_iter()
+                .map(|reply| match origin {
+                    Some(origin) => reply.with_origin(origin),
+                    None => reply.without_links(),
+                })
+                .collect();
+            Json(result).into_response()
+        }
         Err(_) => ApiError::internal().into_response(),
     }
 }

@@ -1,10 +1,14 @@
 //! PostgreSQL adapter of the outbox of owner notifications.
 
 mod deliver;
+mod digest;
 mod project;
+mod reminders;
+
+use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
-use olympus_app::owner_channel::OutboxError;
+use olympus_app::owner_channel::{OutboxError, RunUsage};
 use olympus_domain::{
     clock::{Clock, SharedClock},
     domain::actor::Actor,
@@ -15,6 +19,7 @@ use sqlx::{PgConnection, PgPool, Row};
 
 use crate::{
     ids::new_id,
+    owner_channel::PgRunUsage,
     storage::audit::{NewAudit, append},
 };
 
@@ -25,11 +30,20 @@ const UPDATE_MEMORY_HOURS: i64 = 48;
 pub struct PgOutbox {
     pool: PgPool,
     clock: SharedClock,
+    usage: Arc<dyn RunUsage>,
 }
 
 impl PgOutbox {
     pub fn new(pool: PgPool, clock: SharedClock) -> Self {
-        Self { pool, clock }
+        let usage = Arc::new(PgRunUsage::new(pool.clone()));
+        Self { pool, clock, usage }
+    }
+
+    /// Replaces the source of the digest's usage figure.
+    #[must_use]
+    pub fn with_usage(mut self, usage: Arc<dyn RunUsage>) -> Self {
+        self.usage = usage;
+        self
     }
 }
 

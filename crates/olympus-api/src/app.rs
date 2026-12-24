@@ -26,6 +26,8 @@ pub struct AppState {
     pub commands: std::sync::Arc<dyn olympus_app::owner_channel::CommandDispatcher>,
     pub outbox: std::sync::Arc<dyn olympus_app::owner_channel::OwnerOutbox>,
     pub redactor: olympus_domain::redact::Redactor,
+    pub owner_control: std::sync::Arc<olympus_app::owner_channel::OwnerControl>,
+    pub preferences: std::sync::Arc<dyn olympus_app::owner_channel::OwnerPreferences>,
 }
 
 impl AppState {

@@ -1,17 +1,20 @@
 //! Leases outbox rows to the gateway and takes its reports.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveTime, Utc};
 use olympus_app::owner_channel::{Claimed, OutboxError, OwnerOutbox};
-use olympus_domain::owner_channel::{
-    ChannelChange, ChannelHealth, ChannelReason, DeliveryResult, Notice, NoticeKind, OutboxId,
-    SentRef,
+use olympus_domain::{
+    ids::MemberId,
+    owner_channel::{
+        ChannelChange, ChannelHealth, ChannelReason, DeliveryResult, Notice, NoticeKind, OutboxId,
+        SentRef, in_quiet_hours,
+    },
 };
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use super::{PgOutbox, other, write_channel_state};
-use crate::ids::new_id;
+use crate::{ids::new_id, owner_channel::preferences};
 
 const MAX_ATTEMPTS: i32 = 10;
 const MAX_BACKOFF_SECS: i64 = 300;
@@ -116,12 +119,13 @@ impl OwnerOutbox for PgOutbox {
         }
         let now = self.clock.now();
         let mut tx = self.pool.begin().await.map_err(other)?;
-        let chat: Option<i64> =
-            sqlx::query_scalar("SELECT chat_id FROM telegram_binding WHERE state = 'active'")
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(other)?;
-        let Some(chat_id) = chat else {
+        let bound: Option<(i64, Uuid)> = sqlx::query_as(
+            "SELECT chat_id, member_id FROM telegram_binding WHERE state = 'active'",
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(other)?;
+        let Some((chat_id, member)) = bound else {
             sqlx::query("UPDATE outbox SET state = 'suppressed', delivered_at = $1, resolved_at = coalesce(resolved_at, $1), claimed_until = NULL WHERE state = 'pending'")
                 .bind(now)
                 .execute(&mut *tx)
@@ -139,9 +143,20 @@ impl OwnerOutbox for PgOutbox {
         if unavailable {
             return Ok(Vec::new());
         }
-        let rows = sqlx::query("SELECT o.id, o.priority, o.payload, o.decision_key FROM outbox o WHERE o.state = 'pending' AND o.available_at <= $1 AND (o.claimed_until IS NULL OR o.claimed_until <= $1) AND NOT (o.kind = 'decision_resolved' AND EXISTS (SELECT 1 FROM outbox p WHERE p.decision_key = o.decision_key AND p.id <> o.id AND p.state = 'pending' AND p.resolved_at IS NOT NULL AND p.created_at <= o.created_at)) ORDER BY (o.priority = 'high') DESC, o.created_at, o.id LIMIT $2 FOR UPDATE OF o SKIP LOCKED")
+        let preferences = preferences::load(&mut tx, MemberId::from_uuid(member))
+            .await
+            .map_err(other)?;
+        let local: NaiveTime = sqlx::query_scalar("SELECT ($1::timestamptz AT TIME ZONE $2)::time")
+            .bind(now)
+            .bind(&preferences.timezone)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(other)?;
+        let quiet = in_quiet_hours(local, preferences.quiet_start, preferences.quiet_end);
+        let rows = sqlx::query("SELECT o.id, o.priority, o.payload, o.decision_key FROM outbox o WHERE o.state = 'pending' AND o.available_at <= $1 AND (o.claimed_until IS NULL OR o.claimed_until <= $1) AND NOT (o.kind = 'decision_resolved' AND EXISTS (SELECT 1 FROM outbox p WHERE p.decision_key = o.decision_key AND p.id <> o.id AND p.state = 'pending' AND p.resolved_at IS NOT NULL AND p.created_at <= o.created_at)) AND NOT ($3 AND o.priority = 'low' AND o.kind <> 'incident') ORDER BY (o.priority = 'high') DESC, o.created_at, o.id LIMIT $2 FOR UPDATE OF o SKIP LOCKED")
             .bind(now)
             .bind(limit)
+            .bind(quiet)
             .fetch_all(&mut *tx)
             .await
             .map_err(other)?;
@@ -174,6 +189,7 @@ impl OwnerOutbox for PgOutbox {
                 id: OutboxId(id),
                 priority: row.try_get("priority").map_err(other)?,
                 notice,
+                locale: preferences.locale,
                 chat_id,
                 edit_message_ids,
             });

@@ -202,7 +202,9 @@
       "files_hint": [
         "crates/olympus-domain/src/owner_channel/",
         "crates/olympus-domain/src/workflow/retry.rs",
+        "crates/olympus-domain/src/redact/mod.rs",
         "crates/olympus-domain/tests/owner_channel_commands.rs",
+        "crates/olympus-domain/tests/owner_channel_render.rs",
         "crates/olympus-app/src/owner_channel/",
         "migrations/2900_owner_controls.sql",
         "crates/olympus-postgres/src/owner_channel/",
@@ -211,6 +213,7 @@
         "crates/olympus-postgres/src/workflow/receipts.rs",
         "crates/olympus-postgres/tests/postgres_schema.rs",
         "crates/olympus-postgres/tests/outbox.rs",
+        "crates/olympus-api/src/auth/middleware.rs",
         "crates/olympus-api/src/app.rs",
         "crates/olympus-api/src/wiring.rs",
         "crates/olympus-api/src/routes/mod.rs",
