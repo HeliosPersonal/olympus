@@ -47,6 +47,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/cancel"
         | "/api/v1/projects/{project_id}/runs/{run_id}/rerun"
         | "/api/v1/projects/{project_id}/runs/{run_id}/attempts"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/delivery"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
         | "/api/v1/projects/{project_id}/runs/{run_id}/graph"
@@ -108,6 +109,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}/attempts",
             get(reads::attempts),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/delivery",
+            get(reads::delivery),
         )
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}",

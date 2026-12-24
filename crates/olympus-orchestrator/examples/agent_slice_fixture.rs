@@ -14,7 +14,7 @@ use harness::{
     Dirs, WorldInfo, orchestrator::run_orchestrator, report::report as run_report, world::World,
 };
 use olympus_domain::ids::RunId;
-use olympus_platform::shutdown;
+use olympus_platform::{shutdown, telemetry};
 use olympus_testkit::{TEST_APP_PASSWORD, require_database_url};
 use serde_json::{Value, json};
 use sqlx::{ConnectOptions, PgPool, postgres::PgConnectOptions, postgres::PgPoolOptions};
@@ -75,6 +75,7 @@ fn ready(mut line: Value) {
 
 async fn world(args: &Args) -> Result<(), Failure> {
     let stop = shutdown::signal();
+    let _telemetry = telemetry::init_tracing("agent-slice-world");
     let app = PgPoolOptions::new()
         .max_connections(WORLD_CONNECTIONS)
         .connect_with(args.app_options()?)
@@ -88,6 +89,8 @@ async fn world(args: &Args) -> Result<(), Failure> {
 
 async fn orchestrator(args: &Args) -> Result<(), Failure> {
     let stop = shutdown::signal();
+    // Without a subscriber the errors of the worker and the tool worker are lost.
+    let _telemetry = telemetry::init_tracing("agent-slice-orchestrator");
     let written = std::fs::read_to_string(args.dirs.work.join("world.json"))?;
     let info = WorldInfo::from_json(&serde_json::from_str(&written)?)?;
     let key = std::fs::read_to_string(args.dirs.work.join("github-app.pem"))?;

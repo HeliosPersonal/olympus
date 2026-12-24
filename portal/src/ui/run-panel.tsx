@@ -1,7 +1,8 @@
-// The run of the selected task: banner, actions, step table, attempts and artifacts.
+// The run of the selected task: banner, actions, delivery evidence, step table, attempts and artifacts.
 import type { OlympusClient } from "../api/client.ts";
 import type { runBanner } from "../api/outcome.ts";
 import type { ArtifactView, AttemptView, RunDetail, TaskReadView } from "../api/types.ts";
+import { DeliveryPanel } from "./delivery-panel.tsx";
 import { tr } from "./i18n.js";
 import { RunAction, canRerun, type useRunActions } from "./run-actions.tsx";
 
@@ -77,6 +78,7 @@ export function RunPanel({
           {tr("Stale", "Застарілі")} · {tr("last update", "останнє оновлення")} {clock(lastOkAt)}
         </p>
       )}
+      {projectId && <DeliveryPanel key={runId} client={client} projectId={projectId} runId={runId} status={status} />}
       {detail && (
         <>
           <div className="poc-scroll">

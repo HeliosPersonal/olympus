@@ -104,6 +104,27 @@ export type AttemptView = {
   finished_at: string | null;
 };
 
+export type DeliveryEvidence = {
+  run_id: string;
+  branches: {
+    role: "developer" | "qa";
+    branch: string;
+    base_sha: string;
+    head_sha: string | null;
+  }[];
+  verdicts: {
+    id: string;
+    outcome: "pass" | "fail" | "environment";
+    brief_revision: number;
+    developer_sha: string;
+    qa_sha: string;
+    composed_tree_sha: string;
+    status: "current" | "invalidated";
+    reasons: ("criteria_superseded" | "developer_sha_changed" | "qa_sha_changed")[];
+    evidence_artifact_id: string;
+  }[];
+};
+
 export type ArtifactView = {
   id: string;
   project_id: string;

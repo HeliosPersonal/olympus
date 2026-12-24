@@ -3,7 +3,8 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    future::Future,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -76,9 +77,36 @@ async fn deferred(admin: &PgPool, dispatch: &Dispatch) -> bool {
     .expect("read the deferrals of ci")
 }
 
+/// Removes `github.json` when dropped. A file that no completer keeps current is stale and
+/// would let a report count too little, so without one every report fails.
+struct Kept(PathBuf);
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        match std::fs::remove_file(&self.0) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                tracing::error!(%error, "cannot remove the stale github.json");
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Runs until the world is dropped. A failure ends it with a panic, which the panic hook
-/// prints.
-pub(super) async fn complete_ci(github: Arc<FakeGithub>, admin: PgPool, dirs: Dirs) {
+/// prints. `github.json` is removed however it ends.
+pub(super) fn complete_ci(
+    github: Arc<FakeGithub>,
+    admin: PgPool,
+    dirs: Dirs,
+) -> impl Future<Output = ()> {
+    let kept = Kept(dirs.work.join(GITHUB_FILE));
+    async move {
+        let _kept = kept;
+        conclude(&github, &admin, &dirs).await;
+    }
+}
+
+async fn conclude(github: &FakeGithub, admin: &PgPool, dirs: &Dirs) {
     let mut seen = BTreeMap::new();
     let mut done = BTreeSet::new();
     loop {
@@ -87,7 +115,7 @@ pub(super) async fn complete_ci(github: Arc<FakeGithub>, admin: PgPool, dirs: Di
                 continue;
             }
             let first = *seen.entry(dispatch.run_id).or_insert_with(Instant::now);
-            if deferred(&admin, &dispatch).await {
+            if deferred(admin, &dispatch).await {
                 let checks = [("completed", Some("success"))];
                 github.set_check_runs(REPOSITORY, &dispatch.head_sha, &checks);
                 github.complete_run(REPOSITORY, dispatch.run_id, "success");
@@ -100,10 +128,8 @@ pub(super) async fn complete_ci(github: Arc<FakeGithub>, admin: PgPool, dirs: Di
                 );
             }
         }
-        if let Err(error) = keep(&github, &dirs.work) {
-            // A stale file would let a report count too little, so every later report fails.
-            let removed = std::fs::remove_file(dirs.work.join(GITHUB_FILE));
-            panic!("cannot keep {GITHUB_FILE}: {error}; removing the stale one: {removed:?}");
+        if let Err(error) = keep(github, &dirs.work) {
+            panic!("cannot keep {GITHUB_FILE}: {error}");
         }
         tokio::time::sleep(POLL).await;
     }

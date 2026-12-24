@@ -12,6 +12,8 @@ mod agent;
 mod ci;
 #[path = "delivery_rework/cluster.rs"]
 mod cluster;
+#[path = "delivery_rework/evidence.rs"]
+mod evidence;
 #[path = "delivery_rework/faults.rs"]
 mod faults;
 #[path = "delivery_rework/flow.rs"]

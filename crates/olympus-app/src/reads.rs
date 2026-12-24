@@ -2,7 +2,9 @@
 
 use async_trait::async_trait;
 use olympus_domain::ids::{ProjectId, RunId};
+use serde::Serialize;
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::run_graph::RunSnapshot;
 
@@ -24,6 +26,41 @@ impl ReadError {
     }
 }
 
+/// The role branches of a run and the commit pairs verified for it. Holds no path, finding,
+/// check output or manifest.
+#[derive(Debug, Serialize)]
+pub struct DeliveryEvidence {
+    pub run_id: RunId,
+    /// Developer first, then QA.
+    pub branches: Vec<BranchEvidence>,
+    /// Newest first.
+    pub verdicts: Vec<VerdictEvidence>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BranchEvidence {
+    pub role: String,
+    pub branch: String,
+    pub base_sha: String,
+    /// `None` when the branch has no recorded head.
+    pub head_sha: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct VerdictEvidence {
+    pub id: Uuid,
+    pub outcome: &'static str,
+    pub brief_revision: i32,
+    pub developer_sha: String,
+    pub qa_sha: String,
+    pub composed_tree_sha: String,
+    /// `current` or `invalidated`, from the database alone.
+    pub status: &'static str,
+    /// Why it is invalidated. Empty when it is current.
+    pub reasons: Vec<&'static str>,
+    pub evidence_artifact_id: Uuid,
+}
+
 /// Read models of the portal. The values are the JSON objects the queries build.
 #[async_trait]
 pub trait PortalReads: Send + Sync {
@@ -32,6 +69,12 @@ pub trait PortalReads: Send + Sync {
     async fn run(&self, project: ProjectId, run: RunId) -> Result<Option<Value>, ReadError>;
     async fn steps(&self, project: ProjectId, run: RunId) -> Result<Vec<Value>, ReadError>;
     async fn attempts(&self, project: ProjectId, run: RunId) -> Result<Vec<Value>, ReadError>;
+    /// `None` when the project has no such run.
+    async fn delivery_evidence(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<DeliveryEvidence>, ReadError>;
     async fn run_snapshot(
         &self,
         project: ProjectId,

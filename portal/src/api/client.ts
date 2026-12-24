@@ -2,6 +2,7 @@ import type {
   ApiErrorBody,
   ArtifactView,
   AttemptView,
+  DeliveryEvidence,
   ProjectSummary,
   RerunResult,
   RunCancelResult,
@@ -64,13 +65,21 @@ export type OlympusClient = {
 
 const enc = encodeURIComponent;
 
-// The client's method set is closed, so the task cancel is a function beside it.
+// The client's method set is closed, so the task cancel and the delivery read are functions beside it.
 const taskCancels = new WeakMap<OlympusClient, (projectId: string, taskId: string) => Promise<TaskReadView>>();
 
 export function cancelTask(client: OlympusClient, projectId: string, taskId: string): Promise<TaskReadView> {
   const cancel = taskCancels.get(client);
   if (!cancel) return Promise.reject(new Error("not a client of createClient"));
   return cancel(projectId, taskId);
+}
+
+const deliveryReads = new WeakMap<OlympusClient, (projectId: string, runId: string) => Promise<DeliveryEvidence>>();
+
+export function getDelivery(client: OlympusClient, projectId: string, runId: string): Promise<DeliveryEvidence> {
+  const read = deliveryReads.get(client);
+  if (!read) return Promise.reject(new Error("not a client of createClient"));
+  return read(projectId, runId);
 }
 
 export function createClient(opts: ClientOptions = {}): OlympusClient {
@@ -222,5 +231,8 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
   taskCancels.set(client, async (projectId, taskId) => {
     return (await post<{ task: TaskReadView }>(`${task(projectId, taskId)}/cancel`, {})).task;
   });
+  deliveryReads.set(client, (projectId, runId) =>
+    request<DeliveryEvidence>(`${project(projectId)}/runs/${enc(runId)}/delivery`),
+  );
   return client;
 }

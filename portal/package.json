@@ -9,7 +9,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "e2e": "playwright test",
-    "e2e:rust": "OLYMPUS_E2E_RUST=1 playwright test --project=rust"
+    "e2e:rust": "OLYMPUS_E2E_RUST=1 playwright test --project=rust",
+    "e2e:agent": "OLYMPUS_E2E_AGENT=1 playwright test --project=agent"
   },
   "keywords": [],
   "author": "",
