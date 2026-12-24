@@ -2,7 +2,7 @@ import { Button } from "@heroui/react";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, createClient, getInboxItem, listInbox } from "../api/client.ts";
 import { classify } from "../api/outcome.ts";
-import { POLL_INTERVAL_MS } from "../api/poll.ts";
+import { POLL_INTERVAL_MS, backoffMs } from "../api/poll.ts";
 import type { InboxAction, InboxItem, InboxKind } from "../api/types.ts";
 import { language, tr } from "./i18n.js";
 import "../styles/decision-inbox.css";
@@ -28,7 +28,7 @@ const ACTIONS: Record<InboxAction, () => string> = {
 
 type View =
   | { state: "loading" | "unauthenticated" | "denied" | "missing" | "error"; items?: undefined }
-  | { state: "ready"; items: InboxItem[] };
+  | { state: "ready"; items: InboxItem[]; reconnecting?: boolean };
 
 function refusal(err: unknown): View {
   if (err instanceof ApiError && err.code === "item_not_found") return { state: "missing" };
@@ -36,7 +36,10 @@ function refusal(err: unknown): View {
   return { state: outcome === "unauthenticated" || outcome === "denied" ? outcome : "error" };
 }
 
-/** Reads one item, or the list of `kind`, and polls it until a read fails. `reload` starts again. */
+/**
+ * Reads one item, or the list of `kind`, and polls it. A transient failure keeps what was read and
+ * retries with a backoff; signed out, denied and not found stop the poll. `reload` starts again.
+ */
 function useInbox(itemId: string | null, kind: InboxKind | "") {
   const client = useMemo(() => createClient(), []);
   const [view, setView] = useState<View>({ state: "loading" });
@@ -44,17 +47,23 @@ function useInbox(itemId: string | null, kind: InboxKind | "") {
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let misses = 0;
     const poll = async () => {
       try {
         const items = itemId
           ? [await getInboxItem(client, itemId)]
           : (await listInbox(client, kind ? { kind } : {})).items;
         if (stopped) return;
+        misses = 0;
         setView({ state: "ready", items });
-        timer = setTimeout(poll, POLL_INTERVAL_MS);
       } catch (err) {
-        if (!stopped) setView(refusal(err));
+        if (stopped) return;
+        const failed = refusal(err);
+        if (failed.state !== "error") return setView(failed);
+        misses += 1;
+        setView((shown) => (shown.items ? { ...shown, reconnecting: true } : failed));
       }
+      timer = setTimeout(poll, misses > 0 ? backoffMs(misses) : POLL_INTERVAL_MS);
     };
     // Rows of another filter must not stay on the screen.
     setView({ state: "loading" });
@@ -220,6 +229,9 @@ export function DecisionInbox({ itemId }: { itemId: string | null }) {
             </select>
           </label>
         )
+      )}
+      {view.state === "ready" && view.reconnecting && (
+        <div role="status">{tr("Reconnecting to Olympus core…", "Перепідключення до Olympus core…")}</div>
       )}
       {body}
     </section>
