@@ -21,6 +21,7 @@ pub struct AppState {
     pub run_directory: std::sync::Arc<dyn olympus_app::artifacts::RunDirectory>,
     pub job_inputs: std::sync::Arc<dyn olympus_app::agent_jobs::ports::JobInputs>,
     pub cost: std::sync::Arc<dyn olympus_app::cost::CostSource>,
+    pub inbox: std::sync::Arc<dyn olympus_app::inbox::DecisionInbox>,
 }
 
 impl AppState {

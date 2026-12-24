@@ -49,7 +49,11 @@ pub async fn resolve(
         }
         return next.run(request).await;
     }
-    if path != "/api/v1/projects" && !path.starts_with("/api/v1/projects/") {
+    let human_tree = ["/api/v1/projects", "/api/v1/inbox"].iter().any(|root| {
+        path.strip_prefix(root)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    });
+    if !human_tree {
         return next.run(request).await;
     }
     request

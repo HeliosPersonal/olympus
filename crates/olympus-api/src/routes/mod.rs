@@ -36,6 +36,8 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/members"
         | "/api/v1/members/{member_id}/revoke"
         | "/api/v1/members/{member_id}/role"
+        | "/api/v1/inbox"
+        | "/api/v1/inbox/{item_id}"
         | "/api/v1/projects"
         | "/api/v1/projects/{project_id}/tasks"
         | "/api/v1/projects/{project_id}/tasks/next"
@@ -87,6 +89,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .merge(crate::agent::router())
         .merge(crate::artifacts::router())
+        .merge(crate::inbox::router())
         .merge(crate::tasks::router())
         .route("/api/v1/auth/session", get(auth::session))
         .route("/api/v1/auth/login", get(auth::login))
