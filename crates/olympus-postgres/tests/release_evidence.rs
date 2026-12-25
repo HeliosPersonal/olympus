@@ -735,3 +735,100 @@ async fn release_evidence_is_append_only() {
         assert_eq!(code, "42501", "{statement}");
     }
 }
+
+#[tokio::test]
+async fn unqualified_candidate_reads_as_collecting_without_revision() {
+    let stale = world().await;
+    stale.complete().await;
+    stale.clock.set(start() + Duration::seconds(86_401));
+
+    let changed = world().await;
+    changed.complete().await;
+    sqlx::query("UPDATE olympus.release_target SET base_digest = $1 WHERE project_id = $2")
+        .bind(digest('9'))
+        .bind(changed.project.as_uuid())
+        .execute(&changed.db.admin)
+        .await
+        .expect("change the target");
+
+    for (world, reason) in [(&stale, "stale_evidence"), (&changed, "target_changed")] {
+        for view in [world.view().await, world.views().await.remove(0)] {
+            assert_eq!(reasons(&view), json!([reason]));
+            assert_eq!(view["state"], "collecting", "{reason}");
+            assert_eq!(view["verification_revision"], Value::Null, "{reason}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn superseded_candidate_stays_superseded_when_stale() {
+    let world = world().await;
+    world.complete().await;
+    world.clock.advance(Duration::seconds(60));
+    let mut newer = world.evidence(EvidenceKind::Build);
+    newer.image_digest = digest('2');
+    newer.producer.run_id = "43".into();
+    world.recorded(newer).await;
+    world.clock.set(start() + Duration::seconds(90_000));
+
+    let older = world.views().await.remove(1);
+    assert_eq!(older["state"], "superseded");
+    assert_eq!(older["verification_revision"], Value::Null);
+}
+
+#[tokio::test]
+async fn producer_on_other_ref_is_not_trusted() {
+    let world = world().await;
+    let mut evidence = world.evidence(EvidenceKind::Build);
+    evidence.producer.git_ref = "refs/heads/dev".into();
+    assert!(matches!(
+        world.record(evidence).await,
+        Err(EvidenceError::ProducerNotTrusted)
+    ));
+    assert_eq!(world.count("release_candidate").await, 0);
+    assert_eq!(world.count("release_evidence").await, 0);
+}
+
+#[tokio::test]
+async fn pair_of_verdict_from_other_run_of_project_is_refused() {
+    let world = world().await;
+    world.producer_evidence().await;
+    let task = insert_task(&world.db, world.project, "OTHER-1", "Other task").await;
+    let other = RunId(new_id());
+    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) SELECT $1,project_id,$2,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at FROM olympus.run WHERE id = $3")
+        .bind(other.as_uuid())
+        .bind(task.id.as_uuid())
+        .bind(world.run.as_uuid())
+        .execute(&world.db.admin)
+        .await
+        .expect("second run");
+    let verdict = seed_passed_verdict(
+        &world.db,
+        world.project,
+        other,
+        &sha('c'),
+        &sha('d'),
+        &sha('e'),
+    )
+    .await;
+    let refused = world
+        .port
+        .record_pair_evidence(&orchestrator(), world.pair(verdict))
+        .await;
+    assert!(matches!(refused, Err(EvidenceError::VerdictNotPassed)));
+    assert_eq!(world.count("release_evidence").await, 3);
+}
+
+#[tokio::test]
+async fn smoke_from_other_producer_run_alone_does_not_qualify() {
+    let world = world().await;
+    world.recorded(world.evidence(EvidenceKind::Build)).await;
+    world.recorded(world.evidence(EvidenceKind::Tests)).await;
+    let mut unrelated = world.evidence(EvidenceKind::Smoke);
+    unrelated.producer.run_id = "99".into();
+    world.recorded(unrelated).await;
+    assert!(!world.record_pair().await);
+    let view = world.view().await;
+    assert_eq!(reasons(&view), json!(["producer_run_mismatch"]));
+    assert_eq!(view["state"], "collecting");
+}

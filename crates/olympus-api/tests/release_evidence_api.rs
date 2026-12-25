@@ -805,3 +805,58 @@ async fn admin_registers_release_target() {
     let output = admin("no-such-project");
     assert_eq!(output.status.code(), Some(2), "{output:?}");
 }
+
+/// Removes the claim when `value` is `None`, otherwise replaces it.
+fn set_claim(claims: &mut Value, key: &str, value: Option<Value>) {
+    let claims = claims.as_object_mut().expect("claims");
+    match value {
+        Some(value) => claims.insert(key.into(), value),
+        None => claims.remove(key),
+    };
+}
+
+/// Posts the build body once per case and expects `401` and no row for each.
+async fn assert_claims_rejected(cases: &[(&str, Option<Value>)]) {
+    let world = world().await;
+    let mut accepted = Vec::new();
+    for (key, value) in cases {
+        let mut claims = world.claims();
+        set_claim(&mut claims, key, value.clone());
+        let (status, _) = world.post(&world.sign(&claims), &world.body("build")).await;
+        if status != StatusCode::UNAUTHORIZED {
+            accepted.push(format!("{key}={value:?}: {status}"));
+        }
+    }
+    assert_eq!(accepted, Vec::<String>::new());
+    world.assert_no_rows().await;
+}
+
+#[tokio::test]
+async fn token_with_bad_run_id_is_rejected() {
+    assert_claims_rejected(&[
+        ("run_id", None),
+        ("run_id", Some(json!("forty-two"))),
+        ("run_id", Some(json!("0"))),
+    ])
+    .await;
+}
+
+#[tokio::test]
+async fn token_with_bad_run_attempt_is_rejected() {
+    assert_claims_rejected(&[
+        ("run_attempt", None),
+        ("run_attempt", Some(json!("first"))),
+        ("run_attempt", Some(json!("0"))),
+    ])
+    .await;
+}
+
+#[tokio::test]
+async fn token_without_issuer_is_rejected() {
+    assert_claims_rejected(&[("iss", None)]).await;
+}
+
+#[tokio::test]
+async fn token_without_audience_is_rejected() {
+    assert_claims_rejected(&[("aud", None)]).await;
+}
