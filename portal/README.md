@@ -30,6 +30,8 @@ npm test
 npm run e2e
 ~~~
 
+The end-to-end runs keep their data in a temporary directory and remove it afterwards, so `.flux` stays untouched. Set `FLUX_DATA_DIR` to use and keep a directory of your own. Playwright starts its own server, so stop `npm run dev` first.
+
 `npm run e2e:rust` runs the Rust run screen against the Rust API fixture (`tests/fixtures/rust-api/launch.mjs`); it needs `OLYMPUS_TEST_DATABASE_URL`, a disposable PostgreSQL.
 
 `npm run e2e:agent` runs a browser-closed agent delivery run against the real API and orchestrator, with fake agents, checks and GitHub (`tests/fixtures/poc-agent-run/launch.mjs`). It needs a disposable PostgreSQL and its fixture token, so run it as `tools/sdd/postgres-fixture.sh npm --prefix portal run e2e:agent`. It takes a few minutes and does not run together with the Rust run screen fixture.
