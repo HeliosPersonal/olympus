@@ -41,6 +41,8 @@ pub(crate) async fn verify<'a>(
     let mut validation = jsonwebtoken::Validation::new(header.alg);
     validation.set_issuer(&[&config.github_issuer]);
     validation.set_audience(&[audience]);
+    // A token that leaves out the issuer or the audience is not checked for it otherwise.
+    validation.set_required_spec_claims(&["exp", "iss", "aud"]);
     validation.leeway = 60;
     validation.validate_nbf = true;
     let claims = jsonwebtoken::decode::<GithubClaims>(token, &key, &validation)

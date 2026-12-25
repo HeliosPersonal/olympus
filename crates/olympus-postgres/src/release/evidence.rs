@@ -304,13 +304,14 @@ impl PgReleaseEvidence {
         &self,
         evidence: NewEvidence,
     ) -> Result<EvidenceOutcome, EvidenceError> {
-        let now = self.clock.now();
         let project = evidence.project;
         let producer = &evidence.producer;
         let actor = Actor::Machine(format!("github-oidc:{}", producer.repository));
         let mut tx = self.pool.begin().await.map_err(storage)?;
         lock_run(&mut tx, project, evidence.run).await?;
         lock_target(&mut tx, project, &evidence.target).await?;
+        // Read after the lock, so that a writer that waited does not judge with an old instant.
+        let now = self.clock.now();
         let target = target(&mut tx, project, &evidence.target).await?;
         let refused = |reason| (reason, evidence.target.as_str(), evidence.kind);
         let status = if producer.repository != target.source_repository

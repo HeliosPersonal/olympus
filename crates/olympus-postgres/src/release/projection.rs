@@ -88,6 +88,16 @@ fn view(
             .and_then(Value::as_str)
             .map(str::to_owned)
     };
+    let verdict = evaluate(&facts, rows, now);
+    // A candidate that does not qualify at read time reads as collecting, without a revision.
+    let (state, verification_revision) = if facts.superseded || verdict.qualified {
+        let revision = candidate
+            .try_get("verification_revision")
+            .map_err(storage)?;
+        (state, revision)
+    } else {
+        ("collecting".to_owned(), None)
+    };
     Ok(CandidateView {
         id: CandidateId(candidate.try_get("id").map_err(storage)?),
         run_id: RunId(candidate.try_get("run_id").map_err(storage)?),
@@ -96,10 +106,8 @@ fn view(
         image_digest: candidate.try_get("image_digest").map_err(storage)?,
         target_revision,
         state,
-        verification_revision: candidate
-            .try_get("verification_revision")
-            .map_err(storage)?,
-        verdict: evaluate(&facts, rows, now),
+        verification_revision,
+        verdict,
         implementation_commit_sha: commit("implementation_commit_sha"),
         qa_commit_sha: commit("qa_commit_sha"),
         smoke: newest(EvidenceKind::Smoke).and_then(smoke),

@@ -84,13 +84,14 @@ pub async fn post(
     let Some((claims, pin)) = github_oidc::verify(&config, &headers).await else {
         return unauthenticated();
     };
-    let run_id = claims.run_id.as_ref().and_then(Value::as_str);
-    let run_attempt = claims
-        .run_attempt
-        .as_ref()
-        .and_then(Value::as_str)
-        .and_then(|v| v.parse::<i32>().ok())
-        .filter(|v| *v >= 1);
+    // Both claims are strings holding an integer of at least 1.
+    let positive = |claim: &Option<Value>| {
+        let text = claim.as_ref()?.as_str()?;
+        let number = text.parse::<u64>().ok().filter(|v| *v >= 1)?;
+        Some((text.to_owned(), number))
+    };
+    let run_id = positive(&claims.run_id).map(|(text, _)| text);
+    let run_attempt = positive(&claims.run_attempt).and_then(|(_, n)| i32::try_from(n).ok());
     let (Some(_), Some(run_id), Some(run_attempt)) = (&pin.environment, run_id, run_attempt) else {
         return unauthenticated();
     };
@@ -118,7 +119,7 @@ pub async fn post(
             repository: pin.repository.clone(),
             workflow: pin.workflow.clone(),
             git_ref: pin.git_ref.clone(),
-            run_id: run_id.to_owned(),
+            run_id,
             run_attempt,
         },
         result: body.result,

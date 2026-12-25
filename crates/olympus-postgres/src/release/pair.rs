@@ -88,12 +88,13 @@ impl PgReleaseEvidence {
         if !matches!(actor, Actor::Orchestrator(_) | Actor::Owner(_)) {
             return Err(EvidenceError::Forbidden);
         }
-        let now = self.clock.now();
         let mut tx = self.pool.begin().await.map_err(storage)?;
         lock_run(&mut tx, pair.project, pair.run).await?;
         let (developer_sha, qa_sha) = verified_commits(&mut tx, &pair).await?;
         let (candidate, target) =
             merged_candidate(&mut tx, pair.project, pair.run, &pair.merged_sha).await?;
+        // Read after the target locks, as for producer evidence.
+        let now = self.clock.now();
         let build_run: String = sqlx::query_scalar("SELECT producer_run_id FROM olympus.release_evidence WHERE candidate_id = $1 AND kind = 'build' ORDER BY seq DESC LIMIT 1")
             .bind(candidate.id.as_uuid())
             .fetch_optional(&mut *tx)
