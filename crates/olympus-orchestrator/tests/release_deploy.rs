@@ -301,3 +301,29 @@ async fn expired_approval_is_not_dispatched() {
     assert_refused(&body, "approval_not_claimable");
     assert!(world.dispatcher.requests().is_empty());
 }
+
+#[tokio::test]
+async fn operation_is_uncertain_while_dispatching() {
+    let world = world().await;
+    let claim = world.claim_deploy().await;
+    world.dispatcher.observe_operations(world.db.admin.clone());
+    world.execute(&claim, Duration::from_millis(50)).await;
+    assert_eq!(world.dispatcher.states_at_dispatch(), ["uncertain"]);
+    assert_eq!(world.state().await, "dispatched");
+}
+
+#[tokio::test]
+async fn uncertain_without_a_run_is_sent_again_while_claimable() {
+    let world = world().await;
+    let claim = world.claim_deploy().await;
+    world.dispatcher.lose_next_answer();
+    world.execute(&claim, Duration::from_millis(50)).await;
+    assert_eq!(world.state().await, "uncertain");
+
+    world.execute(&claim, Duration::from_millis(50)).await;
+    assert_eq!(world.dispatcher.find_calls(), 1);
+    let requests = world.dispatcher.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0], requests[1]);
+    assert_eq!(world.state().await, "dispatched");
+}

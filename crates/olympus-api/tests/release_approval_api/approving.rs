@@ -428,3 +428,45 @@ async fn cross_project_view_is_404() {
     assert_eq!(value.get("approval"), None);
     assert_eq!(world.view(OWNER).await["state"], "ready_for_approval");
 }
+
+#[tokio::test]
+async fn moved_target_is_candidate_stale_target() {
+    let world = world().await;
+    let subject = world.subject().await;
+    sqlx::query("UPDATE olympus.release_target SET base_digest = $2 WHERE project_id = $1")
+        .bind(world.project.as_uuid())
+        .bind(olympus_testkit::release::release_digest('5'))
+        .execute(&world.db.admin)
+        .await
+        .expect("move the target");
+    assert_refused(
+        world.decide(OWNER, &subject).await,
+        StatusCode::CONFLICT,
+        "candidate_stale_target",
+    );
+    world.assert_nothing_approved().await;
+}
+
+#[tokio::test]
+async fn graph_without_deploy_step_is_refused() {
+    let world = world().await;
+    // Published graphs are immutable, so the fixture removes the edge with triggers off.
+    let mut tx = world.db.admin.begin().await.expect("begin");
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut *tx)
+        .await
+        .expect("disable triggers");
+    let changed = sqlx::query("UPDATE olympus.workflow_revision SET graph = jsonb_set(graph, '{edges}', (SELECT jsonb_agg(e) FROM jsonb_array_elements(graph->'edges') e WHERE e->>'to' <> 'deploy')) WHERE project_id = $1")
+        .bind(world.project.as_uuid())
+        .execute(&mut *tx)
+        .await
+        .expect("remove the deploy edge");
+    assert_eq!(changed.rows_affected(), 1);
+    tx.commit().await.expect("commit");
+    assert_refused(
+        world.decide(OWNER, &world.subject().await).await,
+        StatusCode::CONFLICT,
+        "deploy_step_missing",
+    );
+    world.assert_nothing_approved().await;
+}

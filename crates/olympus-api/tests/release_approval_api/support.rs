@@ -324,10 +324,21 @@ impl World {
     }
 
     fn sign(&self, repository: &str, workflow: &str, environment: Option<&str>) -> String {
+        self.sign_run(repository, workflow, environment, "42", 1)
+    }
+
+    fn sign_run(
+        &self,
+        repository: &str,
+        workflow: &str,
+        environment: Option<&str>,
+        run_id: &str,
+        attempt: i64,
+    ) -> String {
         let now = Utc::now().timestamp();
         let mut claims = json!({"iss":self.issuer,"aud":"olympus","exp":now+300,"iat":now,
             "sub":"job","repository":repository,"ref":"refs/heads/main",
-            "job_workflow_ref":workflow,"run_id":"42","run_attempt":"1"});
+            "job_workflow_ref":workflow,"run_id":run_id,"run_attempt":attempt.to_string()});
         if let Some(environment) = environment {
             claims["environment"] = json!(environment);
         }
@@ -341,12 +352,34 @@ impl World {
         self.sign(DEPLOY_REPOSITORY, DEPLOY_WORKFLOW, None)
     }
 
-    pub fn other_deploy_token(&self) -> String {
-        self.sign(OTHER_DEPLOY_REPOSITORY, OTHER_DEPLOY_WORKFLOW, None)
+    /// The deploy token of the workflow run that the body names.
+    pub fn deploy_token_for(&self, body: &Value) -> String {
+        self.token_of_run(DEPLOY_REPOSITORY, DEPLOY_WORKFLOW, None, body)
     }
 
-    pub fn producer_token(&self) -> String {
-        self.sign(PRODUCER_REPOSITORY, PRODUCER_WORKFLOW, Some("candidate"))
+    pub fn other_deploy_token_for(&self, body: &Value) -> String {
+        self.token_of_run(OTHER_DEPLOY_REPOSITORY, OTHER_DEPLOY_WORKFLOW, None, body)
+    }
+
+    pub fn producer_token_for(&self, body: &Value) -> String {
+        self.token_of_run(
+            PRODUCER_REPOSITORY,
+            PRODUCER_WORKFLOW,
+            Some("candidate"),
+            body,
+        )
+    }
+
+    fn token_of_run(
+        &self,
+        repository: &str,
+        workflow: &str,
+        environment: Option<&str>,
+        body: &Value,
+    ) -> String {
+        let run_id = body["workflow_run_id"].as_str().expect("run id");
+        let attempt = body["workflow_run_attempt"].as_i64().expect("attempt");
+        self.sign_run(repository, workflow, environment, run_id, attempt)
     }
 
     pub fn channel_token(&self) -> String {
@@ -383,18 +416,22 @@ impl World {
     }
 
     pub async fn claim(&self, body: &Value) -> (StatusCode, Value) {
-        self.claim_as(&self.deploy_token(), body).await
+        self.claim_as(&self.deploy_token_for(body), body).await
     }
 
-    pub async fn report(&self, body: &Value) -> (StatusCode, Value) {
+    pub async fn report_as(&self, token: &str, body: &Value) -> (StatusCode, Value) {
         let (status, _, value) = self
             .post_bearer(
                 "/api/v1/machine/release/report",
-                &self.deploy_token(),
+                token,
                 body.to_string().into_bytes(),
             )
             .await;
         (status, value)
+    }
+
+    pub async fn report(&self, body: &Value) -> (StatusCode, Value) {
+        self.report_as(&self.deploy_token_for(body), body).await
     }
 
     pub fn operation_key(&self) -> String {

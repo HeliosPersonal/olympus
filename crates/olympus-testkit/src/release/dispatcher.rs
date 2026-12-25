@@ -6,6 +6,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use olympus_app::release::dispatch::{
@@ -23,6 +24,8 @@ struct FakeState {
     refusals: VecDeque<Refusal>,
     run_id: Option<String>,
     finds: usize,
+    observer: Option<PgPool>,
+    states: Vec<String>,
 }
 
 /// A deploy workflow in memory: records every dispatch and answers as the test says.
@@ -34,6 +37,16 @@ pub struct FakeDispatcher {
 impl FakeDispatcher {
     fn state(&self) -> std::sync::MutexGuard<'_, FakeState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// From now on every dispatch reads the stored state of its operation through `admin`.
+    pub fn observe_operations(&self, admin: PgPool) {
+        self.state().observer = Some(admin);
+    }
+
+    /// The operation state seen during each observed dispatch.
+    pub fn states_at_dispatch(&self) -> Vec<String> {
+        self.state().states.clone()
     }
 
     /// The next dispatch is refused and nothing starts.
@@ -75,6 +88,15 @@ impl FakeDispatcher {
 #[async_trait]
 impl ReleaseDispatcher for FakeDispatcher {
     async fn dispatch(&self, req: &DispatchRequest) -> Result<(), DispatchError> {
+        let observer = self.state().observer.clone();
+        if let Some(admin) = observer {
+            let seen: String = sqlx::query_scalar("SELECT o.state::text FROM olympus.operation o JOIN olympus.release_approval ra ON ra.project_id = o.project_id AND ra.operation_key = o.operation_key WHERE ra.approval_id = $1")
+                .bind(req.approval_id)
+                .fetch_one(&admin)
+                .await
+                .expect("the operation of the dispatched approval");
+            self.state().states.push(seen);
+        }
         let mut state = self.state();
         state.requests.push(DispatchRequest {
             target: req.target.clone(),

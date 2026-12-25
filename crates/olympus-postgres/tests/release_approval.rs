@@ -330,3 +330,35 @@ async fn cancelled_run_cannot_be_claimed() {
         "{result:?}"
     );
 }
+
+/// Fails one row as the engine would, leaving the operation unended, and claims.
+async fn assert_claim_refused_after(statement: &str) {
+    let world = world().await;
+    let (id, subject) = world.approve().await;
+    let failed = sqlx::query(statement)
+        .bind(world.run.as_uuid())
+        .execute(&world.db.admin)
+        .await
+        .expect("fail the row");
+    assert_eq!(failed.rows_affected(), 1);
+    let result = world.claim(id, &subject).await;
+    assert!(
+        matches!(result, Err(GuardError::Denied(ClaimDenial::Revoked))),
+        "{result:?}"
+    );
+    assert_eq!(world.deploy_operations().await[0].1, "reserved");
+    assert_eq!(world.count("release_approval_event").await, 0);
+}
+
+#[tokio::test]
+async fn failed_run_cannot_be_claimed() {
+    assert_claim_refused_after("UPDATE olympus.run SET status = 'failed' WHERE id = $1").await;
+}
+
+#[tokio::test]
+async fn failed_deploy_step_cannot_be_claimed() {
+    assert_claim_refused_after(
+        "UPDATE olympus.step SET status = 'failed' WHERE run_id = $1 AND node_key = 'deploy'",
+    )
+    .await;
+}

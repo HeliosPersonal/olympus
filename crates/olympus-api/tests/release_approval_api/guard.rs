@@ -86,7 +86,9 @@ async fn cross_project_claim_is_approval_not_found() {
     let (id, subject) = world.approve().await;
     let body = claim_body(id, &subject, "100", 1);
     assert_refused(
-        world.claim_as(&world.other_deploy_token(), &body).await,
+        world
+            .claim_as(&world.other_deploy_token_for(&body), &body)
+            .await,
         StatusCode::NOT_FOUND,
         "approval_not_found",
     );
@@ -140,11 +142,11 @@ async fn same_run_claim_is_already_claimed() {
 async fn concurrent_claims_yield_one_claimed() {
     let world = world().await;
     let (id, subject) = world.approve().await;
-    let token = world.deploy_token();
     let mut claims = JoinSet::new();
     for index in 0..8 {
         let router = world.router.clone();
         let body = claim_body(id, &subject, &format!("{}", 200 + index), 1);
+        let token = world.deploy_token_for(&body);
         let request = Request::builder()
             .method("POST")
             .uri("/api/v1/machine/release/claim")
@@ -333,9 +335,10 @@ async fn repeated_report_is_duplicate() {
 async fn evidence_producer_token_cannot_claim() {
     let world = world().await;
     let (id, subject) = world.approve().await;
+    let body = claim_body(id, &subject, "100", 1);
     assert_refused(
         world
-            .claim_as(&world.producer_token(), &claim_body(id, &subject, "100", 1))
+            .claim_as(&world.producer_token_for(&body), &body)
             .await,
         StatusCode::FORBIDDEN,
         "forbidden",
@@ -366,19 +369,19 @@ async fn claim_rejects_session_cookie() {
 async fn claim_body_limit_is_413() {
     let world = world().await;
     let (id, subject) = world.approve().await;
-    let mut body = claim_body(id, &subject, "100", 1).to_string().into_bytes();
+    let claim = claim_body(id, &subject, "100", 1);
+    let token = world.deploy_token_for(&claim);
+    let mut body = claim.to_string().into_bytes();
     body.resize(4_097, b' ');
     let uri = "/api/v1/machine/release/claim";
-    let (status, _, value) = world
-        .post_bearer(uri, &world.deploy_token(), body.clone())
-        .await;
+    let (status, _, value) = world.post_bearer(uri, &token, body.clone()).await;
     assert_refused(
         (status, value),
         StatusCode::PAYLOAD_TOO_LARGE,
         "payload_too_large",
     );
     body.truncate(4_096);
-    let (status, _, value) = world.post_bearer(uri, &world.deploy_token(), body).await;
+    let (status, _, value) = world.post_bearer(uri, &token, body).await;
     assert_eq!(status, StatusCode::OK, "{value}");
 }
 
@@ -398,4 +401,44 @@ async fn claim_rate_limit_is_429() {
         "rate_limited",
     );
     assert!(headers.get("retry-after").is_some());
+}
+
+#[tokio::test]
+async fn claim_for_another_run_than_the_token_is_forbidden() {
+    let world = world().await;
+    let (id, subject) = world.approve().await;
+    let body = claim_body(id, &subject, "100", 1);
+    for other in [
+        claim_body(id, &subject, "101", 1),
+        claim_body(id, &subject, "100", 2),
+    ] {
+        assert_refused(
+            world.claim_as(&world.deploy_token_for(&other), &body).await,
+            StatusCode::FORBIDDEN,
+            "forbidden",
+        );
+    }
+    assert_eq!(world.operation().await.0, "reserved");
+    assert_eq!(world.count("release_approval_event").await, 0);
+}
+
+#[tokio::test]
+async fn report_for_another_run_than_the_token_is_forbidden() {
+    let world = world().await;
+    let claim = claimed(&world).await;
+    let report = report_body(&world.operation_key(), "100", &digest(), world.now());
+    for other in [
+        with(&claim, "workflow_run_id", "101"),
+        with(&claim, "workflow_run_attempt", 2),
+    ] {
+        assert_refused(
+            world
+                .report_as(&world.deploy_token_for(&other), &report)
+                .await,
+            StatusCode::FORBIDDEN,
+            "forbidden",
+        );
+    }
+    assert_eq!(world.operation().await.0, "dispatched");
+    assert_eq!(world.base_digest().await, None);
 }
