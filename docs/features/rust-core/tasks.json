@@ -741,7 +741,7 @@
         "docs/features/rust-core/tasks/tracker.md",
         "docs/features/rust-core/tasks.json"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t13.md",
       "dod": "Run actionlint, a dry-run image build, schema_compat with the previous release's queries against the new schema, and two concurrent migration Jobs that apply once. Check that retention keeps rollback candidates. Record actual evidence and close after independent review.",
       "agents": [
