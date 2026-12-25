@@ -13,7 +13,7 @@ use olympus_app::release::approval::{
 };
 use olympus_domain::release::approval::ClaimDenial;
 use serde::de::DeserializeOwned;
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
@@ -82,17 +82,33 @@ fn refusal(failure: &GuardError) -> Response {
     error(status, code)
 }
 
+/// The workflow run and attempt that the verified token names.
+struct TokenRun {
+    id: Option<Value>,
+    attempt: Option<Value>,
+}
+
+impl TokenRun {
+    /// A body may only speak for the run of its own token. Both claims are strings.
+    fn is(&self, run_id: &str, attempt: i32) -> bool {
+        let text =
+            |claim: &Option<Value>| claim.as_ref().and_then(Value::as_str).map(str::to_owned);
+        text(&self.id).as_deref() == Some(run_id)
+            && text(&self.attempt) == Some(attempt.to_string())
+    }
+}
+
 /// Verifies the token, takes from the rate limit and only then reads the body.
 async fn admit<T: DeserializeOwned>(
     config: Option<Extension<AuthConfig>>,
     headers: &HeaderMap,
     body: &Bytes,
-) -> Result<(DeployCaller, T), Response> {
+) -> Result<(DeployCaller, TokenRun, T), Response> {
     let unauthenticated = || error(StatusCode::UNAUTHORIZED, "unauthenticated");
     let Some(config) = config else {
         return Err(unauthenticated());
     };
-    let Some((_, pin)) = github_oidc::verify(&config, headers).await else {
+    let Some((claims, pin)) = github_oidc::verify(&config, headers).await else {
         return Err(unauthenticated());
     };
     let bucket = format!(
@@ -110,7 +126,11 @@ async fn admit<T: DeserializeOwned>(
         git_ref: pin.git_ref.clone(),
         environment: pin.environment.clone(),
     };
-    Ok((caller, body))
+    let run = TokenRun {
+        id: claims.run_id,
+        attempt: claims.run_attempt,
+    };
+    Ok((caller, run, body))
 }
 
 fn is_workflow_run(run_id: &str, attempt: i32) -> bool {
@@ -123,7 +143,7 @@ pub async fn claim(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let (caller, body) = match admit::<ClaimBody>(config, &headers, &body).await {
+    let (caller, run, body) = match admit::<ClaimBody>(config, &headers, &body).await {
         Ok(admitted) => admitted,
         Err(response) => return response,
     };
@@ -131,6 +151,9 @@ pub async fn claim(
         || !is_workflow_run(&body.workflow_run_id, body.workflow_run_attempt)
     {
         return invalid_request();
+    }
+    if !run.is(&body.workflow_run_id, body.workflow_run_attempt) {
+        return error(StatusCode::FORBIDDEN, "forbidden");
     }
     let request = ClaimRequest {
         approval_id: body.approval_id,
@@ -162,7 +185,7 @@ pub async fn report(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let (caller, body) = match admit::<ReportBody>(config, &headers, &body).await {
+    let (caller, run, body) = match admit::<ReportBody>(config, &headers, &body).await {
         Ok(admitted) => admitted,
         Err(response) => return response,
     };
@@ -170,6 +193,9 @@ pub async fn report(
         || !is_workflow_run(&body.workflow_run_id, body.workflow_run_attempt)
     {
         return invalid_request();
+    }
+    if !run.is(&body.workflow_run_id, body.workflow_run_attempt) {
+        return error(StatusCode::FORBIDDEN, "forbidden");
     }
     let report = ReportRequest {
         operation_key: body.operation_key,

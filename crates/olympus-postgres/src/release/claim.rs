@@ -31,7 +31,7 @@ use crate::{
 
 /// The release approval with its target, operation and events.
 const APPROVAL: &str = "SELECT ra.approval_id, ra.run_id, ra.action, ra.target, ra.image_digest, ra.source_sha, ra.target_revision, ra.operation_key, ra.expires_at, \
-    t.namespace, t.deployment, t.image_repo, t.deploy_repository, t.deploy_workflow, o.id AS operation_id, o.step_id, o.state::text AS operation_state, o.result, r.status::text AS run_status, \
+    t.namespace, t.deployment, t.image_repo, t.deploy_repository, t.deploy_workflow, o.id AS operation_id, o.step_id, o.state::text AS operation_state, o.result, r.status::text AS run_status, s.status::text AS deploy_status, \
     c.state <> 'superseded' AND c.verification_revision IS NOT DISTINCT FROM ra.verification_revision AS candidate_current, \
     EXISTS(SELECT 1 FROM olympus.release_approval_event e WHERE e.approval_id = ra.approval_id AND e.kind = 'revoked') AS revoked, \
     consumed.workflow_run_id, consumed.workflow_run_attempt \
@@ -40,6 +40,7 @@ const APPROVAL: &str = "SELECT ra.approval_id, ra.run_id, ra.action, ra.target, 
     JOIN olympus.release_candidate c ON c.id = ra.candidate_id \
     JOIN olympus.run r ON r.id = ra.run_id \
     JOIN olympus.operation o ON o.project_id = ra.project_id AND o.operation_key = ra.operation_key \
+    JOIN olympus.step s ON s.id = o.step_id \
     LEFT JOIN olympus.release_approval_event consumed ON consumed.approval_id = ra.approval_id AND consumed.kind = 'consumed' \
     WHERE ra.project_id = $1";
 
@@ -154,13 +155,15 @@ impl PgReleaseApproval {
         let consumer: Option<String> = get(&row, "workflow_run_id")?;
         let attempt: Option<i32> = get(&row, "workflow_run_attempt")?;
         let run_status: String = get(&row, "run_status")?;
+        let deploy_status: String = get(&row, "deploy_status")?;
         let facts = ClaimFacts {
             target: &target,
             image_digest: &image_digest,
             source_sha: &source_sha,
             revoked: get(&row, "revoked")?,
-            // A run that is being cancelled no longer wants the deploy either.
-            run_cancelled: matches!(run_status.as_str(), "cancelling" | "cancelled"),
+            // A run that is being cancelled or has failed no longer wants the deploy either.
+            run_cancelled: matches!(run_status.as_str(), "cancelling" | "cancelled" | "failed")
+                || deploy_status == "failed",
             consumed_by: consumer.as_deref().zip(attempt),
             operation: operation_state(get(&row, "operation_state")?)?,
             expires_at: get(&row, "expires_at")?,

@@ -163,7 +163,7 @@ pub async fn record_signal(
         return Err(SignalError::PayloadTooLarge);
     }
     let mut tx = pool.begin().await?;
-    let run = sqlx::query("SELECT r.project_id,w.graph FROM olympus.run r JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 FOR UPDATE OF r").bind(sig.run_id.as_uuid()).fetch_optional(&mut *tx).await?;
+    let run = sqlx::query("SELECT r.project_id,w.graph FROM olympus.run r JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 FOR NO KEY UPDATE OF r").bind(sig.run_id.as_uuid()).fetch_optional(&mut *tx).await?;
     let source_ok = matches!(
         (&sig.kind, &sig.source),
         (SignalKind::Approval, Actor::Owner(_)) | (SignalKind::Callback, Actor::Machine(_))

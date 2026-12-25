@@ -127,6 +127,7 @@ pub struct ClaimFacts<'a> {
     pub image_digest: &'a str,
     pub source_sha: &'a str,
     pub revoked: bool,
+    /// The run is cancelled or failed, or its deploy step failed.
     pub run_cancelled: bool,
     /// The workflow run and attempt that claimed it.
     pub consumed_by: Option<(&'a str, i32)>,
