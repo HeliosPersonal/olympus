@@ -7,6 +7,7 @@ pub mod delivery;
 pub mod execution;
 pub mod identity;
 pub mod inbox;
+pub mod maintenance;
 pub mod members;
 pub mod owner_channel;
 pub mod profiles;

@@ -1,14 +1,18 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use olympus_app::maintenance::Maintenance;
 use olympus_orchestrator::{
     OrchestratorError,
     dispatch::StepExecutor,
-    executor, run, wiring,
+    executor,
+    maintenance::{self, MaintenanceSettings},
+    run, wiring,
     worker::{WorkerPorts, WorkerSettings},
 };
+use olympus_platform::clock::SystemClock;
 use olympus_platform::config::OrchestratorSettings;
-use olympus_platform::{shutdown, telemetry};
+use olympus_platform::{shutdown, telemetry, telemetry::ops_metrics::OpsMetrics};
 use serde_json::json;
 
 const SERVICE: &str = "olympus-orchestrator";
@@ -21,14 +25,17 @@ fn env_lookup(key: &str) -> Option<String> {
 
 type Worker = (WorkerPorts, Arc<dyn StepExecutor>, WorkerSettings);
 
-/// The worker of this process, or `None` without a database.
-fn worker(settings: &OrchestratorSettings) -> Result<Option<Worker>, OrchestratorError> {
-    let Some(ports) = wiring::ports(&env_lookup)? else {
+type Upkeep = (Arc<dyn Maintenance>, MaintenanceSettings);
+
+/// The worker of this process and its maintenance, or `None` without a database.
+fn worker(settings: &OrchestratorSettings) -> Result<Option<(Worker, Upkeep)>, OrchestratorError> {
+    let Some((ports, port)) = wiring::build(&env_lookup)? else {
         return Ok(None);
     };
     let worker_settings = WorkerSettings::from_lookup(&env_lookup, settings.tick_ms)?;
     let executor = executor::from_lookup(&env_lookup)?;
-    Ok(Some((ports, executor, worker_settings)))
+    let upkeep = MaintenanceSettings::from_lookup(&env_lookup, worker_settings.worker_id.clone())?;
+    Ok(Some(((ports, executor, worker_settings), (port, upkeep))))
 }
 
 #[tokio::main]
@@ -50,7 +57,14 @@ async fn main() -> ExitCode {
     println!("{}", json!({"event": "started", "service": SERVICE}));
 
     let result = match worker(&settings) {
-        Ok(worker) => run(settings, worker, stop).await,
+        // Maintenance ends when the worker returns.
+        Ok(Some((worker, (port, upkeep)))) => tokio::select! {
+            result = run(settings, Some(worker), stop) => result,
+            never = maintenance::run(port, Arc::new(SystemClock), upkeep, OpsMetrics::global()) => {
+                match never {}
+            }
+        },
+        Ok(None) => run(settings, None, stop).await,
         Err(err) => Err(err),
     };
     match result {

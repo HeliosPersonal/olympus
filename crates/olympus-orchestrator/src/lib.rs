@@ -1,6 +1,7 @@
 pub mod delivery;
 pub mod dispatch;
 pub mod executor;
+pub mod maintenance;
 pub mod queue;
 pub mod scheduler;
 pub mod wiring;

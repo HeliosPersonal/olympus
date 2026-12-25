@@ -5,7 +5,7 @@
 | File | Purpose | Trigger | Jobs |
 |---|---|---|---|
 | `.github/workflows/ghcr-retention.yml` | Plan (and on manual `apply` from `main`, perform) the deletion of old image versions | Weekly; manual | Plan the deletions; Delete old image versions |
-| `.github/workflows/images.yml` | Build the four images; publish them to GHCR by digest and write `release-manifest.json` | Image input changes (build only); pushes to `main`; manual | List the images to build; Build an image without pushing; Publish an image to GHCR; Write the release manifest |
+| `.github/workflows/images.yml` | Build the five images; publish them to GHCR by digest and write `release-manifest.json` | Image input changes (build only); pushes to `main`; manual | List the images to build; Build an image without pushing; Publish an image to GHCR; Write the release manifest |
 | `.github/workflows/portal.yml` | Build and test the portal | Portal changes; pushes to `main` | Build and test the portal |
 | `.github/workflows/protected-paths.yml` | Fail agent pull requests that change pipeline, deployment or guardrail files | Every pull request | Check protected paths |
 | `.github/workflows/rust.yml` | Format, lint, build, test and enforce architecture rules | Rust and related changes; pushes to `main` | Check formatting; lint with clippy; build; test; Test release tooling; Check architecture rules |
@@ -26,7 +26,7 @@ node --test tools/sdd/task-route.test.js
 node --test "deploy/tests/*.test.mjs"
 ```
 
-`node --test "deploy/tests/*.test.mjs"` builds the four images with Docker (`dry_run_image_builds`). The `release-tooling` job skips that one test, because the builds do not fit its 10 minutes; the `build` job of `images.yml` builds the same images.
+`node --test "deploy/tests/*.test.mjs"` builds the five images with Docker (`dry_run_image_builds`). The `release-tooling` job skips that one test, because the builds do not fit its 10 minutes; the `build` job of `images.yml` builds the same images.
 
 ### Releases
 

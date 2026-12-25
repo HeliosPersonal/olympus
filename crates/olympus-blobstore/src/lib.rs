@@ -11,7 +11,7 @@ use tokio_util::io::ReaderStream;
 use olympus_app::artifacts::store::{
     ArtifactStore, ByteStream, ObjectStream, PutLimits, StoreError, StoredObject,
 };
-use olympus_domain::artifacts::key::StorageKey;
+use olympus_domain::artifacts::key::{OBJECTS_DIR, StorageKey};
 
 /// Artifact store on a local (PVC) directory: `<root>/objects/<key>` and `<root>/tmp`.
 #[derive(Debug)]
@@ -43,7 +43,7 @@ fn io_other(message: &str) -> StoreError {
 
 impl PvcStore {
     pub async fn open(root: PathBuf) -> Result<PvcStore, StoreError> {
-        let objects = root.join("objects");
+        let objects = root.join(OBJECTS_DIR);
         let tmp = root.join("tmp");
         tokio::fs::create_dir_all(&objects).await?;
         tokio::fs::create_dir_all(&tmp).await?;
