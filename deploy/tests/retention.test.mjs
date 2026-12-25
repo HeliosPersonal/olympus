@@ -1,8 +1,9 @@
 // Acceptance tests for GHCR retention with rollback candidates (AC-13, T13).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -11,6 +12,7 @@ const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
 const SCRIPT = path.join(root, 'deploy/scripts/ghcr-retention.mjs');
 const GHCR_FIXTURE = 'deploy/tests/fixtures/ghcr-versions.json';
 const DEPLOYED_FIXTURE = 'deploy/tests/fixtures/deployed.json';
+const STUB = path.join(root, 'deploy/tests/support/github-stub.mjs');
 
 const ghcr = JSON.parse(read(GHCR_FIXTURE));
 const deployed = JSON.parse(read(DEPLOYED_FIXTURE));
@@ -58,26 +60,97 @@ test('retention_keeps_all_when_fewer_than_ten', async () => {
   assert.deepEqual(result.delete, []);
 });
 
-test('retention_cli_defaults_to_dry_run', async () => {
-  const plan = await loadPlan();
-  const expectedDelete = plan({ versions, candidates, keep: 10 }).delete;
-  assert.equal(expectedDelete.length, 13);
-  const result = spawnSync(
+// Runs the CLI with the offline GitHub stub; `listing` and `candidates` are file paths.
+function runCli(extra, { listing = GHCR_FIXTURE, candidates = DEPLOYED_FIXTURE, log } = {}) {
+  assert.ok(existsSync(SCRIPT), 'deploy/scripts/ghcr-retention.mjs must exist');
+  const env = { ...process.env, GH_TOKEN: '', STUB_VERSIONS: path.join(root, listing), STUB_LOG: log ?? '' };
+  return spawnSync(
     process.execPath,
     [
+      '--import', pathToFileURL(STUB).href,
       SCRIPT,
       '--owner', 'heliospersonal',
       '--image', 'olympus-api',
-      '--fixture', GHCR_FIXTURE,
-      '--candidates', DEPLOYED_FIXTURE,
+      '--candidates', candidates,
+      ...extra,
     ],
-    { cwd: root, encoding: 'utf8', timeout: 60_000, env: { ...process.env, GH_TOKEN: '' } },
+    { cwd: root, encoding: 'utf8', timeout: 60_000, env },
   );
+}
+
+function deleteRequests(log) {
+  if (!existsSync(log)) return [];
+  return readFileSync(log, 'utf8').split('\n').filter((line) => line.startsWith('DELETE '));
+}
+
+function newLog() {
+  return path.join(mkdtempSync(path.join(tmpdir(), 't13-retention-')), 'requests.log');
+}
+
+// A candidate file written next to the test run, so the fixture stays untouched.
+function candidateFile(history) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 't13-candidates-')), 'deployed.json');
+  writeFileSync(file, JSON.stringify({ history }));
+  return file;
+}
+
+test('retention_cli_defaults_to_dry_run', async () => {
+  const plan = await loadPlan();
+  const expected = plan({ versions, candidates, keep: 10 });
+  const log = newLog();
+  const result = runCli([], { log });
   assert.equal(result.error, undefined, `script did not finish: ${result.error}`);
   assert.equal(result.status, 0, `exit ${result.status}: ${result.stderr}`);
-  const out = result.stdout + result.stderr;
-  for (const digest of expectedDelete) {
-    assert.ok(out.includes(digest), `dry-run output must list the planned delete ${digest}`);
+  const events = result.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const dry = events.find((e) => e.event === 'dry_run');
+  assert.ok(dry, `a dry_run event is printed: ${result.stdout}`);
+  assert.deepEqual(dry.delete, expected.delete, 'the exact delete list');
+  assert.deepEqual(dry.keep, expected.keep, 'the exact keep list');
+  assert.equal(dry.delete_count, 13);
+  assert.deepEqual(deleteRequests(log), [], 'a dry run sends no DELETE');
+});
+
+test('retention_apply_deletes_planned_versions', async () => {
+  const plan = await loadPlan();
+  const expected = plan({ versions, candidates, keep: 10 });
+  const log = newLog();
+  const result = runCli(['--apply'], { log });
+  assert.equal(result.status, 0, `apply of a valid plan exits 0: ${result.stderr}`);
+  const deleted = deleteRequests(log).map((line) => Number(line.split('/').pop()));
+  const expectedIds = expected.delete.map((digest) => idOf(digest));
+  assert.deepEqual([...deleted].sort((a, b) => a - b), [...expectedIds].sort((a, b) => a - b));
+});
+
+function idOf(digest) {
+  return ghcr.versions.find((v) => v.name === digest).id;
+}
+
+test('retention_apply_refuses_without_verified_candidate', () => {
+  // The candidate digest is not among the listed versions, so no rollback target exists.
+  const missing = `sha256:${'0'.repeat(64)}`;
+  const file = candidateFile([{ digest: missing, image: 'olympus-api', deployed_at: '2026-11-02T08:00:00Z', verified: true }]);
+  const log = newLog();
+  const result = runCli(['--apply'], { candidates: file, log });
+  assert.notEqual(result.status, 0, `apply without a verified candidate must exit non-zero: ${result.stdout}`);
+  assert.deepEqual(deleteRequests(log), [], 'nothing is deleted');
+  assert.doesNotMatch(result.stdout, /"event":"deleted"/);
+
+  // The dry run still reports the plan.
+  const dry = runCli([], { candidates: file, log: newLog() });
+  assert.ok(dry.stdout.includes('"event":"dry_run"'), `the dry run still reports: ${dry.stdout}${dry.stderr}`);
+});
+
+test('retention_apply_refuses_malformed_candidates', () => {
+  const [first] = ghcr.versions.map((v) => v.name);
+  const cases = {
+    digest: [{ digest: 'sha256:XYZ', image: 'olympus-api', deployed_at: '2026-11-02T08:00:00Z', verified: true }],
+    verified: [{ digest: first, image: 'olympus-api', deployed_at: '2026-11-02T08:00:00Z', verified: 'yes' }],
+  };
+  for (const [label, history] of Object.entries(cases)) {
+    const log = newLog();
+    const result = runCli(['--apply'], { candidates: candidateFile(history), log });
+    assert.notEqual(result.status, 0, `a malformed ${label} must stop apply: ${result.stdout}`);
+    assert.deepEqual(deleteRequests(log), [], `a malformed ${label} deletes nothing`);
   }
 });
 

@@ -103,3 +103,15 @@ test('provenance_disabled', () => {
   assert.match(publish, /provenance:\s*false/, 'one package version per push, no provenance');
   assert.match(publish, /sbom:\s*false/, 'one package version per push, no SBOM');
 });
+
+test('images_concurrency_keeps_every_push', () => {
+  const yml = workflow();
+  const match = yml.match(/^concurrency:\s*\n\s+group:\s*"([^"]+)"/m);
+  assert.ok(match, 'images.yml declares a concurrency group');
+  const group = match[1];
+  assert.ok(group.includes('github.workflow') && group.includes('github.ref'), `the group keeps workflow and ref: ${group}`);
+  // Each push to main gets its own group, so a later merge cannot cancel the publication of an earlier one.
+  assert.ok(group.includes('github.sha'), `the group includes github.sha for push events: ${group}`);
+  assert.match(group, /github\.event_name == 'push'/, `the sha is added only for push events: ${group}`);
+  assert.match(yml, /cancel-in-progress:\s*"\$\{\{ github\.event_name == 'pull_request' \}\}"/);
+});

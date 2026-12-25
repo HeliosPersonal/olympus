@@ -87,3 +87,45 @@ fn backup_gate_blocks() {
         "age_hours is about 23, got {age}"
     );
 }
+
+#[test]
+fn backup_gate_rejects_future_marker() {
+    // A marker dated more than five minutes ahead of this host's clock cannot be trusted.
+    let future = tempfile::tempdir().expect("backup root");
+    write_latest(
+        future.path(),
+        now() + chrono::Duration::minutes(10),
+        Some(now()),
+        Some("abc123"),
+    );
+    let run = check(future.path());
+    assert_eq!(
+        run.status,
+        Some(3),
+        "a marker 10 minutes in the future fails the gate; stderr: {}",
+        run.stderr
+    );
+    let event = last_event(&run.stdout);
+    assert_eq!(event["event"], "backup_gate_failed", "{event}");
+    let reason = event["reason"].as_str().unwrap_or_default();
+    assert!(
+        ["missing", "unverified", "stale"].contains(&reason),
+        "the failure reason is one of the gate's reasons: {event}"
+    );
+
+    // Within the five minute allowance, the same marker passes.
+    let skewed = tempfile::tempdir().expect("backup root");
+    write_latest(
+        skewed.path(),
+        now() + chrono::Duration::minutes(2),
+        Some(now()),
+        Some("abc123"),
+    );
+    let run = check(skewed.path());
+    assert_eq!(
+        run.status,
+        Some(0),
+        "a marker 2 minutes ahead passes; stderr: {}",
+        run.stderr
+    );
+}

@@ -272,3 +272,65 @@ fn additive_migration_is_accepted() {
         );
     }
 }
+
+#[test]
+fn lint_rejects_every_rule() {
+    let cases = [
+        (
+            "rename",
+            "ALTER TABLE olympus.step RENAME COLUMN available_at TO available_after;",
+        ),
+        ("drop-table", "DROP TABLE olympus.legacy;"),
+        (
+            "drop-column",
+            "ALTER TABLE olympus.step DROP COLUMN max_attempts;",
+        ),
+        (
+            "drop-constraint",
+            "ALTER TABLE olympus.step DROP CONSTRAINT step_status_check;",
+        ),
+        ("drop-type", "DROP TYPE olympus.step_status;"),
+        (
+            "set-not-null",
+            "ALTER TABLE olympus.step ALTER COLUMN note SET NOT NULL;",
+        ),
+        (
+            "alter-column-type",
+            "ALTER TABLE olympus.step ALTER COLUMN note TYPE text;",
+        ),
+        (
+            "add-column-not-null",
+            "ALTER TABLE olympus.step ADD COLUMN note text NOT NULL;",
+        ),
+    ];
+    for (rule, sql) in cases {
+        let violations = lint_sql("9996_breaking.sql", sql);
+        let hit = violations.iter().find(|v| v.rule == rule);
+        assert!(
+            hit.is_some(),
+            "rule {rule} rejects `{sql}`; found {violations:?}"
+        );
+        assert_eq!(
+            hit.map(|v| v.line),
+            Some(1),
+            "rule {rule} reports the statement line"
+        );
+    }
+}
+
+#[test]
+fn lint_allows_expand_only_statements() {
+    for sql in [
+        "ALTER TABLE olympus.step ADD COLUMN note text NOT NULL DEFAULT '';",
+        "ALTER TABLE olympus.step ALTER COLUMN note DROP NOT NULL;",
+        "ALTER TABLE olympus.step ALTER COLUMN note SET DEFAULT 'x';",
+        "ALTER TABLE olympus.step ADD CONSTRAINT step_note_check CHECK (note <> '');",
+        "CREATE INDEX step_note ON olympus.step (note);",
+    ] {
+        let violations = lint_sql("9995_expand.sql", sql);
+        assert!(
+            violations.is_empty(),
+            "`{sql}` is expand-only; found {violations:?}"
+        );
+    }
+}

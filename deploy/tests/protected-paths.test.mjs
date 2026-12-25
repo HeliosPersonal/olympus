@@ -1,7 +1,7 @@
 // Acceptance tests for the agent guard on pipeline and deployment files (AC-13, T13).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -147,4 +147,103 @@ test('protected_workflow_runs_script', () => {
     /\$\{\{\s*(github\.head_ref|github\.event\.pull_request\.head\.ref|github\.event\.pull_request\.user\.login)/,
     'untrusted values are never interpolated into the run script',
   );
+});
+
+// The `run:` script of the guard step, read from the workflow and dedented.
+function guardStepScript() {
+  const lines = read('.github/workflows/protected-paths.yml').split('\n');
+  const step = lines.findIndex((l) => l.trim() === '- name: Check the changed files of agent pull requests');
+  assert.ok(step >= 0, 'the guard step must exist');
+  const runAt = lines.findIndex((l, i) => i > step && /^\s+run: \|\s*$/.test(l));
+  assert.ok(runAt > step, 'the guard step has a run block');
+  const runIndent = lines[runAt].match(/^\s*/)[0].length;
+  const body = [];
+  for (let i = runAt + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() !== '' && line.match(/^\s*/)[0].length <= runIndent) break;
+    body.push(line);
+  }
+  const indents = body.filter((l) => l.trim() !== '').map((l) => l.match(/^\s*/)[0].length);
+  const cut = Math.min(...indents);
+  return body.map((l) => l.slice(Math.min(cut, l.length))).join('\n');
+}
+
+function git(cwd, ...args) {
+  const result = spawnSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    timeout: 60_000,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid',
+      GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+    },
+  });
+  assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+// A base commit and an agent branch that changes a protected file. `prScript` replaces the PR's
+// copy of the guard script; `baseHasGuard` decides whether the base commit carries the script.
+function guardRepo({ baseHasGuard, prScript }) {
+  const dir = mkdtempSync(path.join(tmpdir(), 't13-workflow-'));
+  git(dir, 'init', '-q', '-b', 'main');
+  const put = (rel, text) => {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), text);
+  };
+  put('.github/workflows/rust.yml', 'name: Rust\n');
+  if (baseHasGuard) {
+    put('deploy/scripts/check-protected-paths.mjs', readFileSync(GUARD, 'utf8'));
+    put('deploy/release/protected-paths.json', read('deploy/release/protected-paths.json'));
+    put('deploy/release/guardrail-paths.json', read('deploy/release/guardrail-paths.json'));
+  }
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'base');
+  git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git(dir, 'checkout', '-q', '-b', 'olympus/T1-x');
+  put('.github/workflows/rust.yml', 'name: Rust\n# agent edit\n');
+  if (prScript !== undefined) put('deploy/scripts/check-protected-paths.mjs', prScript);
+  if (!baseHasGuard) {
+    put('deploy/scripts/check-protected-paths.mjs', readFileSync(GUARD, 'utf8'));
+    put('deploy/release/protected-paths.json', read('deploy/release/protected-paths.json'));
+    put('deploy/release/guardrail-paths.json', read('deploy/release/guardrail-paths.json'));
+  }
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'agent change');
+  return dir;
+}
+
+function runGuardStep(dir) {
+  const result = spawnSync('bash', ['-c', guardStepScript()], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 120_000,
+    env: {
+      ...process.env,
+      GITHUB_BASE_REF: 'main',
+      HEAD_REF: 'olympus/T1-x',
+      PR_AUTHOR: HUMAN_AUTHOR,
+      OLYMPUS_APP_LOGIN: '',
+      RUNNER_TEMP: dir,
+    },
+  });
+  assert.equal(result.error, undefined, `the guard step did not finish: ${result.error}`);
+  return result;
+}
+
+test('workflow_guard_uses_base_script', () => {
+  // The pull request replaces the guard with a no-op. The base copy must still flag the change.
+  const dir = guardRepo({ baseHasGuard: true, prScript: '// tampered: never checks anything\n' });
+  const result = runGuardStep(dir);
+  assert.equal(result.status, 1, `the base guard flags .github/workflows/rust.yml: ${result.stdout}${result.stderr}`);
+  assert.ok(violationLines(result).includes('.github/workflows/rust.yml'), result.stdout);
+});
+
+test('workflow_guard_falls_back_to_pr_copy_without_base_script', () => {
+  // Bootstrap: the base commit has no guard, so the pull request's copy runs.
+  const dir = guardRepo({ baseHasGuard: false });
+  const result = runGuardStep(dir);
+  assert.equal(result.status, 1, `the pull request copy flags the change: ${result.stdout}${result.stderr}`);
+  assert.ok(violationLines(result).includes('.github/workflows/rust.yml'), result.stdout);
 });

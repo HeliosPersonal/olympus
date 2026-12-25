@@ -1,4 +1,5 @@
-//! Acceptance tests for the migrator role and the skip-gate guard (AC-13, T13).
+//! Acceptance tests for the migrator role, the skip-gate guard, the backup refusal and the
+//! `lint` subcommand (AC-13, T13).
 
 mod common;
 #[path = "common/migrations.rs"]
@@ -97,5 +98,136 @@ fn skip_gate_refused_outside_development() {
         Some(2),
         "--skip-backup-gate with OLYMPUS_ENV=production is refused: {}",
         production.stderr
+    );
+}
+
+#[tokio::test]
+async fn up_refuses_missing_or_stale_backup_before_migrating() {
+    let db = TestDb::upgraded_from(0).await;
+    // Model a database where no migration has run: the migrations table does not exist yet.
+    sqlx::query("DROP TABLE IF EXISTS _sqlx_migrations")
+        .execute(&db.migrator)
+        .await
+        .expect("start from a database without migrations");
+
+    let missing = tempfile::tempdir().expect("backup root");
+    let stale = tempfile::tempdir().expect("backup root");
+    write_latest(
+        stale.path(),
+        now() - chrono::Duration::minutes(24 * 60 + 1),
+        Some(now()),
+        Some("abc123"),
+    );
+    for (root, reason) in [(missing.path(), "missing"), (stale.path(), "stale")] {
+        let run = run_migrate(
+            &["up"],
+            &[
+                (
+                    "OLYMPUS_MIGRATOR_DATABASE_URL",
+                    db.url_for("olympus_migrator", &db.name),
+                ),
+                ("OLYMPUS_BACKUP_ROOT", root.display().to_string()),
+            ],
+            &["OLYMPUS_ENV"],
+            DEADLINE,
+        );
+        assert_eq!(
+            run.status,
+            Some(3),
+            "a {reason} backup exits 3; stderr: {}",
+            run.stderr
+        );
+        let event = last_event(&run.stdout);
+        assert_eq!(event["event"], "backup_gate_failed", "{event}");
+        assert_eq!(event["reason"], reason, "{event}");
+
+        let table: Option<String> =
+            sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations')::text")
+                .fetch_one(&db.admin)
+                .await
+                .expect("look up the migrations table");
+        assert_eq!(
+            table, None,
+            "a {reason} backup leaves no _sqlx_migrations table"
+        );
+    }
+}
+
+#[test]
+fn lint_subcommand_exit_codes() {
+    let none: Vec<(&str, String)> = Vec::new();
+    let dir = tempfile::tempdir().expect("migrations directory");
+    std::fs::write(
+        dir.path().join("9999_add_note.sql"),
+        "ALTER TABLE olympus.step ADD COLUMN note text;\n",
+    )
+    .expect("write an additive migration");
+    let clean = run_migrate(
+        &[
+            "lint",
+            "--above",
+            "0",
+            "--dir",
+            &dir.path().display().to_string(),
+        ],
+        &none,
+        &[],
+        DEADLINE,
+    );
+    assert_eq!(
+        clean.status,
+        Some(0),
+        "no violations exit 0; stderr: {}",
+        clean.stderr
+    );
+    assert!(
+        clean.stdout.trim().is_empty(),
+        "no violations print no lines: {}",
+        clean.stdout
+    );
+
+    let breaking = tempfile::tempdir().expect("migrations directory");
+    std::fs::write(
+        breaking.path().join("9999_drop.sql"),
+        "ALTER TABLE olympus.step DROP COLUMN max_attempts;\n",
+    )
+    .expect("write a breaking migration");
+    let dir_arg = breaking.path().display().to_string();
+    let found = run_migrate(
+        &["lint", "--above", "0", "--dir", &dir_arg],
+        &none,
+        &[],
+        DEADLINE,
+    );
+    assert_eq!(
+        found.status,
+        Some(1),
+        "a violation exits 1; stderr: {}",
+        found.stderr
+    );
+    let line: serde_json::Value = serde_json::from_str(found.stdout.trim())
+        .unwrap_or_else(|e| panic!("violation line is JSON: {e}: {}", found.stdout));
+    assert_eq!(line["file"], "9999_drop.sql", "{line}");
+    assert_eq!(line["rule"], "drop-column", "{line}");
+    assert_eq!(line["line"], 1, "{line}");
+
+    let above = run_migrate(
+        &["lint", "--above", "9999", "--dir", &dir_arg],
+        &none,
+        &[],
+        DEADLINE,
+    );
+    assert_eq!(
+        above.status,
+        Some(0),
+        "only files above the version are linted: {}",
+        above.stdout
+    );
+
+    let usage = run_migrate(&["lint", "--dir", &dir_arg], &none, &[], DEADLINE);
+    assert_eq!(
+        usage.status,
+        Some(2),
+        "lint without --above is a usage error"
     );
 }
