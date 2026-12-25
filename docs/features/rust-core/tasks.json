@@ -711,19 +711,36 @@
         "AC-13"
       ],
       "files_hint": [
-        ".github/",
-        "deploy/",
+        ".github/CODEOWNERS",
+        ".github/dependabot.yml",
+        ".github/workflows/images.yml",
+        ".github/workflows/ghcr-retention.yml",
+        ".github/workflows/protected-paths.yml",
+        ".github/workflows/rust.yml",
+        "deploy/docker/",
+        "deploy/release/images.json",
+        "deploy/release/baseline.json",
+        "deploy/release/deployed.json",
+        "deploy/release/guardrail-paths.json",
+        "deploy/scripts/",
+        "deploy/tests/",
         "crates/olympus-migrate/",
+        "crates/olympus-postgres/src/storage/lint.rs",
+        "crates/olympus-postgres/src/storage/migrate.rs",
+        "crates/olympus-postgres/src/storage/mod.rs",
         "crates/olympus-postgres/tests/schema_compat.rs",
         "crates/olympus-postgres/tests/fixtures/schema_compat/",
         "crates/olympus-xtask/tests/workspace_layout.rs",
         "Cargo.toml",
         "Cargo.lock",
-        "crates/olympus-postgres/src/storage/lint.rs",
-        "crates/olympus-postgres/src/storage/mod.rs",
-        "tools/arch/rules.toml"
+        "tools/arch/rules.toml",
+        "docs/ci.md",
+        "docs/rust-architecture.md",
+        "docs/features/rust-core/tasks/t13.md",
+        "docs/features/rust-core/tasks/tracker.md",
+        "docs/features/rust-core/tasks.json"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/rust-core/tasks/t13.md",
       "dod": "Run actionlint, a dry-run image build, schema_compat with the previous release's queries against the new schema, and two concurrent migration Jobs that apply once. Check that retention keeps rollback candidates. Record actual evidence and close after independent review.",
       "agents": [
@@ -748,7 +765,7 @@
         "ARCH-02",
         "PR-07"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T14",
