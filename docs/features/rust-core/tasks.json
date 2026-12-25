@@ -810,7 +810,7 @@
         "docs/features/rust-core/tasks/tracker.md",
         "docs/features/rust-core/tasks.json"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/rust-core/tasks/t14.md",
       "dod": "Run the metrics and retention tests, restore a backup set taken by the scheduled job into fresh PostgreSQL and storage, check the published metric and threshold list against the exported metrics. Record actual evidence and close after independent review.",
       "agents": [
