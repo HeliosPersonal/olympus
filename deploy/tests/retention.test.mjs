@@ -141,10 +141,18 @@ test('retention_apply_refuses_without_verified_candidate', () => {
 });
 
 test('retention_apply_refuses_malformed_candidates', () => {
-  const [first] = ghcr.versions.map((v) => v.name);
+  // Each case also holds one valid, listed, verified candidate, so only the malformed entry can refuse.
+  const [first, second] = ghcr.versions.map((v) => v.name);
+  const valid = { digest: second, image: 'olympus-api', deployed_at: '2026-11-02T08:00:00Z', verified: true };
   const cases = {
-    digest: [{ digest: 'sha256:XYZ', image: 'olympus-api', deployed_at: '2026-11-02T08:00:00Z', verified: true }],
-    verified: [{ digest: first, image: 'olympus-api', deployed_at: '2026-11-02T08:00:00Z', verified: 'yes' }],
+    digest: [
+      { digest: 'sha256:XYZ', image: 'olympus-api', deployed_at: '2026-11-02T08:00:00Z', verified: true },
+      valid,
+    ],
+    verified: [
+      { digest: first, image: 'olympus-api', deployed_at: '2026-11-02T08:00:00Z', verified: 'yes' },
+      valid,
+    ],
   };
   for (const [label, history] of Object.entries(cases)) {
     const log = newLog();
