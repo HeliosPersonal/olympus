@@ -72,9 +72,13 @@
         }
       ],
       "traces": [
-        "ARCH-09"
+        "ARCH-09",
+        "ARCH-10",
+        "ARCH-13",
+        "ARCH-34",
+        "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
