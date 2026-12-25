@@ -179,7 +179,7 @@
         "portal/playwright.config.js",
         "tests/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t5.md",
       "dod": "Run PostgreSQL and API tests for concurrent, replayed, revoked and mismatched approvals. Run a browser check that no deploy request occurs before approval. Add stale-session, cross-site and relabelled production binding cases. Record actual evidence and close after independent review.",
       "agents": [

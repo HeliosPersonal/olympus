@@ -6,7 +6,7 @@
 | T2 | [Separate candidate build from production on Constant Learning CI](t2.md) | `constant-learning` | `fixture-only` | done | [constant-learning#11](https://github.com/HeliosPersonal/constant-learning/pull/11): separate candidate build with no production credential; publish and evidence only on `main` and without candidate source; the workflow has not run on GitHub yet. |
 | T3 | [Smoke-test the exact built image in a disposable fixture](t3.md) | `constant-learning` | `fixture-only` | done | [constant-learning#12](https://github.com/HeliosPersonal/constant-learning/pull/12): exact-digest smoke job; 121 tools tests OK, real Docker exercise passed; three low findings left as follow-ups. |
 | T4 | [Attach authenticated CI and QA evidence to the release candidate](t4.md) | `olympus` | `fixture-only` | done | [PR #149](https://github.com/HeliosPersonal/olympus/pull/149): release candidate evidence; gate passed with 0 failed; review approved. |
-| T5 | [Require an explicit approval bound to the exact production candidate](t5.md) | `olympus` | `fixture-only` | in_progress | |
+| T5 | [Require an explicit approval bound to the exact production candidate](t5.md) | `olympus` | `fixture-only` | done | [PR #150](https://github.com/HeliosPersonal/olympus/pull/150): exact-candidate approval and one-time deploy; 1489 passed, 0 failed; review approved. |
 | T6 | [Render a protected Helios deploy route for the approved digest](t6.md) | `helios` | `fixture-only` | todo | |
 | T7 | [Rehearse the legacy Constant Learning bypass shutdown](t7.md) | `constant-learning` | `fixture-only` | todo | |
 | T8 | [Correlate post-release telemetry with the deployed generation](t8.md) | `olympus` | `fixture-only` | todo | |
