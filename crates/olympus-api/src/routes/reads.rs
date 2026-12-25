@@ -19,7 +19,7 @@ fn internal() -> Response {
 
 /// Returns the principal when the caller may read the project. Bearer-only callers never reach
 /// these Human routes: the middleware answers 401 first.
-fn authorize(
+pub(super) fn authorize(
     principal: Option<Extension<Principal>>,
     project: Option<ProjectId>,
     not_found: &'static str,
