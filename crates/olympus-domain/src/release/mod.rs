@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod approval;
 mod evidence;
 mod verdict;
 

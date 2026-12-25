@@ -30,6 +30,8 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "job_charge",
     "attempt_usage",
     "release_evidence",
+    "release_approval",
+    "release_approval_event",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",
