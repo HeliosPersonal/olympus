@@ -34,10 +34,11 @@ pub async fn run_locked(pool: &PgPool, timeout: Duration) -> Result<MigrationRep
     holder.close_on_drop();
     let waited = lock(&mut holder, timeout).await?;
     let report = migrate_locked(pool, &mut holder, waited).await;
-    sqlx::query("SELECT pg_advisory_unlock($1)")
+    // The result of the migration stands: closing the session releases the lock anyway.
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1)")
         .bind(LOCK_KEY)
         .execute(&mut *holder)
-        .await?;
+        .await;
     report
 }
 

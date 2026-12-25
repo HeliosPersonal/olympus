@@ -4,7 +4,7 @@
 //        [--protected <json>]... [--app-login <login>]
 // Exit codes: 0 pass, 1 violation (one path per line), 2 usage.
 // The matching copies crates/olympus-domain/src/tools/protected.rs.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -91,4 +91,5 @@ function main() {
   if (violations.length > 0) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+// Node resolves links in import.meta.url, and a skipped main() would pass every pull request.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

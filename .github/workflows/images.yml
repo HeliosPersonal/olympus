@@ -20,8 +20,9 @@ on:
 permissions:
   contents: read
 
+# Each push to main has its own group, so that no merge loses its publication.
 concurrency:
-  group: "${{ github.workflow }}-${{ github.ref }}"
+  group: "${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}"
   cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
 
 jobs:

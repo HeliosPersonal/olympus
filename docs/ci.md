@@ -30,9 +30,11 @@ node --test "deploy/tests/*.test.mjs"
 
 ### Releases
 
-Every push to `main` publishes the images of `deploy/release/images.json` and uploads the `release-manifest` artifact (90 days), which names each image by digest. New GHCR packages stay private. Retention keeps the newest ten versions and every `verified` digest of `deploy/release/deployed.json`; the schedule only plans, and deletion needs a manual run on `main` with `apply`.
+Every push to `main` publishes the images of `deploy/release/images.json` and uploads the `release-manifest` artifact (90 days), which names each image by digest. New GHCR packages stay private. Retention keeps the newest ten versions and every `verified` digest of `deploy/release/deployed.json`; the schedule only plans, and deletion needs a manual run on `main` with `apply`. `apply` exits non-zero and deletes nothing from an image that has no verified rollback candidate among its listed versions, or when an entry of `deployed.json` is malformed (digest not `sha256:<64 hex>`, `verified` not a boolean); the dry run still reports.
 
-`protected-paths.yml` fails a pull request from an `olympus/` branch, or from the login in the `OLYMPUS_APP_LOGIN` repository variable, that changes a pattern of `deploy/release/protected-paths.json` or `deploy/release/guardrail-paths.json`. It warns only: the check is not required and `main` is unprotected.
+Pushes to `main` do not share a concurrency group in `images.yml`, so every merge publishes. `olympus-migrate` refuses a backup marker that is older than 24 hours or dated more than 5 minutes in the future.
+
+`protected-paths.yml` fails a pull request from an `olympus/` branch, or from the login in the `OLYMPUS_APP_LOGIN` repository variable, that changes a pattern of `deploy/release/protected-paths.json` or `deploy/release/guardrail-paths.json`. The job runs the script and both lists of the base commit, and the pull request copy only while the base has no script. The workflow file itself comes from the pull request. It warns only: the check is not required and `main` is unprotected.
 
 ## Add or change a job
 

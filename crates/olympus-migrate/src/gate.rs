@@ -7,6 +7,8 @@ use olympus_platform::clock::Clock;
 use serde::Deserialize;
 
 const MAX_AGE_HOURS: i64 = 24;
+/// Allowed clock skew between the backup host and this one.
+const MAX_FUTURE_MINUTES: i64 = 5;
 
 /// The fields of `LATEST.json` that the gate reads.
 #[derive(Deserialize)]
@@ -28,7 +30,7 @@ pub enum GateFailure {
     Missing,
     #[error("the latest backup is not verified")]
     Unverified,
-    #[error("the latest backup is older than 24 hours")]
+    #[error("the latest backup is older than 24 hours or dated in the future")]
     Stale,
 }
 
@@ -58,7 +60,7 @@ pub fn check(root: &Path, clock: &dyn Clock) -> Result<VerifiedBackup, GateFailu
         return Err(GateFailure::Unverified);
     }
     let age = clock.now() - latest.created_at;
-    if age > Duration::hours(MAX_AGE_HOURS) {
+    if age > Duration::hours(MAX_AGE_HOURS) || age < -Duration::minutes(MAX_FUTURE_MINUTES) {
         return Err(GateFailure::Stale);
     }
     Ok(VerifiedBackup {

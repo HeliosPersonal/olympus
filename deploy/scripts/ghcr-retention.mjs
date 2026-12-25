@@ -22,6 +22,26 @@ export function plan({ versions, candidates, keep = 10 }) {
   };
 }
 
+const DIGEST = /^sha256:[0-9a-f]{64}$/;
+
+// The verified digests, and whether every entry of the history is well formed.
+function readCandidates(file) {
+  const { history } = JSON.parse(readFileSync(file, 'utf8'));
+  return {
+    candidates: history.filter((e) => e?.verified === true).map((e) => e.digest),
+    wellFormed: history.every((e) => DIGEST.test(e?.digest) && typeof e.verified === 'boolean'),
+  };
+}
+
+// Deleting needs a trustworthy file that names at least one of the listed versions.
+function refuseUnsafeApply({ candidates, wellFormed }, versions) {
+  if (!wellFormed) throw new Error('nothing deleted: malformed entry in the candidates file');
+  const listed = new Set(versions.map((v) => v.digest));
+  if (versions.length > 0 && !candidates.some((digest) => listed.has(digest))) {
+    throw new Error('nothing deleted: no verified rollback candidate among the listed versions');
+  }
+}
+
 class UsageError extends Error {}
 
 function options() {
@@ -81,11 +101,9 @@ async function main() {
     return;
   }
   // An unreadable candidate file stops the run: nothing is deleted without it.
-  const candidates = JSON.parse(readFileSync(args.candidates, 'utf8'))
-    .history.filter((entry) => entry.verified === true)
-    .map((entry) => entry.digest);
+  const rollback = readCandidates(args.candidates);
   const versions = listed.map((v) => ({ id: v.id, digest: v.name, created_at: v.created_at }));
-  const result = plan({ versions, candidates, keep: args.keep });
+  const result = plan({ versions, candidates: rollback.candidates, keep: args.keep });
   console.log(
     JSON.stringify({
       image: args.image,
@@ -96,6 +114,7 @@ async function main() {
     }),
   );
   if (!args.apply) return;
+  refuseUnsafeApply(rollback, versions);
   const doomed = new Set(result.delete);
   for (const version of versions.filter((v) => doomed.has(v.digest))) {
     const response = await github(`${base}/${version.id}`, 'DELETE');
