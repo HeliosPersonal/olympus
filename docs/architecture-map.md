@@ -47,6 +47,7 @@ The Rust backend is separate from the prototype above. Dependencies point inward
 | [olympus-blobstore](../crates/olympus-blobstore/) | Artifact byte stores | domain, app |
 | [olympus-integrations](../crates/olympus-integrations/) | Adapters to external programs and services | domain, app |
 | [olympus-platform](../crates/olympus-platform/) | Telemetry, shutdown, settings and the system clock | domain |
+| [olympus-migrate](../crates/olympus-migrate/) | Schema migration binary with the backup gate and advisory lock | domain, platform, postgres |
 | [olympus-testkit](../crates/olympus-testkit/) | Test-only harness and fixtures (dev-dependency) | domain, app, postgres, blobstore |
 | [olympus-api](../crates/olympus-api/) | HTTP process | domain, app, platform; postgres and blobstore in the composition root |
 | [olympus-orchestrator](../crates/olympus-orchestrator/) | Scheduler and dispatch process | domain, app, platform; postgres in the composition root |
