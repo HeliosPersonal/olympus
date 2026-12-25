@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "target": "constant-learning-production",
+  "kind": "tests",
+  "source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "olympus_run_id": "00000000-0000-7000-8000-000000000000",
+  "result": {
+    "suite": "dotnet-test",
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0
+  },
+  "observed_at": "2026-12-25T10:00:00Z"
+}
