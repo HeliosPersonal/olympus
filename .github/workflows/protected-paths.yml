@@ -1,0 +1,39 @@
+name: Protected paths
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
+
+jobs:
+  guard:
+    name: Check protected paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the full repository history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the changed files of agent pull requests
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          OLYMPUS_APP_LOGIN: ${{ vars.OLYMPUS_APP_LOGIN }}
+          # Git would otherwise quote and escape non-ASCII paths.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.quotePath
+          GIT_CONFIG_VALUE_0: "false"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GitHub branch names hold no space or glob character.
+          # shellcheck disable=SC2086
+          git diff --name-only --no-renames origin/$GITHUB_BASE_REF...HEAD > "$RUNNER_TEMP/changed-files"
+          node deploy/scripts/check-protected-paths.mjs --head-ref "$HEAD_REF" --author "$PR_AUTHOR" --files "$RUNNER_TEMP/changed-files"
