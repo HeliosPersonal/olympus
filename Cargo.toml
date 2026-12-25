@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/olympus-app", "crates/olympus-postgres", "crates/olympus-testkit", "crates/olympus-blobstore", "crates/olympus-integrations", "crates/olympus-domain", "crates/olympus-api", "crates/olympus-orchestrator", "crates/olympus-xtask", "crates/olympus-platform", "crates/olympus-runner"]
+members = ["crates/olympus-app", "crates/olympus-postgres", "crates/olympus-testkit", "crates/olympus-blobstore", "crates/olympus-integrations", "crates/olympus-domain", "crates/olympus-api", "crates/olympus-orchestrator", "crates/olympus-xtask", "crates/olympus-platform", "crates/olympus-runner", "crates/olympus-migrate"]
 
 [workspace.package]
 edition = "2024"
@@ -8,7 +8,7 @@ license = "UNLICENSED"
 publish = false
 
 [workspace.metadata.olympus]
-reserved_crates = ["olympus-telegram", "olympus-migrate"]
+reserved_crates = ["olympus-telegram"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
