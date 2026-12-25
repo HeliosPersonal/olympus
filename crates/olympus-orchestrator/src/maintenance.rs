@@ -71,7 +71,7 @@ pub async fn collect(
 ) -> Result<OpsSnapshot, MaintenanceError> {
     let mut snapshot = port.snapshot(&settings.worker_id).await?;
     if let Some(root) = &settings.artifact_root {
-        match volumes::used_bytes(root) {
+        match volumes::used_bytes(root).await {
             Ok(used) => {
                 snapshot.artifact_used_bytes = Some(used);
                 snapshot.artifact_capacity_bytes = Some(settings.artifact_capacity_bytes);
@@ -115,7 +115,7 @@ pub async fn sweep(
     let keys = port.expired_objects().await?;
     let mut report = SweepReport::default();
     let objects = artifact_root.join(OBJECTS_DIR);
-    let objects = match objects.canonicalize() {
+    let objects = match tokio::fs::canonicalize(&objects).await {
         Ok(objects) => objects,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(report),
         Err(source) => {
@@ -127,7 +127,7 @@ pub async fn sweep(
     };
     let mut failure = None;
     for key in &keys {
-        match remove_object(&objects, key) {
+        match remove_object(&objects, key).await {
             Ok(Some(bytes)) => {
                 report.files_removed += 1;
                 report.bytes_freed += bytes;
@@ -144,33 +144,33 @@ pub async fn sweep(
 
 /// Removes the regular file of `key` under the canonical `objects` directory and returns its size,
 /// or `None` when there is none. Never follows a symlink.
-fn remove_object(objects: &Path, key: &StorageKey) -> Result<Option<u64>, SweepError> {
+async fn remove_object(objects: &Path, key: &StorageKey) -> Result<Option<u64>, SweepError> {
     let path = objects.join(key.as_str());
-    remove_file(&path, key).or_else(|error| match error {
+    remove_file(&path, key).await.or_else(|error| match error {
         SweepError::Io { source, .. } if source.kind() == ErrorKind::NotFound => Ok(None),
         error => Err(error),
     })
 }
 
-fn remove_file(path: &Path, key: &StorageKey) -> Result<Option<u64>, SweepError> {
+async fn remove_file(path: &Path, key: &StorageKey) -> Result<Option<u64>, SweepError> {
     let io = |source| SweepError::Io {
         path: path.to_path_buf(),
         source,
     };
     // A symlinked directory on the way makes the canonical parent differ from the expected one.
     if let Some(parent) = path.parent()
-        && parent.canonicalize().map_err(io)? != parent
+        && tokio::fs::canonicalize(parent).await.map_err(io)? != parent
     {
         return Err(SweepError::OutsideRoot {
             key: key.as_str().to_owned(),
         });
     }
-    let meta = std::fs::symlink_metadata(path).map_err(io)?;
+    let meta = tokio::fs::symlink_metadata(path).await.map_err(io)?;
     if !meta.is_file() {
         tracing::warn!(key = key.as_str(), "expired object is not a regular file");
         return Ok(None);
     }
-    std::fs::remove_file(path).map_err(io)?;
+    tokio::fs::remove_file(path).await.map_err(io)?;
     Ok(Some(meta.len()))
 }
 

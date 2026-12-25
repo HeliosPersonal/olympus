@@ -49,6 +49,8 @@ final="$sets/$set_id"
 partial="$final.partial"
 
 mkdir -p "$sets"
+# A run that was killed leaves its directory behind; a younger one may still be writing.
+find "$sets" -mindepth 1 -maxdepth 1 -type d -name '*.partial' -mmin +1440 -exec rm -rf {} +
 [ ! -e "$final" ] || fail "set $set_id already exists"
 mkdir "$partial" || fail "set $set_id is already being written"
 
@@ -96,11 +98,16 @@ verified_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 printf '{"schema_version":1,"set_id":"%s","created_at":"%s","verified_at":"%s","db_dump":%s,"artifacts":%s,"schema_version_max":%s,"encryption":"age"}\n' \
     "$set_id" "$created_at" "$verified_at" "$db_dump" "$artifacts" "$schema" >"$partial/manifest.json"
 
+# The files reach the disk before the set gets its name, and the name before LATEST.json names it.
+sync "$partial/db.dump.age" "$partial/artifacts.tar.age" "$partial/manifest.json" "$partial"
 mv "$partial" "$final"
 renamed=yes
+sync "$sets"
 cp "$final/manifest.json" "$latest.tmp"
+sync "$latest.tmp"
 mv "$latest.tmp" "$latest"
 published=yes
+sync "$OLYMPUS_BACKUP_ROOT"
 
 # Keeps this set and the newest KEEP-1 others; set identifiers sort by time.
 ls -1 "$sets" | grep -E '^[0-9]{8}T[0-9]{6}Z$' | grep -v -x "$set_id" | sort -r | tail -n "+$keep" |

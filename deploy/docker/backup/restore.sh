@@ -38,6 +38,9 @@ url=$2
 root=$3
 export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-10}"
 
+# libpq can echo parts of a malformed URL, so its message is not shown. The URL is valid after this.
+psql -X -w -Atq -d "$url" -c 'select 1' >/dev/null 2>&1 || fail "cannot connect to the database"
+
 for name in db_dump:db.dump.age artifacts:artifacts.tar.age; do
     file=${name#*:}
     # psql reads the manifest as JSON; the variable is quoted by psql itself.
@@ -48,10 +51,11 @@ for name in db_dump:db.dump.age artifacts:artifacts.tar.age; do
 done
 
 mkdir -p "$root"
-[ -z "$(ls -A "$root")" ] || fail "the artifact root is not empty"
+# A freshly formatted volume carries lost+found.
+[ -z "$(ls -A "$root" | grep -v -x 'lost+found')" ] || fail "the artifact root is not empty"
 
 age -d -i "$OLYMPUS_BACKUP_AGE_IDENTITY" "$set_dir/db.dump.age" |
-    pg_restore -w --exit-on-error -d "$url"
+    pg_restore -w --exit-on-error --single-transaction -d "$url"
 age -d -i "$OLYMPUS_BACKUP_AGE_IDENTITY" "$set_dir/artifacts.tar.age" |
     tar -C "$root" -xf -
 
