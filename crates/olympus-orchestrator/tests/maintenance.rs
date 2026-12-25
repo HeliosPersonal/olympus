@@ -18,12 +18,18 @@ use olympus_domain::domain::actor::Actor;
 use olympus_domain::ids::{ArtifactId, ProjectId, RunId, StepId};
 use olympus_domain::maintenance::OpsSnapshot;
 use olympus_orchestrator::maintenance::{MaintenanceSettings, SweepError, collect, run, sweep};
+use olympus_orchestrator::worker::WorkerConfigError;
 use olympus_platform::telemetry::ops_metrics::OpsMetrics;
 use olympus_postgres::maintenance::PgMaintenance;
 use olympus_postgres::storage::audit::{self, NewAudit};
 use olympus_testkit::{ManualClock, TestDb, fixtures::insert_ready_steps, new_id};
 use sqlx::Row;
+use std::os::unix::fs::PermissionsExt;
+use std::process::{Child, Command, Stdio};
+use std::time::Instant;
 use tempfile::TempDir;
+
+const CAPACITY_VAR: &str = "OLYMPUS_ARTIFACT_VOLUME_CAPACITY_BYTES";
 
 const WORKER: &str = "orchestrator-test";
 const CAPACITY_BYTES: u64 = 21_474_836_480;
@@ -764,4 +770,140 @@ async fn one_checkpoint_per_day() {
     port.write_audit_checkpoint().await.expect("checkpoint");
 
     assert_eq!(row_count(&db, "audit_checkpoint").await, 2);
+}
+
+/// A lookup over fixed variables, as `from_lookup` receives it.
+fn lookup(vars: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let vars: Vec<(String, String)> = vars
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+    move |key: &str| {
+        vars.iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone())
+    }
+}
+
+#[test]
+fn capacity_setting_defaults_and_rejects_invalid_values() {
+    let Ok(unset) = MaintenanceSettings::from_lookup(&lookup(&[]), WORKER.into()) else {
+        panic!("an unset capacity takes the default");
+    };
+    assert_eq!(
+        unset.artifact_capacity_bytes, CAPACITY_BYTES,
+        "20 GiB by default"
+    );
+
+    let Ok(set) =
+        MaintenanceSettings::from_lookup(&lookup(&[(CAPACITY_VAR, "1024")]), WORKER.into())
+    else {
+        panic!("a positive capacity is accepted");
+    };
+    assert_eq!(set.artifact_capacity_bytes, 1024);
+
+    for invalid in ["0", "-1", "twenty", "", "1.5"] {
+        let Err(error) =
+            MaintenanceSettings::from_lookup(&lookup(&[(CAPACITY_VAR, invalid)]), WORKER.into())
+        else {
+            panic!("the capacity {invalid:?} must be a startup error");
+        };
+        assert!(
+            matches!(error, WorkerConfigError::Invalid(name) if name == CAPACITY_VAR),
+            "the error names {CAPACITY_VAR} for {invalid:?}"
+        );
+    }
+}
+
+/// A port with an empty database, so that only the volume measurement is under test.
+struct QuietPort;
+
+#[async_trait]
+impl Maintenance for QuietPort {
+    async fn snapshot(&self, _worker_id: &str) -> Result<OpsSnapshot, MaintenanceError> {
+        Ok(OpsSnapshot::default())
+    }
+
+    async fn expired_objects(&self) -> Result<Vec<StorageKey>, MaintenanceError> {
+        Ok(Vec::new())
+    }
+
+    async fn write_audit_checkpoint(&self) -> Result<(), MaintenanceError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn volume_skips_an_unreadable_directory() {
+    let root = TempDir::new().expect("artifact root");
+    let objects = root.path().join(OBJECTS_DIR);
+    let readable = objects.join("readable");
+    std::fs::create_dir_all(&readable).expect("readable dir");
+    std::fs::write(readable.join("a.bin"), [1_u8; 10]).expect("first file");
+    std::fs::write(readable.join("b.bin"), [2_u8; 20]).expect("second file");
+    let locked = objects.join("locked");
+    std::fs::create_dir_all(&locked).expect("locked dir");
+    std::fs::write(locked.join("hidden.bin"), [3_u8; 4000]).expect("hidden file");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+        .expect("make the directory unreadable");
+
+    let clock = ManualClock::new(start());
+    let result = collect(&QuietPort, &clock, &settings(Some(root.path()), None)).await;
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
+        .expect("restore the directory permissions");
+
+    let snapshot = result.expect("an unreadable directory does not fail the collection");
+    assert_eq!(
+        snapshot.artifact_used_bytes,
+        Some(30),
+        "the rest of the volume is still measured"
+    );
+    assert_eq!(snapshot.artifact_capacity_bytes, Some(CAPACITY_BYTES));
+}
+
+/// Kills the orchestrator when the test ends, even on a panic.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if matches!(self.0.try_wait(), Ok(None)) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+#[tokio::test]
+async fn main_runs_maintenance() {
+    let db = TestDb::fresh().await;
+    let artifacts = TempDir::new().expect("artifact root");
+    let mut running = Running(
+        Command::new(env!("CARGO_BIN_EXE_olympus-orchestrator"))
+            .env("OLYMPUS_DATABASE_URL", db.url_for("olympus_app", &db.name))
+            .env("OLYMPUS_ARTIFACT_ROOT", artifacts.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("start olympus-orchestrator"),
+    );
+
+    // The audit checkpoint loop fires at start, so the day's row appears without any wait on time.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.audit_checkpoint")
+            .fetch_one(&db.admin)
+            .await
+            .expect("count checkpoints");
+        if rows > 0 {
+            break;
+        }
+        if let Some(status) = running.0.try_wait().expect("poll the orchestrator") {
+            panic!("olympus-orchestrator exited before maintenance ran: {status}");
+        }
+        assert!(
+            Instant::now() < deadline,
+            "main did not write the audit checkpoint within 30 s"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }

@@ -393,6 +393,9 @@ async fn backup_refuses_other_roles() {
     image();
     let db = TestDb::fresh().await;
     let work = TempDir::new().expect("work dir");
+    // An existing objects directory, so that only the role check can stop the run.
+    std::fs::create_dir_all(work.path().join("artifacts").join(OBJECTS_DIR))
+        .expect("artifact objects");
     let recipient = keygen(work.path());
 
     for (role, url) in [
@@ -401,6 +404,11 @@ async fn backup_refuses_other_roles() {
     ] {
         let output = backup(work.path(), &url, &recipient, 7);
         assert_failed(&output, &format!("backup as {role}"));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("the database role must be olympus_backup"),
+            "backup as {role} must be refused by the role check: {stderr}"
+        );
     }
     assert!(
         set_names(work.path()).is_empty(),
@@ -725,5 +733,137 @@ async fn only_newest_sets_are_kept() {
         set_names(work.path()),
         made[1..].to_vec(),
         "KEEP=2 leaves the two newest sets"
+    );
+}
+
+/// The path of a host file under the work directory, as the container sees it.
+fn in_work(work: &Path, host: &Path) -> String {
+    format!(
+        "/work/{}",
+        host.strip_prefix(work)
+            .expect("inside the work directory")
+            .display()
+    )
+}
+
+/// Runs `restore.sh` for `set` into `url`, writing the artifacts under `volume`.
+fn restore_into(work: &Path, set: &Path, url: &str, volume: &Path) -> Output {
+    let set_arg = in_work(work, set);
+    let volume_arg = in_work(work, volume);
+    docker(
+        work,
+        "/usr/local/bin/restore.sh",
+        &[("OLYMPUS_BACKUP_AGE_IDENTITY", "/work/key.txt".to_owned())],
+        &[set_arg.as_str(), url, volume_arg.as_str()],
+    )
+}
+
+#[tokio::test]
+async fn backup_removes_stale_partials() {
+    image();
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(Utc.with_ymd_and_hms(2026, 12, 25, 10, 0, 0).unwrap());
+    let work = TempDir::new().expect("work dir");
+    std::fs::create_dir_all(work.path().join("artifacts")).expect("artifact root");
+    seed_artifacts(&db, &store_in(&work.path().join("artifacts")).await, &clock).await;
+    let recipient = keygen(work.path());
+
+    let sets = sets_dir(work.path());
+    std::fs::create_dir_all(&sets).expect("sets dir");
+    let stale = sets.join("20001231T000000Z.partial");
+    let recent = sets.join("20001231T120000Z.partial");
+    std::fs::create_dir(&stale).expect("stale partial");
+    std::fs::create_dir(&recent).expect("recent partial");
+    let two_days_ago = std::time::SystemTime::now() - Duration::from_secs(2 * 24 * 3600);
+    std::fs::File::open(&stale)
+        .expect("open stale partial")
+        .set_modified(two_days_ago)
+        .expect("age the stale partial");
+
+    assert_success(
+        &backup(work.path(), &backup_role_url(&db), &recipient, 7),
+        "backup.sh",
+    );
+    assert!(
+        !stale.exists(),
+        "a partial older than 24 hours is removed when a backup starts"
+    );
+    assert!(
+        recent.exists(),
+        "a recent partial may belong to a run still writing"
+    );
+}
+
+#[tokio::test]
+async fn restore_ignores_lost_and_found() {
+    image();
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(Utc.with_ymd_and_hms(2026, 12, 25, 10, 0, 0).unwrap());
+    let work = TempDir::new().expect("work dir");
+    std::fs::create_dir_all(work.path().join("artifacts")).expect("artifact root");
+    seed_artifacts(&db, &store_in(&work.path().join("artifacts")).await, &clock).await;
+    let recipient = keygen(work.path());
+    assert_success(
+        &backup(work.path(), &backup_role_url(&db), &recipient, 7),
+        "backup.sh",
+    );
+
+    let cluster = sqlx::PgPool::connect(&db.url_for("postgres", "postgres"))
+        .await
+        .expect("connect cluster database");
+    let target = format!("lf_{}", db.name);
+    sqlx::query(&format!("CREATE DATABASE {target}"))
+        .execute(&cluster)
+        .await
+        .expect("create restore database");
+    // A filesystem root that a volume mount has formatted carries lost+found.
+    let volume = work.path().join("restored-volume");
+    std::fs::create_dir_all(volume.join("lost+found")).expect("lost+found");
+
+    let url = in_container(&db.url_for("postgres", &target));
+    let output = restore_into(work.path(), &newest_set(work.path()), &url, &volume);
+    assert_success(&output, "restore.sh into a volume with lost+found");
+    assert_eq!(
+        files_under(&volume.join(OBJECTS_DIR)),
+        5,
+        "five restored files"
+    );
+}
+
+#[tokio::test]
+async fn restore_does_not_print_the_database_url() {
+    image();
+    let db = TestDb::fresh().await;
+    let clock = ManualClock::new(Utc.with_ymd_and_hms(2026, 12, 25, 10, 0, 0).unwrap());
+    let work = TempDir::new().expect("work dir");
+    std::fs::create_dir_all(work.path().join("artifacts")).expect("artifact root");
+    seed_artifacts(&db, &store_in(&work.path().join("artifacts")).await, &clock).await;
+    let recipient = keygen(work.path());
+    assert_success(
+        &backup(work.path(), &backup_role_url(&db), &recipient, 7),
+        "backup.sh",
+    );
+
+    // Nothing listens on port 1, so the connection fails and the message must not echo the URL.
+    let canary = "canary-pw-7f3a9c";
+    let mut url =
+        url::Url::parse("postgres://olympus_migrator@127.0.0.1:1/restore_missing").expect("URL");
+    url.set_password(Some(canary)).expect("password");
+    let volume = work.path().join("restored-volume");
+    std::fs::create_dir_all(&volume).expect("volume");
+    let output = restore_into(work.path(), &newest_set(work.path()), url.as_str(), &volume);
+    assert_failed(&output, "restore to an unreachable database");
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !printed.contains(canary),
+        "the password is never printed: {printed}"
+    );
+    assert!(
+        !printed.contains(url.as_str()),
+        "the URL is never printed: {printed}"
     );
 }
