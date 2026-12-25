@@ -3,8 +3,11 @@
 //! Two `olympus-migrate up` processes race on one database; the lock makes the migrations apply once.
 
 mod common;
+#[path = "common/migrations.rs"]
+mod migrations;
 
-use common::{DEADLINE, last_event, migration_versions, now, run_migrate, write_latest};
+use common::{DEADLINE, last_event, now, run_migrate, write_latest};
+use migrations::migration_versions;
 use olympus_testkit::TestDb;
 use tokio::task::JoinSet;
 
@@ -14,7 +17,12 @@ const LOCK_KEY: &str = "0x4f4c594e";
 async fn concurrent_migrations_apply_once() {
     let db = TestDb::upgraded_from(0).await;
     let backup = tempfile::tempdir().expect("backup root");
-    write_latest(backup.path(), now() - chrono::Duration::hours(1), Some(now()), Some("abc123"));
+    write_latest(
+        backup.path(),
+        now() - chrono::Duration::hours(1),
+        Some(now()),
+        Some("abc123"),
+    );
     let url = db.url_for("olympus_migrator", &db.name);
     let root = backup.path().display().to_string();
 
@@ -40,7 +48,10 @@ async fn concurrent_migrations_apply_once() {
         }
     })
     .await;
-    assert!(finished.is_ok(), "both migration Jobs finish before the deadline");
+    assert!(
+        finished.is_ok(),
+        "both migration Jobs finish before the deadline"
+    );
     assert_eq!(runs.len(), 2);
 
     let mut applied = Vec::new();
@@ -52,7 +63,10 @@ async fn concurrent_migrations_apply_once() {
     }
     applied.sort_unstable();
     assert_eq!(applied[0], 0, "one Job applies nothing: {applied:?}");
-    assert!(applied[1] > 0, "the other Job applies the migrations: {applied:?}");
+    assert!(
+        applied[1] > 0,
+        "the other Job applies the migrations: {applied:?}"
+    );
     let versions = migration_versions();
     assert_eq!(
         applied.iter().sum::<u64>(),
@@ -72,7 +86,12 @@ async fn concurrent_migrations_apply_once() {
 async fn lock_timeout_exits_4() {
     let db = TestDb::upgraded_from(0).await;
     let backup = tempfile::tempdir().expect("backup root");
-    write_latest(backup.path(), now() - chrono::Duration::hours(1), Some(now()), Some("abc123"));
+    write_latest(
+        backup.path(),
+        now() - chrono::Duration::hours(1),
+        Some(now()),
+        Some("abc123"),
+    );
 
     let mut holder = db.migrator.acquire().await.expect("holder connection");
     let held: bool = sqlx::query_scalar(&format!("SELECT pg_try_advisory_lock({LOCK_KEY})"))
@@ -101,7 +120,13 @@ async fn lock_timeout_exits_4() {
     .await
     .expect("the lock wait ends before the deadline")
     .expect("migration process task");
-    assert_eq!(run.status, Some(4), "a lock timeout exits 4; stdout: {} stderr: {}", run.stdout, run.stderr);
+    assert_eq!(
+        run.status,
+        Some(4),
+        "a lock timeout exits 4; stdout: {} stderr: {}",
+        run.stdout,
+        run.stderr
+    );
 
     let released: bool = sqlx::query_scalar(&format!("SELECT pg_advisory_unlock({LOCK_KEY})"))
         .fetch_one(&mut *holder)

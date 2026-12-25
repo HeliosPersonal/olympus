@@ -43,7 +43,11 @@ fn baseline() -> Baseline {
         last_migration_version: value["last_migration_version"]
             .as_i64()
             .expect("last_migration_version is an integer"),
-        queries: repo_root().join(value["queries_file"].as_str().expect("queries_file is a path")),
+        queries: repo_root().join(
+            value["queries_file"]
+                .as_str()
+                .expect("queries_file is a path"),
+        ),
     }
 }
 
@@ -61,7 +65,9 @@ fn corpus(path: &Path) -> Vec<Statement> {
                 sql: String::new(),
             });
         } else if let Some(types) = line.strip_prefix("-- types:") {
-            let current = statements.last_mut().expect("-- types: follows a -- name: line");
+            let current = statements
+                .last_mut()
+                .expect("-- types: follows a -- name: line");
             current.types = Some(types.trim().to_owned());
         } else if !line.is_empty() && !line.starts_with("--") {
             let current = statements.last_mut().expect("SQL follows a -- name: line");
@@ -151,7 +157,11 @@ async fn previous_release_queries_prepare_after_migration() {
         .await
         .expect("apply the migrations up to the baseline");
     let before = prepare_all(&db.app, &statements).await;
-    assert!(before.is_empty(), "queries fail on the baseline schema:\n{}", before.join("\n"));
+    assert!(
+        before.is_empty(),
+        "queries fail on the baseline schema:\n{}",
+        before.join("\n")
+    );
 
     all.run(&db.migrator)
         .await
@@ -173,7 +183,11 @@ fn lint_accepts_current_migrations() {
         .iter()
         .map(|v| format!("{}:{} {}", v.file, v.line, v.rule))
         .collect();
-    assert!(listed.is_empty(), "current migrations break the lint:\n{}", listed.join("\n"));
+    assert!(
+        listed.is_empty(),
+        "current migrations break the lint:\n{}",
+        listed.join("\n")
+    );
 }
 
 #[tokio::test]
@@ -183,7 +197,10 @@ async fn breaking_migration_is_detected() {
         "9998_drop_attempts.sql",
         "ALTER TABLE olympus.step DROP COLUMN max_attempts;",
     );
-    assert!(!drop.is_empty(), "DROP COLUMN max_attempts must be rejected");
+    assert!(
+        !drop.is_empty(),
+        "DROP COLUMN max_attempts must be rejected"
+    );
     assert!(drop.iter().all(|v| v.file == "9998_drop_attempts.sql"));
     let lower = lint_sql(
         "9998_drop_attempts_lower.sql",
@@ -207,8 +224,8 @@ async fn breaking_migration_is_detected() {
     )
     .expect("write the breaking migration");
 
-    let flagged = lint_dir(scratch.path(), base.last_migration_version)
-        .expect("lint the scratch migrations");
+    let flagged =
+        lint_dir(scratch.path(), base.last_migration_version).expect("lint the scratch migrations");
     assert!(
         flagged.iter().any(|v| v.file == "9999_breaking.sql"),
         "the rename is rejected by the lint"
@@ -234,12 +251,18 @@ async fn breaking_migration_is_detected() {
 #[test]
 fn additive_migration_is_accepted() {
     for (name, sql) in [
-        ("9997_add_note.sql", "ALTER TABLE olympus.step ADD COLUMN note text;"),
+        (
+            "9997_add_note.sql",
+            "ALTER TABLE olympus.step ADD COLUMN note text;",
+        ),
         (
             "9997_add_retries.sql",
             "ALTER TABLE olympus.step ADD COLUMN retries int NOT NULL DEFAULT 0;",
         ),
-        ("9997_new_table.sql", "CREATE TABLE olympus.t13_probe (id uuid PRIMARY KEY);"),
+        (
+            "9997_new_table.sql",
+            "CREATE TABLE olympus.t13_probe (id uuid PRIMARY KEY);",
+        ),
     ] {
         let violations = lint_sql(name, sql);
         assert!(

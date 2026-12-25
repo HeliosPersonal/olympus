@@ -2,7 +2,7 @@
 //!
 //! The binary is spawned through `CARGO_BIN_EXE_olympus-migrate`, and every wait has a deadline.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -15,29 +15,6 @@ pub struct Run {
     pub status: Option<i32>,
     pub stdout: String,
     pub stderr: String,
-}
-
-pub fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repository root must exist")
-}
-
-pub fn migrations_dir() -> PathBuf {
-    repo_root().join("migrations")
-}
-
-/// Versions of the files in `migrations/`, sorted.
-pub fn migration_versions() -> Vec<i64> {
-    let mut versions: Vec<i64> = std::fs::read_dir(migrations_dir())
-        .expect("migrations directory")
-        .map(|entry| entry.expect("directory entry").file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".sql"))
-        .map(|name| name.split('_').next().expect("version prefix").parse().expect("numeric version"))
-        .collect();
-    versions.sort_unstable();
-    versions
 }
 
 /// The wall clock as UTC. The binary reads its own clock, so the fixtures need real time.
