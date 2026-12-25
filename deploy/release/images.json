@@ -1,0 +1,6 @@
+[
+  { "name": "olympus-api", "dockerfile": "deploy/docker/api.Dockerfile", "bin": "olympus-api" },
+  { "name": "olympus-orchestrator", "dockerfile": "deploy/docker/orchestrator.Dockerfile", "bin": "olympus-orchestrator" },
+  { "name": "olympus-telegram", "dockerfile": "deploy/docker/telegram.Dockerfile", "bin": "olympus-telegram" },
+  { "name": "olympus-agent", "dockerfile": "images/agent/Dockerfile", "bin": "olympus-runner" }
+]

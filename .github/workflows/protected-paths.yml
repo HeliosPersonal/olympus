@@ -1,0 +1,48 @@
+name: Protected paths
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
+
+jobs:
+  guard:
+    name: Check protected paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the full repository history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the changed files of agent pull requests
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          OLYMPUS_APP_LOGIN: ${{ vars.OLYMPUS_APP_LOGIN }}
+          # Git would otherwise quote and escape non-ASCII paths.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.quotePath
+          GIT_CONFIG_VALUE_0: "false"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GitHub branch names hold no space or glob character.
+          # shellcheck disable=SC2086
+          git diff --name-only --no-renames origin/$GITHUB_BASE_REF...HEAD > "$RUNNER_TEMP/changed-files"
+          # The pull request must not judge itself: run the script and lists of the base commit.
+          # Only a base without the script, before this guard existed, leaves the checked out copy.
+          guard_root=.
+          if git cat-file -e "origin/$GITHUB_BASE_REF:deploy/scripts/check-protected-paths.mjs" 2>/dev/null; then
+            guard_root="$RUNNER_TEMP/base-guard"
+            mkdir -p "$guard_root"
+            git archive "origin/$GITHUB_BASE_REF" deploy/scripts/check-protected-paths.mjs \
+              deploy/release/protected-paths.json deploy/release/guardrail-paths.json | tar -x -C "$guard_root"
+          fi
+          node "$guard_root/deploy/scripts/check-protected-paths.mjs" --head-ref "$HEAD_REF" --author "$PR_AUTHOR" --files "$RUNNER_TEMP/changed-files"
