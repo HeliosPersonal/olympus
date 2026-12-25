@@ -16,6 +16,7 @@ pub mod executable;
 pub mod git;
 pub mod github;
 pub mod owner_channel;
+pub mod release;
 pub mod telegram;
 
 pub use olympus_blobstore::PvcStore;

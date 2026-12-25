@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "target": "constant-learning-production",
+  "kind": "smoke",
+  "source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "olympus_run_id": "00000000-0000-7000-8000-000000000000",
+  "result": {
+    "status": "passed",
+    "fixture_id": "smoke-0123456789",
+    "image_digest_run": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "health_status": 200,
+    "cleanup": "removed",
+    "started_at": "2026-12-25T09:58:00Z",
+    "finished_at": "2026-12-25T09:59:00Z"
+  },
+  "observed_at": "2026-12-25T10:00:00Z"
+}

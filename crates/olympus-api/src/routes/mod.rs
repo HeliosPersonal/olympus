@@ -9,6 +9,8 @@ mod health;
 pub(crate) mod machine;
 mod members;
 mod reads;
+mod release;
+mod release_evidence;
 pub(crate) mod runs;
 
 /// Authentication boundary applied to each API route.
@@ -24,6 +26,7 @@ pub fn route_class(path: &str) -> RouteClass {
         "/api/v1/projects/{project_id}/artifacts" => RouteClass::HumanOrAgentToken,
         "/api/v1/webhooks/github"
         | "/api/v1/machine/ci-results"
+        | "/api/v1/machine/release-evidence"
         | "/api/v1/agent/attempts/{attempt_id}/heartbeat"
         | "/api/v1/agent/attempts/{attempt_id}/inputs/{artifact_id}"
         | crate::owner_channel::UPDATES_PATH
@@ -63,6 +66,8 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/rerun"
         | "/api/v1/projects/{project_id}/runs/{run_id}/attempts"
         | "/api/v1/projects/{project_id}/runs/{run_id}/delivery"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/evidence"
+        | "/api/v1/projects/{project_id}/release-candidates"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
         | "/api/v1/projects/{project_id}/runs/{run_id}/graph"
@@ -132,6 +137,14 @@ pub fn router() -> Router<AppState> {
             get(reads::delivery),
         )
         .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/evidence",
+            get(release::run_evidence),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/release-candidates",
+            get(release::candidates),
+        )
+        .route(
             "/api/v1/projects/{project_id}/runs/{run_id}",
             get(runs::read),
         )
@@ -150,6 +163,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/machine/ci-results",
             axum::routing::post(machine::ci_results),
+        )
+        .route(
+            "/api/v1/machine/release-evidence",
+            axum::routing::post(release_evidence::post),
         )
         .route(
             "/api/v1/agent/attempts/{attempt_id}/heartbeat",

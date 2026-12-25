@@ -13,6 +13,7 @@ pub mod owner_channel;
 pub mod profiles;
 pub mod projects;
 pub mod reads;
+pub mod release;
 pub mod run_graph;
 pub mod runs;
 pub mod tasks;

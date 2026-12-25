@@ -136,7 +136,7 @@
         "migrations/",
         "tests/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t4.md",
       "dod": "Run Rust contract tests for current, duplicate, wrong-producer, cross-project and superseded evidence. Verify that an unrelated successful QA run cannot qualify the candidate. Add an OIDC token from another workflow and a simulated evidence record. Record actual evidence and close after independent review.",
       "agents": [
@@ -159,7 +159,7 @@
       "traces": [
         "PR-07"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",

@@ -13,6 +13,7 @@ pub mod owner_channel;
 pub mod profiles;
 pub mod project;
 pub mod redact;
+pub mod release;
 pub mod storage;
 pub mod tasks;
 pub mod tools;
