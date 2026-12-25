@@ -35,8 +35,8 @@ pub async fn seed_passed_verdict(
 ) -> Uuid {
     let id = new_id();
     // Unique for each verdict, as the table requires.
-    let composed = format!("{:0>40}", id.simple());
-    let parent = format!("{:0>40}", new_id().simple());
+    let composed = format!("{:0>40}", id.simple().to_string());
+    let parent = format!("{:0>40}", new_id().simple().to_string());
     let mut tx = db.admin.begin().await.expect("begin verdict fixture");
     sqlx::query("SET LOCAL session_replication_role = replica")
         .execute(&mut *tx)
