@@ -7,6 +7,7 @@ pub mod evidence;
 mod execution;
 pub mod identity;
 pub mod inbox;
+pub mod maintenance;
 mod members;
 pub mod outbox;
 pub mod owner_channel;
