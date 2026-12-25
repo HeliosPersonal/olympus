@@ -51,7 +51,7 @@
         "tools/deployment/",
         "tests/delivery/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t2.md",
       "dod": "Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. Assert the run name carries the Olympus operation key and an invalid key is rejected. Assert an olympus/* branch head is accepted and every other non-main ref is rejected. Record actual evidence and close after independent review.",
       "agents": [
@@ -72,9 +72,13 @@
         }
       ],
       "traces": [
-        "ARCH-09"
+        "ARCH-09",
+        "ARCH-10",
+        "ARCH-13",
+        "ARCH-34",
+        "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
