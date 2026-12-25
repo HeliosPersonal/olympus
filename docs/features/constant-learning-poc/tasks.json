@@ -95,7 +95,7 @@
         "tools/deployment/",
         "tests/delivery/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t3.md",
       "dod": "Build the application, run its tests and exercise the disposable fixture for success, launch failure, unhealthy response, wrong digest and cleanup. Record actual evidence and close after independent review.",
       "agents": [
