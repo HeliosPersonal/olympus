@@ -736,6 +736,7 @@
         "tools/arch/rules.toml",
         "docs/ci.md",
         "docs/rust-architecture.md",
+        "docs/architecture-map.md",
         "docs/features/rust-core/tasks/t13.md",
         "docs/features/rust-core/tasks/tracker.md",
         "docs/features/rust-core/tasks.json"
