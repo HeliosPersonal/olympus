@@ -29,6 +29,7 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "pricing_revision",
     "job_charge",
     "attempt_usage",
+    "release_evidence",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",
@@ -61,4 +62,6 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "owner_preference",
     "owner_pause",
     "bot_action",
+    "release_target",
+    "release_candidate",
 ];

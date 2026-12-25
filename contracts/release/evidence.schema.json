@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Release candidate evidence posted by the pinned producer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "target",
+    "kind",
+    "source_sha",
+    "image_digest",
+    "olympus_run_id",
+    "result",
+    "observed_at"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "target": { "type": "string" },
+    "kind": { "enum": ["build", "tests", "smoke"] },
+    "source_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "image_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "olympus_run_id": { "type": "string", "format": "uuid" },
+    "result": { "type": "object" },
+    "observed_at": { "type": "string", "format": "date-time" }
+  }
+}
