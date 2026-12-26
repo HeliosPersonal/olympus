@@ -226,3 +226,173 @@ async fn production_agent_dispatch_is_closed() {
         "production must not create cluster Jobs"
     );
 }
+
+/// Set up the task through admin and HTTP, then fetch the repository before the run starts.
+async fn prepare_fixture_run(fixture: &process::Fixture, binary: &std::path::Path) -> uuid::Uuid {
+    use std::time::Duration;
+    let project = fixture.configure_delivery();
+    let api = fixture.start_api().await;
+    let (status, task) = api
+        .request(
+            "POST",
+            &format!("/api/v1/projects/{project}/tasks"),
+            &serde_json::json!({"title":"Synthetic delivery task"}),
+        )
+        .await;
+    assert_eq!(status, 201, "{task}");
+    let task_id = task["task"]["id"].as_str().expect("task id");
+    let mut fetcher = process::Process(
+        fixture
+            .orchestrator(binary)
+            .spawn()
+            .expect("start fixture fetcher"),
+    );
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let revision = loop {
+        let (status, body) = api
+            .request(
+                "GET",
+                &format!("/api/v1/projects/{project}/source-revision"),
+                &serde_json::Value::Null,
+            )
+            .await;
+        if status == 200 {
+            break body["source_revision"]
+                .as_str()
+                .expect("source revision")
+                .to_owned();
+        }
+        assert!(
+            fetcher.0.try_wait().unwrap().is_none(),
+            "fixture fetcher exited: {body}"
+        );
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "mirror was not fetched: {status} {body}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    drop(fetcher);
+    let input = serde_json::json!({"task_id":task_id, "expected_task_revision":1, "source_revision":revision,
+        "role_policy":{"schema_version":1,"roles":{}}, "budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},
+        "route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
+    let (status, body) = api
+        .request("POST", &format!("/api/v1/projects/{project}/runs"), &input)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    body["run"]["id"].as_str().expect("run id").parse().unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn fixture_dispatch_is_loopback_only() {
+    use olympus_testkit::fake_cluster::Handshake;
+    use std::time::Duration;
+    let binary = PathBuf::from(
+        std::env::var_os("OLYMPUS_T14_FIXTURE_BIN").expect("fixture binary path required"),
+    );
+    assert!(binary.is_absolute() && binary.is_file());
+
+    for case in [
+        "valid",
+        "production",
+        "non_loopback",
+        "wrong_token",
+        "wrong_handshake",
+        "missing_handshake",
+        "redirect",
+    ] {
+        let fixture = process::Fixture::start().await;
+        let run = prepare_fixture_run(&fixture, &binary).await;
+        fixture.cluster.clear_calls();
+        match case {
+            "wrong_token" => std::fs::write(&fixture.token_file, "wrong-token").unwrap(),
+            "wrong_handshake" => fixture.cluster.set_handshake(Handshake::WrongBody),
+            "missing_handshake" => fixture.cluster.set_handshake(Handshake::Missing),
+            "redirect" => fixture.cluster.set_handshake(Handshake::Redirect(format!(
+                "{}/redirected",
+                fixture.cluster.base_url()
+            ))),
+            _ => {}
+        }
+        let mut command = fixture.orchestrator(&binary);
+        if case == "production" {
+            command.env("OLYMPUS_ENV", "production");
+        }
+        if case == "non_loopback" {
+            command.env("OLYMPUS_FIXTURE_KUBE_URL", "http://192.0.2.1:8080");
+        }
+        let mut worker = process::Process(command.spawn().expect("start fixture orchestrator"));
+        let deadline = tokio::time::Instant::now()
+            + Duration::from_secs(if case == "valid" { 60 } else { 10 });
+        loop {
+            let calls = fixture.cluster.calls();
+            let creates = calls
+                .iter()
+                .filter(|call| call.method == "POST" && call.path.ends_with("/jobs"))
+                .count();
+            if case == "valid" && creates > 0 {
+                let handshake = calls
+                    .iter()
+                    .position(|call| {
+                        call.method == "GET"
+                            && call.path == "/olympus-fixture-cluster"
+                            && call.status == 200
+                    })
+                    .expect("valid handshake before Job");
+                let job = calls
+                    .iter()
+                    .position(|call| call.method == "POST" && call.path.ends_with("/jobs"))
+                    .unwrap();
+                assert!(handshake < job);
+                break;
+            }
+            if case != "valid" {
+                assert_eq!(creates, 0, "{case}: no Job may be created");
+                let jobs: i64 =
+                    sqlx::query_scalar("SELECT count(*) FROM olympus.agent_job WHERE run_id=$1")
+                        .bind(run)
+                        .fetch_one(&fixture.db.admin)
+                        .await
+                        .unwrap();
+                if matches!(case, "production" | "non_loopback" | "wrong_token") {
+                    assert_eq!(jobs, 0, "{case}: reject before reservation");
+                }
+                if worker.0.try_wait().unwrap().is_some() || tokio::time::Instant::now() >= deadline
+                {
+                    break;
+                }
+            } else {
+                assert!(
+                    worker.0.try_wait().unwrap().is_none(),
+                    "valid fixture process exited"
+                );
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "valid fixture did not create a Job"
+                );
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let calls = fixture.cluster.calls();
+        if matches!(case, "production" | "non_loopback" | "wrong_token") {
+            assert!(
+                calls.is_empty(),
+                "{case} must reject before any cluster connection: {calls:?}"
+            );
+        }
+        if matches!(case, "wrong_handshake" | "missing_handshake" | "redirect") {
+            assert!(
+                calls
+                    .iter()
+                    .any(|call| call.method == "GET" && call.path == "/olympus-fixture-cluster"),
+                "{case}: handshake must actually be attempted: {calls:?}"
+            );
+        }
+        if case == "redirect" {
+            assert!(
+                calls.iter().all(|call| call.path != "/redirected"),
+                "handshake redirect must not be followed"
+            );
+        }
+    }
+}

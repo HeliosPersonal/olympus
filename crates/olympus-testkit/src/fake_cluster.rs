@@ -155,6 +155,10 @@ impl FakeCluster {
         self.shared.cluster().handshake = handshake;
     }
 
+    pub fn clear_calls(&self) {
+        self.shared.cluster().calls.clear();
+    }
+
     pub fn calls(&self) -> Vec<Call> {
         self.shared.cluster().calls.clone()
     }
