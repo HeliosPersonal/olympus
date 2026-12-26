@@ -80,8 +80,8 @@ async fn full_run_reaches_approval() {
     assert_eq!(approval.iteration, 0);
     let steps = delivery.steps(run).await;
     let succeeded = steps.iter().filter(|step| step.2 == "succeeded").count();
-    assert_eq!(succeeded, 11, "{steps:?}");
-    assert_eq!(steps.len(), 13);
+    assert_eq!(succeeded, 13, "{steps:?}");
+    assert_eq!(steps.len(), 15);
     let decisions = delivery.decisions(run).await;
     let summaries: Vec<_> = decisions.iter().map(|found| found.summary()).collect();
     assert_eq!(
@@ -98,7 +98,14 @@ async fn full_run_reaches_approval() {
     assert_eq!(delivery.runner.runs(), 1);
     assert_eq!(delivery.pushes(), 1);
     assert_eq!(delivery.pull_requests().len(), 1);
-    assert_eq!(delivery.dispatches(run).len(), 1);
+    // CI on the integration branch and the candidate build on `main`.
+    let refs: Vec<String> = delivery
+        .dispatches(run)
+        .into_iter()
+        .map(|sent| sent.git_ref)
+        .collect();
+    let branch = delivery.integration_branch(run).await;
+    assert_eq!(refs, [branch, "main".to_owned()]);
 }
 
 #[tokio::test]

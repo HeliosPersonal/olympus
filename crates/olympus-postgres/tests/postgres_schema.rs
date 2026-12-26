@@ -26,6 +26,7 @@ async fn fresh_database_applies_migrations_in_order() {
         (220, &["run", "step", "attempt"]),
         (230, &["execution_history", "approval"]),
         (231, &["audit_event", "audit_checkpoint"]),
+        (3700, &["candidate_merge"]),
     ];
     for table in table_groups
         .iter()

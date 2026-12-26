@@ -6,9 +6,9 @@ use std::{sync::Arc, time::Duration};
 
 use olympus_app::{
     agent_jobs::{JobPace, JobRunner},
-    delivery::{DeliveryPorts, DeliverySettings, DeliverySteps},
+    delivery::{DeliveryPorts, DeliverySettings, DeliverySteps, candidate::CandidatePorts},
     tools::{
-        GithubApi, PullRequestReconciler, RECONCILE_EVERY, ToolExecutor, ToolPorts, ToolWorker,
+        PullRequestReconciler, RECONCILE_EVERY, ToolExecutor, ToolPorts, ToolWorker,
         ToolWorkerSettings,
     },
     verification::{VerificationPorts, VerificationService},
@@ -42,6 +42,7 @@ use olympus_postgres::{
     delivery::PgDeliveryLedger,
     evidence::PgVerificationLedger,
     profiles::PgRoleProfiles,
+    release::PgReleaseEvidence,
     storage::{pool, settings::DbSettings},
     tools::{PgPullRequests, PgToolLedger},
     usage::PgUsageLedger,
@@ -68,7 +69,7 @@ struct Parts {
     pool: PgPool,
     settings: WorktreeSettings,
     endpoints: GithubEndpoints,
-    github: Arc<dyn GithubApi>,
+    github: Arc<HttpGithub>,
     redactor: Redactor,
 }
 
@@ -101,6 +102,15 @@ impl Parts {
 
     fn worktrees(&self) -> Arc<RoleWorktrees> {
         Arc::new(RoleWorktrees::new(self.roles(), self.git()))
+    }
+
+    fn candidate(&self) -> CandidatePorts {
+        let (pool, clock) = (self.pool.clone(), Arc::new(SystemClock));
+        CandidatePorts {
+            ledger: Arc::new(PgDeliveryLedger::new(pool.clone(), clock.clone())),
+            github: self.github.clone(),
+            evidence: Arc::new(PgReleaseEvidence::new(pool, clock)),
+        }
     }
 
     fn delivery(&self, dirs: &Dirs, store: Arc<PvcStore>) -> Result<DeliveryPorts, SliceError> {
@@ -154,6 +164,7 @@ impl Parts {
             job_ledger,
             catalog,
             store,
+            candidate: self.candidate(),
         })
     }
 }
@@ -161,7 +172,7 @@ impl Parts {
 fn github_client(
     endpoints: GithubEndpoints,
     app_key_pem: &str,
-) -> Result<Arc<dyn GithubApi>, SliceError> {
+) -> Result<Arc<HttpGithub>, SliceError> {
     let app = GithubApp {
         app_id: 12_345,
         installation_id: 678,
