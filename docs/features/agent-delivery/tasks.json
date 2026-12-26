@@ -715,7 +715,7 @@
         "crates/olympus-orchestrator/tests/release_wiring.rs",
         "crates/olympus-orchestrator/tests/release_deploy.rs"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t11.md",
       "dod": "Run release_dispatch_github against the fake GitHub service: narrowed tokens, four inputs, refused mismatches, run lookup by run name, a lost response with no second dispatch, the error mapping, the deploy-step routing and the fail-fast start of the orchestrator binary. Record actual evidence, state that no live write happened, and close after independent review.",
       "agents": [
