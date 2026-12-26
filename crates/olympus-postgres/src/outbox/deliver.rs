@@ -35,6 +35,27 @@ async fn suppress(
     Ok(())
 }
 
+/// The node of the step that a production decision waits on.
+async fn approval_node(
+    conn: &mut PgConnection,
+    notice: &Notice,
+) -> Result<Option<String>, OutboxError> {
+    let step = notice
+        .item_id
+        .as_deref()
+        .filter(|_| notice.kind == NoticeKind::ProductionDecision)
+        .and_then(|item| item.strip_prefix("step:"))
+        .and_then(|id| id.parse::<Uuid>().ok());
+    let Some(step) = step else {
+        return Ok(None);
+    };
+    sqlx::query_scalar("SELECT node_key FROM olympus.step WHERE id = $1")
+        .bind(step)
+        .fetch_optional(conn)
+        .await
+        .map_err(other)
+}
+
 /// The row that a report is about.
 struct Reported {
     id: Uuid,
@@ -185,6 +206,7 @@ impl OwnerOutbox for PgOutbox {
                 .execute(&mut *tx)
                 .await
                 .map_err(other)?;
+            let node_key = approval_node(&mut tx, &notice).await?;
             claimed.push(Claimed {
                 id: OutboxId(id),
                 priority: row.try_get("priority").map_err(other)?,
@@ -193,6 +215,7 @@ impl OwnerOutbox for PgOutbox {
                 chat_id,
                 member_id: MemberId::from_uuid(member),
                 edit_message_ids,
+                node_key,
             });
         }
         tx.commit().await.map_err(other)?;
