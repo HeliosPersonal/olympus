@@ -68,6 +68,17 @@ fn worker(
 // reason: The startup line is part of the process contract.
 #[allow(clippy::print_stdout)]
 async fn main() -> ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--check-delivery-gate"))
+    {
+        let mode = if cfg!(feature = "delivery-fixture-dispatch") {
+            "fixture_only"
+        } else {
+            "production_closed"
+        };
+        println!("{}", json!({"event": "delivery_gate", "mode": mode}));
+        return ExitCode::SUCCESS;
+    }
+
     let _telemetry = telemetry::init_tracing(SERVICE);
 
     let settings = match OrchestratorSettings::from_lookup(&env_lookup) {
