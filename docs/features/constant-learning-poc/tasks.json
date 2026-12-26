@@ -398,7 +398,7 @@
         "portal/tests/",
         "portal/playwright.config.js"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t10.md",
       "dod": "Run the complete Rust/PostgreSQL and browser fixture with process restart, duplicate dispatch, wrong candidate and missing approval negative cases. Record actual evidence and close after independent review.",
       "agents": [
