@@ -118,6 +118,10 @@ impl Fixture {
     }
 
     pub fn configure_delivery(&self) -> String {
+        self.configure_delivery_with_secret("olympus-fixture-account")
+    }
+
+    pub fn configure_delivery_with_secret(&self, secret_ref: &str) -> String {
         let project = self.admin(&[
             "register-project",
             "--slug",
@@ -143,7 +147,7 @@ impl Fixture {
             "--name",
             "fixture",
             "--secret-ref",
-            "olympus-fixture-account",
+            secret_ref,
         ]);
         self.admin(&[
             "protect-path",

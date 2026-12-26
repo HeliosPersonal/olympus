@@ -228,9 +228,13 @@ async fn production_agent_dispatch_is_closed() {
 }
 
 /// Set up the task through admin and HTTP, then fetch the repository before the run starts.
-async fn prepare_fixture_run(fixture: &process::Fixture, binary: &std::path::Path) -> uuid::Uuid {
+async fn prepare_fixture_run(
+    fixture: &process::Fixture,
+    binary: &std::path::Path,
+    secret_ref: &str,
+) -> uuid::Uuid {
     use std::time::Duration;
-    let project = fixture.configure_delivery();
+    let project = fixture.configure_delivery_with_secret(secret_ref);
     let api = fixture.start_api().await;
     let (status, task) = api
         .request(
@@ -300,14 +304,26 @@ async fn fixture_dispatch_is_loopback_only() {
         "wrong_handshake",
         "missing_handshake",
         "redirect",
+        "non_fixture_secret",
+        "later_redirect",
     ] {
         let fixture = process::Fixture::start().await;
-        let run = prepare_fixture_run(&fixture, &binary).await;
+        let secret_ref = if case == "non_fixture_secret" {
+            "olympus-provider-fixture"
+        } else {
+            "olympus-fixture-account"
+        };
+        let run = prepare_fixture_run(&fixture, &binary, secret_ref).await;
         fixture.cluster.clear_calls();
         match case {
             "wrong_token" => std::fs::write(&fixture.token_file, "wrong-token").unwrap(),
             "wrong_handshake" => fixture.cluster.set_handshake(Handshake::WrongBody),
             "missing_handshake" => fixture.cluster.set_handshake(Handshake::Missing),
+            "later_redirect" => fixture.cluster.redirect(
+                "POST",
+                "/secrets",
+                &format!("{}/redirected", fixture.cluster.base_url()),
+            ),
             "redirect" => fixture.cluster.set_handshake(Handshake::Redirect(format!(
                 "{}/redirected",
                 fixture.cluster.base_url()
@@ -388,7 +404,20 @@ async fn fixture_dispatch_is_loopback_only() {
                 "{case}: handshake must actually be attempted: {calls:?}"
             );
         }
-        if case == "redirect" {
+        if case == "non_fixture_secret" {
+            let events: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.execution_history WHERE run_id=$1 AND event_name LIKE 'workflow.step.%'")
+                .bind(run).fetch_one(&fixture.db.admin).await.expect("read dispatch history");
+            assert!(events > 0, "non-fixture Secret case must reach the run");
+        }
+        if case == "later_redirect" {
+            assert!(
+                calls.iter().any(|call| call.method == "POST"
+                    && call.path.ends_with("/secrets")
+                    && call.status == 302),
+                "later redirect must actually be returned: {calls:?}"
+            );
+        }
+        if matches!(case, "redirect" | "later_redirect") {
             assert!(
                 calls.iter().all(|call| call.path != "/redirected"),
                 "handshake redirect must not be followed"

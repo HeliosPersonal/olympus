@@ -74,6 +74,7 @@ struct Failure {
     path_part: String,
     status: u16,
     times: usize,
+    location: Option<String>,
 }
 
 #[derive(Default)]
@@ -198,6 +199,18 @@ impl FakeCluster {
             path_part: path_part.to_owned(),
             status,
             times,
+            location: None,
+        });
+    }
+
+    /// Redirect every matching request, to check that clients never follow later redirects.
+    pub fn redirect(&self, method: &str, path_part: &str, target: &str) {
+        self.shared.cluster().failures.push(Failure {
+            method: method.to_owned(),
+            path_part: path_part.to_owned(),
+            status: 302,
+            times: usize::MAX,
+            location: Some(target.to_owned()),
         });
     }
 
@@ -268,6 +281,7 @@ fn pod_of(job: &str, index: usize, created: &Value) -> Value {
 /// The status and body of an answer, or how a stored Job's answer is lost.
 enum Answer {
     Json(u16, Value),
+    Redirect(String),
     Lose(Lost),
 }
 
@@ -419,6 +433,9 @@ impl Cluster {
                 && path.contains(&failure.path_part)
         })?;
         failure.times -= 1;
+        if let Some(target) = &failure.location {
+            return Some(Answer::Redirect(target.clone()));
+        }
         let reason = match failure.status {
             404 => "NotFound",
             // Not `AlreadyExists`: the write lost against another one.
@@ -515,15 +532,16 @@ async fn answer(State(shared): State<Arc<Shared>>, request: Request) -> Response
     } else {
         status(403, "Forbidden", "forbidden: unknown bearer token")
     };
-    let (code, content) = match answer {
-        Answer::Json(code, body) => (code, Body::from(body.to_string())),
-        Answer::Lose(Lost::GatewayTimeout) => (504, Body::empty()),
+    let (code, content, location) = match answer {
+        Answer::Json(code, body) => (code, Body::from(body.to_string()), None),
+        Answer::Redirect(target) => (302, Body::empty(), Some(target)),
+        Answer::Lose(Lost::GatewayTimeout) => (504, Body::empty(), None),
         Answer::Lose(Lost::Truncated) => {
             let parts = [
                 Ok(Bytes::from_static(b"{\"kind\":\"Job\",")),
                 Err(std::io::Error::other("the connection broke")),
             ];
-            (201, Body::from_stream(futures::stream::iter(parts)))
+            (201, Body::from_stream(futures::stream::iter(parts)), None)
         }
     };
     cluster.calls.push(Call {
@@ -532,11 +550,13 @@ async fn answer(State(shared): State<Arc<Shared>>, request: Request) -> Response
         status: code,
         body,
     });
-    Response::builder()
+    let mut response = Response::builder()
         .status(StatusCode::from_u16(code).expect("a valid status"))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(content)
-        .expect("a valid response")
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(target) = location {
+        response = response.header(header::LOCATION, target);
+    }
+    response.body(content).expect("a valid response")
 }
 
 #[cfg(test)]
@@ -582,5 +602,17 @@ mod tests {
             .unwrap();
         assert_eq!(redirect.status(), 302);
         assert_eq!(redirect.headers()["location"], "http://127.0.0.1:1/");
+        cluster.redirect("GET", "/jobs", "http://127.0.0.1:1/later");
+        let later = client
+            .get(format!(
+                "{}/apis/batch/v1/namespaces/olympus-agents/jobs",
+                cluster.base_url()
+            ))
+            .bearer_auth(ORCHESTRATOR_TOKEN)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(later.status(), 302);
+        assert_eq!(later.headers()["location"], "http://127.0.0.1:1/later");
     }
 }
