@@ -1,6 +1,6 @@
-# Olympus portal prototype
+# Olympus portal
 
-Interactive Helios portal prototype. Run with Node 24, Chrome and npm.
+The portal has two parts. Some screens read the Rust API: task intake, the run graph, the decision inbox, release approval, the Telegram account and metrics. The other screens are the interactive prototype with simulated data served by a Node API. Run with Node 24, Chrome and npm.
 
 ~~~sh
 npm ci
@@ -8,6 +8,10 @@ npm run dev
 ~~~
 
 Open http://127.0.0.1:4173. English is the default. Change language at sign-in or under Account. Demo users are **demo** (administrator) and **reader** (read-only), password **flux-demo**. Demo workspaces are per browser and shared by its two demo accounts. The API persists workspace data in SQLite under the ignored .flux directory. Refreshing the server ends the session. Existing local v1 data imports on the first administrator login to a fresh demo workspace.
+
+## Rust API mode
+
+The Vite server proxies `/api/v1` to `OLYMPUS_RUST_API` (default `http://127.0.0.1:4180`), so the Rust screens need a running `olympus-api`. The end-to-end fixtures below start one. The API does not serve the built portal yet (agent-delivery/T14), and CI runs only `npm run e2e`, the prototype specs.
 
 ## Review paths
 
@@ -32,7 +36,7 @@ npm run e2e
 
 The end-to-end runs keep their data in a temporary directory and remove it afterwards, so `.flux` stays untouched. Set `FLUX_DATA_DIR` to use and keep a directory of your own. Playwright starts its own server, so stop `npm run dev` first.
 
-`npm run e2e:rust` runs the Rust run screen against the Rust API fixture (`tests/fixtures/rust-api/launch.mjs`); it needs `OLYMPUS_TEST_DATABASE_URL`, a disposable PostgreSQL.
+`npm run e2e:rust` runs the Rust-backed screens against the Rust API fixture (`tests/fixtures/rust-api/launch.mjs`). It needs a disposable PostgreSQL and its fixture token, so run it from the repository root as `tools/sdd/postgres-fixture.sh npm --prefix portal run e2e:rust`.
 
 `npm run e2e:agent` runs a browser-closed agent delivery run against the real API and orchestrator, with fake agents, checks and GitHub (`tests/fixtures/poc-agent-run/launch.mjs`). It needs a disposable PostgreSQL and its fixture token, so run it as `tools/sdd/postgres-fixture.sh npm --prefix portal run e2e:agent`. It takes a few minutes and does not run together with the Rust run screen fixture.
 

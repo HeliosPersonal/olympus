@@ -1,0 +1,28 @@
+{
+  "hits": [
+    {
+      "_timestamp": 1798286400000000,
+      "controller_pod": "ingress-a",
+      "total": 100,
+      "errors": 0
+    },
+    {
+      "_timestamp": 1798286460000000,
+      "controller_pod": "ingress-a",
+      "total": 200,
+      "errors": 10
+    },
+    {
+      "_timestamp": 1798286400000000,
+      "controller_pod": "ingress-b",
+      "total": 50,
+      "errors": 0
+    },
+    {
+      "_timestamp": 1798286460000000,
+      "controller_pod": "ingress-b",
+      "total": 150,
+      "errors": 5
+    }
+  ]
+}

@@ -10,7 +10,7 @@ use olympus_domain::{
 };
 
 /// A step leased to a worker.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Claim {
     pub step_id: StepId,
     pub run_id: RunId,

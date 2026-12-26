@@ -534,7 +534,7 @@ impl JobCluster for FakeCluster {
         if self.ends.lock().expect("ends").contains_key(&name) {
             return Ok(());
         }
-        let act = self.next_act(spec.role);
+        let act = self.next_act(spec.role.expect("an agent Job"));
         let end = act.end.clone();
         if matches!(end, End::NoQuota) {
             return Err(ClusterError::Quota);

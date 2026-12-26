@@ -39,8 +39,8 @@ async fn branches(admin: &PgPool, run: RunId) -> Result<Value, SliceError> {
 }
 
 /// Deploy operations, approvals and calls outside CI of the run, and what the fake GitHub was
-/// asked beyond the fixture: a merge, another repository or another workflow, and a `main` that
-/// is no longer the source revision of the run.
+/// asked beyond the fixture: a merge that the run did not record, another repository or another
+/// workflow, and a `main` that is neither the source revision nor the recorded merge of the run.
 async fn production_mutations(
     admin: &PgPool,
     dirs: &Dirs,
@@ -57,6 +57,13 @@ async fn production_mutations(
     .fetch_one(admin)
     .await
     .map_err(setup("the report"))?;
+    let merged: Option<String> =
+        sqlx::query_scalar("SELECT merged_sha FROM olympus.candidate_merge WHERE run_id = $1")
+            .bind(run.as_uuid())
+            .fetch_optional(admin)
+            .await
+            .map_err(setup("the report"))?
+            .flatten();
     let github =
         std::fs::read_to_string(dirs.work.join(GITHUB_FILE)).map_err(setup(GITHUB_FILE))?;
     let github: Value = serde_json::from_str(&github).map_err(setup(GITHUB_FILE))?;
@@ -66,10 +73,12 @@ async fn production_mutations(
             .ok_or_else(|| SliceError::Setup(format!("{GITHUB_FILE} has no {key}")))
             .map(|entries| entries.iter().filter(|entry| mutates(entry)).count())
     };
-    let asked = count("pull_requests", |pull| pull["merged"] != json!(false))?
+    let merges = count("pull_requests", |pull| pull["merged"] != json!(false))?;
+    let main = merged.as_deref().unwrap_or(source_revision);
+    let asked = merges.saturating_sub(usize::from(merged.is_some()))
         + count("calls", |call| call["repository"] != json!(REPOSITORY))?
         + count("dispatches", |run| run["workflow"] != json!(CI_WORKFLOW))?
-        + usize::from(github["main"].as_str() != Some(source_revision));
+        + usize::from(github["main"].as_str() != Some(main));
     Ok(recorded + i64::try_from(asked).map_err(setup("the report"))?)
 }
 

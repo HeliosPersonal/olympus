@@ -29,6 +29,12 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "pricing_revision",
     "job_charge",
     "attempt_usage",
+    "release_evidence",
+    "release_approval",
+    "release_approval_event",
+    "release_signal_sample",
+    "release_rollback_statement",
+    "release_rollback",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",
@@ -61,4 +67,9 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "owner_preference",
     "owner_pause",
     "bot_action",
+    "release_target",
+    "release_candidate",
+    "release_observation",
+    "release_incident",
+    "candidate_merge",
 ];

@@ -9,6 +9,12 @@ mod health;
 pub(crate) mod machine;
 mod members;
 mod reads;
+mod release;
+mod release_approval;
+mod release_evidence;
+mod release_guard;
+mod release_observation;
+mod release_rollback;
 pub(crate) mod runs;
 
 /// Authentication boundary applied to each API route.
@@ -24,6 +30,9 @@ pub fn route_class(path: &str) -> RouteClass {
         "/api/v1/projects/{project_id}/artifacts" => RouteClass::HumanOrAgentToken,
         "/api/v1/webhooks/github"
         | "/api/v1/machine/ci-results"
+        | "/api/v1/machine/release-evidence"
+        | "/api/v1/machine/release/claim"
+        | "/api/v1/machine/release/report"
         | "/api/v1/agent/attempts/{attempt_id}/heartbeat"
         | "/api/v1/agent/attempts/{attempt_id}/inputs/{artifact_id}"
         | crate::owner_channel::UPDATES_PATH
@@ -63,11 +72,18 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/rerun"
         | "/api/v1/projects/{project_id}/runs/{run_id}/attempts"
         | "/api/v1/projects/{project_id}/runs/{run_id}/delivery"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/evidence"
+        | "/api/v1/projects/{project_id}/release-candidates"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/observation"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/rollback"
+        | "/api/v1/projects/{project_id}/release-targets/{target}/rollback-statements"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
         | "/api/v1/projects/{project_id}/runs/{run_id}/graph"
         | "/api/v1/projects/{project_id}/artifacts/{artifact_id}"
         | "/api/v1/projects/{project_id}/runs/{run_id}/artifacts"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/approval/{node_key}"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/approval/{node_key}/revoke"
         | "/api/v1/projects/{project_id}/runs/{run_id}/steps/{node_key}/decision" => {
             RouteClass::Human
         }
@@ -132,6 +148,26 @@ pub fn router() -> Router<AppState> {
             get(reads::delivery),
         )
         .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/evidence",
+            get(release::run_evidence),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/observation",
+            get(release_observation::read),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/rollback",
+            get(release_rollback::read),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/release-targets/{target}/rollback-statements",
+            axum::routing::post(release_rollback::record),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/release-candidates",
+            get(release::candidates),
+        )
+        .route(
             "/api/v1/projects/{project_id}/runs/{run_id}",
             get(runs::read),
         )
@@ -144,12 +180,32 @@ pub fn router() -> Router<AppState> {
             axum::routing::post(decisions::decide),
         )
         .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/approval/{node_key}",
+            get(release_approval::view),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/approval/{node_key}/revoke",
+            axum::routing::post(release_approval::revoke),
+        )
+        .route(
+            "/api/v1/machine/release/claim",
+            axum::routing::post(release_guard::claim),
+        )
+        .route(
+            "/api/v1/machine/release/report",
+            axum::routing::post(release_guard::report),
+        )
+        .route(
             "/api/v1/webhooks/github",
             axum::routing::post(machine::webhook),
         )
         .route(
             "/api/v1/machine/ci-results",
             axum::routing::post(machine::ci_results),
+        )
+        .route(
+            "/api/v1/machine/release-evidence",
+            axum::routing::post(release_evidence::post),
         )
         .route(
             "/api/v1/agent/attempts/{attempt_id}/heartbeat",

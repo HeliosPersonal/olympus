@@ -41,6 +41,10 @@ pub(super) struct PullRequest {
     pub body: String,
     pub tip: String,
     pub merged_at: Option<DateTime<Utc>>,
+    /// The squash commit on `main`.
+    pub merge_commit_sha: Option<String>,
+    /// Closed without a merge.
+    pub closed_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -59,6 +63,11 @@ pub(super) struct Inner {
     pub check_runs: HashMap<(String, String), CheckRuns>,
     pub reviews: HashMap<(String, i32), Vec<(String, String)>>,
     pub dispatches: Vec<(String, Dispatch)>,
+    /// Runs that no dispatch created.
+    pub added_runs: Vec<(String, Dispatch)>,
+    /// When each workflow run was created.
+    pub run_times: HashMap<u64, DateTime<Utc>>,
+    pub run_listings: Vec<String>,
     /// The conclusion of each completed workflow run.
     pub conclusions: HashMap<(String, u64), String>,
     pub faults: HashMap<Endpoint, VecDeque<Fault>>,
@@ -70,6 +79,11 @@ pub(super) struct Inner {
 impl Inner {
     pub fn fault(&mut self, endpoint: Endpoint) -> Option<Fault> {
         self.faults.get_mut(&endpoint).and_then(VecDeque::pop_front)
+    }
+
+    pub fn next_run_id(&self) -> u64 {
+        let runs = self.dispatches.len() + self.added_runs.len();
+        1001 + u64::try_from(runs).expect("few runs")
     }
 
     /// Whether the answer of this request has to break.
@@ -204,7 +218,7 @@ impl Shared {
     }
 
     pub fn pull_json(&self, pull: &PullRequest) -> Value {
-        let state = if pull.merged_at.is_some() {
+        let state = if pull.merged_at.is_some() || pull.closed_at.is_some() {
             "closed"
         } else {
             "open"
@@ -219,6 +233,7 @@ impl Shared {
             "state": state,
             "merged": pull.merged_at.is_some(),
             "merged_at": pull.merged_at,
+            "merge_commit_sha": pull.merge_commit_sha,
             "updated_at": pull.updated_at,
         })
     }

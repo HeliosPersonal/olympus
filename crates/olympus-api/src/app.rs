@@ -28,6 +28,9 @@ pub struct AppState {
     pub redactor: olympus_domain::redact::Redactor,
     pub owner_control: std::sync::Arc<olympus_app::owner_channel::OwnerControl>,
     pub preferences: std::sync::Arc<dyn olympus_app::owner_channel::OwnerPreferences>,
+    pub release: std::sync::Arc<dyn olympus_app::release::ReleaseEvidence>,
+    pub approval: std::sync::Arc<dyn olympus_app::release::approval::ReleaseApproval>,
+    pub observations: std::sync::Arc<dyn olympus_app::release::observe::ReleaseObservations>,
 }
 
 impl AppState {

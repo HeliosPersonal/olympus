@@ -26,12 +26,13 @@ const root = resolve(import.meta.dirname, "../../..");
 const targetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(root, "target");
 const apiBinary = join(targetDir, "debug", "olympus-api");
 const fixtureBinary = join(targetDir, "debug", "examples", "poc_fixture");
+const releaseBinary = join(targetDir, "debug", "examples", "release_fixture");
 const workDir = join(tmpdir(), "olympus-poc-fixture");
 const artifactRoot = join(workDir, "artifacts");
 const API = "http://127.0.0.1:4180";
 const DATABASE = "olympus_poc_fixture";
 
-const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--example", "poc_fixture"], {
+const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--example", "poc_fixture", "--example", "release_fixture"], {
   cwd: root,
   stdio: "inherit",
 });
@@ -48,6 +49,12 @@ function fixture(args) {
   const result = spawnSync(fixtureBinary, args, { cwd: root, encoding: "utf8", env: process.env });
   if (result.status !== 0) throw new Error(`poc_fixture ${args[0]} failed: ${result.stderr || result.stdout}`);
   return result.stdout.trim();
+}
+
+function releaseFixture(args) {
+  const result = spawnSync(releaseBinary, args, { cwd: root, encoding: "utf8", env: process.env, timeout: 30000 });
+  if (result.status !== 0) throw new Error(`release_fixture ${args[0]} failed: ${result.stderr || result.stdout}`);
+  return JSON.parse(result.stdout.trim());
 }
 
 let seed = null;
@@ -191,6 +198,10 @@ const control = createServer(async (req, res) => {
       const out = fixture(["advance", "--run", input.run_id, "--node", input.node_key, "--result", input.result]);
       return send(200, JSON.parse(out));
     }
+    if (path === "/seed-release") return send(200, releaseFixture(["seed", "--run", input.run_id]));
+    if (path === "/confirm-release") return send(200, releaseFixture(["confirm", "--run", input.run_id]));
+    if (path === "/rollback-release") return send(200, releaseFixture(["rollback", "--run", input.run_id]));
+    if (path === "/age-session") return send(200, releaseFixture(["age-session", "--seconds", String(input.seconds)]));
     if (path === "/edit-task") {
       return send(200, JSON.parse(fixture(["edit-task", "--task", input.task_id])));
     }

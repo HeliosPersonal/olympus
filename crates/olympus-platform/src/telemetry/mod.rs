@@ -2,6 +2,7 @@
 
 mod init;
 pub mod logfmt;
+pub mod ops_metrics;
 pub mod resource;
 
 pub use init::{TelemetryGuard, export_enabled, init_tracing};

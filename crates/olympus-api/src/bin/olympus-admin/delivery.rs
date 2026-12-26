@@ -4,7 +4,7 @@ use std::io::Write;
 
 use olympus_app::delivery::ports::{AdminError, DeliveryAdmin};
 use olympus_domain::delivery::{is_valid_ci_workflow, is_valid_repository};
-use olympus_domain::domain::actor::Actor;
+use olympus_domain::{agent_jobs::is_pinned_image, domain::actor::Actor};
 use serde_json::json;
 
 const DEFAULT_CI_WORKFLOW: &str = "candidate-build.yml";
@@ -18,6 +18,7 @@ pub enum DeliveryCommand {
         slug: String,
         repository: String,
         ci_workflow: String,
+        agent_image: Option<String>,
     },
 }
 
@@ -32,21 +33,28 @@ pub enum DeliveryError {
 /// The command of `name` with its flags in any order, `None` for another command or a bad,
 /// repeated or missing flag or value.
 pub fn parse(name: &str, flags: &[String]) -> Option<DeliveryCommand> {
-    let (mut slug, mut repository, mut ci_workflow) = (None, None, None);
+    let (mut slug, mut repository, mut ci_workflow, mut agent_image) = (None, None, None, None);
     for pair in flags.chunks(2) {
         let [flag, value] = pair else { return None };
         let slot = match flag.as_str() {
             "--slug" => &mut slug,
             "--repo" => &mut repository,
             "--ci-workflow" => &mut ci_workflow,
+            "--agent-image" => &mut agent_image,
             _ => return None,
         };
         if slot.replace(value.clone()).is_some() {
             return None;
         }
     }
+    if agent_image
+        .as_deref()
+        .is_some_and(|image| !is_pinned_image(image))
+    {
+        return None;
+    }
     match (name, slug, repository, ci_workflow) {
-        ("publish-agent-workflow", Some(slug), None, None) => {
+        ("publish-agent-workflow", Some(slug), None, None) if agent_image.is_none() => {
             Some(DeliveryCommand::PublishAgentWorkflow { slug })
         }
         ("set-repository", Some(slug), Some(repository), ci_workflow) => {
@@ -56,6 +64,7 @@ pub fn parse(name: &str, flags: &[String]) -> Option<DeliveryCommand> {
                     slug,
                     repository,
                     ci_workflow,
+                    agent_image,
                 },
             )
         }
@@ -78,9 +87,11 @@ pub async fn run(
             slug,
             repository,
             ci_workflow,
+            agent_image,
         } => {
+            let image = agent_image.as_deref();
             let project_id = admin
-                .set_repository(&actor, slug, repository, ci_workflow)
+                .set_repository(&actor, slug, repository, ci_workflow, image)
                 .await?;
             json!({"event":"repository_set","project_id":project_id,"repository":repository,"ci_workflow":ci_workflow})
         }

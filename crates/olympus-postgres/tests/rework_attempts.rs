@@ -284,6 +284,8 @@ async fn rework_tables_have_the_card_shape() {
                 ("repository", "text"),
                 ("ci_workflow", "text"),
                 ("updated_at", AT),
+                ("auto_merge", "boolean"),
+                ("agent_image", "text?"),
             ],
             &["unique:project_id", "project:project_id"],
         ),

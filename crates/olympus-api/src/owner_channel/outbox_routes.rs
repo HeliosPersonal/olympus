@@ -9,7 +9,8 @@ use axum::{
 };
 use olympus_app::owner_channel::{Claimed, OutboxError, OutboxMessage};
 use olympus_domain::owner_channel::{
-    ChannelChange, DeliveryResult, OutboxId, Reply, render_notice,
+    ChannelChange, DeliveryResult, NoticeKind, OutboxId, ProductionFacts, Reply, ReplyButton,
+    render_notice, render_production,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
@@ -49,9 +50,80 @@ fn failure(cause: &OutboxError) -> Response {
     }
 }
 
+/// The message of a production decision, with the facts of the run's newest candidate.
+async fn production(
+    claimed: &Claimed,
+    origin: &str,
+    state: &AppState,
+) -> (String, Vec<Vec<ReplyButton>>) {
+    let notice = &claimed.notice;
+    let candidate = match (notice.project_id, notice.run_id) {
+        (Some(project), Some(run)) => state
+            .release
+            .run_candidate(project, run)
+            .await
+            // The message still goes out; its evidence reads as missing.
+            .inspect_err(|cause| tracing::warn!(%cause, "the release candidate was not read"))
+            .ok()
+            .flatten(),
+        _ => None,
+    };
+    let facts = candidate.as_ref().map(|candidate| ProductionFacts {
+        target: &candidate.target,
+        image_digest: &candidate.image_digest,
+        source_sha: &candidate.source_sha,
+        qualified: candidate.verdict.qualified,
+    });
+    render_production(
+        notice,
+        facts.as_ref(),
+        claimed.node_key.as_deref(),
+        origin,
+        &state.redactor,
+        claimed.locale,
+    )
+}
+
+/// The message of a rollback decision, with the facts of the prepared proposal. `None` leaves the
+/// plain notice.
+async fn rollback(
+    claimed: &Claimed,
+    origin: &str,
+    state: &AppState,
+) -> Option<(String, Vec<Vec<ReplyButton>>)> {
+    let notice = &claimed.notice;
+    let node_key = claimed.node_key.as_deref()?;
+    let view = state
+        .approval
+        .view(notice.project_id?, notice.run_id?, node_key)
+        .await
+        .inspect_err(|cause| tracing::warn!(%cause, "the rollback proposal was not read"))
+        .ok()?;
+    let subject = view.subject?;
+    let facts = ProductionFacts {
+        target: &subject.target,
+        image_digest: &subject.image_digest,
+        source_sha: &subject.source_sha,
+        qualified: view.verdict.is_some_and(|verdict| verdict.qualified),
+    };
+    Some(render_production(
+        notice,
+        Some(&facts),
+        Some(node_key),
+        origin,
+        &state.redactor,
+        claimed.locale,
+    ))
+}
+
 async fn message(claimed: Claimed, origin: &str, state: &AppState) -> OutboxMessage {
-    let (text, mut buttons) =
-        render_notice(&claimed.notice, origin, &state.redactor, claimed.locale);
+    let decision = match claimed.notice.kind {
+        NoticeKind::ProductionDecision => Some(production(&claimed, origin, state).await),
+        NoticeKind::RollbackDecision => rollback(&claimed, origin, state).await,
+        _ => None,
+    };
+    let (text, mut buttons) = decision
+        .unwrap_or_else(|| render_notice(&claimed.notice, origin, &state.redactor, claimed.locale));
     if claimed.edit_message_ids.is_empty() {
         let found = state.commands.notice_buttons(
             claimed.member_id,

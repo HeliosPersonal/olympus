@@ -23,13 +23,19 @@ use super::{
 };
 
 /// The variables of the host that the CLI may see.
-const HOST_ENV: [&str; 6] = [
+const HOST_ENV: [&str; 12] = [
     "PATH",
     "HOME",
     "TMPDIR",
     "HTTPS_PROXY",
     "HTTP_PROXY",
     "NO_PROXY",
+    "NUGET_PACKAGES",
+    "DOTNET_CLI_HOME",
+    "DOTNET_ROOT",
+    "DOTNET_NOLOGO",
+    "DOTNET_CLI_TELEMETRY_OPTOUT",
+    "NUGET_CERT_REVOCATION_MODE",
 ];
 const FIXED_ENV: [(&str, &str); 4] = [
     ("LANG", "C.UTF-8"),

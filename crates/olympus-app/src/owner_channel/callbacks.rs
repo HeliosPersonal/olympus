@@ -65,16 +65,15 @@ impl OwnerCommands {
         update: &InboundUpdate,
     ) -> Result<Vec<Reply>, BindingError> {
         let refuse = |reply: &CommandReply| answer(update, Some(render_command(reply, locale)));
-        let unknown = || refuse(&CommandReply::UnknownButton);
         let token = update.callback_data.as_deref().unwrap_or_default();
         let Some(known) = self.tokens.peek(token, member).await.map_err(failed)? else {
-            return Ok(unknown());
+            return self.unknown_button(member, locale, update).await;
         };
         let Target::Run(run_id) = known.target else {
-            return Ok(unknown());
+            return self.unknown_button(member, locale, update).await;
         };
         let Some(run) = self.store.run_line(run_id).await.map_err(failed)? else {
-            return Ok(unknown());
+            return self.unknown_button(member, locale, update).await;
         };
         let redeemed = self.tokens.redeem(token, update.update_id, member).await;
         let (replies, outcome) = match redeemed {
@@ -91,7 +90,7 @@ impl OwnerCommands {
                 }
                 (replies, press.outcome)
             }
-            Err(TokenError::Unknown) => return Ok(unknown()),
+            Err(TokenError::Unknown) => return self.unknown_button(member, locale, update).await,
             Err(TokenError::Expired) => {
                 let reply = CommandReply::Expired { status: run.status };
                 (refuse(&reply), "expired")
@@ -126,6 +125,27 @@ impl OwnerCommands {
         };
         self.store.audit(entry).await.map_err(failed)?;
         Ok(replies)
+    }
+
+    /// Refuses a press that names no usable button, and audits it without its data.
+    async fn unknown_button(
+        &self,
+        member: MemberId,
+        locale: Locale,
+        update: &InboundUpdate,
+    ) -> Result<Vec<Reply>, BindingError> {
+        let entry = AuditEntry {
+            member,
+            update_id: update.update_id,
+            command: Some("callback".to_owned()),
+            action: None,
+            target: None,
+            run_id: None,
+            outcome: "unknown_button",
+        };
+        self.store.audit(entry).await.map_err(failed)?;
+        let text = render_command(&CommandReply::UnknownButton, locale);
+        Ok(answer(update, Some(text)))
     }
 
     /// Applies a redeemed button and records its result on the token.

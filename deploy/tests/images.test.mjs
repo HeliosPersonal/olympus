@@ -15,6 +15,8 @@ const EXPECTED = [
   { name: 'olympus-orchestrator', dockerfile: 'deploy/docker/orchestrator.Dockerfile', bin: 'olympus-orchestrator' },
   { name: 'olympus-telegram', dockerfile: 'deploy/docker/telegram.Dockerfile', bin: 'olympus-telegram' },
   { name: 'olympus-agent', dockerfile: 'images/agent/Dockerfile', bin: 'olympus-runner' },
+  { name: 'olympus-agent-dotnet', dockerfile: 'images/agent/dotnet.Dockerfile', bin: 'olympus-runner' },
+  { name: 'olympus-backup', dockerfile: 'deploy/docker/backup.Dockerfile', bin: 'backup.sh' },
 ];
 
 // The text of one job under `jobs:`, from its key line to the next job key.
@@ -34,12 +36,30 @@ function workflow() {
   return read(WORKFLOW);
 }
 
-test('images_manifest_lists_four_images', () => {
+test('images_manifest_lists_six_images', () => {
   const rel = 'deploy/release/images.json';
   assert.ok(existsSync(path.join(root, rel)), `${rel} must exist`);
   const images = JSON.parse(read(rel));
   assert.deepEqual(images.map((i) => i.name), EXPECTED.map((i) => i.name), 'exact image names in order');
   assert.deepEqual(images, EXPECTED, 'each entry has name, dockerfile and bin');
+});
+
+test('backup_image_runs_unprivileged', () => {
+  const rel = 'deploy/docker/backup.Dockerfile';
+  assert.ok(existsSync(path.join(root, rel)), `${rel} must exist`);
+  const instructions = read(rel)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'));
+  const users = instructions.filter((line) => /^USER\s/.test(line));
+  assert.ok(users.length > 0, 'the image declares a USER');
+  assert.equal(users.at(-1), 'USER 65532:65532', 'the last USER is the unprivileged 65532:65532');
+  const from = instructions.find((line) => /^FROM\s/.test(line)) ?? '';
+  assert.equal(
+    from,
+    'FROM postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b',
+    'the base image is pinned by digest',
+  );
 });
 
 test('pull_request_builds_without_push', () => {

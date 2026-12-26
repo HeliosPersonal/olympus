@@ -51,7 +51,7 @@
         "tools/deployment/",
         "tests/delivery/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t2.md",
       "dod": "Exercise trigger fixtures and actionlint. Assert the build producer emits source SHA and digest, and its unauthorized paths produce no deployment. Assert the run name carries the Olympus operation key and an invalid key is rejected. Assert an olympus/* branch head is accepted and every other non-main ref is rejected. Record actual evidence and close after independent review.",
       "agents": [
@@ -72,9 +72,13 @@
         }
       ],
       "traces": [
-        "ARCH-09"
+        "ARCH-09",
+        "ARCH-10",
+        "ARCH-13",
+        "ARCH-34",
+        "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
@@ -91,7 +95,7 @@
         "tools/deployment/",
         "tests/delivery/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t3.md",
       "dod": "Build the application, run its tests and exercise the disposable fixture for success, launch failure, unhealthy response, wrong digest and cleanup. Record actual evidence and close after independent review.",
       "agents": [
@@ -114,7 +118,7 @@
       "traces": [
         "ARCH-10"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T4",
@@ -132,7 +136,7 @@
         "migrations/",
         "tests/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t4.md",
       "dod": "Run Rust contract tests for current, duplicate, wrong-producer, cross-project and superseded evidence. Verify that an unrelated successful QA run cannot qualify the candidate. Add an OIDC token from another workflow and a simulated evidence record. Record actual evidence and close after independent review.",
       "agents": [
@@ -155,7 +159,7 @@
       "traces": [
         "PR-07"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",
@@ -175,7 +179,7 @@
         "portal/playwright.config.js",
         "tests/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t5.md",
       "dod": "Run PostgreSQL and API tests for concurrent, replayed, revoked and mismatched approvals. Run a browser check that no deploy request occurs before approval. Add stale-session, cross-site and relabelled production binding cases. Record actual evidence and close after independent review.",
       "agents": [
@@ -199,7 +203,7 @@
         "PR-07",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T6",
@@ -213,12 +217,11 @@
       ],
       "files_hint": [
         ".github/workflows/",
-        "terraform/",
         "tests/delivery/",
         "deploy/targets/",
         "deploy/olympus/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t6.md",
       "dod": "Run actionlint, infrastructure rendering and negative fixtures for missing approval, stale target, wrong digest, replay or neighboring resources. If existing scope cannot be proven, document the dedicated-namespace prerequisite. Record actual evidence and close after independent review.",
       "agents": [
@@ -242,7 +245,7 @@
         "PR-07",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
@@ -258,9 +261,11 @@
         ".github/workflows/",
         "tools/deployment/",
         "tests/delivery/",
-        "docs/deployment.md"
+        "docs/deployment.md",
+        "README.md",
+        "docs/features/personal-trainer-mvp/pilot-runbook.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t7.md",
       "dod": "Run the case matrix from the inventory against mocked permissions and workflow triggers. Record the exact cutover diff, read-only assumptions and recovery procedure. Record actual evidence and close after independent review.",
       "agents": [
@@ -284,7 +289,7 @@
         "PA-06",
         "ARCH-09"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
@@ -300,9 +305,11 @@
         "crates/",
         "contracts/",
         "migrations/",
-        "tests/"
+        "tests/",
+        "docs/features/constant-learning-poc/",
+        "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t8.md",
       "dod": "Run OpenObserve-fixture contract tests for current, delayed, absent, noisy and duplicate signals, including a generation change during observation. Record actual evidence and close after independent review.",
       "agents": [
@@ -326,7 +333,7 @@
         "PR-08",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T9",
@@ -346,7 +353,7 @@
         "portal/playwright.config.js",
         "tests/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t9.md",
       "dod": "Run a synthetic failure, verify zero automatic production actions, approve one rollback, reissue the request and verify one dispatch with rollback observation. Record actual evidence and close after independent review.",
       "agents": [
@@ -370,7 +377,7 @@
         "PA-06",
         "ARCH-11"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T10",
@@ -391,7 +398,7 @@
         "portal/tests/",
         "portal/playwright.config.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t10.md",
       "dod": "Run the complete Rust/PostgreSQL and browser fixture with process restart, duplicate dispatch, wrong candidate and missing approval negative cases. Record actual evidence and close after independent review.",
       "agents": [
@@ -415,7 +422,7 @@
         "PA-03",
         "PA-04"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T11",

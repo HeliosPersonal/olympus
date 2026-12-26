@@ -1,5 +1,7 @@
 import type {
   ApiErrorBody,
+  ApprovalSubject,
+  ApprovalView,
   ArtifactView,
   AttemptView,
   BindingStatus,
@@ -160,6 +162,29 @@ export const resumeRun = async (client: OlympusClient, projectId: string, runId:
 export const getProvenance = async (client: OlympusClient, projectId: string, runId: string) =>
   owner(client).provenance(projectId, runId);
 
+type ApprovalCalls = {
+  get(projectId: string, runId: string, nodeKey: string): Promise<ApprovalView>;
+  approve(projectId: string, runId: string, nodeKey: string, subject: ApprovalSubject): Promise<void>;
+};
+
+const approvalCalls = new WeakMap<OlympusClient, ApprovalCalls>();
+
+function approvals(client: OlympusClient): ApprovalCalls {
+  const calls = approvalCalls.get(client);
+  if (!calls) throw new Error("not a client of createClient");
+  return calls;
+}
+
+export const getApproval = async (client: OlympusClient, projectId: string, runId: string, nodeKey: string) =>
+  approvals(client).get(projectId, runId, nodeKey);
+export const approveRelease = async (
+  client: OlympusClient,
+  projectId: string,
+  runId: string,
+  nodeKey: string,
+  subject: ApprovalSubject,
+) => approvals(client).approve(projectId, runId, nodeKey, subject);
+
 export function createClient(opts: ClientOptions = {}): OlympusClient {
   const fetchImpl: typeof fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
   const timeoutMs = opts.timeoutMs ?? 5000;
@@ -315,6 +340,17 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
   inboxReads.set(client, {
     list: ({ kind }) => request<InboxPage>(`/api/v1/inbox${kind ? `?kind=${enc(kind)}` : ""}`),
     get: async (itemId) => (await request<{ item: InboxItem }>(`/api/v1/inbox/${enc(itemId)}`)).item,
+  });
+  const run = (projectId: string, runId: string) => `${project(projectId)}/runs/${enc(runId)}`;
+  approvalCalls.set(client, {
+    get: async (projectId, runId, nodeKey) =>
+      (await request<{ approval: ApprovalView }>(`${run(projectId, runId)}/approval/${enc(nodeKey)}`)).approval,
+    approve: (projectId, runId, nodeKey, subject) =>
+      post<void>(`${run(projectId, runId)}/steps/${enc(nodeKey)}/decision`, {
+        decision: "approved",
+        subject,
+        comment: "",
+      }),
   });
   const bindingPath = "/api/v1/owner-channel/binding";
   bindingCalls.set(client, {

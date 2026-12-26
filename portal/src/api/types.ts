@@ -138,6 +138,39 @@ export type ArtifactView = {
   created_at: string;
 };
 
+export type ApprovalState =
+  | "ready_for_approval"
+  | "approved"
+  | "deploying"
+  | "deployed"
+  | "blocked"
+  | "rejected"
+  | "expired"
+  | "revoked"
+  | "superseded"
+  | "deploy_failed";
+
+export type ApprovalSubject = {
+  target: string;
+  image_digest: string;
+  source_sha: string;
+  verification_revision: string;
+};
+
+export type ApprovalView = {
+  node_key: string;
+  state: ApprovalState;
+  subject: ApprovalSubject | null;
+  verdict: { qualified: boolean; reasons: string[] } | null;
+  approval_id: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  expires_at: string | null;
+  operation: { key: string; state: string } | null;
+  /** Present only for a rollback. */
+  rollback?: { from_digest: string; migrations_added: number; infisical_compatible: boolean };
+};
+
 export type SessionState =
   | {
       state: "member";

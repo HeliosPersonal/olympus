@@ -4,5 +4,6 @@ pub mod clock;
 pub mod config;
 pub mod shutdown;
 pub mod telemetry;
+pub mod volumes;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -472,9 +472,11 @@ fn assert_github_file(dirs: &Dirs, run: RunId, world: &World) {
     let text = std::fs::read_to_string(dirs.work.join("github.json")).expect("read github.json");
     let file: Value = serde_json::from_str(&text).expect("github.json is JSON");
     let dispatched = world.github().dispatches();
-    let [dispatch] = list(&file, "dispatches") else {
-        panic!("one dispatch in github.json, not {}", file["dispatches"]);
+    let [dispatch, build] = list(&file, "dispatches") else {
+        panic!("two dispatches in github.json, not {}", file["dispatches"]);
     };
+    assert_eq!(build["workflow"], json!("candidate-build.yml"));
+    assert_eq!(build["git_ref"], json!("main"));
     assert_eq!(dispatch["workflow"], json!("candidate-build.yml"));
     assert_eq!(dispatch["run_id"], json!(dispatched[0].run_id));
     assert_eq!(dispatch["head_sha"], json!(dispatched[0].head_sha));
@@ -488,13 +490,36 @@ fn assert_github_file(dirs: &Dirs, run: RunId, world: &World) {
     assert_eq!(pull["head"]["ref"], json!(integration));
 }
 
-/// The fake repository still has its default branch where the run started.
-fn assert_main_not_moved(world: &World, info: &WorldInfo) {
+/// `main` of the fake repository holds the verified tree, as the recorded merge of the run,
+/// and the pair of that commit is recorded once.
+async fn assert_verified_merge(db: &TestDb, snapshot: &Snapshot, world: &World) {
+    let (merged, tree): (String, String) = sqlx::query_as(
+        "SELECT merged_sha, merged_tree_sha FROM olympus.candidate_merge WHERE run_id = $1",
+    )
+    .bind(snapshot.run.as_uuid())
+    .fetch_one(&db.admin)
+    .await
+    .expect("the recorded merge");
+    let main = world.github().branch_tip(REPOSITORY, "main");
+    assert_eq!(main.as_deref(), Some(merged.as_str()));
+    assert_eq!(tree, snapshot.verdicts[0].composed_tree_sha);
     assert_eq!(
-        world.github().branch_tip(REPOSITORY, "main").as_deref(),
-        Some(info.source_revision.as_str()),
-        "main of the fake repository moved"
+        git(
+            &world.github().repo_dir(REPOSITORY),
+            &["rev-parse", &format!("{merged}^{{tree}}")]
+        ),
+        tree
     );
+    let pairs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM olympus.release_evidence e \
+         JOIN olympus.release_candidate c ON c.id = e.candidate_id \
+         WHERE c.run_id = $1 AND e.kind = 'pair'",
+    )
+    .bind(snapshot.run.as_uuid())
+    .fetch_one(&db.admin)
+    .await
+    .expect("count the pairs");
+    assert_eq!(pairs, 1);
 }
 
 /// One approval step, and no decision on it.
@@ -554,7 +579,7 @@ async fn assert_retained(db: &TestDb, before: &Snapshot, after: &Snapshot, world
     assert_eq!(pulls.len(), 1, "{pulls:?}");
     assert_eq!(pulls[0]["head"]["ref"], json!(integration));
     let dispatches = world.github().dispatches();
-    assert_eq!(dispatches.len(), 1, "{dispatches:?}");
+    assert_eq!(dispatches.len(), 2, "CI and the build: {dispatches:?}");
 }
 
 async fn assert_one_rework(db: &TestDb, snapshot: &Snapshot) {
@@ -635,7 +660,7 @@ async fn assert_no_production_mutation(
         .expect("read the run");
     assert_eq!(status, "running");
     for pull in world.github().pull_requests(REPOSITORY) {
-        assert_eq!(pull["merged"], json!(false), "{pull}");
+        assert_eq!(pull["merged"], json!(true), "{pull}");
     }
     for call in world.github().calls() {
         assert_eq!(call.repository, REPOSITORY, "{call:?}");
@@ -968,7 +993,7 @@ async fn agent_slice_keeps_evidence_across_restart() {
     assert_retained(&db, &before, &after, &world).await;
     assert_same_attempts(&before, &after);
     assert_github_file(&dirs, run, &world);
-    assert_main_not_moved(&world, &info);
+    assert_verified_merge(&db, &after, &world).await;
     assert_approval_pending(&db, run).await;
     for (key, field) in [
         ("steps", "step_id"),
