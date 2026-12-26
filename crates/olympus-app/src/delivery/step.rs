@@ -1,9 +1,13 @@
 //! What every step of the delivery does first, and how a step ends early.
 
+use std::time::Duration;
+
 use async_trait::async_trait;
+use chrono::{DateTime, TimeDelta, Utc};
 use olympus_domain::{
     delivery::{BUDGET_EXHAUSTED, Gate},
     domain::{actor::Actor, status::NodeKind},
+    evidence::VerdictRow,
     usage::wall_exhausted,
     workflow::{
         failure::FailureClass,
@@ -14,7 +18,7 @@ use olympus_domain::{
 use serde_json::{Value, json};
 
 use super::{DeliverySteps, ports::DeliveryLedgerError};
-use crate::execution::Claim;
+use crate::{agent_jobs::ports::DeferReason, execution::Claim, verification::CurrentVerdictError};
 
 /// What the receipt of a step holds.
 #[derive(Debug, Clone)]
@@ -103,6 +107,47 @@ impl DeliverySteps {
         }
     }
 
+    /// The newest verdict of the run, when it passed and still judges the current heads.
+    pub(super) async fn passing_verdict(&self, claim: &Claim) -> Result<VerdictRow, Halt> {
+        let current = self
+            .ports
+            .verification
+            .reader()
+            .current_passing_verdict(claim.project_id, claim.run_id)
+            .await;
+        match current {
+            Ok(verdict) => Ok(verdict),
+            Err(CurrentVerdictError::Read(cause)) => Err(transient("verdict", &cause)),
+            Err(_) => Err(self.block(claim, "verdict_not_current").await),
+        }
+    }
+
+    /// External work has not finished: the step is deferred, or blocked as `timeout` once
+    /// `limit` has passed since `since`. The time is stored, so a restart does not extend it.
+    pub(super) async fn wait(
+        &self,
+        claim: &Claim,
+        reason: DeferReason,
+        since: DateTime<Utc>,
+        limit: Duration,
+        timeout: &'static str,
+    ) -> Halt {
+        let limit = TimeDelta::from_std(limit).unwrap_or(TimeDelta::MAX);
+        if self.clock.now() - since >= limit {
+            return self.block(claim, timeout).await;
+        }
+        let deferred = self
+            .ports
+            .job_ledger
+            .defer(&actor(claim), claim, reason)
+            .await;
+        if let Err(cause) = deferred {
+            return transient("external wait", &cause);
+        }
+        // The engine discards this result of a deferred step as stale.
+        failed(FailureClass::Transient, "the step is waiting")
+    }
+
     /// Fails unless the claim is still the live one.
     pub(super) async fn require_live(&self, claim: &Claim) -> Result<(), Halt> {
         match self.ports.agents.claim_live(claim).await {
@@ -130,12 +175,18 @@ impl DeliverySteps {
         {
             return Ok(outcome);
         }
-        if wall_exhausted(
-            facts.created_at,
-            self.clock.now(),
-            facts.quota_parked_ms,
-            facts.max_wall_clock_ms,
-        ) {
+        let operation = node.config["operation"].as_str();
+        // These start no Job, and an owner may take days to merge.
+        let unbudgeted = node.kind == NodeKind::Operation
+            && matches!(operation, Some("merge" | "candidate_build"));
+        if !unbudgeted
+            && wall_exhausted(
+                facts.created_at,
+                self.clock.now(),
+                facts.quota_parked_ms,
+                facts.max_wall_clock_ms,
+            )
+        {
             if gate.is_some() {
                 return self.out_of_budget(claim).await;
             }
@@ -146,7 +197,7 @@ impl DeliverySteps {
         if let Some(gate) = gate {
             return self.gate_step(claim, gate).await;
         }
-        match (node.kind, node.config["operation"].as_str()) {
+        match (node.kind, operation) {
             (NodeKind::Agent, _) => {
                 let role = node.role.as_deref().unwrap_or_default();
                 let role: Role = role.parse().map_err(|_| permanent("unknown role"))?;
@@ -156,6 +207,10 @@ impl DeliverySteps {
                 self.verify_step(claim, &facts).await
             }
             (NodeKind::Operation, Some("ci")) => self.ci_step(claim, &facts).await,
+            (NodeKind::Operation, Some("merge")) => self.merge_step(claim, &facts).await,
+            (NodeKind::Operation, Some("candidate_build")) => {
+                self.candidate_step(claim, &facts).await
+            }
             _ => Err(permanent("the step is not one of the delivery")),
         }
     }
