@@ -702,17 +702,20 @@
         "AC-11"
       ],
       "files_hint": [
-        "crates/olympus-domain/src/release/",
+        "crates/olympus-app/src/release/",
         "crates/olympus-postgres/src/release/",
-        "crates/olympus-domain/src/tools/",
-        "crates/olympus-app/src/tools/",
-        "crates/olympus-orchestrator/tests/release_dispatch_github.rs",
+        "crates/olympus-integrations/src/github/",
+        "crates/olympus-testkit/src/github/",
         "crates/olympus-orchestrator/src/release/",
+        "crates/olympus-orchestrator/src/wiring.rs",
         "crates/olympus-orchestrator/src/main.rs",
-        "crates/olympus-orchestrator/src/lib.rs",
-        "crates/olympus-orchestrator/tests/release_wiring.rs"
+        "crates/olympus-orchestrator/Cargo.toml",
+        "tools/arch/rules.toml",
+        "crates/olympus-orchestrator/tests/release_dispatch_github.rs",
+        "crates/olympus-orchestrator/tests/release_wiring.rs",
+        "crates/olympus-orchestrator/tests/release_deploy.rs"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t11.md",
       "dod": "Run release_dispatch_github against the fake GitHub service: narrowed tokens, four inputs, refused mismatches, run lookup by run name, a lost response with no second dispatch, the error mapping, the deploy-step routing and the fail-fast start of the orchestrator binary. Record actual evidence, state that no live write happened, and close after independent review.",
       "agents": [
@@ -736,7 +739,7 @@
         "PR-07",
         "ARCH-23"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T12",

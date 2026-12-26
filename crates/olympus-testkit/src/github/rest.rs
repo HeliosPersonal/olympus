@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::{
     Dispatch, Endpoint,
     keys::token,
+    listing::{run_name, workflow_runs},
     state::{Fault, PullRequest, Shared},
 };
 
@@ -100,7 +101,7 @@ pub(super) fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn query_value(query: &str, name: &str) -> Option<String> {
+pub(super) fn query_value(query: &str, name: &str) -> Option<String> {
     query
         .split('&')
         .filter_map(|pair| pair.split_once('='))
@@ -134,6 +135,9 @@ fn route<'a>(method: &Method, parts: &[&'a str]) -> Option<Route<'a>> {
         }
         (m, ["actions", "workflows", _, "dispatches"]) if *m == Method::POST => {
             (Endpoint::Dispatch, ("actions", "write"))
+        }
+        (m, ["actions", "workflows", _, "runs"]) if *m == read => {
+            (Endpoint::WorkflowRuns, ("actions", "read"))
         }
         (m, ["actions", "runs"]) if *m == read => (Endpoint::Runs, ("actions", "read")),
         _ => return None,
@@ -328,6 +332,7 @@ fn answer(
                 &json!({"total_count": runs.len(), "workflow_runs": runs}),
             )
         }
+        Endpoint::WorkflowRuns => workflow_runs(shared, repository, parts[2], query),
         Endpoint::Token | Endpoint::Push => failure(404),
     }
 }
@@ -383,14 +388,11 @@ fn dispatch(shared: &Shared, repository: &str, workflow: &str, body: &Value) -> 
                 .collect()
         })
         .unwrap_or_default();
-    let display_title = format!(
-        "olympus {}",
-        inputs
-            .get("olympus_operation_key")
-            .map_or("", String::as_str)
-    );
+    let display_title = run_name(workflow, &inputs);
+    let now = shared.clock.now();
     let mut inner = shared.lock();
-    let run_id = 1001 + u64::try_from(inner.dispatches.len()).expect("few dispatches");
+    let run_id = inner.next_run_id();
+    inner.run_times.insert(run_id, now);
     inner.dispatches.push((
         repository.to_owned(),
         Dispatch {
