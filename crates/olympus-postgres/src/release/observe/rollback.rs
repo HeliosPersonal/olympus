@@ -62,18 +62,20 @@ fn graph() -> WorkflowGraph {
     }
 }
 
-async fn publish_once(
+/// Publishes the graph as the next revision unless the latest one already is it.
+async fn publish_required(
     conn: &mut PgConnection,
     at: chrono::DateTime<chrono::Utc>,
     project: ProjectId,
 ) -> Result<(), sqlx::Error> {
     lock_publish(conn, project, WORKFLOW).await?;
-    let published: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM olympus.workflow_revision WHERE project_id = $1 AND workflow_key = $2)")
+    let current: Option<bool> = sqlx::query_scalar("SELECT graph = $3 FROM olympus.workflow_revision WHERE project_id = $1 AND workflow_key = $2 ORDER BY revision DESC LIMIT 1")
         .bind(project.as_uuid())
         .bind(WORKFLOW)
-        .fetch_one(&mut *conn)
+        .bind(sqlx::types::Json(graph()))
+        .fetch_optional(&mut *conn)
         .await?;
-    if !published {
+    if current != Some(true) {
         insert_revision(conn, at, project, WORKFLOW, &graph(), &observer()).await?;
     }
     Ok(())
@@ -123,7 +125,7 @@ impl PgReleaseObservations {
         };
         let now = self.clock.now();
         let actor = observer();
-        publish_once(&mut tx, now, project)
+        publish_required(&mut tx, now, project)
             .await
             .map_err(read_error)?;
         let title = format!(

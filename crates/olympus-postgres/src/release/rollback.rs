@@ -22,9 +22,19 @@ use crate::ids::new_id;
 
 const EVIDENCE_CHARS: usize = 500;
 
+/// Whether the target has a later observation than `o`, which makes its finding stale.
+macro_rules! later_observation {
+    () => {
+        "EXISTS(SELECT 1 FROM olympus.release_observation n WHERE n.project_id = o.project_id AND n.target_id = o.target_id AND (n.started_at, n.id) > (o.started_at, o.id))"
+    };
+}
+
 /// Every observation with the digest before it, the statement about that pair and the proposal.
-const FACTS: &str = "SELECT o.id, o.project_id, o.run_id, o.target_id, t.target_id AS target_name, o.status, o.generation, \
-    t.base_digest IS NOT DISTINCT FROM o.image_digest AS live, ra.target_revision AS previous, \
+const FACTS: &str = concat!(
+    "SELECT o.id, o.project_id, o.run_id, o.target_id, t.target_id AS target_name, o.status, o.generation, \
+    t.base_digest IS NOT DISTINCT FROM o.image_digest AND NOT ",
+    later_observation!(),
+    " AS live, ra.target_revision AS previous, \
     s.id AS statement_id, s.to_source_sha, s.migrations_added, s.infisical_compatible, rr.run_id AS rollback_run, \
     EXISTS(SELECT 1 FROM olympus.release_observation h WHERE h.project_id = o.project_id AND h.target_id = o.target_id AND h.image_digest = ra.target_revision AND h.status = 'healthy') AS seen_healthy \
     FROM olympus.release_observation o \
@@ -32,7 +42,8 @@ const FACTS: &str = "SELECT o.id, o.project_id, o.run_id, o.target_id, t.target_
     JOIN olympus.operation op ON op.id = o.operation_id \
     LEFT JOIN olympus.release_approval ra ON ra.project_id = op.project_id AND ra.operation_key = op.operation_key \
     LEFT JOIN olympus.release_rollback_statement s ON s.project_id = o.project_id AND s.target_id = o.target_id AND s.from_digest = o.image_digest AND s.to_digest = ra.target_revision \
-    LEFT JOIN olympus.release_rollback rr ON rr.observation_id = o.id";
+    LEFT JOIN olympus.release_rollback rr ON rr.observation_id = o.id",
+);
 
 fn get<'r, T>(row: &'r PgRow, column: &str) -> Result<T, sqlx::Error>
 where
@@ -51,7 +62,7 @@ pub(super) struct Observed {
     pub target_name: String,
     pub status: String,
     pub generation: i64,
-    /// The observed digest is still the live one.
+    /// The observed digest is still the live one and no later rollout was observed.
     pub live: bool,
     /// The statement's id and commit.
     pub statement: Option<(Uuid, String)>,
@@ -115,7 +126,7 @@ pub(crate) struct Proposal {
     pub statement: Uuid,
     pub migrations_added: i32,
     pub infisical_compatible: bool,
-    /// The target's live digest is no longer the one to roll back from.
+    /// The target was released again, or its live digest is not the one to roll back from.
     pub replaced: bool,
 }
 
@@ -124,9 +135,14 @@ pub(super) async fn proposal(
     project: ProjectId,
     run: RunId,
 ) -> Result<Option<Proposal>, sqlx::Error> {
-    let row = sqlx::query("SELECT t.target_id, s.id, s.from_digest, s.to_digest, s.to_source_sha, s.migrations_added, s.infisical_compatible, t.base_digest IS DISTINCT FROM s.from_digest AS replaced \
-        FROM olympus.release_rollback rr JOIN olympus.release_rollback_statement s ON s.id = rr.statement_id \
-        JOIN olympus.release_target t ON t.id = rr.target_id WHERE rr.project_id = $1 AND rr.run_id = $2")
+    let sql = concat!(
+        "SELECT t.target_id, s.id, s.from_digest, s.to_digest, s.to_source_sha, s.migrations_added, s.infisical_compatible, t.base_digest IS DISTINCT FROM s.from_digest OR ",
+        later_observation!(),
+        " AS replaced FROM olympus.release_rollback rr JOIN olympus.release_observation o ON o.id = rr.observation_id \
+        JOIN olympus.release_rollback_statement s ON s.id = rr.statement_id \
+        JOIN olympus.release_target t ON t.id = rr.target_id WHERE rr.project_id = $1 AND rr.run_id = $2"
+    );
+    let row = sqlx::query(sql)
         .bind(project.as_uuid())
         .bind(run.as_uuid())
         .fetch_optional(conn)
@@ -177,6 +193,16 @@ impl PgReleaseApproval {
         .await
         .map_err(read_error)?
         .ok_or(StatementError::TargetNotFound)?;
+        let contradicts: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM olympus.release_candidate WHERE project_id = $1 AND image_digest = $2 AND source_sha <> $3)")
+            .bind(project.as_uuid())
+            .bind(&statement.to_digest)
+            .bind(&statement.to_source_sha)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(read_error)?;
+        if contradicts {
+            return Err(StatementError::Conflict);
+        }
         let id = new_id();
         let inserted = sqlx::query("INSERT INTO olympus.release_rollback_statement (id, project_id, target_id, from_digest, to_digest, to_source_sha, migrations_added, infisical_compatible, evidence, recorded_by, recorded_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (project_id, target_id, from_digest, to_digest) DO NOTHING")
             .bind(id)
