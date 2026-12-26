@@ -146,3 +146,42 @@ test("no mutating request before the approve button", async ({ page }) => {
   expect(Object.keys(body.subject).sort()).toEqual(["image_digest", "source_sha", "target", "verification_revision"]);
   expect(body.subject).toMatchObject({ target: TARGET, image_digest: DIGEST, source_sha: SOURCE_SHA });
 });
+
+// Production rollback on the same page (constant-learning-poc T9, AC-09).
+const PREVIOUS = `sha256:${"2".repeat(64)}`;
+const short = (digest) => digest.slice("sha256:".length, "sha256:".length + 12);
+
+test("approves a prepared rollback", async ({ page }) => {
+  const released = await runReadyForApproval(page);
+  await setHash(page, approvalHash(released));
+  await approveButton(page).click();
+  await expect(chip(page)).toHaveText("Approved, deploying");
+  await control("/confirm-release", "POST", { run_id: released });
+  const { rollback_run_id: runId } = await control("/rollback-release", "POST", { run_id: released });
+  await control("/advance", "POST", { run_id: runId, node_key: "approval", result: "succeeded" });
+
+  const writes = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/v1/") && request.method() !== "GET") writes.push(request);
+  });
+  await setHash(page, approvalHash(runId));
+  await expect(chip(page)).toHaveText("Ready for approval");
+  const button = page.getByRole("button", { name: "Approve production rollback" });
+  await expect(button).toBeVisible();
+  await expect(approveButton(page)).toHaveCount(0);
+  const value = (label) =>
+    page.locator(".approval-page dt").filter({ hasText: label }).locator("xpath=following-sibling::dd[1]");
+  await expect(value("From image")).toHaveText(short(DIGEST));
+  await expect(value("Image digest")).toHaveText(short(PREVIOUS));
+  await expect(value(/migrations/i)).toHaveText("0");
+  await expect(value(/Infisical/i)).toHaveText(/^(yes|true|compatible)$/i);
+  expect(writes.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual([]);
+
+  await button.click();
+  await expect(chip(page)).toHaveText("Approved, deploying");
+  expect(writes.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual([
+    `POST /api/v1/projects/${seed.project_main}/runs/${runId}/steps/approval/decision`,
+  ]);
+  expect(writes[0].postDataJSON().subject).toMatchObject({ target: TARGET, image_digest: PREVIOUS });
+});
