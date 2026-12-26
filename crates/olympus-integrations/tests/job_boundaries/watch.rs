@@ -20,7 +20,7 @@ use crate::{
     },
 };
 
-const CASES: [&str; 20] = [
+const CASES: [&str; 21] = [
     "auth_expired",
     "deadline",
     "evicted",
@@ -30,6 +30,7 @@ const CASES: [&str; 20] = [
     "finishing",
     "image_pull",
     "image_pull_young",
+    "init_image_pull",
     "invalid_image",
     "invalid_output",
     "killed",
