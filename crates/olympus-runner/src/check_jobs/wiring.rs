@@ -7,7 +7,7 @@ use olympus_integrations::agent::{
     checks::run_checks,
     http_api::{AttemptScope, HttpAgentApi},
 };
-use olympus_platform::telemetry;
+use olympus_platform::{clock::SystemClock, telemetry};
 use olympus_runner::{JobError, fetch_bundle, read_check_spec, upload_report};
 
 use crate::wiring::{CONFIGURATION, Env, Flags, SERVICE, absolute, exit_status, flags, usage};
@@ -44,7 +44,7 @@ async fn step(
 ) -> Result<(), JobError> {
     let spec = read_check_spec(&envelope).await?;
     if command == "checks" {
-        return run_checks(&spec, &workdir, env)
+        return run_checks(&spec, &workdir, env, &SystemClock)
             .await
             .map_err(|error| JobError::Io(error.to_string()));
     }

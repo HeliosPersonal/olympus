@@ -5,14 +5,18 @@ use std::{
     collections::VecDeque,
     io,
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
+use chrono::{DateTime, Utc};
 use olympus_app::agent::ports::{JobWorkspace, WorkspaceError};
-use olympus_domain::evidence::{
-    CheckReport, CheckResult, CheckSpec, ExitKind, MAX_RUNNER_TAIL_BYTES, MAX_SKIPPED,
-    MAX_SKIPPED_CHARS, TrxResult, acceptance_gaps, classify_exit, clean_text, read_trx,
-    required_tests,
+use olympus_domain::{
+    clock::Clock,
+    evidence::{
+        CheckReport, CheckResult, CheckSpec, ExitKind, MAX_RUNNER_TAIL_BYTES, MAX_SKIPPED,
+        MAX_SKIPPED_CHARS, TrxResult, acceptance_gaps, classify_exit, clean_text, read_trx,
+        required_tests,
+    },
 };
 use tokio::io::AsyncReadExt;
 
@@ -128,7 +132,12 @@ struct Checks<'a> {
     spec: &'a CheckSpec,
     workdir: &'a Path,
     env: Vec<(String, String)>,
-    started: Instant,
+    clock: &'a dyn Clock,
+    started: DateTime<Utc>,
+}
+
+fn since(clock: &dyn Clock, start: DateTime<Utc>) -> Duration {
+    (clock.now() - start).to_std().unwrap_or_default()
 }
 
 impl Checks<'_> {
@@ -150,7 +159,7 @@ impl Checks<'_> {
             skipped_tests: Vec::new(),
         };
         let deadline = Duration::from_secs(self.spec.deadline_seconds);
-        let left = deadline.saturating_sub(self.started.elapsed());
+        let left = deadline.saturating_sub(since(self.clock, self.started));
         let limit = left.min(Duration::from_secs(self.spec.command_timeout_seconds));
         if limit.is_zero() {
             return Ok((result, Vec::new()));
@@ -166,9 +175,10 @@ impl Checks<'_> {
             cwd: self.workdir.join("repo"),
             stdin: Vec::new(),
         };
-        let started = Instant::now();
+        let started = self.clock.now();
         let output = ProcessRunner.run(spec, limit).await?;
-        result.duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        result.duration_ms =
+            u64::try_from(since(self.clock, started).as_millis()).unwrap_or(u64::MAX);
         let stdout = String::from_utf8_lossy(&output.stdout);
         let said = format!("{stdout}\n{}", output.stderr);
         result.exit_kind = classify_exit(output.exit_code, output.timed_out, &said);
@@ -187,8 +197,9 @@ pub async fn run_checks(
     spec: &CheckSpec,
     workdir: &Path,
     host_env: &[(String, String)],
+    clock: &dyn Clock,
 ) -> Result<(), ChecksError> {
-    let started = Instant::now();
+    let started = clock.now();
     let env: Vec<(String, String)> = host_env
         .iter()
         .filter(|(name, _)| PASSED_ENV.contains(&name.as_str()))
@@ -218,6 +229,7 @@ pub async fn run_checks(
         spec,
         workdir,
         env,
+        clock,
         started,
     };
     let (mut results, mut tests) = (Vec::new(), Vec::new());

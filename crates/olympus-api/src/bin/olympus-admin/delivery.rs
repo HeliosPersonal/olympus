@@ -93,7 +93,7 @@ pub async fn run(
             let project_id = admin
                 .set_repository(&actor, slug, repository, ci_workflow, image)
                 .await?;
-            json!({"event":"repository_set","project_id":project_id,"repository":repository,"ci_workflow":ci_workflow,"agent_image":agent_image})
+            json!({"event":"repository_set","project_id":project_id,"repository":repository,"ci_workflow":ci_workflow})
         }
     };
     writeln!(std::io::stdout(), "{line}")?;
