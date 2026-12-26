@@ -84,12 +84,46 @@ async fn production(
     )
 }
 
-async fn message(claimed: Claimed, origin: &str, state: &AppState) -> OutboxMessage {
-    let (text, mut buttons) = if claimed.notice.kind == NoticeKind::ProductionDecision {
-        production(&claimed, origin, state).await
-    } else {
-        render_notice(&claimed.notice, origin, &state.redactor, claimed.locale)
+/// The message of a rollback decision, with the facts of the prepared proposal. `None` leaves the
+/// plain notice.
+async fn rollback(
+    claimed: &Claimed,
+    origin: &str,
+    state: &AppState,
+) -> Option<(String, Vec<Vec<ReplyButton>>)> {
+    let notice = &claimed.notice;
+    let node_key = claimed.node_key.as_deref()?;
+    let view = state
+        .approval
+        .view(notice.project_id?, notice.run_id?, node_key)
+        .await
+        .inspect_err(|cause| tracing::warn!(%cause, "the rollback proposal was not read"))
+        .ok()?;
+    let subject = view.subject?;
+    let facts = ProductionFacts {
+        target: &subject.target,
+        image_digest: &subject.image_digest,
+        source_sha: &subject.source_sha,
+        qualified: view.verdict.is_some_and(|verdict| verdict.qualified),
     };
+    Some(render_production(
+        notice,
+        Some(&facts),
+        Some(node_key),
+        origin,
+        &state.redactor,
+        claimed.locale,
+    ))
+}
+
+async fn message(claimed: Claimed, origin: &str, state: &AppState) -> OutboxMessage {
+    let decision = match claimed.notice.kind {
+        NoticeKind::ProductionDecision => Some(production(&claimed, origin, state).await),
+        NoticeKind::RollbackDecision => rollback(&claimed, origin, state).await,
+        _ => None,
+    };
+    let (text, mut buttons) = decision
+        .unwrap_or_else(|| render_notice(&claimed.notice, origin, &state.redactor, claimed.locale));
     if claimed.edit_message_ids.is_empty() {
         let found = state.commands.notice_buttons(
             claimed.member_id,

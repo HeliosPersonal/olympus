@@ -55,7 +55,7 @@ async fn observe(
     observations.evaluate(id, failed).await
 }
 
-/// Processes every open observation once. A failing one does not stop the others.
+/// Processes every open observation once, then prepares the due rollbacks. A failing one does not stop the others.
 pub async fn tick(
     observations: &dyn ReleaseObservations,
     source: Option<&dyn ObservationSource>,
@@ -70,6 +70,9 @@ pub async fn tick(
             Ok(_) => report.closed += 1,
             Err(error) => tracing::error!(%error, %id, "cannot observe a release"),
         }
+    }
+    if let Err(error) = observations.prepare_rollbacks().await {
+        tracing::error!(%error, "cannot prepare the rollbacks");
     }
     Ok(report)
 }

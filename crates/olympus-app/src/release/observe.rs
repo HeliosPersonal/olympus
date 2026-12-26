@@ -102,4 +102,6 @@ pub trait ReleaseObservations: Send + Sync {
         project: ProjectId,
         run: RunId,
     ) -> Result<Option<Option<ObservationView>>, ReadError>;
+    /// Creates the rollback runs that are due and returns their number. Deploys nothing.
+    async fn prepare_rollbacks(&self) -> Result<u32, ReadError>;
 }

@@ -30,7 +30,9 @@ function failureOf(err: unknown): Failure {
   return outcome === "unauthenticated" || outcome === "denied" ? outcome : "error";
 }
 
-/** The page on which the owner approves one production candidate. It writes only on the button. */
+const shortDigest = (digest: string) => digest.replace("sha256:", "").slice(0, 12);
+
+/** The page on which the owner approves one production candidate or rollback. It writes only on the button. */
 export function ApprovalPage({ projectId, runId, nodeKey }: { projectId: string; runId: string; nodeKey: string }) {
   const client = useMemo(() => createClient(), []);
   const [view, setView] = useState<ApprovalView | null>(null);
@@ -96,10 +98,24 @@ export function ApprovalPage({ projectId, runId, nodeKey }: { projectId: string;
             <dl className="approval-subject">
               <dt>{tr("Target", "Ціль")}</dt>
               <dd>{view.subject.target}</dd>
+              {view.rollback && (
+                <>
+                  <dt>{tr("From image", "З образу")}</dt>
+                  <dd>{shortDigest(view.rollback.from_digest)}</dd>
+                </>
+              )}
               <dt>{tr("Image digest", "Дайджест образу")}</dt>
-              <dd>{view.subject.image_digest.replace("sha256:", "").slice(0, 12)}</dd>
+              <dd>{shortDigest(view.subject.image_digest)}</dd>
               <dt>{tr("Source commit", "Коміт")}</dt>
               <dd>{view.subject.source_sha}</dd>
+              {view.rollback && (
+                <>
+                  <dt>{tr("Migrations added since", "Додано міграцій відтоді")}</dt>
+                  <dd>{view.rollback.migrations_added}</dd>
+                  <dt>{tr("Infisical compatible", "Сумісний з Infisical")}</dt>
+                  <dd>{view.rollback.infisical_compatible ? tr("yes", "так") : tr("no", "ні")}</dd>
+                </>
+              )}
               {view.expires_at && (
                 <>
                   <dt>{tr("Approval expires", "Погодження діє до")}</dt>
@@ -123,7 +139,9 @@ export function ApprovalPage({ projectId, runId, nodeKey }: { projectId: string;
                 isPending={sending}
                 onPress={() => void approve()}
               >
-                {tr("Approve production deploy", "Погодити розгортання в production")}
+                {view.rollback
+                  ? tr("Approve production rollback", "Погодити відкат у production")
+                  : tr("Approve production deploy", "Погодити розгортання в production")}
               </Button>
               {observer && (
                 <span className="poc-muted">

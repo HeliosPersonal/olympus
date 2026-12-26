@@ -33,6 +33,8 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "release_approval",
     "release_approval_event",
     "release_signal_sample",
+    "release_rollback_statement",
+    "release_rollback",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",

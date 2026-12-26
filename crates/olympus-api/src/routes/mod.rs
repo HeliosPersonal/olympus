@@ -14,6 +14,7 @@ mod release_approval;
 mod release_evidence;
 mod release_guard;
 mod release_observation;
+mod release_rollback;
 pub(crate) mod runs;
 
 /// Authentication boundary applied to each API route.
@@ -74,6 +75,8 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/evidence"
         | "/api/v1/projects/{project_id}/release-candidates"
         | "/api/v1/projects/{project_id}/runs/{run_id}/observation"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/rollback"
+        | "/api/v1/projects/{project_id}/release-targets/{target}/rollback-statements"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
         | "/api/v1/projects/{project_id}/runs/{run_id}/graph"
@@ -151,6 +154,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}/observation",
             get(release_observation::read),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/rollback",
+            get(release_rollback::read),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/release-targets/{target}/rollback-statements",
+            axum::routing::post(release_rollback::record),
         )
         .route(
             "/api/v1/projects/{project_id}/release-candidates",
