@@ -2,6 +2,7 @@
 
 mod api;
 mod client;
+mod merge;
 mod minter;
 mod push;
 mod release;

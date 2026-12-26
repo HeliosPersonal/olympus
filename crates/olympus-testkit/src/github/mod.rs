@@ -6,6 +6,7 @@
 mod git_http;
 mod keys;
 mod listing;
+mod merge;
 mod rest;
 mod state;
 
@@ -42,6 +43,10 @@ pub enum Endpoint {
     PrUpdate,
     PrRead,
     PrFind,
+    /// `PUT /pulls/{n}/merge`.
+    PrMerge,
+    /// `GET /git/commits/{sha}`.
+    CommitRead,
     CheckRuns,
     Reviews,
     Dispatch,
@@ -244,18 +249,6 @@ impl FakeGithub {
             .entry((repository.to_owned(), number))
             .or_default()
             .push((user.to_owned(), state.to_owned()));
-    }
-
-    pub fn merge(&self, repository: &str, number: i32) {
-        let now = self.shared.clock.now();
-        let mut inner = self.shared.lock();
-        let pull = inner
-            .pulls
-            .iter_mut()
-            .find(|pull| pull.repository == repository && pull.number == number)
-            .expect("the pull request exists");
-        pull.merged_at = Some(now);
-        pull.updated_at = now;
     }
 
     fn inject(&self, endpoint: Endpoint, fault: Fault) {

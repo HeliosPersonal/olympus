@@ -4,6 +4,7 @@ mod admin;
 mod ci;
 mod gates;
 mod ledger;
+mod merge;
 mod results;
 
 pub use admin::PgDeliveryAdmin;

@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use super::{
     Dispatch, Endpoint,
     keys::token,
-    listing::{run_name, workflow_runs},
+    listing::{percent_decode, query_value, run_name, workflow_runs},
+    merge::{commit_read, merge_pull, refused},
     state::{Fault, PullRequest, Shared},
 };
 
@@ -78,37 +79,6 @@ pub(super) async fn injected(fault: Fault) -> Response {
     }
 }
 
-pub(super) fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let escaped = (bytes[index] == b'%')
-            .then(|| text.get(index + 1..index + 3))
-            .flatten()
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match escaped {
-            Some(byte) => {
-                out.push(byte);
-                index += 3;
-            }
-            None => {
-                out.push(bytes[index]);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-pub(super) fn query_value(query: &str, name: &str) -> Option<String> {
-    query
-        .split('&')
-        .filter_map(|pair| pair.split_once('='))
-        .find(|(key, _)| *key == name)
-        .map(|(_, value)| percent_decode(value))
-}
-
 struct Route<'a> {
     endpoint: Endpoint,
     permission: (&'static str, &'static str),
@@ -127,6 +97,10 @@ fn route<'a>(method: &Method, parts: &[&'a str]) -> Option<Route<'a>> {
             (Endpoint::PrUpdate, ("pull_requests", "write"))
         }
         (m, ["pulls", _]) if *m == read => (Endpoint::PrRead, ("pull_requests", "read")),
+        (m, ["pulls", _, "merge"]) if *m == Method::PUT => {
+            (Endpoint::PrMerge, ("contents", "write"))
+        }
+        (m, ["git", "commits", _]) if *m == read => (Endpoint::CommitRead, ("contents", "read")),
         (m, ["pulls", _, "reviews"]) if *m == read => {
             (Endpoint::Reviews, ("pull_requests", "read"))
         }
@@ -204,9 +178,13 @@ pub(super) async fn handle(
                 injected(fault).await
             } else if !shared.has_repository(&repository) {
                 failure(404)
-            } else if let Some(status) =
-                shared.refusal(bearer(headers), &repository, route.permission)
-            {
+            } else if let Some(status) = refused(
+                shared,
+                bearer(headers),
+                &repository,
+                endpoint,
+                route.permission,
+            ) {
                 failure(status)
             } else {
                 answer(shared, &repository, &route, query, &body)
@@ -308,6 +286,8 @@ fn answer(
                 .collect();
             reply(200, &json!({"total_count": runs.len(), "check_runs": runs}))
         }
+        Endpoint::PrMerge => merge_pull(shared, repository, number, body),
+        Endpoint::CommitRead => commit_read(shared, repository, parts[2]),
         Endpoint::Dispatch => dispatch(shared, repository, parts[2], body),
         Endpoint::Runs => {
             let head = query_value(query, "head_sha").unwrap_or_default();
@@ -346,10 +326,12 @@ fn create_pull(shared: &Shared, repository: &str, body: &Value) -> Response {
     };
     let updated_at = shared.clock.now();
     let mut inner = shared.lock();
-    let open = inner
-        .pulls
-        .iter()
-        .any(|pull| pull.repository == repository && pull.head == head && pull.merged_at.is_none());
+    let open = inner.pulls.iter().any(|pull| {
+        pull.repository == repository
+            && pull.head == head
+            && pull.merged_at.is_none()
+            && pull.closed_at.is_none()
+    });
     if open {
         return failure(422);
     }
@@ -368,6 +350,8 @@ fn create_pull(shared: &Shared, repository: &str, body: &Value) -> Response {
         body: text("body"),
         tip,
         merged_at: None,
+        merge_commit_sha: None,
+        closed_at: None,
         updated_at,
     };
     let json = shared.pull_json(&pull);
