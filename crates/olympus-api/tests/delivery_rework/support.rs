@@ -324,6 +324,7 @@ impl Delivery {
                 &self.world.slug,
                 world::REPO,
                 "candidate-build.yml",
+                None,
             )
             .await
             .expect("set the repository");
