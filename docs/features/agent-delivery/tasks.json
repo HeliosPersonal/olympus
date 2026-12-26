@@ -871,15 +871,26 @@
         "AC-14"
       ],
       "files_hint": [
-        "crates/olympus-orchestrator/src/main.rs",
-        "crates/olympus-orchestrator/src/wiring.rs",
-        "crates/olympus-api/src/",
-        "crates/olympus-app/src/",
-        "images/"
+        "crates/olympus-orchestrator/",
+        "crates/olympus-api/",
+        "crates/olympus-app/",
+        "crates/olympus-domain/",
+        "crates/olympus-integrations/",
+        "crates/olympus-postgres/",
+        "crates/olympus-testkit/",
+        "crates/olympus-platform/",
+        "portal/",
+        "deploy/docker/",
+        "docs/features/agent-delivery/",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md",
+        "migrations/",
+        "Cargo.toml",
+        "Cargo.lock"
       ],
       "status": "todo",
       "file": "docs/features/agent-delivery/tasks/t14.md",
-      "dod": "Start the real binaries with the complete configuration against disposable PostgreSQL, the fake cluster API and the fake GitHub service. Drive one task from start to the waiting approval step without in-process shortcuts. Assert refusal to start for each missing setting. Record actual evidence and close after independent review.",
+      "dod": "Verify the production build refuses agent Job dispatch; use separate fixture-feature binaries against disposable PostgreSQL and loopback fake services to drive a task to waiting approval, and check required settings. Record evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -902,7 +913,7 @@
         "ARCH-12",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }
