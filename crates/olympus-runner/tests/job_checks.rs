@@ -21,8 +21,7 @@ mod upload;
 
 const QA_PATH: &str = "Tests/Acceptance/";
 const QA_FILE: &str = "Tests/Acceptance/GreetingTests.cs";
-const QA_SOURCE: &str =
-    "public class GreetingTests\n{\n    [Fact]\n    public void Greets() { }\n}\n";
+const QA_SOURCE: &str = "namespace App;\n\npublic class GreetingTests\n{\n    [Fact]\n    public void Greets() { }\n}\n";
 const DEADLINE: Duration = Duration::from_secs(60);
 
 /// Waits for the process and kills it after the deadline.

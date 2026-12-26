@@ -107,9 +107,9 @@ public sealed class ListTests
     assert_eq!(
         found,
         [
-            pair("GreetingTests", "Greets"),
-            pair("GreetingTests", "StoresGreeting"),
-            pair("ListTests", "Lists"),
+            pair("App.Tests.GreetingTests", "Greets"),
+            pair("App.Tests.GreetingTests", "StoresGreeting"),
+            pair("App.Tests.ListTests", "Lists"),
         ]
     );
 }
@@ -157,7 +157,10 @@ fn trx_results_join_their_definitions_by_test_id() {
 
 #[test]
 fn acceptance_is_covered_only_when_every_result_passed() {
-    let required = [pair("GreetingTests", "Greets"), pair("ListTests", "Lists")];
+    let required = [
+        pair("App.Tests.GreetingTests", "Greets"),
+        pair("App.Tests.ListTests", "Lists"),
+    ];
     let greets = trx("App.Tests.GreetingTests", "Greets", "Passed");
     let lists = trx("App.Tests.Outer+ListTests", "Lists", "Passed");
     let covered = [greets.clone(), lists.clone()];
@@ -165,17 +168,136 @@ fn acceptance_is_covered_only_when_every_result_passed() {
 
     let other_case = trx("App.Tests.Outer+ListTests", "Lists", "NotExecuted");
     let half = [greets.clone(), lists, other_case];
-    assert_eq!(acceptance_gaps(&required, &half), ["ListTests.Lists"]);
+    assert_eq!(
+        acceptance_gaps(&required, &half),
+        ["App.Tests.ListTests.Lists"]
+    );
 
     // The class is the last segment, never only a suffix of it.
     let other_class = trx("App.Tests.OtherListTests", "Lists", "Passed");
     let wrong = [greets, other_class];
-    assert_eq!(acceptance_gaps(&required, &wrong), ["ListTests.Lists"]);
+    assert_eq!(
+        acceptance_gaps(&required, &wrong),
+        ["App.Tests.ListTests.Lists"]
+    );
 
     assert_eq!(
         acceptance_gaps(&[], &covered),
         ["no acceptance test in the QA paths"]
     );
+}
+
+/// The methods that `required_tests` finds in the body of one class, whatever it names the class.
+fn methods(body: &str) -> Vec<String> {
+    let source = format!("namespace App;\npublic class T\n{{\n{body}\n}}\n");
+    let found = required_tests(&[("T.cs".to_owned(), source)]);
+    found.into_iter().map(|(_, method)| method).collect()
+}
+
+#[test]
+fn comments_and_directives_do_not_hide_a_test() {
+    let test = "[Fact]\npublic void Greets() { }";
+    let before = [
+        "// comment",
+        "/// <summary>\n/// Greets.\n/// </summary>",
+        "/* comment */",
+        "#region Greetings",
+        "public void Helper() { }\n#endregion",
+        "#pragma warning disable xUnit1004",
+        "#if true",
+    ];
+    let mut missed = Vec::new();
+    for trivia in before {
+        let end = if trivia == "#if true" { "\n#endif" } else { "" };
+        if methods(&format!("{trivia}\n{test}{end}")) != ["Greets"] {
+            missed.push(trivia);
+        }
+    }
+    assert_eq!(missed, Vec::<&str>::new());
+}
+
+#[test]
+fn a_comment_between_attributes_does_not_hide_a_test() {
+    let (fact, category) = ("[Fact]", "[Trait(\"category\", \"acceptance\")]");
+    for (first, second) in [(fact, category), (category, fact)] {
+        for comment in ["// why", "/* why */"] {
+            let body = format!("{first}\n{comment}\n{second}\npublic void Greets() {{ }}");
+            assert_eq!(methods(&body), ["Greets"], "{body}");
+        }
+    }
+}
+
+#[test]
+fn a_fully_qualified_attribute_marks_a_test() {
+    for attribute in [
+        "[global::Xunit.Fact]",
+        "[global::Xunit.FactAttribute]",
+        "[global::Xunit.Theory]",
+    ] {
+        let body = format!("{attribute}\npublic void Greets() {{ }}");
+        assert_eq!(methods(&body), ["Greets"], "{attribute}");
+    }
+}
+
+#[test]
+fn required_classes_carry_their_namespace() {
+    let file_scoped = "using Xunit;\n\nnamespace App.Acceptance;\n\n\
+        public class GreetingTests { [Fact] public void Greets() { } }\n";
+    let blocks = "namespace App.Acceptance\n{\n\
+        public class ListTests { [Fact] public void Lists() { } }\n}\n\
+        namespace Other { namespace Inner {\n\
+        public class ListTests { [Fact] public void Sorts() { } }\n} }\n\
+        public class GlobalTests { [Fact] public void Runs() { } }\n";
+    let sources = [
+        ("A.cs".to_owned(), file_scoped.to_owned()),
+        ("B.cs".to_owned(), blocks.to_owned()),
+    ];
+    let mut found = required_tests(&sources);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            pair("App.Acceptance.GreetingTests", "Greets"),
+            pair("App.Acceptance.ListTests", "Lists"),
+            pair("GlobalTests", "Runs"),
+            pair("Other.Inner.ListTests", "Sorts"),
+        ]
+    );
+}
+
+#[test]
+fn a_class_of_another_namespace_does_not_cover() {
+    for (required, ran) in [
+        ("App.Acceptance.GreetingTests", "App.Unit.GreetingTests"),
+        (
+            "App.Acceptance.GreetingTests",
+            "Other.App.Acceptance.GreetingTests",
+        ),
+        ("App.Acceptance.GreetingTests", "GreetingTests"),
+        ("GreetingTests", "App.Unit.GreetingTests"),
+    ] {
+        let results = [trx(ran, "Greets", "Passed")];
+        assert_eq!(
+            acceptance_gaps(&[pair(required, "Greets")], &results),
+            [format!("{required}.Greets")],
+            "{ran}"
+        );
+    }
+    for (required, ran) in [
+        (
+            "App.Acceptance.GreetingTests",
+            "App.Acceptance.GreetingTests",
+        ),
+        (
+            "App.Acceptance.GreetingTests",
+            "App.Acceptance.Outer+GreetingTests",
+        ),
+        ("GreetingTests", "GreetingTests"),
+    ] {
+        let results = [trx(ran, "Greets", "Passed")];
+        let gaps = acceptance_gaps(&[pair(required, "Greets")], &results);
+        assert_eq!(gaps, Vec::<String>::new(), "{ran}");
+    }
 }
 
 #[test]
