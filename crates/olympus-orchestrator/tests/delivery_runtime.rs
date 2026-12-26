@@ -89,3 +89,28 @@ async fn process_fixture_configures_delivery_through_admin() {
     let project = fixture.configure_delivery();
     assert!(uuid::Uuid::parse_str(&project).is_ok());
 }
+
+#[tokio::test]
+async fn process_fixture_creates_task_over_authenticated_http() {
+    let fixture = process::Fixture::start().await;
+    let project = fixture.admin(&[
+        "register-project",
+        "--slug",
+        "constant-learning",
+        "--name",
+        "Constant Learning",
+    ])["project_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let api = fixture.start_api().await;
+    let (status, body) = api
+        .request(
+            "POST",
+            &format!("/api/v1/projects/{project}/tasks"),
+            &serde_json::json!({"title":"Synthetic delivery task"}),
+        )
+        .await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["task"]["title"], "Synthetic delivery task");
+}

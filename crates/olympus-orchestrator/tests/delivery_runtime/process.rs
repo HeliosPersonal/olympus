@@ -199,3 +199,109 @@ impl Fixture {
         project
     }
 }
+
+pub struct Api {
+    pub address: std::net::SocketAddr,
+    _process: Process,
+}
+
+impl Fixture {
+    /// A synthetic owner session is bootstrap data; project and task changes use real processes.
+    pub async fn start_api(&self) -> Api {
+        let member = uuid::Uuid::now_v7();
+        sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ($1, 'https://issuer.example', $2, 'Fixture', 'owner'::member_role)")
+            .bind(member).bind(member.to_string()).execute(&self.db.app).await.expect("insert fixture owner");
+        sqlx::query("INSERT INTO session (id, token_hash, member_id, csrf_token, auth_time, expires_at) VALUES ($1, sha256($2::bytea), $3, 'csrf-fixture', now(), now() + interval '1 hour')")
+            .bind(uuid::Uuid::now_v7()).bind(b"fixture-session".as_slice()).bind(member)
+            .execute(&self.db.app).await.expect("insert fixture session");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve API port");
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let binary =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/olympus-api");
+        let child = Command::new(binary)
+            .env_clear()
+            .env("OLYMPUS_ENV", "development")
+            .env(
+                "OLYMPUS_DATABASE_URL",
+                self.db.url_for("olympus_app", &self.db.name),
+            )
+            .env("OLYMPUS_API_BIND", address.to_string())
+            .env("OLYMPUS_PUBLIC_ORIGIN", "https://olympus.example.com")
+            .env("OLYMPUS_ALLOWED_HOSTS", "olympus.example.com")
+            .env("OLYMPUS_ARTIFACT_ROOT", self.dirs.path().join("artifacts"))
+            .env("OLYMPUS_REPO_CACHE", self.dirs.path().join("mirrors"))
+            .env("OLYMPUS_WORKTREE_ROOT", self.dirs.path().join("worktrees"))
+            .env(
+                "OLYMPUS_AGENT_TOKEN_KEY",
+                "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio=",
+            )
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start API (build workspace first)");
+        let mut api = Api {
+            address,
+            _process: Process(child),
+        };
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            if tokio::net::TcpStream::connect(address).await.is_ok() {
+                break;
+            }
+            assert!(
+                api._process.0.try_wait().expect("poll API").is_none(),
+                "API exited before listening"
+            );
+            assert!(tokio::time::Instant::now() < deadline, "API did not listen");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        api
+    }
+}
+
+impl Api {
+    pub async fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> (u16, serde_json::Value) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let data = body.to_string();
+        let request = format!(
+            "{method} {path} HTTP/1.1\r\nHost: olympus.example.com\r\nOrigin: https://olympus.example.com\r\nCookie: olympus_session=fixture-session\r\nX-CSRF-Token: csrf-fixture\r\nIdempotency-Key: t14-fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",
+            data.len()
+        );
+        let mut socket = tokio::net::TcpStream::connect(self.address)
+            .await
+            .expect("connect API");
+        socket
+            .write_all(request.as_bytes())
+            .await
+            .expect("send request");
+        let mut response = Vec::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            socket.read_to_end(&mut response),
+        )
+        .await
+        .expect("API response deadline")
+        .expect("read response");
+        let response = String::from_utf8(response).expect("UTF-8 response");
+        let (headers, body) = response.split_once("\r\n\r\n").expect("HTTP response");
+        let status = headers
+            .lines()
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
+        (
+            status,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
+    }
+}
