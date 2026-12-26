@@ -1,0 +1,64 @@
+//! Process-level acceptance checks for the delivery dispatch gate (T14).
+
+use std::path::PathBuf;
+use std::process::Command;
+
+fn assert_gate(binary: &std::path::Path, expected: &str) {
+    let output = Command::new(binary)
+        .arg("--check-delivery-gate")
+        .env_clear()
+        .env("OLYMPUS_ENV", "production")
+        .env("OLYMPUS_ORCH_TICK_MS", "invalid")
+        .env("OLYMPUS_FIXTURE_KUBE_URL", "http://127.0.0.1:1")
+        .env(
+            "OLYMPUS_FIXTURE_KUBE_TOKEN_FILE",
+            "/nonexistent/fixture-token",
+        )
+        .output()
+        .expect("diagnostic executable must start");
+    assert!(
+        output.status.success(),
+        "diagnostic must exit 0: {output:?}"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!("{{\"event\":\"delivery_gate\",\"mode\":\"{expected}\"}}\n")
+    );
+    assert!(
+        output.stderr.is_empty(),
+        "diagnostic must not emit stderr: {output:?}"
+    );
+}
+
+#[test]
+fn production_gate_diagnostic_is_offline_and_closed() {
+    let binary = std::env::var_os("OLYMPUS_T14_PRODUCTION_BIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_olympus-orchestrator")));
+    assert_gate(&binary, "production_closed");
+}
+
+#[test]
+fn separate_artifacts_report_their_delivery_gate() {
+    let production = PathBuf::from(
+        std::env::var_os("OLYMPUS_T14_PRODUCTION_BIN").expect("production binary path required"),
+    );
+    let fixture = PathBuf::from(
+        std::env::var_os("OLYMPUS_T14_FIXTURE_BIN").expect("fixture binary path required"),
+    );
+    assert!(
+        production.is_absolute() && production.is_file(),
+        "production executable must exist at an absolute path"
+    );
+    assert!(
+        fixture.is_absolute() && fixture.is_file(),
+        "fixture executable must exist at an absolute path"
+    );
+    assert_ne!(
+        std::fs::canonicalize(&production).unwrap(),
+        std::fs::canonicalize(&fixture).unwrap(),
+        "production and fixture artifacts must differ"
+    );
+    assert_gate(&production, "production_closed");
+    assert_gate(&fixture, "fixture_only");
+}
