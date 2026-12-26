@@ -261,9 +261,11 @@
         ".github/workflows/",
         "tools/deployment/",
         "tests/delivery/",
-        "docs/deployment.md"
+        "docs/deployment.md",
+        "README.md",
+        "docs/features/personal-trainer-mvp/pilot-runbook.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t7.md",
       "dod": "Run the case matrix from the inventory against mocked permissions and workflow triggers. Record the exact cutover diff, read-only assumptions and recovery procedure. Record actual evidence and close after independent review.",
       "agents": [
@@ -287,7 +289,7 @@
         "PA-06",
         "ARCH-09"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
