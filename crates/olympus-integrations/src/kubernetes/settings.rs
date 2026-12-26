@@ -2,7 +2,7 @@
 
 use std::net::Ipv4Addr;
 
-use olympus_domain::agent_jobs::is_namespace;
+use olympus_domain::agent_jobs::{is_namespace, is_pinned_image};
 
 use crate::settings::SettingsError;
 
@@ -67,21 +67,6 @@ impl AgentJobSettings {
                 .ok_or(SettingsError::Invalid(PROXY_PORT))?,
         })
     }
-}
-
-/// `<name>@sha256:<64 lower-case hex digits>`.
-fn is_pinned_image(image: &str) -> bool {
-    let Some((name, digest)) = image.split_once("@sha256:") else {
-        return false;
-    };
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'/' | b':' | b'-'))
-        && digest.len() == 64
-        && digest
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// The host name of `http(s)://<host>[:<port>]`, `None` for anything else.

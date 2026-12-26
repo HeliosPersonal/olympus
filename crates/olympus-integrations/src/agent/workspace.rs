@@ -94,6 +94,16 @@ impl GitJobWorkspace {
         command
     }
 
+    /// The tree of the commit that is checked out in `dir`.
+    pub async fn head_tree(&self, dir: &Path) -> Result<String, WorkspaceError> {
+        let mut command = self.git();
+        command
+            .arg("-C")
+            .arg(dir)
+            .args(["rev-parse", "--verify", "HEAD^{tree}"]);
+        self.line(command).await
+    }
+
     /// A command on a named git directory, so that no repository is discovered.
     fn git_in(&self, git_dir: &Path) -> Command {
         let mut command = self.git();

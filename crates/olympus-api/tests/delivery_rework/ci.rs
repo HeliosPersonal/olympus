@@ -123,7 +123,7 @@ async fn ci_publishes_and_dispatches_once() {
     assert!(delivery.tool_calls(run).await.is_empty());
     assert_eq!(delivery.pushes(), 0);
     PgDeliveryAdmin::new(delivery.world.db.app.clone(), delivery.world.clock.clone())
-        .set_repository(&actor(), &delivery.world.slug, REPO, WIDGET_WORKFLOW)
+        .set_repository(&actor(), &delivery.world.slug, REPO, WIDGET_WORKFLOW, None)
         .await
         .expect("set the repository");
 

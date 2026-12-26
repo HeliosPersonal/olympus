@@ -15,6 +15,7 @@ const EXPECTED = [
   { name: 'olympus-orchestrator', dockerfile: 'deploy/docker/orchestrator.Dockerfile', bin: 'olympus-orchestrator' },
   { name: 'olympus-telegram', dockerfile: 'deploy/docker/telegram.Dockerfile', bin: 'olympus-telegram' },
   { name: 'olympus-agent', dockerfile: 'images/agent/Dockerfile', bin: 'olympus-runner' },
+  { name: 'olympus-agent-dotnet', dockerfile: 'images/agent/dotnet.Dockerfile', bin: 'olympus-runner' },
   { name: 'olympus-backup', dockerfile: 'deploy/docker/backup.Dockerfile', bin: 'backup.sh' },
 ];
 
@@ -35,7 +36,7 @@ function workflow() {
   return read(WORKFLOW);
 }
 
-test('images_manifest_lists_five_images', () => {
+test('images_manifest_lists_six_images', () => {
   const rel = 'deploy/release/images.json';
   assert.ok(existsSync(path.join(root, rel)), `${rel} must exist`);
   const images = JSON.parse(read(rel));

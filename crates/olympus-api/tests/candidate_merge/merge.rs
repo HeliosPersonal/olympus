@@ -414,7 +414,13 @@ async fn automatic_merge_is_off_by_default() {
     };
     assert!(!stored().await);
     PgDeliveryAdmin::new(delivery.world.db.app.clone(), delivery.world.clock.clone())
-        .set_repository(&actor(), &delivery.world.slug, REPO, "candidate-build.yml")
+        .set_repository(
+            &actor(),
+            &delivery.world.slug,
+            REPO,
+            "candidate-build.yml",
+            None,
+        )
         .await
         .expect("set the repository again");
     assert!(!stored().await);

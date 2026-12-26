@@ -809,14 +809,31 @@
         "AC-13"
       ],
       "files_hint": [
-        "images/agent/",
+        "images/agent/dotnet.Dockerfile",
+        "deploy/release/images.json",
+        "deploy/tests/images.test.mjs",
+        "crates/olympus-domain/src/",
+        "crates/olympus-domain/tests/",
         "crates/olympus-app/src/",
-        "crates/olympus-orchestrator/src/",
+        "crates/olympus-integrations/src/",
+        "crates/olympus-integrations/tests/",
+        "crates/olympus-postgres/src/",
+        "crates/olympus-postgres/tests/",
         "crates/olympus-runner/",
-        "deploy/release/",
-        ".github/workflows/"
+        "crates/olympus-testkit/src/",
+        "crates/olympus-api/src/bin/olympus-admin/",
+        "crates/olympus-api/tests/",
+        "crates/olympus-orchestrator/tests/",
+        "crates/olympus-orchestrator/examples/",
+        "migrations/",
+        "tests/fixtures/",
+        "Cargo.lock",
+        "docs/features/agent-delivery/tasks/t13.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t13.md",
       "dod": "Build the image, run the pinned build and test commands of a fixture .NET project in it as a non-root user with a read-only root file system, and run job_checks for pass, fail, timeout and a tampered command. Report a skipped image build with its reason. Record actual evidence and close after independent review.",
       "agents": [
@@ -841,7 +858,7 @@
         "ARCH-29",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T14",

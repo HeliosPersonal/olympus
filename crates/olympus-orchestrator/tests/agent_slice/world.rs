@@ -97,7 +97,7 @@ async fn set_up(app: &PgPool, admin: &PgPool, project: ProjectId) -> Result<(), 
         .await
         .map_err(setup("the workflow"))?;
     delivery
-        .set_repository(&actor, PROJECT_SLUG, REPOSITORY, CI_WORKFLOW)
+        .set_repository(&actor, PROJECT_SLUG, REPOSITORY, CI_WORKFLOW, None)
         .await
         .map_err(setup("the repository"))?;
     release_setup(admin, project).await?;

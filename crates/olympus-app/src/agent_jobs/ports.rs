@@ -60,8 +60,10 @@ pub struct JobRow {
     pub step_id: StepId,
     pub job_name: String,
     pub operation_key: String,
-    /// The name of the account's Secret, never its content.
-    pub secret_ref: String,
+    /// The name of the account's Secret, never its content. A check Job has no account.
+    pub secret_ref: Option<String>,
+    /// The agent image of the project when the row was written.
+    pub image: Option<String>,
     pub egress_revision: i32,
     pub state: JobState,
     pub created_at: DateTime<Utc>,
@@ -117,6 +119,16 @@ pub trait JobLedger: Send + Sync {
         actor: &Actor,
         request: &JobRequest<'_>,
         namespace: &str,
+    ) -> Result<Reservation, JobLedgerError>;
+
+    /// Reserves the check Job of the attempt, which holds no account. `input` is what the Job
+    /// may download. Returns `Held`, `Previous`, `Denied` or `LeaseLost`.
+    async fn reserve_checks(
+        &self,
+        actor: &Actor,
+        claim: &Claim,
+        namespace: &str,
+        input: ArtifactId,
     ) -> Result<Reservation, JobLedgerError>;
 
     /// Records `Uncertain` or `Submitted` on an unfinished row. `false` when no open row was
@@ -215,9 +227,12 @@ pub struct JobSpec {
     pub attempt_id: AttemptId,
     pub project_id: ProjectId,
     pub run_id: RunId,
-    pub role: Role,
+    /// `None` is a check Job.
+    pub role: Option<Role>,
     pub operation_key: String,
-    pub secret_ref: String,
+    pub secret_ref: Option<String>,
+    /// `None` is the configured image of agent Jobs.
+    pub image: Option<String>,
     pub egress_revision: i32,
     pub active_deadline_seconds: i64,
     pub envelope: Vec<u8>,

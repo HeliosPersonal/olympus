@@ -22,6 +22,16 @@ use super::{
 };
 use crate::artifacts::ArtifactView;
 
+/// What both agent images install, compiled in.
+static CLI_VERSIONS: &str = include_str!("../../../../images/agent/cli-versions.json");
+
+/// The stream does not name the version of the client, so the pinned one is recorded.
+fn pinned_client_version() -> String {
+    let versions: Value = serde_json::from_str(CLI_VERSIONS).unwrap_or_default();
+    let version = versions["claude_code"]["version"].as_str();
+    version.unwrap_or("unreported").to_owned()
+}
+
 const RESULT_NAME: &str = "agent-result.json";
 const RESULT_MEDIA_TYPE: &str = "application/vnd.olympus.agent-result+json";
 pub(super) const TRANSCRIPT_MEDIA_TYPE: &str = "application/x-olympus-transcript";
@@ -216,8 +226,7 @@ impl DeliverySteps {
             result: Ok(produced.body.clone()),
             usage: facts.usage,
             turns: facts.turns,
-            // The stream does not name the version of the client.
-            client_version: "unreported".to_owned(),
+            client_version: pinned_client_version(),
             resolved_model,
             instructions_sha256: instructions_sha256(&compose_prompt(envelope)),
             transcript: Vec::new(),
