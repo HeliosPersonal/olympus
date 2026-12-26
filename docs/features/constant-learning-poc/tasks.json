@@ -353,7 +353,7 @@
         "portal/playwright.config.js",
         "tests/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t9.md",
       "dod": "Run a synthetic failure, verify zero automatic production actions, approve one rollback, reissue the request and verify one dispatch with rollback observation. Record actual evidence and close after independent review.",
       "agents": [
