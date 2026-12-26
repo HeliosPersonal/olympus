@@ -1,15 +1,14 @@
-use std::convert::Infallible;
 use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use olympus_app::maintenance::Maintenance;
+use olympus_app::{maintenance::Maintenance, release::observe::ObservationSource};
 use olympus_orchestrator::{
     OrchestratorError,
     dispatch::StepExecutor,
     executor,
     maintenance::{self, MaintenanceSettings},
-    observe,
+    observe::{self, Observation},
     release::{Release, ReleaseConfigError},
     run, wiring,
     worker::{WorkerPorts, WorkerSettings},
@@ -50,9 +49,9 @@ fn refuse(error: ReleaseConfigError) -> ExitCode {
 fn worker(
     settings: &OrchestratorSettings,
     release: Option<Release>,
-    observation: Option<&mut observe::Observation>,
-) -> Result<Option<(Worker, Upkeep)>, OrchestratorError> {
-    let Some((ports, port)) = wiring::build_observing(&env_lookup, observation)? else {
+    source: Option<Arc<dyn ObservationSource>>,
+) -> Result<Option<(Worker, Upkeep, Observation)>, OrchestratorError> {
+    let Some(((ports, port), observation)) = wiring::build_observing(&env_lookup, source)? else {
         return Ok(None);
     };
     let worker_settings = WorkerSettings::from_lookup(&env_lookup, settings.tick_ms)?;
@@ -61,15 +60,8 @@ fn worker(
         executor = release.wrap(executor);
     }
     let upkeep = MaintenanceSettings::from_lookup(&env_lookup, worker_settings.worker_id.clone())?;
-    Ok(Some(((ports, executor, worker_settings), (port, upkeep))))
-}
-
-/// Observes confirmed rollouts, or waits for ever without a database.
-async fn observe_releases(observation: Option<observe::Observation>) -> Infallible {
-    match observation {
-        Some(observation) => observe::run(observation).await,
-        None => std::future::pending().await,
-    }
+    let worker = (ports, executor, worker_settings);
+    Ok(Some((worker, (port, upkeep), observation)))
 }
 
 #[tokio::main]
@@ -90,8 +82,8 @@ async fn main() -> ExitCode {
         Ok(release) => release,
         Err(error) => return refuse(error),
     };
-    let mut observation = match wiring::observation(&env_lookup) {
-        Ok(observation) => observation,
+    let source = match wiring::observation_source(&env_lookup) {
+        Ok(source) => source,
         Err(error) => return refuse(error),
     };
 
@@ -99,14 +91,14 @@ async fn main() -> ExitCode {
     let stop = shutdown::signal();
     println!("{}", json!({"event": "started", "service": SERVICE}));
 
-    let result = match worker(&settings, release, observation.as_mut()) {
+    let result = match worker(&settings, release, source) {
         // Maintenance ends when the worker returns.
-        Ok(Some((worker, (port, upkeep)))) => tokio::select! {
+        Ok(Some((worker, (port, upkeep), observation))) => tokio::select! {
             result = run(settings, Some(worker), stop) => result,
             never = maintenance::run(port, Arc::new(SystemClock), upkeep, OpsMetrics::global()) => {
                 match never {}
             }
-            never = observe_releases(observation) => match never {},
+            never = observe::run(observation) => match never {},
         },
         Ok(None) => run(settings, None, stop).await,
         Err(err) => Err(err),

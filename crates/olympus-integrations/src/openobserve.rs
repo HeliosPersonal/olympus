@@ -21,6 +21,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const PAGE_SIZE: u32 = 10_000;
 /// How far before the range the request counters are read, to have a baseline.
 const BASELINE_SECS: i64 = 120;
+/// A minute is complete once it has ended and its late reports had 30 s to arrive.
+const BUCKET_CLOSED_SECS: i64 = 60 + 30;
 
 /// Where OpenObserve is and how to sign in. `auth` is secret.
 pub struct OpenObserveConfig {
@@ -234,7 +236,9 @@ impl OpenObserveSource {
             .collect::<Result<Vec<_>, SourceError>>()?;
         Ok(error_ratios(&points)
             .into_iter()
-            .filter(|(at, _)| *at >= query.since)
+            .filter(|(at, _)| {
+                *at >= query.since && *at + TimeDelta::seconds(BUCKET_CLOSED_SECS) <= query.until
+            })
             .map(|(at, ratio)| sample(query, SampleKind::ErrorRatio, at, ratio))
             .collect())
     }

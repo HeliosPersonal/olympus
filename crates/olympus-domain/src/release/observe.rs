@@ -239,6 +239,8 @@ pub fn error_ratios(points: &[RequestPoint]) -> Vec<(DateTime<Utc>, f64)> {
     }
     buckets
         .into_iter()
+        // Errors without traffic come from a counter reset: there is nothing to divide by.
+        .filter(|(_, (total, errors))| *total > 0.0 || *errors == 0.0)
         .filter_map(|(at, (total, errors))| {
             let ratio = if total > 0.0 { errors / total } else { 0.0 };
             DateTime::from_timestamp(at, 0).map(|at| (at, ratio))

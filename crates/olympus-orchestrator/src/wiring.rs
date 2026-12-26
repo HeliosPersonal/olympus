@@ -2,7 +2,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use olympus_app::maintenance::Maintenance;
+use olympus_app::{maintenance::Maintenance, release::observe::ObservationSource};
 use olympus_integrations::{
     github::{GithubEndpoints, GithubReleaseDispatcher, HttpGithub, TokenMinter},
     openobserve::{OpenObserveConfig, OpenObserveSource},
@@ -10,7 +10,7 @@ use olympus_integrations::{
 };
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
-    PgCapacity, PgExecution,
+    PgCapacity, PgExecution, PgPool,
     maintenance::PgMaintenance,
     outbox::PgOutbox,
     release::{PgReleaseApproval, observe::PgReleaseObservations},
@@ -59,24 +59,22 @@ pub fn ports(
 /// Builds the worker's ports and the maintenance port on one pool, or `None` when no database is
 /// configured. The pool connects on first use.
 pub fn build(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Option<Ports>, OrchestratorError> {
-    build_observing(lookup, None)
+    Ok(build_observing(lookup, None)?.map(|(ports, _)| ports))
 }
 
-/// As [`build`], and moves `observation` onto the same pool, so that one process keeps one pool.
+/// As [`build`], with the release observation on the same pool, so that one process keeps one
+/// pool.
 pub fn build_observing(
     lookup: &dyn Fn(&str) -> Option<String>,
-    observation: Option<&mut Observation>,
-) -> Result<Option<Ports>, OrchestratorError> {
+    source: Option<Arc<dyn ObservationSource>>,
+) -> Result<Option<(Ports, Observation)>, OrchestratorError> {
     if lookup(DATABASE_URL_VAR).is_none_or(|url| url.is_empty()) {
         return Ok(None);
     }
     let settings = DbSettings::from_lookup(lookup).map_err(OrchestratorError::Settings)?;
     let pool = pool::connect_lazy(&settings).map_err(OrchestratorError::Pool)?;
     let clock = Arc::new(SystemClock);
-    if let Some(observation) = observation {
-        observation.observations =
-            Arc::new(PgReleaseObservations::new(pool.clone(), clock.clone()));
-    }
+    let observation = observing(pool.clone(), source);
     let execution = Arc::new(PgExecution::new(pool.clone(), clock.clone()));
     let maintenance = Arc::new(PgMaintenance::new(pool.clone(), clock.clone()));
     let ports = WorkerPorts {
@@ -86,7 +84,7 @@ pub fn build_observing(
         instances: Arc::new(PgCapacity::new(pool.clone(), clock.clone())),
         outbox: Arc::new(PgOutbox::new(pool, clock)),
     };
-    Ok(Some((ports, maintenance)))
+    Ok(Some(((ports, maintenance), observation)))
 }
 
 /// The release parts, or `None` when release mode is off. Nothing connects before the first use.
@@ -129,30 +127,43 @@ fn integration_error(error: IntegrationSettingsError) -> ReleaseConfigError {
     }
 }
 
-/// The observation of confirmed rollouts, or `None` when no database is configured.
+/// The signal source of the observation, or `None` without a database or an address.
+pub fn observation_source(
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<Arc<dyn ObservationSource>>, ReleaseConfigError> {
+    if lookup(DATABASE_URL_VAR).is_none_or(|url| url.is_empty()) {
+        return Ok(None);
+    }
+    let Some(config) = OpenObserveConfig::from_lookup(lookup).map_err(integration_error)? else {
+        return Ok(None);
+    };
+    let source = OpenObserveSource::new(config)
+        .map_err(|_| ReleaseConfigError::Invalid(OPENOBSERVE_URL_VAR))?;
+    Ok(Some(Arc::new(source)))
+}
+
+/// The observation of confirmed rollouts on its own pool, or `None` when no database is
+/// configured. A process that also runs the worker uses [`build_observing`].
 pub fn observation(
     lookup: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Option<Observation>, ReleaseConfigError> {
     if lookup(DATABASE_URL_VAR).is_none_or(|url| url.is_empty()) {
         return Ok(None);
     }
-    let source = OpenObserveConfig::from_lookup(lookup)
-        .map_err(integration_error)?
-        .map(|config| {
-            OpenObserveSource::new(config)
-                .map(|source| Arc::new(source) as _)
-                .map_err(|_| ReleaseConfigError::Invalid(OPENOBSERVE_URL_VAR))
-        })
-        .transpose()?;
+    let source = observation_source(lookup)?;
     let settings = DbSettings::from_lookup(lookup).map_err(database_error)?;
     let pool =
         pool::connect_lazy(&settings).map_err(|_| ReleaseConfigError::Invalid(DATABASE_URL_VAR))?;
+    Ok(Some(observing(pool, source)))
+}
+
+fn observing(pool: PgPool, source: Option<Arc<dyn ObservationSource>>) -> Observation {
     let clock = Arc::new(SystemClock);
-    Ok(Some(Observation {
+    Observation {
         observations: Arc::new(PgReleaseObservations::new(pool, clock.clone())),
         source,
         clock,
-    }))
+    }
 }
 
 /// The variable of a database setting that does not hold.

@@ -121,6 +121,37 @@ pub(super) async fn start_observation(
             StepId::from_uuid(get(approval, "step_id")?),
         );
         append_event(conn, clock, subject, "release.observation.started", id).await?;
+        supersede(conn, clock, approval, id).await?;
+    }
+    Ok(())
+}
+
+/// Closes the target's other open windows: the new rollout replaced the generation they watch.
+async fn supersede(
+    conn: &mut PgConnection,
+    clock: &dyn Clock,
+    approval: &PgRow,
+    newest: Uuid,
+) -> Result<(), ReadError> {
+    let project: Uuid = get(approval, "project_id")?;
+    let closed = sqlx::query("UPDATE olympus.release_observation o SET status = $4, status_reason = $5, closed_at = $6 FROM olympus.operation op WHERE op.id = o.operation_id AND o.project_id = $1 AND o.target_id = $2 AND o.id <> $3 AND o.status = 'observing' RETURNING o.id, o.run_id, op.step_id")
+        .bind(project)
+        .bind(get::<Uuid>(approval, "target_row")?)
+        .bind(newest)
+        .bind(ObservationStatus::Unknown.as_str())
+        .bind(UnknownReason::GenerationChanged.as_str())
+        .bind(clock.now())
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(read_error)?;
+    for row in &closed {
+        let subject = (
+            ProjectId::from_uuid(project),
+            RunId(get(row, "run_id")?),
+            StepId::from_uuid(get(row, "step_id")?),
+        );
+        let id = get(row, "id")?;
+        append_event(conn, clock, subject, "release.observation.unknown", id).await?;
     }
     Ok(())
 }
