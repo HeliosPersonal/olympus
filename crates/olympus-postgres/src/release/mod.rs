@@ -7,6 +7,7 @@ mod evidence;
 pub mod observe;
 mod pair;
 mod projection;
+mod rollback;
 mod target;
 mod view;
 

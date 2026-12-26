@@ -1,6 +1,7 @@
 //! PostgreSQL adapter of [`ReleaseObservations`].
 
 mod incident;
+mod rollback;
 mod view;
 
 use async_trait::async_trait;
@@ -103,7 +104,7 @@ pub(super) async fn start_observation(
         .bind(get::<Uuid>(approval, "run_id")?)
         .bind(get::<Uuid>(approval, "operation_id")?)
         .bind(get::<Uuid>(approval, "target_row")?)
-        .bind(get::<Uuid>(approval, "candidate_id")?)
+        .bind(get::<Option<Uuid>>(approval, "candidate_id")?)
         .bind(get::<String>(approval, "source_sha")?)
         .bind(report.observed_generation)
         .bind(digest)
@@ -340,5 +341,9 @@ impl ReleaseObservations for PgReleaseObservations {
         run: RunId,
     ) -> Result<Option<Option<ObservationView>>, ReadError> {
         self.newest_of_run(project, run).await
+    }
+
+    async fn prepare_rollbacks(&self) -> Result<u32, ReadError> {
+        self.prepare_due().await
     }
 }

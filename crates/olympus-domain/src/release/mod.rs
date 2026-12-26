@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod approval;
 mod evidence;
 pub mod observe;
+pub mod rollback;
 mod verdict;
 
 pub use evidence::{

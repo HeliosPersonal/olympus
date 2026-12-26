@@ -200,6 +200,7 @@ const control = createServer(async (req, res) => {
     }
     if (path === "/seed-release") return send(200, releaseFixture(["seed", "--run", input.run_id]));
     if (path === "/confirm-release") return send(200, releaseFixture(["confirm", "--run", input.run_id]));
+    if (path === "/rollback-release") return send(200, releaseFixture(["rollback", "--run", input.run_id]));
     if (path === "/age-session") return send(200, releaseFixture(["age-session", "--seconds", String(input.seconds)]));
     if (path === "/edit-task") {
       return send(200, JSON.parse(fixture(["edit-task", "--task", input.task_id])));

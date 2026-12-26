@@ -8,14 +8,18 @@ use olympus_app::{
         CandidateView,
         approval::{
             ApprovalError, ApprovalView, ClaimRequest, Claimed, DeployCaller, GuardError,
-            ReleaseApproval, ReportOutcome, ReportRequest, RevokeOutcome,
+            ReleaseApproval, ReportOutcome, ReportRequest, RevokeOutcome, RollbackStatement,
+            RollbackView, StatementError, StatementOutcome,
         },
     },
 };
 use olympus_domain::{
     domain::{actor::Actor, status::NodeKind},
     ids::{ProjectId, RunId, SignalId, StepId},
-    release::approval::{APPROVAL_TTL_SECS, ApprovalDenial, SubjectFacts, check_subject},
+    release::{
+        Reason, Verdict,
+        approval::{APPROVAL_TTL_SECS, ApprovalDenial, SubjectFacts, check_subject},
+    },
     workflow::{
         graph::{EdgeKind, WorkflowGraph},
         operations::OperationState,
@@ -25,7 +29,10 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::{lock_target, projection};
+use super::{
+    lock_target, projection,
+    rollback::{self, Proposal},
+};
 use crate::{
     clock::{Clock, SharedClock},
     workflow::{
@@ -83,10 +90,81 @@ pub(super) async fn newest_candidate(
 }
 
 /// An approval that passed the checks and is written after the step is settled.
-pub(crate) struct Binding {
-    candidate: CandidateView,
-    revision: String,
-    deploy_node: String,
+pub(crate) enum Binding {
+    Deploy {
+        candidate: Box<CandidateView>,
+        revision: String,
+        deploy_node: String,
+    },
+    Rollback {
+        proposal: Proposal,
+        deploy_node: String,
+    },
+}
+
+/// The release a production approval node governs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Scope {
+    Production,
+    Rollback,
+}
+
+/// The `deploy` operation that follows the approval node.
+fn deploy_node(graph: &WorkflowGraph, node_key: &str) -> Option<String> {
+    graph
+        .edges
+        .iter()
+        .filter(|e| e.kind == EdgeKind::Next && e.from == node_key)
+        .filter_map(|e| graph.nodes.iter().find(|n| n.key == e.to))
+        .find(|n| {
+            n.kind == NodeKind::Operation
+                && n.config.get("operation").and_then(Value::as_str) == Some("deploy")
+        })
+        .map(|n| n.key.clone())
+}
+
+/// A rollback run has no candidate: its subject is the prepared proposal.
+async fn check_rollback(
+    conn: &mut PgConnection,
+    graph: &WorkflowGraph,
+    step: &StepRow,
+    payload: &Value,
+) -> Result<Binding, SignalError> {
+    let denied = |denial| SignalError::Denied(denial);
+    let read = rollback::proposal(conn, step.project_id, step.run_id)
+        .await?
+        .ok_or_else(|| denied(ApprovalDenial::CandidateNotFound))?;
+    lock_target(conn, step.project_id, &read.target)
+        .await
+        .map_err(database)?;
+    let proposal = rollback::proposal(conn, step.project_id, step.run_id)
+        .await?
+        .ok_or_else(|| denied(ApprovalDenial::CandidateNotFound))?;
+    let revision = proposal.statement.to_string();
+    let verdict = Verdict {
+        qualified: !proposal.replaced,
+        reasons: if proposal.replaced {
+            vec![Reason::TargetChanged]
+        } else {
+            Vec::new()
+        },
+    };
+    let facts = SubjectFacts {
+        target: &proposal.target,
+        image_digest: &proposal.to_digest,
+        source_sha: &proposal.to_source_sha,
+        superseded: false,
+        verification_revision: Some(&revision),
+        verdict: &verdict,
+    };
+    let subject = payload.get("subject").unwrap_or(&Value::Null);
+    check_subject(subject, &facts).map_err(SignalError::Denied)?;
+    let deploy_node = deploy_node(graph, &step.node_key)
+        .ok_or_else(|| denied(ApprovalDenial::DeployStepMissing))?;
+    Ok(Binding::Rollback {
+        proposal,
+        deploy_node,
+    })
 }
 
 /// `None` when the node is not a production approval of a release-governed project.
@@ -97,9 +175,9 @@ pub(crate) async fn check(
     step: &StepRow,
     payload: &Value,
 ) -> Result<Option<Binding>, SignalError> {
-    if !is_production_approval(graph, &step.node_key) {
+    let Some(scope) = approval_scope(graph, &step.node_key) else {
         return Ok(None);
-    }
+    };
     let governed: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM olympus.release_target WHERE project_id = $1)",
     )
@@ -112,6 +190,9 @@ pub(crate) async fn check(
     let denied = |denial| Err(SignalError::Denied(denial));
     if step.status != crate::domain::status::StepStatus::Waiting {
         return denied(ApprovalDenial::NotWaiting);
+    }
+    if scope == Scope::Rollback {
+        return check_rollback(conn, graph, step, payload).await.map(Some);
     }
     if !lock_run_targets(conn, step.project_id, step.run_id).await? {
         return denied(ApprovalDenial::CandidateNotFound);
@@ -132,33 +213,75 @@ pub(crate) async fn check(
         verdict: &candidate.verdict,
     };
     check_subject(subject, &facts).map_err(SignalError::Denied)?;
-    let deploy_node = graph
-        .edges
-        .iter()
-        .filter(|e| e.kind == EdgeKind::Next && e.from == step.node_key)
-        .filter_map(|e| graph.nodes.iter().find(|n| n.key == e.to))
-        .find(|n| {
-            n.kind == NodeKind::Operation
-                && n.config.get("operation").and_then(Value::as_str) == Some("deploy")
-        });
-    let (Some(deploy_node), Some(revision)) =
-        (deploy_node, candidate.verification_revision.clone())
-    else {
+    let (Some(deploy_node), Some(revision)) = (
+        deploy_node(graph, &step.node_key),
+        candidate.verification_revision.clone(),
+    ) else {
         return denied(ApprovalDenial::DeployStepMissing);
     };
-    Ok(Some(Binding {
-        deploy_node: deploy_node.key.clone(),
+    Ok(Some(Binding::Deploy {
+        deploy_node,
         revision,
-        candidate,
+        candidate: Box::new(candidate),
     }))
 }
 
-pub(super) fn is_production_approval(graph: &WorkflowGraph, node_key: &str) -> bool {
-    graph.nodes.iter().any(|n| {
-        n.key == node_key
-            && n.kind == NodeKind::Human
-            && n.config.get("approval_scope").and_then(Value::as_str) == Some("production")
-    })
+pub(super) fn approval_scope(graph: &WorkflowGraph, node_key: &str) -> Option<Scope> {
+    let node = graph
+        .nodes
+        .iter()
+        .find(|n| n.key == node_key && n.kind == NodeKind::Human)?;
+    match node.config.get("approval_scope").and_then(Value::as_str)? {
+        "production" => Some(Scope::Production),
+        "rollback" => Some(Scope::Rollback),
+        _ => None,
+    }
+}
+
+/// The columns of a release approval that differ between a deploy and a rollback.
+struct Bound {
+    deploy_node: String,
+    action: &'static str,
+    candidate_id: Option<Uuid>,
+    target: String,
+    image_digest: String,
+    source_sha: String,
+    revision: String,
+    target_revision: Option<String>,
+}
+
+impl From<Binding> for Bound {
+    fn from(binding: Binding) -> Self {
+        match binding {
+            Binding::Deploy {
+                candidate,
+                revision,
+                deploy_node,
+            } => Self {
+                deploy_node,
+                action: "deploy",
+                candidate_id: Some(candidate.id.as_uuid()),
+                target: candidate.target,
+                image_digest: candidate.image_digest,
+                source_sha: candidate.source_sha,
+                revision,
+                target_revision: candidate.target_revision,
+            },
+            Binding::Rollback {
+                proposal,
+                deploy_node,
+            } => Self {
+                deploy_node,
+                action: "rollback",
+                candidate_id: None,
+                target: proposal.target,
+                image_digest: proposal.to_digest,
+                source_sha: proposal.to_source_sha,
+                revision: proposal.statement.to_string(),
+                target_revision: Some(proposal.from_digest),
+            },
+        }
+    }
 }
 
 /// Writes the release approval and reserves its operation, in the decision's transaction.
@@ -169,6 +292,7 @@ pub(crate) async fn bind(
     signal: SignalId,
     binding: Binding,
 ) -> Result<(), SignalError> {
+    let binding = Bound::from(binding);
     let approval_id: Uuid =
         sqlx::query_scalar("SELECT id FROM olympus.approval WHERE signal_id = $1")
             .bind(signal.as_uuid())
@@ -180,27 +304,27 @@ pub(crate) async fn bind(
         .fetch_one(&mut *conn)
         .await?;
     let deploy = step_row(conn, StepId::from_uuid(deploy)).await?;
-    let candidate = &binding.candidate;
-    let request = json!({"approval_id":approval_id,"target":candidate.target,
-        "image_digest":candidate.image_digest,"source_sha":candidate.source_sha,
-        "verification_revision":binding.revision,"target_revision":candidate.target_revision});
+    let request = json!({"approval_id":approval_id,"target":binding.target,
+        "image_digest":binding.image_digest,"source_sha":binding.source_sha,
+        "verification_revision":binding.revision,"target_revision":binding.target_revision});
     let operation = operations::reserve(conn, clock, &deploy, "deploy", request)
         .await
         .map_err(database)?;
     let now = clock.now();
-    sqlx::query("INSERT INTO olympus.release_approval (approval_id, project_id, run_id, candidate_id, target, image_digest, source_sha, verification_revision, target_revision, operation_key, decided_at, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)")
+    sqlx::query("INSERT INTO olympus.release_approval (approval_id, project_id, run_id, candidate_id, target, image_digest, source_sha, verification_revision, target_revision, operation_key, decided_at, expires_at, action) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)")
         .bind(approval_id)
         .bind(step.project_id.as_uuid())
         .bind(step.run_id.as_uuid())
-        .bind(candidate.id.as_uuid())
-        .bind(&candidate.target)
-        .bind(&candidate.image_digest)
-        .bind(&candidate.source_sha)
+        .bind(binding.candidate_id)
+        .bind(&binding.target)
+        .bind(&binding.image_digest)
+        .bind(&binding.source_sha)
         .bind(&binding.revision)
-        .bind(&candidate.target_revision)
+        .bind(&binding.target_revision)
         .bind(&operation.operation_key)
         .bind(now)
         .bind(now + Duration::seconds(APPROVAL_TTL_SECS))
+        .bind(binding.action)
         .execute(conn)
         .await?;
     Ok(())
@@ -247,5 +371,24 @@ impl ReleaseApproval for PgReleaseApproval {
         report: ReportRequest,
     ) -> Result<ReportOutcome, GuardError> {
         self.record_report(caller, report).await
+    }
+
+    async fn record_statement(
+        &self,
+        actor: &Actor,
+        project: ProjectId,
+        target: &str,
+        statement: RollbackStatement,
+    ) -> Result<StatementOutcome, StatementError> {
+        self.store_statement(actor, project, target, statement)
+            .await
+    }
+
+    async fn rollback_status(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<Option<RollbackView>>, ReadError> {
+        self.read_rollback(project, run).await
     }
 }

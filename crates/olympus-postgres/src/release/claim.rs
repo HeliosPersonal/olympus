@@ -33,12 +33,12 @@ use crate::{
 /// The release approval with its target, operation and events.
 const APPROVAL: &str = "SELECT ra.approval_id, ra.run_id, ra.action, ra.target, ra.image_digest, ra.source_sha, ra.target_revision, ra.operation_key, ra.expires_at, ra.candidate_id, ra.project_id, t.id AS target_row, \
     t.namespace, t.deployment, t.image_repo, t.deploy_repository, t.deploy_workflow, o.id AS operation_id, o.step_id, o.state::text AS operation_state, o.result, r.status::text AS run_status, s.status::text AS deploy_status, \
-    c.state <> 'superseded' AND c.verification_revision IS NOT DISTINCT FROM ra.verification_revision AS candidate_current, \
+    (ra.candidate_id IS NULL OR (c.state <> 'superseded' AND c.verification_revision IS NOT DISTINCT FROM ra.verification_revision)) AS candidate_current, \
     EXISTS(SELECT 1 FROM olympus.release_approval_event e WHERE e.approval_id = ra.approval_id AND e.kind = 'revoked') AS revoked, \
     consumed.workflow_run_id, consumed.workflow_run_attempt \
     FROM olympus.release_approval ra \
     JOIN olympus.release_target t ON t.project_id = ra.project_id AND t.target_id = ra.target \
-    JOIN olympus.release_candidate c ON c.id = ra.candidate_id \
+    LEFT JOIN olympus.release_candidate c ON c.id = ra.candidate_id \
     JOIN olympus.run r ON r.id = ra.run_id \
     JOIN olympus.operation o ON o.project_id = ra.project_id AND o.operation_key = ra.operation_key \
     JOIN olympus.step s ON s.id = o.step_id \
