@@ -13,6 +13,7 @@ mod release;
 mod release_approval;
 mod release_evidence;
 mod release_guard;
+mod release_observation;
 pub(crate) mod runs;
 
 /// Authentication boundary applied to each API route.
@@ -72,6 +73,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/delivery"
         | "/api/v1/projects/{project_id}/runs/{run_id}/evidence"
         | "/api/v1/projects/{project_id}/release-candidates"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/observation"
         | "/api/v1/projects/{project_id}/runs"
         | "/api/v1/projects/{project_id}/runs/{run_id}"
         | "/api/v1/projects/{project_id}/runs/{run_id}/graph"
@@ -145,6 +147,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}/evidence",
             get(release::run_evidence),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/observation",
+            get(release_observation::read),
         )
         .route(
             "/api/v1/projects/{project_id}/release-candidates",
