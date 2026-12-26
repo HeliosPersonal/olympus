@@ -1,6 +1,6 @@
 # Test plan — Rust control plane, PostgreSQL and portal foundations
 
-All listed checks are planned. Record actual commands, results, denied cases and skipped integration checks in the tracker.
+All cards of this package are done; results are recorded in the [tracker](tasks/tracker.md). Record actual commands, results, denied cases and skipped integration checks in the tracker.
 
 | Acceptance | Card | Verification |
 |---|---|---|
