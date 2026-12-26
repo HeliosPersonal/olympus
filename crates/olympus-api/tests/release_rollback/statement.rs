@@ -80,7 +80,8 @@ async fn statement_recorded_later_unblocks_at_the_next_prepare() {
     assert_eq!(scene.prepare().await, 0);
     assert_eq!(scene.rollback(scene.run).await["state"], "blocked");
 
-    scene.record(&statement()).await;
+    let built = olympus_testkit::release::release_source_sha();
+    scene.record(&with("to_source_sha", built)).await;
     assert_eq!(scene.prepare().await, 1);
     assert_eq!(scene.rollback(scene.run).await["state"], "proposed");
 }

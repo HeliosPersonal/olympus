@@ -12,6 +12,8 @@ mod approval;
 mod message;
 #[path = "release_rollback/proposal.rs"]
 mod proposal;
+#[path = "release_rollback/review.rs"]
+mod review;
 #[path = "release_rollback/scene.rs"]
 mod scene;
 #[path = "release_rollback/statement.rs"]

@@ -128,6 +128,7 @@ async fn missing_or_incompatible_statement_blocks() {
         let scene = scene(Previous::ObservedHealthy).await;
         scene.close_finding().await;
         let mut body = statement();
+        body["to_source_sha"] = json!(olympus_testkit::release::release_source_sha());
         body[key] = value;
         scene.record(&body).await;
         assert_blocked(&scene, "incompatible_migration").await;
