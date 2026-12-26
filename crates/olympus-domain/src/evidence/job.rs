@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, sync::LazyLock};
 
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 
 use super::ExitKind;
@@ -44,10 +44,15 @@ pub fn classify_exit(exit_code: Option<i32>, timed_out: bool, output: &str) -> E
     }
 }
 
-/// Comments, and the content of string and character literals, become nothing.
+/// Comments, preprocessor lines, and string and character literals.
 static NOISE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?s)//[^\n]*|/\*.*?\*/|""".*?"""|@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'"#)
+    Regex::new(r#"(?s)//[^\n]*|/\*.*?\*/|(?m:^[ \t]*#[^\n]*)|""".*?"""|@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'"#)
         .expect("the pattern of comments and literals is a valid regex")
+});
+/// A namespace declaration, or a brace that opens or closes a block.
+static SCOPE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\bnamespace\s+(?P<name>[\w.]+)\s*(?P<end>[;{])|(?P<brace>[{}])")
+        .expect("the pattern of C# scopes is a valid regex")
 });
 /// A class declaration, an attribute block at the start of a declaration, or a method name.
 static CSHARP: LazyLock<Regex> = LazyLock::new(|| {
@@ -59,20 +64,67 @@ static CSHARP: LazyLock<Regex> = LazyLock::new(|| {
     .expect("the pattern of C# declarations is a valid regex")
 });
 static TEST_ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"[\[,]\s*(?:\w+\.)*\w*(?:Fact|Theory)(?:Attribute)?\s*[\](,]")
+    Regex::new(r"[\[,]\s*(?:global::)?(?:\w+\.)*\w*(?:Fact|Theory)(?:Attribute)?\s*[\](,]")
         .expect("the pattern of a test attribute is a valid regex")
 });
 
-/// `(class, method)` of every test method of the C# files among `(path, text)`.
+/// The text with only code left: a comment or directive becomes a space, a literal stays one.
+fn code_of(source: &str) -> String {
+    NOISE
+        .replace_all(source, |found: &Captures<'_>| {
+            let noise = found[0].trim_start();
+            if noise.starts_with(['/', '#']) {
+                " "
+            } else {
+                "\"\""
+            }
+        })
+        .into_owned()
+}
+
+/// Where the namespace changes, and to what, in order of position.
+fn namespaces(code: &str) -> Vec<(usize, String)> {
+    // One entry per open block, with its namespace; the first is the file.
+    let mut blocks = vec![String::new()];
+    let mut changes = Vec::new();
+    for found in SCOPE.captures_iter(code) {
+        let outer = blocks.last().cloned().unwrap_or_default();
+        if let Some(name) = found.name("name") {
+            let inner = match outer.as_str() {
+                "" => name.as_str().to_owned(),
+                outer => format!("{outer}.{}", name.as_str()),
+            };
+            if &found["end"] == ";" {
+                blocks = vec![inner];
+            } else {
+                blocks.push(inner);
+            }
+        } else if &found["brace"] == "{" {
+            blocks.push(outer);
+        } else if blocks.len() > 1 {
+            blocks.pop();
+        }
+        let at = found.get(0).map_or(code.len(), |all| all.end());
+        changes.push((at, blocks.last().cloned().unwrap_or_default()));
+    }
+    changes
+}
+
+/// `(<namespace>.<class>, method)` of every test method of the C# files among `(path, text)`.
 pub fn required_tests(sources: &[(String, String)]) -> Vec<(String, String)> {
     let mut tests = Vec::new();
     for (_, source) in sources.iter().filter(|(path, _)| path.ends_with(".cs")) {
-        let text = NOISE.replace_all(source, "\"\"");
+        let text = code_of(source);
+        let scopes = namespaces(&text);
         let (mut class, mut marked, mut at) = (String::new(), false, 0);
         while let Some(found) = CSHARP.captures_at(&text, at) {
             at = found.get(0).map_or(text.len(), |all| all.end());
             if let Some(name) = found.name("class") {
-                name.as_str().clone_into(&mut class);
+                let passed = scopes.partition_point(|(from, _)| *from <= name.start());
+                class = match scopes[..passed].last() {
+                    Some((_, space)) if !space.is_empty() => format!("{space}.{}", name.as_str()),
+                    _ => name.as_str().to_owned(),
+                };
             } else if let Some(block) = found.name("attributes") {
                 marked |= TEST_ATTRIBUTE.is_match(block.as_str());
                 // The `]` that ends this block may start the next one.
@@ -168,11 +220,15 @@ pub fn acceptance_gaps(required: &[(String, String)], results: &[TrxResult]) -> 
     required
         .iter()
         .filter(|(class, method)| {
+            let (space, name) = class.rsplit_once('.').unwrap_or(("", class));
             let mut found = results
                 .iter()
                 .filter(|result| {
+                    let full = result.class_name.as_str();
+                    let outer = full.split('+').next().unwrap_or(full);
                     result.method == *method
-                        && result.class_name.rsplit(['.', '+']).next() == Some(class)
+                        && outer.rsplit_once('.').map_or("", |(space, _)| space) == space
+                        && full.rsplit(['.', '+']).next() == Some(name)
                 })
                 .peekable();
             found.peek().is_none() || found.any(|result| result.outcome != "Passed")
