@@ -5,6 +5,7 @@ CREATE TABLE olympus.candidate_merge (
     project_id uuid NOT NULL,
     verdict_id uuid NOT NULL,
     head_sha text NOT NULL CHECK (head_sha ~ '^[0-9a-f]{40}$'),
+    merge_owned_at timestamptz,
     merged_sha text CHECK (merged_sha ~ '^[0-9a-f]{40}$'),
     merged_tree_sha text CHECK (merged_tree_sha ~ '^[0-9a-f]{40}$'),
     candidate_started_at timestamptz,

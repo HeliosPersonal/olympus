@@ -55,6 +55,13 @@ pub trait MergeLedger: Send + Sync {
         head_sha: &str,
     ) -> Result<MergeRecord, DeliveryLedgerError>;
 
+    /// When the merge became Olympus's to make. The first call stores it.
+    async fn own_merge(&self, run: RunId) -> Result<DateTime<Utc>, DeliveryLedgerError>;
+
+    /// `LeaseLost` unless, now, the claim is live and its run is not ending. Asked before a
+    /// write to `main`.
+    async fn require_writable(&self, claim: &Claim) -> Result<(), DeliveryLedgerError>;
+
     /// The blocking findings raised against the code since the verdict.
     async fn blocking_findings(
         &self,
@@ -72,8 +79,9 @@ pub trait MergeLedger: Send + Sync {
     /// When the `candidate` step first ran. The first call stores it.
     async fn start_candidate(&self, run: RunId) -> Result<DateTime<Utc>, DeliveryLedgerError>;
 
-    /// True only for the first call: sets `build_sent_at` where it is null.
-    async fn claim_build(&self, run: RunId) -> Result<bool, DeliveryLedgerError>;
+    /// True only for the first call: sets `build_sent_at` where it is null. Refuses as
+    /// `require_writable` does, in the same transaction.
+    async fn claim_build(&self, claim: &Claim) -> Result<bool, DeliveryLedgerError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

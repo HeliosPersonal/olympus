@@ -2,6 +2,7 @@
 //! or waits for the owner to do so, and then checks that the merged tree is the verified one.
 //! Every execution reads the pull request before it writes.
 
+use chrono::{DateTime, Utc};
 use olympus_domain::{
     evidence::VerdictRow,
     tools::{CheckState, Permissions, PrState, ReviewState, aggregate_checks, aggregate_reviews},
@@ -106,7 +107,12 @@ impl DeliverySteps {
             PrState::Closed => return Err(self.block(claim, "pull_request_closed").await),
             PrState::Open => {}
         }
-        self.require_unmoved(&merge, &token, &current).await?;
+        if let Some((token, merged)) = self
+            .require_unmoved(&merge, &token, pull.number, &current)
+            .await?
+        {
+            return self.confirm(&merge, &token, merged).await;
+        }
         if self
             .owner_needed(&merge, &token, target.facts.auto_merge, &pull)
             .await?
@@ -143,13 +149,15 @@ impl DeliverySteps {
     }
 
     /// Blocks when the head is not the verified commit or `main` is not the verified base, or
-    /// when a blocking finding was raised since the verdict.
+    /// when a blocking finding was raised since the verdict. Returns the pull request when it
+    /// was merged while the step read.
     async fn require_unmoved(
         &self,
         merge: &Merge<'_>,
         token: &InstallationToken,
+        pull_number: i32,
         pull: &MergePull,
-    ) -> Result<(), Halt> {
+    ) -> Result<Option<(InstallationToken, MergePull)>, Halt> {
         let claim = merge.claim;
         if pull.head_sha != merge.verdict.composed_commit_sha {
             return Err(self.block(claim, "head_moved").await);
@@ -159,7 +167,12 @@ impl DeliverySteps {
             Err(cause) => return Err(self.unread(merge, &cause).await),
         };
         if pull.base_ref != MAIN || main.as_deref() != Some(merge.verdict.base_sha.as_str()) {
-            return Err(self.block(claim, "base_moved").await);
+            // The merge of the owner moves `main` too.
+            return match self.read_pull(&merge.repository, pull_number).await {
+                Ok((token, pull)) if pull.state == PrState::Merged => Ok(Some((token, pull))),
+                Ok(_) => Err(self.block(claim, "base_moved").await),
+                Err(cause) => Err(self.unread(merge, &cause).await),
+            };
         }
         let findings = self
             .ports
@@ -171,7 +184,7 @@ impl DeliverySteps {
         if findings > 0 {
             return Err(self.block(claim, "merge_blocked_finding").await);
         }
-        Ok(())
+        Ok(None)
     }
 
     async fn owner_needed(
@@ -193,59 +206,61 @@ impl DeliverySteps {
         }
     }
 
-    /// Merges once the checks of the verified head passed.
+    /// Merges once the checks of the verified head passed. The time limit counts from the
+    /// first execution that needs no owner, and only a read that shows the pull request open
+    /// ends the wait.
     async fn merge_verified(
         &self,
         merge: &Merge<'_>,
         token: &InstallationToken,
         number: i32,
     ) -> Result<StepOutcome, Halt> {
+        let claim = merge.claim;
+        let ledger_port = &self.ports.candidate.ledger;
+        let owned_at = ledger_port.own_merge(claim.run_id).await.map_err(ledger)?;
         let head = &merge.verdict.composed_commit_sha;
         let checks = match self.ports.github.check_runs(token, head).await {
             Ok(checks) => checks,
             Err(cause) => {
                 tracing::warn!(%cause, "the checks were not read");
-                return Err(self.wait_for_merge(merge).await);
+                return Err(self.wait_for_merge(merge, owned_at).await);
             }
         };
         match aggregate_checks(&checks) {
             CheckState::Success => {}
-            CheckState::Failure => return Err(self.block(merge.claim, "checks_failed").await),
+            CheckState::Failure => return Err(self.block(claim, "checks_failed").await),
             CheckState::None | CheckState::Pending => {
-                return Err(self.wait_for_merge(merge).await);
+                return Err(self.wait_for_merge(merge, owned_at).await);
             }
         }
-        match self.send_merge(&merge.repository, number, head).await {
+        let permissions = Permissions::from([("contents", "write"), ("pull_requests", "write")]);
+        let github = &self.ports.github;
+        let write = match github
+            .installation_token(&merge.repository, &permissions)
+            .await
+        {
+            Ok(write) => write,
+            Err(cause) => {
+                tracing::warn!(%cause, "no token for the merge");
+                return Err(self.wait_for_merge(merge, owned_at).await);
+            }
+        };
+        ledger_port.require_writable(claim).await.map_err(ledger)?;
+        let api = &self.ports.candidate.github;
+        if let Err(cause) = api.merge(&write, number, head).await {
+            tracing::warn!(%cause, "the merge is not confirmed");
+            // The next execution reads whether it was merged. Past the limit, read now.
+            if !self.overdue(owned_at, self.settings.merge_timeout) {
+                return Err(self.wait_for_merge(merge, owned_at).await);
+            }
+        }
+        match self.read_pull(&merge.repository, number).await {
             Ok((token, pull)) if pull.state == PrState::Merged => {
                 self.confirm(merge, &token, pull).await
             }
-            Ok(_) => Err(self.wait_for_merge(merge).await),
-            Err(cause) => {
-                // The next execution reads whether it was merged.
-                tracing::warn!(%cause, "the merge is not confirmed");
-                Err(self.wait_for_merge(merge).await)
-            }
+            Ok(_) => Err(self.wait_for_merge(merge, owned_at).await),
+            Err(cause) => Err(self.unread(merge, &cause).await),
         }
-    }
-
-    async fn send_merge(
-        &self,
-        repository: &str,
-        number: i32,
-        head: &str,
-    ) -> Result<(InstallationToken, MergePull), GithubError> {
-        let permissions = Permissions::from([("contents", "write"), ("pull_requests", "write")]);
-        let token = self
-            .ports
-            .github
-            .installation_token(repository, &permissions)
-            .await?;
-        self.ports
-            .candidate
-            .github
-            .merge(&token, number, head)
-            .await?;
-        self.read_pull(repository, number).await
     }
 
     /// The pull request is merged, by Olympus or by the owner.
@@ -300,8 +315,7 @@ impl DeliverySteps {
             .await
     }
 
-    async fn wait_for_merge(&self, merge: &Merge<'_>) -> Halt {
-        let since = merge.record.created_at;
+    async fn wait_for_merge(&self, merge: &Merge<'_>, since: DateTime<Utc>) -> Halt {
         let limit = self.settings.merge_timeout;
         let reason = DeferReason::MergePending;
         self.wait(merge.claim, reason, since, limit, "merge_timeout")

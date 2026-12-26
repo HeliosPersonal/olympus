@@ -127,7 +127,7 @@ impl DeliverySteps {
         };
         let claim = build.claim;
         let now = self.clock.now();
-        let first = self.ports.candidate.ledger.claim_build(claim.run_id).await;
+        let first = self.ports.candidate.ledger.claim_build(claim).await;
         if !first.map_err(ledger)? {
             return Ok(now);
         }

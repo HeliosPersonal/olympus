@@ -132,8 +132,7 @@ impl DeliverySteps {
         limit: Duration,
         timeout: &'static str,
     ) -> Halt {
-        let limit = TimeDelta::from_std(limit).unwrap_or(TimeDelta::MAX);
-        if self.clock.now() - since >= limit {
+        if self.overdue(since, limit) {
             return self.block(claim, timeout).await;
         }
         let deferred = self
@@ -146,6 +145,11 @@ impl DeliverySteps {
         }
         // The engine discards this result of a deferred step as stale.
         failed(FailureClass::Transient, "the step is waiting")
+    }
+
+    pub(super) fn overdue(&self, since: DateTime<Utc>, limit: Duration) -> bool {
+        let limit = TimeDelta::from_std(limit).unwrap_or(TimeDelta::MAX);
+        self.clock.now() - since >= limit
     }
 
     /// Fails unless the claim is still the live one.

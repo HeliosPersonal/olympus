@@ -40,6 +40,29 @@ async fn stored(
         .transpose()
 }
 
+/// The claim is live and the run is not ending. The locks of the claim keep a cancellation
+/// out until the transaction ends.
+async fn writable(
+    conn: &mut PgConnection,
+    claim: &Claim,
+    now: DateTime<Utc>,
+) -> Result<(), DeliveryLedgerError> {
+    lock_claim(conn, claim).await.map_err(adapter)?;
+    let running: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM olympus.run WHERE id=$1 \
+         AND status IN ('running','blocked'))",
+    )
+    .bind(claim.run_id.as_uuid())
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(adapter)?;
+    if running && claim_is_live(conn, claim, now).await.map_err(adapter)? {
+        Ok(())
+    } else {
+        Err(DeliveryLedgerError::LeaseLost)
+    }
+}
+
 #[async_trait]
 impl MergeLedger for PgDeliveryLedger {
     async fn facts(&self, claim: &Claim) -> Result<MergeFacts, DeliveryLedgerError> {
@@ -109,6 +132,24 @@ impl MergeLedger for PgDeliveryLedger {
         Ok(record)
     }
 
+    async fn own_merge(&self, run: RunId) -> Result<DateTime<Utc>, DeliveryLedgerError> {
+        sqlx::query_scalar(
+            "UPDATE olympus.candidate_merge SET merge_owned_at=COALESCE(merge_owned_at,$2) \
+             WHERE run_id=$1 RETURNING merge_owned_at",
+        )
+        .bind(run.as_uuid())
+        .bind(self.clock.now())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(adapter)
+    }
+
+    async fn require_writable(&self, claim: &Claim) -> Result<(), DeliveryLedgerError> {
+        let mut tx = self.pool.begin().await.map_err(adapter)?;
+        writable(&mut tx, claim, self.clock.now()).await?;
+        tx.commit().await.map_err(adapter)
+    }
+
     async fn blocking_findings(
         &self,
         run: RunId,
@@ -160,16 +201,20 @@ impl MergeLedger for PgDeliveryLedger {
         .map_err(adapter)
     }
 
-    async fn claim_build(&self, run: RunId) -> Result<bool, DeliveryLedgerError> {
-        sqlx::query(
+    async fn claim_build(&self, claim: &Claim) -> Result<bool, DeliveryLedgerError> {
+        let mut tx = self.pool.begin().await.map_err(adapter)?;
+        let now = self.clock.now();
+        writable(&mut tx, claim, now).await?;
+        let done = sqlx::query(
             "UPDATE olympus.candidate_merge SET build_sent_at=$2 \
              WHERE run_id=$1 AND build_sent_at IS NULL",
         )
-        .bind(run.as_uuid())
-        .bind(self.clock.now())
-        .execute(&self.pool)
+        .bind(claim.run_id.as_uuid())
+        .bind(now)
+        .execute(&mut *tx)
         .await
-        .map(|done| done.rows_affected() == 1)
-        .map_err(adapter)
+        .map_err(adapter)?;
+        tx.commit().await.map_err(adapter)?;
+        Ok(done.rows_affected() == 1)
     }
 }
