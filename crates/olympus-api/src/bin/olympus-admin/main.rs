@@ -35,7 +35,7 @@ use serde_json::json;
 const USAGE: &str = "usage: olympus-admin set-job-cap <max_active, 0..=1000>
        olympus-admin register-project --slug <slug> --name <name>
        olympus-admin publish-agent-workflow --slug <slug>
-       olympus-admin set-repository --slug <slug> --repo <owner/name> [--ci-workflow <file>]
+       olympus-admin set-repository --slug <slug> --repo <owner/name> [--ci-workflow <file>] [--agent-image <name@sha256:digest>]
        olympus-admin register-provider-account --slug <slug> --name <name> --secret-ref <secret> [--monthly-fee-usd-micros <n>]
        olympus-admin reactivate-provider-account --slug <slug> --name <name>
        olympus-admin disable-provider-account --slug <slug> --name <name>

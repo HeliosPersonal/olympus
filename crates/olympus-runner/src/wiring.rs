@@ -7,6 +7,7 @@ use std::{
     sync::Arc,
 };
 
+use crate::check_jobs::wiring as check_jobs;
 use olympus_app::agent::{
     execute::ExecutionPorts,
     ports::{AgentApi, AgentClient},
@@ -26,10 +27,10 @@ use olympus_runner::{
     write_termination,
 };
 
-const SERVICE: &str = "olympus-runner";
+pub(crate) const SERVICE: &str = "olympus-runner";
 const TERMINATION_LOG: &str = "/dev/termination-log";
 /// The exit code of a wrong invocation: a configuration failure.
-const CONFIGURATION: u8 = 13;
+pub(crate) const CONFIGURATION: u8 = 13;
 const RUN_FLAGS: [&str; 10] = [
     "--envelope",
     "--workdir",
@@ -47,17 +48,17 @@ const PROBE_FLAGS: [&str; 4] = ["--client", "--candidates", "--replay", "--case"
 /// Why the arguments cannot be used.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-struct UsageError(String);
+pub(crate) struct UsageError(String);
 
-fn usage(message: impl Into<String>) -> UsageError {
+pub(crate) fn usage(message: impl Into<String>) -> UsageError {
     UsageError(message.into())
 }
 
-type Env = Vec<(String, String)>;
-type Flags = BTreeMap<String, String>;
+pub(crate) type Env = Vec<(String, String)>;
+pub(crate) type Flags = BTreeMap<String, String>;
 
 /// `--name value` pairs of the known flags.
-fn flags(args: &[String], known: &[&str]) -> Result<Flags, UsageError> {
+pub(crate) fn flags(args: &[String], known: &[&str]) -> Result<Flags, UsageError> {
     args.chunks(2)
         .map(|pair| match pair {
             [name, value] if known.contains(&name.as_str()) => Ok((name.clone(), value.clone())),
@@ -68,7 +69,7 @@ fn flags(args: &[String], known: &[&str]) -> Result<Flags, UsageError> {
 }
 
 /// The CLI is run by the adapter with another working directory, so paths are made absolute.
-fn absolute(path: &str) -> Result<PathBuf, UsageError> {
+pub(crate) fn absolute(path: &str) -> Result<PathBuf, UsageError> {
     std::path::absolute(path).map_err(|error| usage(format!("{path:?}: {error}")))
 }
 
@@ -228,7 +229,7 @@ async fn run_command(args: &[String], env: Env) -> u8 {
     exit_status(run_job(&settings, &ports).await)
 }
 
-fn exit_status(code: i32) -> u8 {
+pub(crate) fn exit_status(code: i32) -> u8 {
     u8::try_from(code).unwrap_or(1)
 }
 
@@ -297,10 +298,13 @@ pub(crate) async fn run(args: Vec<String>, env: Env) -> u8 {
     match args.split_first() {
         Some((command, rest)) if command == "run" => run_command(rest, env).await,
         Some((command, rest)) if command == "probe" => probe_command(rest, env).await,
+        Some((command, rest)) if ["fetch", "checks", "report"].contains(&command.as_str()) => {
+            check_jobs::run(command, rest, env).await
+        }
         _ => {
             say(
                 std::io::stderr(),
-                "usage: olympus-runner <run|probe> [flags]",
+                "usage: olympus-runner <run|probe|fetch|checks|report> [flags]",
             );
             CONFIGURATION
         }
