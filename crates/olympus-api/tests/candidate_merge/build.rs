@@ -64,6 +64,45 @@ async fn unanswered_dispatch_is_not_resent() {
     assert_eq!(build_requests(&delivery), 1);
 }
 
+/// The owner's wait is longer than the candidate timeout and is not build time.
+#[tokio::test]
+async fn listing_failure_after_a_long_owner_wait_defers() {
+    let delivery = Delivery::new().await;
+    let (run, claim) = at_merge(&delivery, false).await;
+    let outcome = delivery.step_as_dispatched(&claim).await;
+    assert_deferred(&delivery, &claim, &outcome, "owner_merge_pending").await;
+    delivery.world.advance(7200);
+    delivery.world.github.merge(REPO, pull_number(&delivery));
+    let (_, outcome) = next(&delivery, run, "merge").await;
+    assert_eq!(outcome.result, StepResult::Succeeded);
+    delivery.world.github.fail_next(Endpoint::WorkflowRuns, 502);
+
+    let (claim, outcome) = next(&delivery, run, "candidate").await;
+
+    assert_deferred(&delivery, &claim, &outcome, "candidate_pending").await;
+    assert_eq!(build_requests(&delivery), 0);
+    let (claim, outcome) = next(&delivery, run, "candidate").await;
+    assert_deferred(&delivery, &claim, &outcome, "candidate_pending").await;
+    assert_one_build(&delivery, run, claim.iteration, &delivery.main_tip());
+}
+
+/// Nothing was sent, so the limit counts from the first execution of the step.
+#[tokio::test]
+async fn unreadable_listing_times_out_from_the_step_start() {
+    let delivery = Delivery::new().await;
+    let (run, claim) = at_candidate(&delivery).await;
+    delivery.world.github.fail_next(Endpoint::WorkflowRuns, 502);
+    let outcome = delivery.step_as_dispatched(&claim).await;
+    assert_deferred(&delivery, &claim, &outcome, "candidate_pending").await;
+
+    delivery.world.advance(3601);
+    delivery.world.github.fail_next(Endpoint::WorkflowRuns, 502);
+    let (_, outcome) = next(&delivery, run, "candidate").await;
+
+    assert_blocked(&delivery, run, &outcome, "candidate_timeout").await;
+    assert_eq!(build_requests(&delivery), 0);
+}
+
 #[tokio::test]
 async fn failed_build_blocks() {
     let delivery = Delivery::new().await;

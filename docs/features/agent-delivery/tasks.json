@@ -761,6 +761,7 @@
         "crates/olympus-testkit/src/github/",
         "crates/olympus-domain/tests/delivery_rules.rs",
         "crates/olympus-postgres/tests/postgres_schema.rs",
+        "crates/olympus-postgres/tests/rework_attempts.rs",
         "crates/olympus-api/tests/",
         "crates/olympus-orchestrator/tests/",
         "crates/olympus-orchestrator/examples/agent_slice_fixture.rs",
