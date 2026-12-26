@@ -220,6 +220,12 @@ pub async fn deploy_and_observe(
     let approvals = Arc::new(PgReleaseApproval::new(pool.clone(), clock.clone()));
     let engine = PgExecution::new(pool.clone(), clock.clone());
     let rolled_out = clock.now();
+    execute(&approvals, dispatcher, &claim).await;
+    assert_eq!(
+        dispatcher.requests(),
+        pinned,
+        "L10: the new adapters do not dispatch again"
+    );
     let report = report_request(&claimed.operation_key, "700", &d1(), rolled_out);
     let outcome = approvals
         .report(&caller, report)
@@ -233,6 +239,11 @@ pub async fn deploy_and_observe(
         count(&slice.db.admin, &confirmed).await,
         1,
         "L10: confirmed"
+    );
+    assert!(
+        matches!(body.result, StepResult::Succeeded),
+        "L10: the deploy step succeeds: {:?}",
+        body.result
     );
     assert_eq!(dispatcher.requests(), pinned, "L10: still one dispatch");
     assert_eq!(live_digest(slice).await, d1(), "L10: D1 is live");

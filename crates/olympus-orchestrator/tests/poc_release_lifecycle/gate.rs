@@ -14,7 +14,7 @@ use olympus_domain::{
     clock::Clock,
     ids::RunId,
     release::{
-        EvidenceKind,
+        EvidenceKind, Reason,
         approval::{ApprovalDenial, ClaimDenial},
     },
 };
@@ -101,12 +101,13 @@ pub async fn decide(
     let early = json!({"target": TARGET, "image_digest": d1(), "source_sha": source_sha,
         "verification_revision": Uuid::now_v7().to_string()});
     let refused = approve_release(&slice.db.app, clock, slice.project, run, early).await;
-    assert!(
-        matches!(
-            refused,
-            Err(SignalError::Denied(ApprovalDenial::NotQualified(_)))
-        ),
-        "L3: a decision before the smoke: {refused:?}"
+    let Err(SignalError::Denied(ApprovalDenial::NotQualified(reasons))) = refused else {
+        panic!("L3: a decision before the smoke: {refused:?}");
+    };
+    assert_eq!(
+        reasons,
+        [Reason::MissingTests, Reason::MissingSmoke],
+        "L3: only the checks are missing"
     );
     assert_nothing_approved(slice, &dispatcher, "L3").await;
 
