@@ -265,7 +265,7 @@
         "README.md",
         "docs/features/personal-trainer-mvp/pilot-runbook.md"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t7.md",
       "dod": "Run the case matrix from the inventory against mocked permissions and workflow triggers. Record the exact cutover diff, read-only assumptions and recovery procedure. Record actual evidence and close after independent review.",
       "agents": [
