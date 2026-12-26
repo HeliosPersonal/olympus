@@ -7,7 +7,7 @@
 | T3 | [Smoke-test the exact built image in a disposable fixture](t3.md) | `constant-learning` | `fixture-only` | done | [constant-learning#12](https://github.com/HeliosPersonal/constant-learning/pull/12): exact-digest smoke job; 121 tools tests OK, real Docker exercise passed; three low findings left as follow-ups. |
 | T4 | [Attach authenticated CI and QA evidence to the release candidate](t4.md) | `olympus` | `fixture-only` | done | [PR #149](https://github.com/HeliosPersonal/olympus/pull/149): release candidate evidence; gate passed with 0 failed; review approved. |
 | T5 | [Require an explicit approval bound to the exact production candidate](t5.md) | `olympus` | `fixture-only` | done | [PR #150](https://github.com/HeliosPersonal/olympus/pull/150): exact-candidate approval and one-time deploy; 1489 passed, 0 failed; review approved. |
-| T6 | [Render a protected Helios deploy route for the approved digest](t6.md) | `helios` | `fixture-only` | todo | |
+| T6 | [Render a protected Helios deploy route for the approved digest](t6.md) | `helios` | `fixture-only` | done | [infrastructure-helios#58](https://github.com/HeliosPersonal/infrastructure-helios/pull/58): guarded dispatch-only deploy route; 61 release tests OK; review approved; nothing live ran. |
 | T7 | [Rehearse the legacy Constant Learning bypass shutdown](t7.md) | `constant-learning` | `fixture-only` | todo | |
 | T8 | [Correlate post-release telemetry with the deployed generation](t8.md) | `olympus` | `fixture-only` | todo | |
 | T9 | [Prepare owner-approved rollback and prove repeat-safe dispatch](t9.md) | `olympus` | `fixture-only` | todo | |
