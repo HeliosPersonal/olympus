@@ -265,6 +265,22 @@ async fn disabled_project_resumes_after_owner_merge() {
     waits_for_the_owner(&delivery, run, &claim).await;
 }
 
+/// The protected paths were checked for another head, so nothing is known about this one.
+#[tokio::test]
+async fn paths_flagged_for_another_head_wait_for_owner() {
+    let delivery = Delivery::new().await;
+    let (run, claim) = at_merge(&delivery, true).await;
+    sqlx::query(
+        "UPDATE olympus.pull_request SET flagged_head_sha = repeat('0', 40) WHERE run_id = $1",
+    )
+    .bind(run.id.as_uuid())
+    .execute(&delivery.world.db.admin)
+    .await
+    .expect("flag another head");
+
+    waits_for_the_owner(&delivery, run, &claim).await;
+}
+
 #[tokio::test]
 async fn requested_changes_wait_for_owner() {
     let delivery = Delivery::new().await;

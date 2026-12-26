@@ -84,7 +84,7 @@ impl Stop {
         gate
     }
 
-    async fn pass(&self) {
+    pub async fn pass(&self) {
         let gate = self.0.lock().expect("stop").take();
         if let Some(gate) = gate {
             gate.entered.notify_one();

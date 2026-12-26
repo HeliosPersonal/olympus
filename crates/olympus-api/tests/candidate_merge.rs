@@ -27,5 +27,7 @@ mod support;
 mod build;
 #[path = "candidate_merge/common.rs"]
 mod common;
+#[path = "candidate_merge/guard.rs"]
+mod guard;
 #[path = "candidate_merge/merge.rs"]
 mod merge;
