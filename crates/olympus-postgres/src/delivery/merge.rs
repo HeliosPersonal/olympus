@@ -1,6 +1,7 @@
 //! PostgreSQL adapter of [`MergeLedger`].
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use olympus_app::{
     delivery::{
         candidate::{MergeFacts, MergeLedger, MergeRecord, PullFacts},
@@ -143,6 +144,19 @@ impl MergeLedger for PgDeliveryLedger {
         .execute(&self.pool)
         .await
         .map(drop)
+        .map_err(adapter)
+    }
+
+    async fn start_candidate(&self, run: RunId) -> Result<DateTime<Utc>, DeliveryLedgerError> {
+        sqlx::query_scalar(
+            "UPDATE olympus.candidate_merge \
+             SET candidate_started_at=COALESCE(candidate_started_at,$2) WHERE run_id=$1 \
+             RETURNING candidate_started_at",
+        )
+        .bind(run.as_uuid())
+        .bind(self.clock.now())
+        .fetch_one(&self.pool)
+        .await
         .map_err(adapter)
     }
 

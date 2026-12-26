@@ -69,6 +69,9 @@ pub trait MergeLedger: Send + Sync {
         tree_sha: &str,
     ) -> Result<(), DeliveryLedgerError>;
 
+    /// When the `candidate` step first ran. The first call stores it.
+    async fn start_candidate(&self, run: RunId) -> Result<DateTime<Utc>, DeliveryLedgerError>;
+
     /// True only for the first call: sets `build_sent_at` where it is null.
     async fn claim_build(&self, run: RunId) -> Result<bool, DeliveryLedgerError>;
 }

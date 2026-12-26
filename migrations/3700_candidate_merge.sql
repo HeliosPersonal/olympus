@@ -7,6 +7,7 @@ CREATE TABLE olympus.candidate_merge (
     head_sha text NOT NULL CHECK (head_sha ~ '^[0-9a-f]{40}$'),
     merged_sha text CHECK (merged_sha ~ '^[0-9a-f]{40}$'),
     merged_tree_sha text CHECK (merged_tree_sha ~ '^[0-9a-f]{40}$'),
+    candidate_started_at timestamptz,
     build_sent_at timestamptz,
     created_at timestamptz NOT NULL,
     FOREIGN KEY (run_id, project_id) REFERENCES olympus.run(id, project_id),

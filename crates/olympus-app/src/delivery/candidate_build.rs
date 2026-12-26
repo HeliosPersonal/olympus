@@ -35,6 +35,8 @@ struct Build<'a> {
     /// The operation key; the run name is `olympus <key>`.
     key: String,
     record: MergeRecord,
+    /// When the step first ran: the limit of a build that was not sent counts from here.
+    started_at: DateTime<Utc>,
 }
 
 impl DeliverySteps {
@@ -53,6 +55,8 @@ impl DeliverySteps {
         else {
             return Err(permanent("no merged commit"));
         };
+        let started_at = self.ports.candidate.ledger.start_candidate(claim.run_id);
+        let started_at = started_at.await.map_err(ledger)?;
         let build = Build {
             claim,
             target: self.build_target(claim, facts).await?,
@@ -60,6 +64,7 @@ impl DeliverySteps {
             merged_sha,
             merged_tree_sha,
             record,
+            started_at,
         };
         let runs = match self.main_runs(&build).await {
             Ok(runs) => runs,
@@ -196,7 +201,7 @@ impl DeliverySteps {
     }
 
     async fn build_pending(&self, build: &Build<'_>, sent_at: Option<DateTime<Utc>>) -> Halt {
-        let since = sent_at.unwrap_or(build.record.created_at);
+        let since = sent_at.unwrap_or(build.started_at);
         let limit = self.settings.candidate_timeout;
         let reason = DeferReason::CandidatePending;
         self.wait(build.claim, reason, since, limit, "candidate_timeout")
