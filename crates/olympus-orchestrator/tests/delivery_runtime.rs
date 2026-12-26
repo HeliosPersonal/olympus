@@ -62,3 +62,23 @@ fn separate_artifacts_report_their_delivery_gate() {
     assert_gate(&production, "production_closed");
     assert_gate(&fixture, "fixture_only");
 }
+
+#[allow(dead_code)]
+#[path = "delivery_runtime/process.rs"]
+mod process;
+
+#[tokio::test]
+async fn process_fixture_uses_isolated_synthetic_resources() {
+    let fixture = process::Fixture::start().await;
+    assert!(fixture.cluster.base_url().starts_with("http://127.0.0.1:"));
+    assert!(fixture.github.api_url().starts_with("http://127.0.0.1:"));
+    assert_eq!(
+        std::fs::read_to_string(&fixture.token_file).unwrap(),
+        "olympus-fixture-kube-token"
+    );
+    assert!(fixture.cluster.calls().is_empty());
+    let paths = ["artifacts", "mirrors", "worktrees", "scratch"];
+    for path in paths {
+        assert!(fixture.dirs.path().join(path).is_dir());
+    }
+}
