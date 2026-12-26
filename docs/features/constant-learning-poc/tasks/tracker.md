@@ -11,7 +11,7 @@
 | T7 | [Rehearse the legacy Constant Learning bypass shutdown](t7.md) | `constant-learning` | `fixture-only` | done | [constant-learning#13](https://github.com/HeliosPersonal/constant-learning/pull/13): unapplied cutover patch and runbook; production environment has required_reviewers; review approved after fixes; the ordinary release after merge succeeded. |
 | T8 | [Correlate post-release telemetry with the deployed generation](t8.md) | `olympus` | `fixture-only` | done | [PR #155](https://github.com/HeliosPersonal/olympus/pull/155): post-release observation; gate passed; review approved; no live OpenObserve. |
 | T9 | [Prepare owner-approved rollback and prove repeat-safe dispatch](t9.md) | `olympus` | `fixture-only` | done | [PR #157](https://github.com/HeliosPersonal/olympus/pull/157): owner-approved rollback proposals; gate passed; review approved. |
-| T10 | [Prove the browser-closed production-only lifecycle in a fixture](t10.md) | `olympus` | `fixture-only` | todo | |
+| T10 | [Prove the browser-closed production-only lifecycle in a fixture](t10.md) | `olympus` | `fixture-only` | done | [PR #158](https://github.com/HeliosPersonal/olympus/pull/158): fixture lifecycle proof; 1634 passed, e2e 101 passed. |
 | T11 | [Render the PoC deployment and private service boundaries](t11.md) | `helios` | `fixture-only` | todo | |
 | T12 | [Enable the authorized production PoC control plane](t12.md) | `helios` | `owner-gated-production` | todo | |
 | T13 | [Authorize and apply closure of the legacy production paths](t13.md) | `constant-learning` | `owner-gated-production` | todo | |
