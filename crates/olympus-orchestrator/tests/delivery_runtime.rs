@@ -114,3 +114,115 @@ async fn process_fixture_creates_task_over_authenticated_http() {
     assert_eq!(status, 201, "{body}");
     assert_eq!(body["task"]["title"], "Synthetic delivery task");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn production_agent_dispatch_is_closed() {
+    use std::time::Duration;
+
+    let production = PathBuf::from(
+        std::env::var_os("OLYMPUS_T14_PRODUCTION_BIN").expect("production binary path required"),
+    );
+    let fixture_binary = PathBuf::from(
+        std::env::var_os("OLYMPUS_T14_FIXTURE_BIN").expect("fixture binary path required"),
+    );
+    assert!(production.is_absolute() && production.is_file());
+    assert!(fixture_binary.is_absolute() && fixture_binary.is_file());
+    assert_ne!(
+        std::fs::canonicalize(&production).unwrap(),
+        std::fs::canonicalize(&fixture_binary).unwrap()
+    );
+
+    let fixture = process::Fixture::start().await;
+    let project = fixture.configure_delivery();
+    let api = fixture.start_api().await;
+    let (status, task) = api
+        .request(
+            "POST",
+            &format!("/api/v1/projects/{project}/tasks"),
+            &serde_json::json!({"title":"Synthetic delivery task"}),
+        )
+        .await;
+    assert_eq!(status, 201, "{task}");
+    let task_id = task["task"]["id"].as_str().expect("task id");
+
+    // Fetch the synthetic repository with the fixture build before creating a run.
+    let mut fetcher = process::Process(
+        fixture
+            .orchestrator(&fixture_binary)
+            .spawn()
+            .expect("start fixture fetcher"),
+    );
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let revision = loop {
+        let (status, body) = api
+            .request(
+                "GET",
+                &format!("/api/v1/projects/{project}/source-revision"),
+                &serde_json::Value::Null,
+            )
+            .await;
+        if status == 200 {
+            break body["source_revision"]
+                .as_str()
+                .expect("source revision")
+                .to_owned();
+        }
+        assert!(
+            fetcher.0.try_wait().unwrap().is_none(),
+            "fixture fetcher exited: {body}"
+        );
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "mirror was not fetched: {status} {body}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert_eq!(revision.len(), 40);
+    drop(fetcher);
+
+    let input = serde_json::json!({"task_id":task_id, "expected_task_revision":1, "source_revision":revision,
+        "role_policy":{"schema_version":1,"roles":{}}, "budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},
+        "route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
+    let (status, body) = api
+        .request("POST", &format!("/api/v1/projects/{project}/runs"), &input)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let run: uuid::Uuid = body["run"]["id"].as_str().expect("run id").parse().unwrap();
+
+    let mut command = fixture.orchestrator(&production);
+    command
+        .env_remove("OLYMPUS_GITHUB_API_URL")
+        .env_remove("OLYMPUS_GITHUB_GIT_URL");
+    let mut worker = process::Process(command.spawn().expect("start production orchestrator"));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    loop {
+        let blocked: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.execution_history WHERE run_id=$1 AND cause='credential_isolation_required'")
+            .bind(run).fetch_one(&fixture.db.admin).await.expect("read durable gate evidence");
+        if blocked > 0 {
+            break;
+        }
+        assert!(
+            worker.0.try_wait().unwrap().is_none(),
+            "production orchestrator exited before recording blocker"
+        );
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "credential isolation blocker not recorded"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.agent_job WHERE run_id=$1")
+        .bind(run)
+        .fetch_one(&fixture.db.admin)
+        .await
+        .expect("read reservations");
+    assert_eq!(jobs, 0, "production must refuse before reservation");
+    assert!(
+        fixture
+            .cluster
+            .calls()
+            .iter()
+            .all(|call| !(call.method == "POST" && call.path.ends_with("/jobs"))),
+        "production must not create cluster Jobs"
+    );
+}
