@@ -13,6 +13,7 @@ pub mod artifact_contract;
 pub mod artifact_service;
 pub mod azurite;
 pub mod executable;
+pub mod fake_cluster;
 pub mod git;
 pub mod github;
 pub mod owner_channel;
