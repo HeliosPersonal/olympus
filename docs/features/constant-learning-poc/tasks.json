@@ -261,9 +261,11 @@
         ".github/workflows/",
         "tools/deployment/",
         "tests/delivery/",
-        "docs/deployment.md"
+        "docs/deployment.md",
+        "README.md",
+        "docs/features/personal-trainer-mvp/pilot-runbook.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t7.md",
       "dod": "Run the case matrix from the inventory against mocked permissions and workflow triggers. Record the exact cutover diff, read-only assumptions and recovery procedure. Record actual evidence and close after independent review.",
       "agents": [
@@ -287,7 +289,7 @@
         "PA-06",
         "ARCH-09"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",
@@ -303,9 +305,11 @@
         "crates/",
         "contracts/",
         "migrations/",
-        "tests/"
+        "tests/",
+        "docs/features/constant-learning-poc/",
+        "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t8.md",
       "dod": "Run OpenObserve-fixture contract tests for current, delayed, absent, noisy and duplicate signals, including a generation change during observation. Record actual evidence and close after independent review.",
       "agents": [
@@ -329,7 +333,7 @@
         "PR-08",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T9",

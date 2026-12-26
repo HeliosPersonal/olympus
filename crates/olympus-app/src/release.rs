@@ -15,6 +15,7 @@ use crate::reads::ReadError;
 
 pub mod approval;
 pub mod dispatch;
+pub mod observe;
 
 /// Who produced evidence. Taken only from the verified token.
 #[derive(Debug, Clone)]

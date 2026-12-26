@@ -13,6 +13,7 @@ use olympus_app::owner_channel::{
 use olympus_app::reads::PortalReads;
 use olympus_app::release::ReleaseEvidence;
 use olympus_app::release::approval::ReleaseApproval;
+use olympus_app::release::observe::ReleaseObservations;
 use olympus_app::runs::RunCommands;
 use olympus_app::tasks::TaskBoard;
 use olympus_app::webhooks::WebhookLedger;
@@ -25,6 +26,7 @@ use olympus_postgres::outbox::PgOutbox;
 use olympus_postgres::owner_channel::{
     PgActionTokens, PgOwnerPreferences, PgOwnerStore, PgRunControl, PgRunUsage, PgTelegramBinding,
 };
+use olympus_postgres::release::observe::PgReleaseObservations;
 use olympus_postgres::release::{PgReleaseApproval, PgReleaseEvidence};
 use olympus_postgres::usage::PgCostSource;
 use olympus_postgres::{
@@ -52,6 +54,7 @@ impl AppState {
             preferences,
             release: release(&pool, clock.clone()),
             approval: approval(&pool, clock.clone()),
+            observations: observations(&pool, clock.clone()),
             identity: identity(&pool),
             members: members(&pool),
             reads: reads(&pool),
@@ -92,6 +95,9 @@ pub fn release(pool: &PgPool, clock: SharedClock) -> Arc<dyn ReleaseEvidence> {
 }
 pub fn approval(pool: &PgPool, clock: SharedClock) -> Arc<dyn ReleaseApproval> {
     Arc::new(PgReleaseApproval::new(pool.clone(), clock))
+}
+pub fn observations(pool: &PgPool, clock: SharedClock) -> Arc<dyn ReleaseObservations> {
+    Arc::new(PgReleaseObservations::new(pool.clone(), clock))
 }
 pub fn cost(pool: &PgPool) -> Arc<dyn CostSource> {
     Arc::new(PgCostSource::new(pool.clone()))
