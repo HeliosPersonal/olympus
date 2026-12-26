@@ -1,6 +1,7 @@
 //! `olympus-admin`: operator commands that write to the Olympus database.
 
 mod accounts;
+mod agent_setup;
 mod delivery;
 mod register_project;
 mod release;
@@ -15,8 +16,9 @@ use olympus_app::{
     capacity::{CapacityControl, CapacityError},
     delivery::ports::AdminError as DeliveryAdminError,
     projects::ProjectError,
+    tools::{ProtectError, ToolLedger},
 };
-use olympus_domain::domain::actor::Actor;
+use olympus_domain::{domain::actor::Actor, ids::ProjectId};
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
     PgCapacity, PgPool, PgProjectRegistry,
@@ -26,6 +28,7 @@ use olympus_postgres::{
         StorageError, pool,
         settings::{DbSettings, SettingsError},
     },
+    tools::PgToolLedger,
     usage::PgProviderAccounts,
 };
 use register_project::{RegisterError, Registration};
@@ -40,6 +43,10 @@ const USAGE: &str = "usage: olympus-admin set-job-cap <max_active, 0..=1000>
        olympus-admin reactivate-provider-account --slug <slug> --name <name>
        olympus-admin disable-provider-account --slug <slug> --name <name>
        olympus-admin publish-pricing --slug <slug> --file <path>
+       olympus-admin protect-path --project-id <uuid> --pattern <pattern>
+       olympus-admin publish-role-profile --project-id <uuid> --file <path>
+       olympus-admin publish-egress-allowlist --project-id <uuid> --role <role> --hosts-file <path>
+       olympus-admin issue-execution-grant --project-id <uuid> --namespace <namespace> --roles <roles> --expires-at <time>
        olympus-admin register-release-target --slug <slug> --file <path>";
 
 #[derive(Debug, thiserror::Error)]
@@ -58,6 +65,10 @@ enum AdminError {
     Account(#[from] AccountError),
     #[error(transparent)]
     Release(#[from] ReleaseError),
+    #[error(transparent)]
+    Protect(#[from] ProtectError),
+    #[error(transparent)]
+    Setup(#[from] agent_setup::SetupError),
     #[error("cannot write the result: {0}")]
     Output(#[from] std::io::Error),
 }
@@ -74,6 +85,8 @@ enum Command {
     Delivery(DeliveryCommand),
     Account(AccountCommand),
     Release(ReleaseCommand),
+    ProtectPath(ProjectId, String),
+    Setup(agent_setup::SetupCommand),
 }
 
 fn parse(args: &[String]) -> Option<Command> {
@@ -86,10 +99,18 @@ fn parse(args: &[String]) -> Option<Command> {
         [command, flags @ ..] if command == "register-project" => {
             register_project::parse(flags).map(Command::RegisterProject)
         }
+        [command, project_flag, project, pattern_flag, pattern]
+            if command == "protect-path"
+                && project_flag == "--project-id"
+                && pattern_flag == "--pattern" =>
+        {
+            Some(Command::ProtectPath(project.parse().ok()?, pattern.clone()))
+        }
         [command, flags @ ..] => delivery::parse(command, flags)
             .map(Command::Delivery)
             .or_else(|| accounts::parse(command, flags).map(Command::Account))
-            .or_else(|| release::parse(command, flags).map(Command::Release)),
+            .or_else(|| release::parse(command, flags).map(Command::Release))
+            .or_else(|| agent_setup::parse(command, flags).map(Command::Setup)),
         _ => None,
     }
 }
@@ -134,6 +155,18 @@ async fn register_target(command: &ReleaseCommand) -> Result<(), AdminError> {
     Ok(())
 }
 
+async fn protect_path(project: ProjectId, pattern: &str) -> Result<(), AdminError> {
+    let ledger = PgToolLedger::new(connect().await?, Arc::new(SystemClock));
+    let actor = Actor::Machine("olympus-admin".into());
+    let added = ledger.protect_path(&actor, project, pattern).await?;
+    writeln!(
+        std::io::stdout(),
+        "{}",
+        json!({"event":"protected_path_added","project_id":project,"added":added})
+    )?;
+    Ok(())
+}
+
 fn fail(message: &str, code: u8) -> ExitCode {
     // Nothing is left to do when stderr itself cannot be written.
     let _ = writeln!(std::io::stderr(), "{message}");
@@ -153,6 +186,7 @@ fn exit_code(error: &AdminError) -> u8 {
         )) => 2,
         AdminError::Account(error) if error.is_usage() => 2,
         AdminError::Release(error) if error.is_usage() => 2,
+        AdminError::Protect(ProtectError::InvalidPattern(_)) => 2,
         _ => 1,
     }
 }
@@ -169,6 +203,14 @@ async fn main() -> ExitCode {
         Command::Delivery(command) => administer(&command).await,
         Command::Account(command) => manage_accounts(command).await,
         Command::Release(command) => register_target(&command).await,
+        Command::ProtectPath(project, pattern) => protect_path(project, &pattern).await,
+        Command::Setup(command) => match connect().await {
+            Ok(pool) => match agent_setup::run(pool, command).await {
+                Ok(line) => writeln!(std::io::stdout(), "{line}").map_err(AdminError::from),
+                Err(error) => Err(AdminError::from(error)),
+            },
+            Err(error) => Err(error),
+        },
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
