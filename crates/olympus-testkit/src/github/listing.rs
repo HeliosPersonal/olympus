@@ -8,9 +8,40 @@ use serde_json::{Value, json};
 
 use super::{
     Dispatch,
-    rest::{failure, percent_decode, query_value, reply},
+    rest::{failure, reply},
     state::Shared,
 };
+
+pub(super) fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = (bytes[index] == b'%')
+            .then(|| text.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        match escaped {
+            Some(byte) => {
+                out.push(byte);
+                index += 3;
+            }
+            None => {
+                out.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub(super) fn query_value(query: &str, name: &str) -> Option<String> {
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| percent_decode(value))
+}
 
 /// The `run-name` of each workflow.
 pub(super) fn run_name(workflow: &str, inputs: &BTreeMap<String, String>) -> String {
@@ -71,13 +102,12 @@ pub(super) fn workflow_runs(
         .into_iter()
         .take(per_page)
         .map(|(_, run)| {
-            let concluded = inner
-                .conclusions
-                .contains_key(&(repository.to_owned(), run.run_id));
+            let concluded = inner.conclusions.get(&(repository.to_owned(), run.run_id));
             json!({
                 "id": run.run_id,
                 "display_title": run.display_title,
-                "status": if concluded { "completed" } else { "queued" },
+                "status": if concluded.is_some() { "completed" } else { "queued" },
+                "conclusion": concluded,
             })
         })
         .collect();

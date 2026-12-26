@@ -87,6 +87,9 @@ pub enum DeferReason {
     AccountAtCapacity,
     ClusterQuota,
     CiPending,
+    OwnerMergePending,
+    MergePending,
+    CandidatePending,
 }
 
 impl DeferReason {
@@ -95,6 +98,9 @@ impl DeferReason {
             Self::AccountAtCapacity => "account_at_capacity",
             Self::ClusterQuota => "cluster_quota",
             Self::CiPending => "ci_pending",
+            Self::OwnerMergePending => "owner_merge_pending",
+            Self::MergePending => "merge_pending",
+            Self::CandidatePending => "candidate_pending",
         }
     }
 }

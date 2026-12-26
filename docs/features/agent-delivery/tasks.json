@@ -756,9 +756,22 @@
         "crates/olympus-app/src/",
         "crates/olympus-postgres/src/",
         "crates/olympus-orchestrator/src/",
-        "migrations/"
+        "migrations/",
+        "crates/olympus-integrations/src/github/",
+        "crates/olympus-testkit/src/github/",
+        "crates/olympus-domain/tests/delivery_rules.rs",
+        "crates/olympus-postgres/tests/postgres_schema.rs",
+        "crates/olympus-postgres/tests/rework_attempts.rs",
+        "crates/olympus-api/tests/",
+        "crates/olympus-orchestrator/tests/",
+        "crates/olympus-orchestrator/examples/agent_slice_fixture.rs",
+        "portal/tests/poc-agent-run.spec.js",
+        "docs/features/agent-delivery/tasks/t12.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t12.md",
       "dod": "Run candidate_merge against the fake GitHub service: moved head, moved base, failed or pending checks, blocking finding of the current and of a superseded verdict, protected path, lost merge response, merged tree that differs from the verified tree, owner merge in a disabled project and a repeated webhook. Assert one merge, one build dispatch and one pair evidence record. Record actual evidence and close after independent review.",
       "agents": [
@@ -783,7 +796,7 @@
         "ARCH-23",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T13",

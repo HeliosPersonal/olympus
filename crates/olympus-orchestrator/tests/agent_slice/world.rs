@@ -32,7 +32,8 @@ use sqlx::PgPool;
 use tokio::task::JoinHandle;
 
 use super::{
-    CI_WORKFLOW, Dirs, GITHUB_FILE, PROJECT_SLUG, REPOSITORY, SliceError, WorldInfo,
+    BUILD_WORKFLOW, CI_WORKFLOW, Dirs, GITHUB_FILE, IMAGE, PROJECT_SLUG, REPOSITORY, SliceError,
+    TARGET, WorldInfo,
     ci::{complete_ci, keep},
     cluster::MODEL,
     fixtures_dir, setup,
@@ -71,7 +72,7 @@ impl Drop for World {
 
 /// The protected paths, the repository, the workflow, the profiles with their allowlists, the
 /// account and the grant.
-async fn set_up(app: &PgPool, project: ProjectId) -> Result<(), SliceError> {
+async fn set_up(app: &PgPool, admin: &PgPool, project: ProjectId) -> Result<(), SliceError> {
     let actor = Actor::System;
     let clock = Arc::new(SystemClock);
     let account = NewProviderAccount {
@@ -99,6 +100,7 @@ async fn set_up(app: &PgPool, project: ProjectId) -> Result<(), SliceError> {
         .set_repository(&actor, PROJECT_SLUG, REPOSITORY, CI_WORKFLOW)
         .await
         .map_err(setup("the repository"))?;
+    release_setup(admin, project).await?;
     let profiles = PgRoleProfiles::new(app.clone(), clock.clone());
     let jobs = PgJobAdmin::new(app.clone(), clock);
     for role in ROLES {
@@ -140,6 +142,34 @@ async fn set_up(app: &PgPool, project: ProjectId) -> Result<(), SliceError> {
     jobs.issue_grant(&actor, grant)
         .await
         .map_err(setup("the execution grant"))?;
+    Ok(())
+}
+
+/// Automatic merge and the release target whose workflow builds the candidate. The command
+/// that switches automatic merge is a later card.
+async fn release_setup(admin: &PgPool, project: ProjectId) -> Result<(), SliceError> {
+    sqlx::query("UPDATE olympus.project_repository SET auto_merge = true WHERE project_id = $1")
+        .bind(project.as_uuid())
+        .execute(admin)
+        .await
+        .map_err(setup("automatic merge"))?;
+    sqlx::query(
+        "INSERT INTO olympus.release_target (id, project_id, target_id, namespace, deployment, \
+         image_repo, public_host, source_repository, source_workflow, deploy_repository, \
+         deploy_workflow, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'apps-production', 'constant-learning', $4, \
+         'constant-learning.example.org', $5, $6, 'fixture-owner/infrastructure', \
+         '.github/workflows/olympus-deploy.yml', now(), now())",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(project.as_uuid())
+    .bind(TARGET)
+    .bind(IMAGE)
+    .bind(REPOSITORY)
+    .bind(BUILD_WORKFLOW)
+    .execute(admin)
+    .await
+    .map_err(setup("the release target"))?;
     Ok(())
 }
 
@@ -208,7 +238,7 @@ impl World {
             .map_err(setup("the source revision"))?
             .ok_or_else(|| SliceError::Setup("the mirror has no head".into()))?;
 
-        set_up(&app, project).await?;
+        set_up(&app, &admin, project).await?;
         let info = WorldInfo {
             project_id: project,
             api_url: github.api_url(),

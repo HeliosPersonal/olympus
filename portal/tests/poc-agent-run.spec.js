@@ -145,6 +145,9 @@ test("browser_closed_agent_run_keeps_its_evidence", async ({ browser }, testInfo
     await expect(stepRows(page, "approval").getByRole("cell", { name: "waiting", exact: true })).toBeVisible({
       timeout: DEADLINE,
     });
+    for (const node of ["merge", "candidate"]) {
+      await expect(stepRows(page, node).getByRole("cell", { name: "succeeded", exact: true })).toBeVisible();
+    }
     await expect(stepRows(page, "deploy").getByRole("cell", { name: "pending", exact: true })).toBeVisible();
 
     // One rework under the same run: a second developer step, and no second QA step.

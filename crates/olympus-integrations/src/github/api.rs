@@ -324,7 +324,7 @@ fn is_narrow(answer: &Value, repository: &str, asked: &Permissions) -> bool {
     permissions && repositories
 }
 
-fn text(value: &Value) -> Result<String, GithubError> {
+pub(super) fn text(value: &Value) -> Result<String, GithubError> {
     value
         .as_str()
         .map(str::to_owned)
@@ -332,14 +332,14 @@ fn text(value: &Value) -> Result<String, GithubError> {
 }
 
 /// A string, or `None` for a null or absent value.
-fn optional_text(value: &Value) -> Result<Option<String>, GithubError> {
+pub(super) fn optional_text(value: &Value) -> Result<Option<String>, GithubError> {
     match value {
         Value::Null => Ok(None),
         value => text(value).map(Some),
     }
 }
 
-fn list(value: &Value) -> Result<&Vec<Value>, GithubError> {
+pub(super) fn list(value: &Value) -> Result<&Vec<Value>, GithubError> {
     value.as_array().ok_or(GithubError::Unreadable)
 }
 

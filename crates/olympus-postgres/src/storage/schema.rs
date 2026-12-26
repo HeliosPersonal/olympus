@@ -71,4 +71,5 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "release_candidate",
     "release_observation",
     "release_incident",
+    "candidate_merge",
 ];

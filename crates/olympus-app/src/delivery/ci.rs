@@ -1,11 +1,10 @@
 //! The CI step. It publishes the verified commit, starts CI once and then only looks: between
 //! two looks the step is deferred, so it holds no lease and uses up no attempt.
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Utc};
 use olympus_domain::{
     delivery::CiConclusion,
     tools::{CheckRun, CheckState, Permissions, aggregate_checks, ci_input},
-    workflow::{failure::FailureClass, step_result::StepResult},
 };
 use serde_json::{Value, json};
 
@@ -13,12 +12,9 @@ use super::{
     DeliverySteps,
     ports::RunFacts,
     publish::Published,
-    step::{Halt, StepOutcome, actor, ledger, transient},
+    step::{Halt, StepOutcome, ledger},
 };
-use crate::{
-    agent_jobs::ports::DeferReason, execution::Claim, tools::GithubError,
-    verification::CurrentVerdictError,
-};
+use crate::{agent_jobs::ports::DeferReason, execution::Claim, tools::GithubError};
 
 /// What the dispatched run and the checks of the head say, once both are finished.
 struct Concluded {
@@ -34,17 +30,7 @@ impl DeliverySteps {
         facts: &RunFacts,
     ) -> Result<StepOutcome, Halt> {
         self.require_live(claim).await?;
-        let current = self
-            .ports
-            .verification
-            .reader()
-            .current_passing_verdict(claim.project_id, claim.run_id)
-            .await;
-        let verdict = match current {
-            Ok(verdict) => verdict,
-            Err(CurrentVerdictError::Read(cause)) => return Err(transient("verdict", &cause)),
-            Err(_) => return Err(self.block(claim, "verdict_not_current").await),
-        };
+        let verdict = self.passing_verdict(claim).await?;
         let Some(project) = &facts.repository else {
             return Err(self.block(claim, "repository_missing").await);
         };
@@ -141,25 +127,16 @@ impl DeliverySteps {
         Ok(outcome)
     }
 
-    /// CI has not concluded. The time limit counts from the stored dispatch, so that a
-    /// restart does not extend it.
+    /// CI has not concluded. The time limit counts from the stored dispatch.
     async fn pending(&self, claim: &Claim, dispatched: DateTime<Utc>) -> Halt {
-        let limit = TimeDelta::from_std(self.settings.ci_timeout).unwrap_or(TimeDelta::MAX);
-        if self.clock.now() - dispatched >= limit {
-            return self.block(claim, "ci_timeout").await;
-        }
-        let deferred = self
-            .ports
-            .job_ledger
-            .defer(&actor(claim), claim, DeferReason::CiPending)
-            .await;
-        if let Err(cause) = deferred {
-            return transient("CI wait", &cause);
-        }
-        // The engine discards this result of a deferred step as stale.
-        Halt(StepResult::Failed {
-            class: FailureClass::Transient,
-            message: "CI has not concluded".to_owned(),
-        })
+        let limit = self.settings.ci_timeout;
+        self.wait(
+            claim,
+            DeferReason::CiPending,
+            dispatched,
+            limit,
+            "ci_timeout",
+        )
+        .await
     }
 }

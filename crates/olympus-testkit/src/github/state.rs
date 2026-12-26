@@ -41,6 +41,10 @@ pub(super) struct PullRequest {
     pub body: String,
     pub tip: String,
     pub merged_at: Option<DateTime<Utc>>,
+    /// The squash commit on `main`.
+    pub merge_commit_sha: Option<String>,
+    /// Closed without a merge.
+    pub closed_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -214,7 +218,7 @@ impl Shared {
     }
 
     pub fn pull_json(&self, pull: &PullRequest) -> Value {
-        let state = if pull.merged_at.is_some() {
+        let state = if pull.merged_at.is_some() || pull.closed_at.is_some() {
             "closed"
         } else {
             "open"
@@ -229,6 +233,7 @@ impl Shared {
             "state": state,
             "merged": pull.merged_at.is_some(),
             "merged_at": pull.merged_at,
+            "merge_commit_sha": pull.merge_commit_sha,
             "updated_at": pull.updated_at,
         })
     }
