@@ -303,9 +303,11 @@
         "crates/",
         "contracts/",
         "migrations/",
-        "tests/"
+        "tests/",
+        "docs/features/constant-learning-poc/",
+        "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/constant-learning-poc/tasks/t8.md",
       "dod": "Run OpenObserve-fixture contract tests for current, delayed, absent, noisy and duplicate signals, including a generation change during observation. Record actual evidence and close after independent review.",
       "agents": [
@@ -329,7 +331,7 @@
         "PR-08",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T9",

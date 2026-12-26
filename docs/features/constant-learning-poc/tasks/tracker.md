@@ -9,7 +9,7 @@
 | T5 | [Require an explicit approval bound to the exact production candidate](t5.md) | `olympus` | `fixture-only` | done | [PR #150](https://github.com/HeliosPersonal/olympus/pull/150): exact-candidate approval and one-time deploy; 1489 passed, 0 failed; review approved. |
 | T6 | [Render a protected Helios deploy route for the approved digest](t6.md) | `helios` | `fixture-only` | done | [infrastructure-helios#58](https://github.com/HeliosPersonal/infrastructure-helios/pull/58): guarded dispatch-only deploy route; 61 release tests OK; review approved; nothing live ran. |
 | T7 | [Rehearse the legacy Constant Learning bypass shutdown](t7.md) | `constant-learning` | `fixture-only` | todo | |
-| T8 | [Correlate post-release telemetry with the deployed generation](t8.md) | `olympus` | `fixture-only` | todo | |
+| T8 | [Correlate post-release telemetry with the deployed generation](t8.md) | `olympus` | `fixture-only` | in_progress | |
 | T9 | [Prepare owner-approved rollback and prove repeat-safe dispatch](t9.md) | `olympus` | `fixture-only` | todo | |
 | T10 | [Prove the browser-closed production-only lifecycle in a fixture](t10.md) | `olympus` | `fixture-only` | todo | |
 | T11 | [Render the PoC deployment and private service boundaries](t11.md) | `helios` | `fixture-only` | todo | |
