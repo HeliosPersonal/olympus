@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const TAG: &str = "olympus-agent-dotnet:t13-test";
+/// A cold runner pulls three base images and compiles the runner in the image.
 const BUILD_LIMIT: Duration = Duration::from_secs(1_800);
 const RUN_LIMIT: Duration = Duration::from_secs(900);
 /// `dotnet test` with only the variables that the agent CLI passes to its commands, without `CI`.
@@ -122,7 +123,6 @@ fn inputs(commands: &[&str]) -> TempDir {
 }
 
 #[test]
-#[ignore = "needs docker and the network; run with --ignored"]
 fn dotnet_image_builds_and_tests_a_fixture() {
     docker(
         &[
