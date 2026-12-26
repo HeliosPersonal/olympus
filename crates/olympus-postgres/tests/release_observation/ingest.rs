@@ -74,7 +74,7 @@ async fn other_digest_deployment_and_time_are_uncorrelated() {
     assert_eq!(view.samples.generation, 2);
     assert_eq!(view.samples.restarts, 1);
     assert_eq!(view.samples.error_ratio, 0);
-    assert_eq!(view.newest_sample_at, Some(after(start, 10)));
+    assert_eq!(view.newest_sample_at, Some(end));
 }
 
 #[tokio::test]

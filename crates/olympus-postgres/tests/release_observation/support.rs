@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use olympus_app::release::{
-    approval::{GuardError, ReleaseApproval, ReportOutcome, ReportRequest},
+    approval::{ClaimRequest, GuardError, ReleaseApproval, ReportOutcome, ReportRequest},
     observe::{ObservationView, RawSample, ReleaseObservations, SampleKind},
 };
 use olympus_domain::ids::{ProjectId, RunId};
@@ -17,7 +17,6 @@ use olympus_testkit::{
         seed_release_target, start_release_run,
     },
 };
-use serde_json::Value;
 use uuid::Uuid;
 
 pub const NAMESPACE: &str = "apps-production";
@@ -46,7 +45,6 @@ pub struct World {
 
 /// A deployment that the owner approved and the guard claimed.
 pub struct Deployed {
-    pub run: RunId,
     pub operation_key: String,
     pub digest: String,
     pub workflow_run: String,
@@ -99,16 +97,24 @@ impl World {
         .await
         .expect("approve the candidate");
         let approval = self.approval_of(run).await;
+        // The guard refuses a claim unless it names the target's current base digest.
+        let live: Option<String> = sqlx::query_scalar(
+            "SELECT base_digest FROM olympus.release_target WHERE project_id = $1",
+        )
+        .bind(self.project.as_uuid())
+        .fetch_one(&self.db.admin)
+        .await
+        .expect("the release target");
+        let request = ClaimRequest {
+            live_digest: live,
+            ..claim_request(approval, &subject, workflow_run)
+        };
         let claimed = self
             .approvals
-            .claim(
-                &deploy_caller(self.project),
-                claim_request(approval, &subject, workflow_run),
-            )
+            .claim(&deploy_caller(self.project), request)
             .await
             .expect("claim the deploy");
         Deployed {
-            run,
             operation_key: claimed.operation_key,
             digest: digest.into(),
             workflow_run: workflow_run.into(),

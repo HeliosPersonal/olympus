@@ -106,10 +106,21 @@ async fn start(answer: Answer) -> (String, Arc<Server>) {
     let app = Router::new()
         .route("/api/{org}/_search", post(search))
         .with_state(server.clone());
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    listener
+        .set_nonblocking(true)
+        .expect("non-blocking listener");
     let address = listener.local_addr().expect("address");
-    tokio::spawn(async move {
-        axum::serve(listener, app).await.expect("serve");
+    // The fixture serves on a thread of its own, so the test runtime spawns nothing.
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("fixture runtime");
+        runtime.block_on(async move {
+            let listener = TcpListener::from_std(listener).expect("fixture listener");
+            axum::serve(listener, app).await.expect("serve");
+        });
     });
     (format!("http://{address}"), server)
 }
