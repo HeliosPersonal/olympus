@@ -4,6 +4,7 @@ pub(crate) mod approval;
 mod claim;
 mod deploy;
 mod evidence;
+pub mod observe;
 mod pair;
 mod projection;
 mod target;

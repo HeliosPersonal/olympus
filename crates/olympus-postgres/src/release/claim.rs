@@ -20,6 +20,7 @@ use uuid::Uuid;
 use super::{
     approval::{PgReleaseApproval, operation_state, read_error},
     lock_run, lock_target,
+    observe::start_observation,
 };
 use crate::{
     ids::new_id,
@@ -30,7 +31,7 @@ use crate::{
 };
 
 /// The release approval with its target, operation and events.
-const APPROVAL: &str = "SELECT ra.approval_id, ra.run_id, ra.action, ra.target, ra.image_digest, ra.source_sha, ra.target_revision, ra.operation_key, ra.expires_at, \
+const APPROVAL: &str = "SELECT ra.approval_id, ra.run_id, ra.action, ra.target, ra.image_digest, ra.source_sha, ra.target_revision, ra.operation_key, ra.expires_at, ra.candidate_id, ra.project_id, t.id AS target_row, \
     t.namespace, t.deployment, t.image_repo, t.deploy_repository, t.deploy_workflow, o.id AS operation_id, o.step_id, o.state::text AS operation_state, o.result, r.status::text AS run_status, s.status::text AS deploy_status, \
     c.state <> 'superseded' AND c.verification_revision IS NOT DISTINCT FROM ra.verification_revision AS candidate_current, \
     EXISTS(SELECT 1 FROM olympus.release_approval_event e WHERE e.approval_id = ra.approval_id AND e.kind = 'revoked') AS revoked, \
@@ -304,6 +305,7 @@ impl PgReleaseApproval {
                 .await
                 .map_err(read_error)?;
             event(&mut tx, caller, &row, "release.deployment.confirmed", now).await?;
+            start_observation(&mut tx, self.clock.as_ref(), &report, &row).await?;
             ReportOutcome::Confirmed
         } else {
             ReportOutcome::Failed
