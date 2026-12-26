@@ -19,11 +19,11 @@ use super::approval::{PgReleaseApproval, operation_state, read_error};
 impl DeployOperations for PgReleaseApproval {
     async fn load(&self, step: StepId) -> Result<Option<DeployOperation>, ReadError> {
         let row = sqlx::query("SELECT o.id, o.state::text AS state, ra.approval_id, ra.target, ra.image_digest, ra.source_sha, ra.expires_at, \
-            r.status::text NOT IN ('cancelling', 'cancelled', 'failed') AND c.state <> 'superseded' AND c.verification_revision IS NOT DISTINCT FROM ra.verification_revision \
+            r.status::text NOT IN ('cancelling', 'cancelled', 'failed') AND (ra.candidate_id IS NULL OR (c.state <> 'superseded' AND c.verification_revision IS NOT DISTINCT FROM ra.verification_revision)) \
             AND NOT EXISTS(SELECT 1 FROM olympus.release_approval_event e WHERE e.approval_id = ra.approval_id AND e.kind = 'revoked') AS live \
             FROM olympus.operation o \
             JOIN olympus.release_approval ra ON ra.project_id = o.project_id AND ra.operation_key = o.operation_key \
-            JOIN olympus.release_candidate c ON c.id = ra.candidate_id \
+            LEFT JOIN olympus.release_candidate c ON c.id = ra.candidate_id \
             JOIN olympus.run r ON r.id = o.run_id \
             WHERE o.step_id = $1 AND o.kind IN ('deploy','rollback')")
             .bind(step.as_uuid())

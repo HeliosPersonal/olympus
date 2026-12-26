@@ -43,7 +43,12 @@ async fn approval_node(
     let step = notice
         .item_id
         .as_deref()
-        .filter(|_| notice.kind == NoticeKind::ProductionDecision)
+        .filter(|_| {
+            matches!(
+                notice.kind,
+                NoticeKind::ProductionDecision | NoticeKind::RollbackDecision
+            )
+        })
         .and_then(|item| item.strip_prefix("step:"))
         .and_then(|id| id.parse::<Uuid>().ok());
     let Some(step) = step else {

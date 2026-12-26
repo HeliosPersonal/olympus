@@ -167,6 +167,8 @@ export type ApprovalView = {
   decided_at: string | null;
   expires_at: string | null;
   operation: { key: string; state: string } | null;
+  /** Present only for a rollback. */
+  rollback?: { from_digest: string; migrations_added: number; infisical_compatible: boolean };
 };
 
 export type SessionState =

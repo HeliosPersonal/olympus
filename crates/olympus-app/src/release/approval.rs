@@ -11,7 +11,7 @@ use olympus_domain::{
     },
     workflow::operations::OperationState,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::reads::ReadError;
@@ -93,6 +93,55 @@ pub struct OperationView {
     pub state: OperationState,
 }
 
+/// The owner's statement that `to_digest` can replace `from_digest`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RollbackStatement {
+    pub from_digest: String,
+    pub to_digest: String,
+    pub to_source_sha: String,
+    pub migrations_added: i32,
+    pub infisical_compatible: bool,
+    pub evidence: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatementOutcome {
+    Recorded { id: Uuid },
+    Duplicate,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StatementError {
+    #[error("release target not found")]
+    TargetNotFound,
+    #[error("invalid statement")]
+    Invalid,
+    #[error("another statement about the same digests is stored")]
+    Conflict,
+    #[error(transparent)]
+    Storage(#[from] ReadError),
+}
+
+/// The rollback of the newest observation of a run.
+#[derive(Debug, Serialize)]
+pub struct RollbackView {
+    pub observation_id: Uuid,
+    /// `proposed` or `blocked`.
+    pub state: String,
+    pub blocked_reason: Option<String>,
+    pub rollback_run_id: Option<RunId>,
+    pub approval_page: Option<String>,
+}
+
+/// What the approval page adds for a rollback.
+#[derive(Debug, Serialize)]
+pub struct RollbackSubject {
+    pub from_digest: String,
+    pub migrations_added: i32,
+    pub infisical_compatible: bool,
+}
+
 /// What the approval page shows.
 #[derive(Debug, Serialize)]
 pub struct ApprovalView {
@@ -105,6 +154,9 @@ pub struct ApprovalView {
     pub decided_at: Option<DateTime<Utc>>,
     pub expires_at: Option<DateTime<Utc>>,
     pub operation: Option<OperationView>,
+    /// Absent for a deploy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rollback: Option<RollbackSubject>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -159,4 +211,18 @@ pub trait ReleaseApproval: Send + Sync {
         caller: &DeployCaller,
         report: ReportRequest,
     ) -> Result<ReportOutcome, GuardError>;
+    /// `target` is the text `release_target.target_id`.
+    async fn record_statement(
+        &self,
+        actor: &Actor,
+        project: ProjectId,
+        target: &str,
+        statement: RollbackStatement,
+    ) -> Result<StatementOutcome, StatementError>;
+    /// The outer `None` means the project has no such run.
+    async fn rollback_status(
+        &self,
+        project: ProjectId,
+        run: RunId,
+    ) -> Result<Option<Option<RollbackView>>, ReadError>;
 }

@@ -353,7 +353,7 @@
         "portal/playwright.config.js",
         "tests/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t9.md",
       "dod": "Run a synthetic failure, verify zero automatic production actions, approve one rollback, reissue the request and verify one dispatch with rollback observation. Record actual evidence and close after independent review.",
       "agents": [
@@ -377,7 +377,7 @@
         "PA-06",
         "ARCH-11"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T10",
@@ -398,7 +398,7 @@
         "portal/tests/",
         "portal/playwright.config.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t10.md",
       "dod": "Run the complete Rust/PostgreSQL and browser fixture with process restart, duplicate dispatch, wrong candidate and missing approval negative cases. Record actual evidence and close after independent review.",
       "agents": [
@@ -422,7 +422,7 @@
         "PA-03",
         "PA-04"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T11",
