@@ -217,12 +217,11 @@
       ],
       "files_hint": [
         ".github/workflows/",
-        "terraform/",
         "tests/delivery/",
         "deploy/targets/",
         "deploy/olympus/"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t6.md",
       "dod": "Run actionlint, infrastructure rendering and negative fixtures for missing approval, stale target, wrong digest, replay or neighboring resources. If existing scope cannot be proven, document the dedicated-namespace prerequisite. Record actual evidence and close after independent review.",
       "agents": [
@@ -246,7 +245,7 @@
         "PR-07",
         "PA-06"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",

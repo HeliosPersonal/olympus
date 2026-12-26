@@ -333,22 +333,18 @@
       ],
       "files_hint": [
         "crates/olympus-domain/src/owner_channel/",
-        "crates/olympus-postgres/src/owner_channel/",
         "crates/olympus-domain/tests/owner_channel_production.rs",
-        "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-app/src/owner_channel/callbacks.rs",
+        "crates/olympus-app/src/owner_channel/outbox.rs",
+        "crates/olympus-postgres/src/outbox/deliver.rs",
+        "crates/olympus-api/src/owner_channel/outbox_routes.rs",
         "crates/olympus-api/tests/telegram_production.rs",
-        "migrations/",
-        "portal/src/ui/approval-page.tsx",
-        "portal/src/api/",
-        "portal/src/main.jsx",
+        "crates/olympus-api/examples/release_fixture.rs",
+        "tests/fixtures/rust-api/launch.mjs",
         "portal/tests/telegram-approval.spec.js",
-        "portal/playwright.config.js",
-        "tests/fixtures/rust-api/",
-        "crates/olympus-api/examples/poc_fixture.rs",
-        "crates/olympus-postgres/src/storage/schema.rs",
-        "crates/olympus-api/src/routes/mod.rs"
+        "portal/playwright.config.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t6.md",
       "dod": "Run telegram_production with crafted approve, deploy and rollback callbacks, and the telegram-approval Playwright specification from the linked page to a portal approval, including an expired portal session. Record actual evidence and close after independent review.",
       "agents": [
@@ -371,7 +367,7 @@
       "traces": [
         "ARCH-25a"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
