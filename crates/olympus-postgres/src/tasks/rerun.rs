@@ -17,12 +17,13 @@ use olympus_domain::{
 };
 
 impl PgTaskBoard {
-    pub(super) async fn rerun_step(
+    pub(crate) async fn rerun_step(
         &self,
         project: ProjectId,
         run: RunId,
         node_key: &str,
         actor: &Actor,
+        channel: Option<&str>,
     ) -> Result<RerunOutcome, TaskError> {
         let mut tx = self.pool.begin().await.map_err(other)?;
         let task: uuid::Uuid =
@@ -85,6 +86,10 @@ impl PgTaskBoard {
             .execute(&mut *tx)
             .await
             .map_err(other)?;
+        let mut payload = serde_json::json!({"schema_version":1,"node_key":node_key,"iteration":iteration,"previous_step_id":previous});
+        if let Some(channel) = channel {
+            payload["channel"] = channel.into();
+        }
         let event = NewHistory {
             project_id: project,
             run_id: run,
@@ -95,7 +100,7 @@ impl PgTaskBoard {
             to_status: Some("running".into()),
             cause: Some("rerun".into()),
             actor: actor.clone(),
-            payload: serde_json::json!({"schema_version":1,"node_key":node_key,"iteration":iteration,"previous_step_id":previous}),
+            payload,
             occurred_at: now,
         };
         history::append(&mut tx, &event).await.map_err(other)?;

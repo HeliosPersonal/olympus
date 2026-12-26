@@ -1,0 +1,12 @@
+{
+  "target_id": "constant-learning-production",
+  "namespace": "apps-production",
+  "deployment": "constant-learning",
+  "image_repo": "ghcr.io/heliospersonal/constant-learning",
+  "public_host": "constant-learning.devoverflow.org",
+  "source_repository": "HeliosPersonal/constant-learning",
+  "source_workflow": "HeliosPersonal/constant-learning/.github/workflows/candidate-build.yml@refs/heads/main",
+  "deploy_repository": "HeliosPersonal/infrastructure-helios",
+  "deploy_workflow": ".github/workflows/olympus-deploy.yml",
+  "base_digest": null
+}

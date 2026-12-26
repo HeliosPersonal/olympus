@@ -56,6 +56,8 @@ fn agent_graph_is_valid_and_ordered() {
         .collect();
     let paired = json!({"operation":"paired_verification"});
     let approval = json!({"approval_scope":"production"});
+    let merge = json!({"operation":"merge"});
+    let build = json!({"operation":"candidate_build"});
     assert_eq!(
         nodes,
         [
@@ -70,6 +72,8 @@ fn agent_graph_is_valid_and_ordered() {
             ("gate_tests", Gate, None, json!({})),
             ("ci", Operation, None, json!({"operation":"ci"})),
             ("ci_gate", Gate, None, json!({})),
+            ("merge", Operation, None, merge),
+            ("candidate", Operation, None, build),
             ("approval", Human, None, approval),
             ("deploy", Operation, None, json!({"operation":"deploy"})),
         ]
@@ -97,7 +101,9 @@ fn agent_graph_is_valid_and_ordered() {
         ("gate_implementation", "gate_tests"),
         ("gate_tests", "ci"),
         ("ci", "ci_gate"),
-        ("ci_gate", "approval"),
+        ("ci_gate", "merge"),
+        ("merge", "candidate"),
+        ("candidate", "approval"),
         ("approval", "deploy"),
     ]
     .map(|(from, to)| (from, to, None));

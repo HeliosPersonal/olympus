@@ -35,8 +35,8 @@ pub use admin::PgJobAdmin;
 
 /// A [`JobRow`] of the Job `j`, for [`decode`].
 const SELECT_JOB: &str = "SELECT j.attempt_id,j.project_id,j.run_id,j.step_id,j.job_name,\
-    j.operation_key,a.secret_ref,j.egress_revision,j.state,j.created_at \
-    FROM olympus.agent_job j JOIN olympus.provider_account a ON a.id=j.account_id";
+    j.operation_key,a.secret_ref,j.image,j.egress_revision,j.state,j.created_at \
+    FROM olympus.agent_job j LEFT JOIN olympus.provider_account a ON a.id=j.account_id";
 
 /// Implements [`JobLedger`] and [`JobInputs`].
 pub struct PgJobLedger {
@@ -73,6 +73,7 @@ fn decode(row: &PgRow) -> Result<JobRow, sqlx::Error> {
         job_name: row.try_get("job_name")?,
         operation_key: row.try_get("operation_key")?,
         secret_ref: row.try_get("secret_ref")?,
+        image: row.try_get("image")?,
         egress_revision: row.try_get("egress_revision")?,
         state,
         created_at: row.try_get("created_at")?,
@@ -166,6 +167,19 @@ impl JobLedger for PgJobLedger {
         namespace: &str,
     ) -> Result<Reservation, JobLedgerError> {
         reserve::reserve(&self.pool, self.clock.as_ref(), actor, request, namespace)
+            .await
+            .map_err(ledger)
+    }
+
+    async fn reserve_checks(
+        &self,
+        actor: &Actor,
+        claim: &Claim,
+        namespace: &str,
+        input: ArtifactId,
+    ) -> Result<Reservation, JobLedgerError> {
+        let clock = self.clock.as_ref();
+        reserve::reserve_checks(&self.pool, clock, actor, claim, namespace, input)
             .await
             .map_err(ledger)
     }

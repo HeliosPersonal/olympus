@@ -26,6 +26,7 @@ async fn fresh_database_applies_migrations_in_order() {
         (220, &["run", "step", "attempt"]),
         (230, &["execution_history", "approval"]),
         (231, &["audit_event", "audit_checkpoint"]),
+        (3700, &["candidate_merge"]),
     ];
     for table in table_groups
         .iter()
@@ -119,6 +120,15 @@ async fn execution_tables_carry_project_id() {
             "capacity",
             "orchestrator_instance",
             "capability_catalogue",
+            "telegram_link_code",
+            "telegram_binding",
+            "telegram_channel_state",
+            "outbox",
+            "telegram_message",
+            "telegram_update",
+            "owner_preference",
+            "owner_pause",
+            "bot_action",
         ]
         .contains(table)
         {

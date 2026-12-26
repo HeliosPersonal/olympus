@@ -21,6 +21,16 @@ pub struct AppState {
     pub run_directory: std::sync::Arc<dyn olympus_app::artifacts::RunDirectory>,
     pub job_inputs: std::sync::Arc<dyn olympus_app::agent_jobs::ports::JobInputs>,
     pub cost: std::sync::Arc<dyn olympus_app::cost::CostSource>,
+    pub inbox: std::sync::Arc<dyn olympus_app::inbox::DecisionInbox>,
+    pub telegram_binding: std::sync::Arc<dyn olympus_app::owner_channel::TelegramBinding>,
+    pub commands: std::sync::Arc<dyn olympus_app::owner_channel::CommandDispatcher>,
+    pub outbox: std::sync::Arc<dyn olympus_app::owner_channel::OwnerOutbox>,
+    pub redactor: olympus_domain::redact::Redactor,
+    pub owner_control: std::sync::Arc<olympus_app::owner_channel::OwnerControl>,
+    pub preferences: std::sync::Arc<dyn olympus_app::owner_channel::OwnerPreferences>,
+    pub release: std::sync::Arc<dyn olympus_app::release::ReleaseEvidence>,
+    pub approval: std::sync::Arc<dyn olympus_app::release::approval::ReleaseApproval>,
+    pub observations: std::sync::Arc<dyn olympus_app::release::observe::ReleaseObservations>,
 }
 
 impl AppState {

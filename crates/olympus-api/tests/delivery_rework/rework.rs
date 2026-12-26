@@ -732,7 +732,7 @@ async fn out_of_scope_is_linked_not_folded() {
     .await
     .expect("read the links");
     assert_eq!(links, [("Tidy the notes".to_owned(), "draft".to_owned())]);
-    assert_eq!(delivery.steps(run).await.len(), 13);
+    assert_eq!(delivery.steps(run).await.len(), 15);
     assert_eq!(delivery.all_jobs(run), 5);
 }
 

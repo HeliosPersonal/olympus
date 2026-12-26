@@ -1,6 +1,6 @@
 pub use super::commit_error::CommitError;
 use super::quota;
-use super::retry::{RetryDecision, decide_retry, is_park_reason, park_reason};
+use super::retry::{RetryDecision, decide_retry, park_reason};
 use super::transitions::{Settlement, StepRow, mapped_step_status, settle_and_unblock};
 use crate::{
     clock::Clock,
@@ -11,6 +11,7 @@ use crate::{
     ids::{AttemptId, new_id},
     storage::claims::{self, ClaimError},
 };
+use olympus_domain::workflow::retry::holds_retries;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
@@ -201,7 +202,7 @@ async fn execute_once(
             .fetch_one(&mut *tx)
             .await?;
     // A parallel step can fail after another one parked the run.
-    let parked = run_status == "blocked" && is_park_reason(run_reason.as_deref());
+    let parked = run_status == "blocked" && holds_retries(run_reason.as_deref());
     let retry = match &receipt.result {
         StepResult::Failed { class, .. } if run_status == "running" || parked => {
             Some(decide_retry(*class, step.attempt_count, step.max_attempts))

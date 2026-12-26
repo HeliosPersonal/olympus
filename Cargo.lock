@@ -1717,6 +1717,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "olympus-migrate"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "olympus-platform",
+ "olympus-postgres",
+ "olympus-testkit",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "olympus-orchestrator"
 version = "0.1.0"
 dependencies = [

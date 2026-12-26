@@ -1,8 +1,20 @@
 import { defineConfig } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-const RUST_SPECS = /(poc-run|task-intake|run-graph)\.spec\.js/;
+// The specs get their own database: a developer's .flux grows until the server is too slow for them.
+// The web server and the workers inherit the variable, so only the runner creates and removes it.
+if (!process.env.FLUX_DATA_DIR) {
+  const dir = mkdtempSync(join(tmpdir(), "olympus-flux-"));
+  process.env.FLUX_DATA_DIR = dir;
+  // The runner stops the web server before it exits.
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+}
+
+const RUST_SPECS = /(poc-run|task-intake|run-graph|decision-inbox|telegram-binding|telegram-preferences|release-approval|telegram-approval|poc-release-lifecycle)\.spec\.js/;
 const useRust =
-  process.env.OLYMPUS_E2E_RUST === "1" || process.argv.some((arg) => /(poc-run|task-intake|run-graph)\.spec/.test(arg));
+  process.env.OLYMPUS_E2E_RUST === "1" || process.argv.some((arg) => /(poc-run|task-intake|run-graph|decision-inbox|telegram-binding|telegram-preferences|release-approval|telegram-approval|poc-release-lifecycle)\.spec/.test(arg));
 // Workers do not see the CLI filter, so pass the decision on through the environment.
 if (useRust) process.env.OLYMPUS_E2E_RUST = "1";
 const AGENT_SPEC = /poc-agent-run\.spec\.js/;
@@ -15,7 +27,8 @@ const webServer = [
   {
     command: "npm run dev",
     url: "http://127.0.0.1:4173",
-    reuseExistingServer: true,
+    // A server that is already running keeps its own data directory.
+    reuseExistingServer: false,
   },
 ];
 const projects = [{ name: "prototype", testIgnore: [RUST_SPECS, AGENT_SPEC] }];

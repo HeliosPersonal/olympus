@@ -3,6 +3,14 @@ rules = ["ci-workflow-name", "ci-job-name", "ci-step-name", "ci-timeout", "ci-pe
 
 [ci]
 max_timeout_minutes = 60
+[[ci.permit_write]]
+workflow = ".github/workflows/images.yml"
+job = "publish"
+scope = "packages"
+[[ci.permit_write]]
+workflow = ".github/workflows/ghcr-retention.yml"
+job = "apply"
+scope = "packages"
 
 [crate.olympus-domain]
 workspace = []
@@ -53,9 +61,9 @@ dev_workspace = ["olympus-integrations", "olympus-testkit"]
 dev_external = ["bytes", "nix", "opentelemetry", "opentelemetry_sdk", "serde_json", "sqlx", "tempfile", "tokio", "tower", "tracing-opentelemetry", "tracing-subscriber"]
 
 [crate.olympus-orchestrator]
-workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres"]
+workspace = ["olympus-domain", "olympus-app", "olympus-platform", "olympus-postgres", "olympus-integrations"]
 external = ["async-trait", "gethostname", "serde_json", "thiserror", "tokio", "tokio-util", "tracing", "uuid"]
-dev_workspace = ["olympus-integrations", "olympus-testkit"]
+dev_workspace = ["olympus-testkit"]
 dev_external = ["chrono", "futures", "nix", "serde_json", "sqlx", "tempfile", "tokio"]
 
 [crate.olympus-runner]
@@ -63,6 +71,12 @@ workspace = ["olympus-app", "olympus-domain", "olympus-integrations", "olympus-p
 external = ["serde_json", "thiserror", "tokio", "tracing", "uuid"]
 dev_workspace = ["olympus-testkit"]
 dev_external = ["async-trait", "chrono", "serde_json", "sha2", "tempfile", "tokio", "uuid"]
+
+[crate.olympus-migrate]
+workspace = ["olympus-domain", "olympus-platform", "olympus-postgres"]
+external = ["chrono", "serde", "serde_json", "thiserror", "tokio"]
+dev_workspace = ["olympus-testkit"]
+dev_external = ["chrono", "serde_json", "sqlx", "tempfile", "tokio"]
 
 [crate.olympus-xtask]
 workspace = []
@@ -120,6 +134,15 @@ path = "crates/olympus-platform/src/telemetry/init.rs"
 lint = "clippy::disallowed_methods"
 [[source.src-lint-escape.permit]]
 path = "crates/olympus-platform/src/telemetry/logfmt.rs"
+lint = "clippy::disallowed_methods"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-migrate/src/main.rs"
+lint = "clippy::print_stdout"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-migrate/src/main.rs"
+lint = "clippy::print_stderr"
+[[source.src-lint-escape.permit]]
+path = "crates/olympus-migrate/src/main.rs"
 lint = "clippy::disallowed_methods"
 
 [source.src-file-size]

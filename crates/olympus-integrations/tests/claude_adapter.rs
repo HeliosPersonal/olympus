@@ -852,6 +852,39 @@ async fn process_runner_isolates_the_child() {
 }
 
 #[tokio::test]
+async fn dotnet_variables_reach_the_cli() {
+    let harness = Harness::new();
+    let runner = Recorder::replay("success");
+    let variables = [
+        ("NUGET_PACKAGES", "/work/.nuget/packages"),
+        ("DOTNET_CLI_HOME", "/work/.dotnet"),
+        ("DOTNET_ROOT", "/usr/share/dotnet"),
+        ("DOTNET_NOLOGO", "1"),
+        ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"),
+        ("NUGET_CERT_REVOCATION_MODE", "offline"),
+    ];
+    let mut host: Vec<(String, String)> = vec![("PATH".into(), "/usr/bin:/bin".into())];
+    host.extend(variables.map(|(name, value)| (name.to_owned(), value.to_owned())));
+    host.push(("DOTNET_STARTUP_HOOKS".into(), "/tmp/hook.dll".into()));
+    let client = harness.client_with(runner.clone(), "claude", host);
+    client.run(&developer_full(), harness.workdir.path()).await;
+
+    let calls = runner.calls();
+    let env: BTreeMap<String, String> = calls
+        .last()
+        .expect("the CLI was called")
+        .spec
+        .env
+        .iter()
+        .cloned()
+        .collect();
+    for (name, value) in variables {
+        assert_eq!(env.get(name).map(String::as_str), Some(value), "{name}");
+    }
+    assert!(!env.contains_key("DOTNET_STARTUP_HOOKS"));
+}
+
+#[tokio::test]
 async fn probe_rejects_bad_candidates() {
     for candidates in [vec![""], vec!["-x"], vec![MODEL, "-x"]] {
         let harness = Harness::new();

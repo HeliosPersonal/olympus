@@ -2,42 +2,50 @@
 status: current
 mode: brownfield
 frontend: "React + HeroUI SPA"
-updated_at: "2026-12-12"
+updated_at: "2026-12-26"
 ---
 
 # Architecture map — Olympus
 
-Inspected baseline commits: `Olympus 4e2afff`, `Helios ef6d2b4`, `Constant Learning c4a8f6a`. This map describes the existing prototype. See the [target architecture](ad.md) for the production design.
+This map describes the code at `main`. The [target architecture](ad.md) describes the intended production design, and the [project status](status.md) says what is deployed (nothing of Olympus yet) and what is not wired.
 
 ## Stack
 
-React, HeroUI, Vite, Node.js and versioned SQLite workspace persistence. The current local server is composed by Vite middleware. Node's test runner covers domain and server logic. Playwright exercises the portal. Planned production workers and GitHub delivery adapters live in the feature SADs.
+Rust (Axum, Tokio, `sqlx`) with PostgreSQL for state and the ready-step queue, and a file volume for artifacts. React, Vite and HeroUI portal with incremental TypeScript. The older Node prototype with SQLite still serves the demo screens of the portal.
 
 ## C4 — system as it is
 
 ```mermaid
 flowchart LR
-  Owner[Owner or observer] --> Portal[Olympus browser portal]
-  Portal --> Middleware[Olympus prototype API]
-  Middleware --> SQLite[(Local SQLite)]
-  Middleware --> Demo[Simulated telemetry and effects]
+  Owner[Owner or observer] --> Portal[Portal, Vite dev server]
+  Portal -->|/api/v1 proxy| Api[olympus-api]
+  Portal --> Node[Node prototype API] --> SQLite[(Local SQLite, demo data)]
+  Api --> PG[(PostgreSQL)]
+  Api --> Files[(Artifact files)]
+  Orchestrator[olympus-orchestrator] --> PG
+  Orchestrator --> Ext[GitHub, OpenObserve]
+  Bot[olympus-telegram] --> Api
+  Bot --> Telegram[Telegram Bot API]
+  Runner[olympus-runner in an agent Job] --> Api
+  Migrate[olympus-migrate] --> PG
 ```
 
-Actual external access checks and Infisical MCP belong to the separately authorized user environment. They do not prove a worker identity.
+The arrows to agent Jobs are not live: the orchestrator does not yet create them (agent-delivery/T14). `olympus-telegram` is a binary of `olympus-runner`. No external service has been exercised live by Olympus.
 
 ## Module inventory
 
 | Module | Responsibility | Evidence |
 |---|---|---|
-| Portal | Workspace navigation, task tracker, execution views and forms | [src/main.jsx](../portal/src/main.jsx), [src/ui/panels.jsx](../portal/src/ui/panels.jsx) |
-| Workflow | Graph nodes, environment selection and simulated execution | [src/workflow/engine.js](../portal/src/workflow/engine.js), [targets.js](../portal/src/deployment/targets.js), [src/ui/canvas.jsx](../portal/src/ui/canvas.jsx) |
-| API | Demo and Google sessions, roles, workspace revisions and SQLite | [src/server/portal-api.js](../portal/src/server/portal-api.js) |
-| Operations | Environment UI, telemetry incidents and demo integrations | [src/ui/operations.jsx](../portal/src/ui/operations.jsx), [src/operations/incidents.js](../portal/src/operations/incidents.js) |
-| Delivery repos | Helios manifests and foundation; Constant Learning workload and CI | [Helios](../../infrastructure-helios/terraform/namespaces.tf), [Constant Learning CI](../../constant-learning/.github/workflows/ci-cd.yml) |
+| Rust backend | API, orchestrator, runner, migration and the libraries below | [crates](../crates/) |
+| Schema | Versioned PostgreSQL migrations | [migrations](../migrations/) |
+| Images | Six images published to GHCR | [images.json](../deploy/release/images.json) |
+| Portal, Rust-backed screens | Task intake, run graph, decision inbox, approval, Telegram account, metrics | [src/api](../portal/src/api/client.ts), [src/ui](../portal/src/ui/task-intake.tsx) |
+| Portal, prototype screens | Workspace navigation, simulated workflow, operations and demo integrations | [src/main.jsx](../portal/src/main.jsx), [src/server/portal-api.js](../portal/src/server/portal-api.js) |
+| Delivery repos | Helios manifests and release workflow; Constant Learning workload and CI | [Helios](../../infrastructure-helios/terraform/namespaces.tf), [Constant Learning CI](../../constant-learning/.github/workflows/ci-cd.yml) |
 
 ## Rust workspace crate map
 
-The Rust backend is separate from the prototype above. Dependencies point inward; the [Rust architecture rules](rust-architecture.md) hold the allow-lists and the placement table.
+Dependencies point inward; the [Rust architecture rules](rust-architecture.md) hold the allow-lists and the placement table.
 
 | Crate | Responsibility | Workspace dependencies |
 |---|---|---|
@@ -47,6 +55,7 @@ The Rust backend is separate from the prototype above. Dependencies point inward
 | [olympus-blobstore](../crates/olympus-blobstore/) | Artifact byte stores | domain, app |
 | [olympus-integrations](../crates/olympus-integrations/) | Adapters to external programs and services | domain, app |
 | [olympus-platform](../crates/olympus-platform/) | Telemetry, shutdown, settings and the system clock | domain |
+| [olympus-migrate](../crates/olympus-migrate/) | Schema migration binary with the backup gate and advisory lock | domain, platform, postgres |
 | [olympus-testkit](../crates/olympus-testkit/) | Test-only harness and fixtures (dev-dependency) | domain, app, postgres, blobstore |
 | [olympus-api](../crates/olympus-api/) | HTTP process | domain, app, platform; postgres and blobstore in the composition root |
 | [olympus-orchestrator](../crates/olympus-orchestrator/) | Scheduler and dispatch process | domain, app, platform; postgres in the composition root |
@@ -59,7 +68,7 @@ Verify the full build and affected tests before declaring changes valid. Keep pr
 
 ## Datastores
 
-The prototype stores workspace documents with revisions and dedicated signal tables in local SQLite. The [Rust core design](features/rust-core/sad.md) defines PostgreSQL worker and release persistence. The Azure Terraform backend belongs to Helios.
+The Rust backend stores execution, delivery, release and owner-channel state in PostgreSQL ([Rust core design](features/rust-core/sad.md)). The prototype screens keep demo workspace documents in local SQLite. The Azure Terraform backend belongs to Helios.
 
 ## Frontend / UI foundation
 
@@ -71,8 +80,8 @@ For environment configuration, start with [deployment settings](../portal/src/de
 
 ## Constraints & known tech-debt
 
-Client timers and fixtures currently simulate autonomous progression. Source state and actual external authority must be verified before an implementation task is allowed to perform a real operation.
+Client timers and fixtures simulate progression on the prototype screens. The delivery runtime is not composed in the binaries yet. Source state and actual external authority must be verified before an implementation task is allowed to perform a real operation.
 
 ## Reconciliation with the authored architecture doc
 
-This map describes the local baseline only. Target changes are owned by the seven linked feature designs. [Roadmap](roadmap.md)
+Target changes are owned by the feature designs under [features](features/). [Roadmap](roadmap.md)

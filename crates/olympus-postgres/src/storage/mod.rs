@@ -2,6 +2,7 @@ pub mod audit;
 pub mod claims;
 
 pub mod history;
+pub mod lint;
 pub mod migrate;
 pub mod pool;
 pub mod roles;
@@ -19,6 +20,8 @@ pub enum StorageError {
     Database(sqlx::Error),
     #[error("migration error: {0}")]
     Migration(#[from] sqlx::migrate::MigrateError),
+    #[error("timed out waiting for the migration lock")]
+    MigrationLockTimeout,
     #[error("settings error: {0}")]
     Settings(#[from] SettingsError),
     #[error("invalid input: {0}")]

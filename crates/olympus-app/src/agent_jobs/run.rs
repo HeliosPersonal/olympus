@@ -9,14 +9,40 @@ use olympus_domain::{
     agent_token::{AgentTokenKey, mint_agent_token},
     clock::SharedClock,
     domain::actor::Actor,
+    ids::ArtifactId,
     storage::claims::ClaimRef,
-    workflow::{failure::FailureClass, step_result::StepResult},
+    workflow::{failure::FailureClass, roles::Role, step_result::StepResult},
 };
+
+use crate::execution::Claim;
+
+mod checks;
 
 use super::ports::{
     ClusterError, DeferReason, JobCluster, JobLedger, JobLedgerError, JobRequest, JobRow, JobSpec,
     JobState, Reservation,
 };
+
+/// The deadline of a check Job.
+pub(super) const CHECK_DEADLINE_SECONDS: i64 = 1800;
+
+/// A claimed verification that wants a check Job.
+pub struct CheckJobRequest<'a> {
+    pub claim: &'a Claim,
+    /// The bundle of the commit that is checked.
+    pub input: ArtifactId,
+    /// The serialized `CheckSpec`.
+    pub spec: Vec<u8>,
+}
+
+/// What a held row is submitted with.
+struct Submit<'a> {
+    claim: &'a Claim,
+    /// `None` is a check Job.
+    role: Option<Role>,
+    envelope: Vec<u8>,
+    deadline: i64,
+}
 
 /// How long after its own deadline a Job may stay without an outcome.
 const DEADLINE_PATIENCE: TimeDelta = TimeDelta::seconds(300);
@@ -118,7 +144,8 @@ impl JobRunner {
                     self.finish(&row, &AttemptOutcome::Deleted).await?;
                 }
                 Reservation::NoCapacity => {
-                    return self.defer(request, DeferReason::AccountAtCapacity).await;
+                    let reason = DeferReason::AccountAtCapacity;
+                    return self.defer(request.claim, reason).await;
                 }
                 Reservation::QuotaParked(until) => {
                     let parked = AttemptOutcome::Adapter(AdapterFailure::QuotaExhausted {
@@ -140,38 +167,61 @@ impl JobRunner {
                 }
             }
         };
-        let claim = ClaimRef {
-            step_id: request.claim.step_id,
-            fencing_token: request.claim.fencing_token,
-        };
         let deadline = active_deadline_seconds(request.envelope.budget.max_wall_ms);
-        match self.submit(request, &row, &claim, deadline).await? {
+        let Ok(envelope) = serde_json::to_vec(request.envelope) else {
+            // `reserve` has serialized the same envelope.
+            let outcome = AttemptOutcome::Rejected;
+            self.remove_and_finish(&row, &outcome).await?;
+            return Ok(JobEnd::Finished(outcome));
+        };
+        let submit = Submit {
+            claim: request.claim,
+            role: Some(request.envelope.role),
+            envelope,
+            deadline,
+        };
+        self.submit_and_watch(submit, &row).await
+    }
+
+    async fn submit_and_watch(
+        &self,
+        submit: Submit<'_>,
+        row: &JobRow,
+    ) -> Result<JobEnd, JobLedgerError> {
+        let claim = ClaimRef {
+            step_id: submit.claim.step_id,
+            fencing_token: submit.claim.fencing_token,
+        };
+        let deadline = submit.deadline;
+        match self.submit(submit, row, &claim).await? {
             Submission::Submitted => {
                 let latest = row.created_at + TimeDelta::seconds(deadline) + DEADLINE_PATIENCE;
-                self.watch(&row, &claim, latest).await
+                self.watch(row, &claim, latest).await
             }
-            Submission::LeaseLost => self.lose(&row).await,
+            Submission::LeaseLost => self.lose(row).await,
             Submission::Ended(end) => Ok(end),
         }
     }
 
     async fn submit(
         &self,
-        request: &JobRequest<'_>,
+        submit: Submit<'_>,
         row: &JobRow,
         claim: &ClaimRef,
-        deadline: i64,
     ) -> Result<Submission, JobLedgerError> {
-        let Ok(envelope) = serde_json::to_vec(request.envelope) else {
-            // `reserve` has serialized the same envelope.
-            return self.reject(row).await;
-        };
+        let Submit {
+            claim: step,
+            role,
+            envelope,
+            deadline,
+        } = submit;
         let expires = token_expiry(self.clock.now(), deadline);
         let spec = JobSpec {
             attempt_id: row.attempt_id,
             project_id: row.project_id,
             run_id: row.run_id,
-            role: request.envelope.role,
+            role,
+            image: row.image.clone(),
             operation_key: row.operation_key.clone(),
             secret_ref: row.secret_ref.clone(),
             egress_revision: row.egress_revision,
@@ -212,10 +262,12 @@ impl JobRunner {
             match error {
                 // The row says `uncertain` already.
                 ClusterError::Unavailable(_) => {}
+                // A check Job does not wait for room: its verification is tried again.
+                ClusterError::Quota if role.is_none() => break,
                 ClusterError::Quota => {
                     self.remove_and_finish(row, &AttemptOutcome::Deleted)
                         .await?;
-                    let end = self.defer(request, DeferReason::ClusterQuota).await?;
+                    let end = self.defer(step, DeferReason::ClusterQuota).await?;
                     return Ok(Submission::Ended(end));
                 }
                 ClusterError::Rejected { .. } => return self.reject(row).await,
@@ -279,16 +331,9 @@ impl JobRunner {
         Ok(JobEnd::Finished(outcome))
     }
 
-    async fn defer(
-        &self,
-        request: &JobRequest<'_>,
-        reason: DeferReason,
-    ) -> Result<JobEnd, JobLedgerError> {
-        let deferred = self
-            .ledger
-            .defer(&self.actor, request.claim, reason)
-            .await?;
-        let attempt = request.claim.attempt_id;
+    async fn defer(&self, claim: &Claim, reason: DeferReason) -> Result<JobEnd, JobLedgerError> {
+        let deferred = self.ledger.defer(&self.actor, claim, reason).await?;
+        let attempt = claim.attempt_id;
         tracing::info!(%attempt, reason = reason.as_str(), deferred, "agent Job deferred");
         Ok(JobEnd::Deferred(reason))
     }

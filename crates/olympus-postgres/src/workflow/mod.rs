@@ -5,6 +5,7 @@ pub mod seed;
 pub mod start_run;
 
 pub mod operations;
+mod pending;
 mod quota;
 pub mod receipts;
 pub(crate) mod reevaluate;

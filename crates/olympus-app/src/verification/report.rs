@@ -87,6 +87,8 @@ impl VerificationService {
             commit_sha: composed.commit.clone(),
             tree_sha: composed.tree.clone(),
             commands: self.commands(claim, brief).await?,
+            claim: claim.clone(),
+            qa_paths: self.rules.qa_paths.clone(),
         };
         let report = tokio::time::timeout(self.check_limit, self.ports.runner.run(&request))
             .await

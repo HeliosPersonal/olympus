@@ -5,24 +5,56 @@ use olympus_app::artifacts::{ArtifactCatalog, AttemptDirectory, RunDirectory};
 use olympus_app::cost::CostSource;
 use olympus_app::execution::WorkQueue;
 use olympus_app::identity::IdentityStore;
+use olympus_app::inbox::DecisionInbox;
 use olympus_app::members::MemberAdmin;
+use olympus_app::owner_channel::{
+    OwnerCommands, OwnerControl, OwnerOutbox, OwnerPreferences, TelegramBinding,
+};
 use olympus_app::reads::PortalReads;
+use olympus_app::release::ReleaseEvidence;
+use olympus_app::release::approval::ReleaseApproval;
+use olympus_app::release::observe::ReleaseObservations;
 use olympus_app::runs::RunCommands;
 use olympus_app::tasks::TaskBoard;
 use olympus_app::webhooks::WebhookLedger;
 use olympus_domain::clock::SharedClock;
+use olympus_domain::redact::Redactor;
 use olympus_postgres::PgPool;
 use olympus_postgres::agent_jobs::PgJobLedger;
+use olympus_postgres::inbox::PgInbox;
+use olympus_postgres::outbox::PgOutbox;
+use olympus_postgres::owner_channel::{
+    PgActionTokens, PgOwnerPreferences, PgOwnerStore, PgRunControl, PgRunUsage, PgTelegramBinding,
+};
+use olympus_postgres::release::observe::PgReleaseObservations;
+use olympus_postgres::release::{PgReleaseApproval, PgReleaseEvidence};
 use olympus_postgres::usage::PgCostSource;
 use olympus_postgres::{
-    PgArtifactCatalog, PgAttemptDirectory, PgExecution, PgIdentity, PgMemberAdmin, PgPortalReads,
-    PgRunCommands, PgRunDirectory, PgTaskBoard, PgWebhookLedger,
+    PgArtifactCatalog, PgAttemptDirectory, PgCapacity, PgExecution, PgIdentity, PgMemberAdmin,
+    PgPortalReads, PgRunCommands, PgRunDirectory, PgTaskBoard, PgWebhookLedger,
 };
 use std::sync::Arc;
 
 impl AppState {
     pub fn new(pool: PgPool, clock: SharedClock) -> Self {
+        let redactor = Redactor::default();
+        let owner_control = owner_control(&pool, clock.clone());
+        let preferences = preferences(&pool, clock.clone());
+        let commands = Arc::new(OwnerCommands {
+            control: owner_control.clone(),
+            store: owner_control.store.clone(),
+            tokens: Arc::new(PgActionTokens::new(pool.clone(), clock.clone())),
+            preferences: preferences.clone(),
+            usage: Arc::new(PgRunUsage::new(pool.clone())),
+            clock: clock.clone(),
+            redactor: redactor.clone(),
+        });
         Self {
+            owner_control,
+            preferences,
+            release: release(&pool, clock.clone()),
+            approval: approval(&pool, clock.clone()),
+            observations: observations(&pool, clock.clone()),
             identity: identity(&pool),
             members: members(&pool),
             reads: reads(&pool),
@@ -34,16 +66,50 @@ impl AppState {
             attempt_directory: attempt_directory(&pool),
             run_directory: run_directory(&pool),
             job_inputs: job_inputs(&pool, clock.clone()),
+            telegram_binding: telegram_binding(&pool, clock.clone()),
+            commands,
+            outbox: outbox(&pool, clock.clone()),
+            redactor,
             clock,
             artifacts: Arc::new(crate::artifacts::UnconfiguredStore),
             artifact_max_bytes: 268_435_456,
             cost: cost(&pool),
+            inbox: inbox(&pool),
         }
     }
 }
 
+pub fn owner_control(pool: &PgPool, clock: SharedClock) -> Arc<OwnerControl> {
+    Arc::new(OwnerControl {
+        capacity: Arc::new(PgCapacity::new(pool.clone(), clock.clone())),
+        store: Arc::new(PgOwnerStore::new(pool.clone(), clock.clone())),
+        runs: Arc::new(PgRunControl::new(pool.clone(), clock.clone())),
+        tasks: tasks(pool, clock),
+    })
+}
+pub fn preferences(pool: &PgPool, clock: SharedClock) -> Arc<dyn OwnerPreferences> {
+    Arc::new(PgOwnerPreferences::new(pool.clone(), clock))
+}
+pub fn release(pool: &PgPool, clock: SharedClock) -> Arc<dyn ReleaseEvidence> {
+    Arc::new(PgReleaseEvidence::new(pool.clone(), clock))
+}
+pub fn approval(pool: &PgPool, clock: SharedClock) -> Arc<dyn ReleaseApproval> {
+    Arc::new(PgReleaseApproval::new(pool.clone(), clock))
+}
+pub fn observations(pool: &PgPool, clock: SharedClock) -> Arc<dyn ReleaseObservations> {
+    Arc::new(PgReleaseObservations::new(pool.clone(), clock))
+}
 pub fn cost(pool: &PgPool) -> Arc<dyn CostSource> {
     Arc::new(PgCostSource::new(pool.clone()))
+}
+pub fn telegram_binding(pool: &PgPool, clock: SharedClock) -> Arc<dyn TelegramBinding> {
+    Arc::new(PgTelegramBinding::new(pool.clone(), clock))
+}
+pub fn outbox(pool: &PgPool, clock: SharedClock) -> Arc<dyn OwnerOutbox> {
+    Arc::new(PgOutbox::new(pool.clone(), clock))
+}
+pub fn inbox(pool: &PgPool) -> Arc<dyn DecisionInbox> {
+    Arc::new(PgInbox::new(pool.clone()))
 }
 pub fn artifact_catalog(pool: &PgPool) -> Arc<dyn ArtifactCatalog> {
     Arc::new(PgArtifactCatalog::new(pool.clone()))

@@ -1,5 +1,6 @@
 //! The agent runtime: the Claude Code adapter and what an agent Job needs around it.
 
+pub mod checks;
 mod claude;
 mod directory_api;
 mod failure;
