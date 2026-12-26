@@ -17,7 +17,7 @@ Execute this package through the [active queue](../../implementation-plan.md). T
 
 Live work needs scoped authorization. Retain secret-free evidence. Keep deployment and rollback approval candidate-specific. The default budget of a run is 4 hours of wall time and 5 attempts per step; owner-channel stores it as its `budget_policy` and this package adopts it as stated (ARCH-34).
 
-Subscription mode uses the owner's own Claude and Codex accounts through their official CLIs only. Never extract their OAuth tokens for direct API calls or proxies, and never share one account between people. API-key accounts and a model gateway are later extensions ([ARCH-17](../../architecture-decisions.md#confirmations-from-2026-12-13)). Agent profiles, traces, the GitHub App and agent Job placement follow ARCH-20, ARCH-22, ARCH-23 and ARCH-29 in the [decision record](../../architecture-decisions.md#accepted-on-2026-12-13).
+Subscription mode uses the owner's own Claude and Codex accounts through their official CLIs only. Never extract their OAuth tokens for direct API calls or proxies, and never share one account between people. The Codex adapter is deferred beyond release 1 (ARCH-42). API-key accounts and a model gateway are later extensions ([ARCH-17](../../architecture-decisions.md#confirmations-from-2026-12-13)). Agent profiles, traces, the GitHub App and agent Job placement follow ARCH-20, ARCH-22, ARCH-23 and ARCH-29 in the [decision record](../../architecture-decisions.md#accepted-on-2026-12-13).
 
 ## 4. User stories
 

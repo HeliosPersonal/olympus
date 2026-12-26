@@ -17,6 +17,11 @@ use serde_json::{Value, json};
 pub const REPOSITORY: &str = "fixture-owner/constant-learning";
 pub const PROJECT_SLUG: &str = "constant-learning";
 const CI_WORKFLOW: &str = "candidate-build.yml";
+/// The release target of the project, its image and the producer of its build evidence.
+const TARGET: &str = "constant-learning-production";
+const IMAGE: &str = "ghcr.io/fixture-owner/constant-learning";
+const BUILD_WORKFLOW: &str =
+    "fixture-owner/constant-learning/.github/workflows/candidate-build.yml@refs/heads/main";
 /// The fake GitHub as `world` keeps it, in the work directory.
 const GITHUB_FILE: &str = "github.json";
 

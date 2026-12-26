@@ -20,7 +20,7 @@ use crate::{
     },
 };
 
-const CASES: [&str; 20] = [
+const CASES: [&str; 21] = [
     "auth_expired",
     "deadline",
     "evicted",
@@ -30,6 +30,7 @@ const CASES: [&str; 20] = [
     "finishing",
     "image_pull",
     "image_pull_young",
+    "init_image_pull",
     "invalid_image",
     "invalid_output",
     "killed",
@@ -103,6 +104,21 @@ async fn cluster_answers_become_outcomes() {
         checks.push(check_case(&world, case, claim));
     }
     join_all(checks).await;
+}
+
+/// The pod of a check Job waits in an init container, so no container of the Job ever starts.
+#[tokio::test]
+async fn init_container_pull_failure_is_observed() {
+    let world = World::bare().await;
+    let steps = insert_ready_steps(&world.db, 1, start()).await;
+    let spare = claim_step(&world.db, &world.clock, steps[0]).await;
+    let cluster = FakeCluster::start(world.clock.clone()).await;
+    let grant = world.open(spare.project_id, "init-pull").await;
+    let envelope = world.envelope(&spare);
+    let play = settle(&cluster, &spare, "init_image_pull");
+    let runner = world.runner_of(&cluster);
+    let end = run_while(&runner, &request(&spare, grant, &envelope), play).await;
+    assert_eq!(describe(&end), "finished:image_pull_failed");
 }
 
 #[tokio::test]

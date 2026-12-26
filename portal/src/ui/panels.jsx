@@ -149,7 +149,7 @@ const fields = {
     ["Evidence to deliver", "Необхідні докази"],
   ],
 };
-export function TaskForm({ close, create, project }) {
+export function TaskForm({ close, create, project, busy }) {
   const [mode, S] = useState("feature"),
     [values, V] = useState({}),
     [error, E] = useState("");
@@ -256,7 +256,7 @@ export function TaskForm({ close, create, project }) {
               "Створюється у беклозі · без витрат",
             )}
           </small>
-          <button className="btn primary">
+          <button className="btn primary" aria-disabled={busy}>
             {tr("Create task", "Створити задачу")} <ArrowRight size={14} />
           </button>
         </div>

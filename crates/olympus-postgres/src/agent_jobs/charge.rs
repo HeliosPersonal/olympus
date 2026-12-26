@@ -15,7 +15,8 @@ use uuid::Uuid;
 /// An unfinished Job row.
 pub(super) struct OpenJob {
     pub project_id: Uuid,
-    pub account_id: Uuid,
+    /// `None` for a check Job.
+    pub account_id: Option<Uuid>,
     run_id: Uuid,
     role: String,
     state: String,
@@ -47,15 +48,18 @@ pub(super) async fn lock_open(
     .transpose()
 }
 
-/// A Job that was never sent, was refused or had no image ran no agent.
+/// A Job that was never sent, was refused or had no image ran no agent, and a check Job never
+/// does.
 fn agent_may_have_run(job: &OpenJob, outcome: &AttemptOutcome) -> bool {
     let sent = [JobState::Submitted, JobState::Uncertain]
         .iter()
         .any(|state| state.as_str() == job.state);
-    sent && !matches!(
-        outcome,
-        AttemptOutcome::Rejected | AttemptOutcome::ImagePullFailed
-    )
+    let charged = sent && job.account_id.is_some();
+    charged
+        && !matches!(
+            outcome,
+            AttemptOutcome::Rejected | AttemptOutcome::ImagePullFailed
+        )
 }
 
 pub(super) async fn record(

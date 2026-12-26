@@ -10,12 +10,15 @@ use crate::{
         status::{NodeKind, StepStatus},
     },
     ids::{ProjectId, RunId, SignalId, StepId, new_id},
+    release::approval as release_approval,
     storage::claims::{Claim, ClaimRef, require_current},
 };
 use chrono::{DateTime, Utc};
+use olympus_domain::release::approval::ApprovalDenial;
 use sha2::{Digest, Sha256};
 use sqlx::{Acquire, PgConnection, PgPool, Row};
 
+pub use super::pending::{PendingDecision, pending_decisions};
 pub use olympus_app::runs::NewSignal;
 pub use olympus_domain::workflow::signals::{RejectReason, SignalKind, SignalOutcome};
 #[derive(Debug, thiserror::Error)]
@@ -24,6 +27,8 @@ pub enum SignalError {
     Rejected(RejectReason),
     #[error("payload too large")]
     PayloadTooLarge,
+    #[error("approval denied: {0:?}")]
+    Denied(ApprovalDenial),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
 }
@@ -35,16 +40,6 @@ pub enum BeginWait {
     },
     Waiting,
 }
-#[derive(Debug)]
-pub struct PendingDecision {
-    pub run_id: RunId,
-    pub step_id: StepId,
-    pub node_key: String,
-    pub iteration: i32,
-    pub waiting_since: DateTime<Utc>,
-    pub approval_scope: Option<String>,
-}
-
 async fn history(
     conn: &mut PgConnection,
     run: RunId,
@@ -56,7 +51,7 @@ async fn history(
     sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,event_name,schema_version,actor,payload,occurred_at) SELECT $1,project_id,run_id,id,$2,1,$3,'{}',$4 FROM olympus.step WHERE id=$5 AND run_id=$6").bind(new_id()).bind(event).bind(actor).bind(now).bind(step.as_uuid()).bind(run.as_uuid()).execute(conn).await?;
     Ok(())
 }
-async fn step_row(conn: &mut PgConnection, id: StepId) -> Result<StepRow, sqlx::Error> {
+pub(crate) async fn step_row(conn: &mut PgConnection, id: StepId) -> Result<StepRow, sqlx::Error> {
     let r = sqlx::query("SELECT id,project_id,run_id,node_key,node_kind::text AS node_kind,iteration,status::text AS status,fencing_token,attempt_count,max_attempts,available_at FROM olympus.step WHERE id=$1 FOR UPDATE").bind(id.as_uuid()).fetch_one(conn).await?;
     let decode = |e| sqlx::Error::Decode(Box::new(e));
     Ok(StepRow {
@@ -168,7 +163,7 @@ pub async fn record_signal(
         return Err(SignalError::PayloadTooLarge);
     }
     let mut tx = pool.begin().await?;
-    let run = sqlx::query("SELECT r.project_id,w.graph FROM olympus.run r JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 FOR UPDATE OF r").bind(sig.run_id.as_uuid()).fetch_optional(&mut *tx).await?;
+    let run = sqlx::query("SELECT r.project_id,w.graph FROM olympus.run r JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE r.id=$1 FOR NO KEY UPDATE OF r").bind(sig.run_id.as_uuid()).fetch_optional(&mut *tx).await?;
     let source_ok = matches!(
         (&sig.kind, &sig.source),
         (SignalKind::Approval, Actor::Owner(_)) | (SignalKind::Callback, Actor::Machine(_))
@@ -255,6 +250,14 @@ pub async fn record_signal(
             "invalid signal payload".into(),
         )));
     }
+    // Checked in this transaction, so nothing changes between the check and the write.
+    let approved = sig.payload.get("decision").and_then(|v| v.as_str()) == Some("approved");
+    let governed = match (&graph, sig.kind) {
+        (Some(graph), SignalKind::Approval) if approved => {
+            release_approval::check(&mut tx, clock, graph, &step, &sig.payload).await?
+        }
+        _ => None,
+    };
     let signal_id = SignalId(new_id());
     let kind = match sig.kind {
         SignalKind::Approval => "approval",
@@ -273,6 +276,9 @@ pub async fn record_signal(
     let consumed = step.status == StepStatus::Waiting;
     if consumed {
         consume(&mut tx, clock, &step, signal_id).await?;
+    }
+    if let Some(governed) = governed {
+        release_approval::bind(&mut tx, clock, &step, signal_id, governed).await?;
     }
     tx.commit().await?;
     Ok(SignalOutcome::Recorded {
@@ -358,32 +364,4 @@ pub async fn begin_wait(
     }
     tx.commit().await?;
     Ok(BeginWait::Waiting)
-}
-pub async fn pending_decisions(
-    pool: &PgPool,
-    project: ProjectId,
-) -> Result<Vec<PendingDecision>, SignalError> {
-    let rows = sqlx::query("SELECT s.run_id,s.id,s.node_key,s.iteration,s.wait_started_at,w.graph FROM olympus.step s JOIN olympus.run r ON r.id=s.run_id JOIN olympus.workflow_revision w ON w.id=r.workflow_revision_id WHERE s.project_id=$1 AND s.node_kind='human' AND s.status='waiting' ORDER BY s.wait_started_at,s.id").bind(project.as_uuid()).fetch_all(pool).await?;
-    let mut out = Vec::new();
-    for r in rows {
-        let node_key: String = r.try_get("node_key")?;
-        let graph: WorkflowGraph = serde_json::from_value(r.try_get("graph")?)
-            .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
-        let approval_scope = graph
-            .nodes
-            .iter()
-            .find(|n| n.key == node_key)
-            .and_then(|n| n.config.get("approval_scope"))
-            .and_then(|v| v.as_str())
-            .map(str::to_owned);
-        out.push(PendingDecision {
-            run_id: RunId::from_uuid(r.try_get::<uuid::Uuid, _>("run_id")?),
-            step_id: StepId::from_uuid(r.try_get::<uuid::Uuid, _>("id")?),
-            node_key,
-            iteration: r.try_get("iteration")?,
-            waiting_since: r.try_get("wait_started_at")?,
-            approval_scope,
-        });
-    }
-    Ok(out)
 }

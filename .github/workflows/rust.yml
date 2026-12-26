@@ -22,6 +22,7 @@ on:
       - tests/fixtures/agent-clients/**
       - tests/fixtures/github/**
       - deploy/release/**
+      - deploy/**
       - .dockerignore
   push:
     branches: [main]
@@ -133,6 +134,24 @@ jobs:
           name: test-log
           path: test.log
           retention-days: 7
+  release-tooling:
+    name: Test release tooling
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test the release scripts and workflows
+        # The four image builds of dry_run_image_builds do not fit this job. The build job of
+        # images.yml builds those images on every pull request that can change them.
+        run: node --test --test-skip-pattern=dry_run_image_builds "deploy/tests/*.test.mjs"
   architecture:
     name: Check architecture rules
     runs-on: ubuntu-latest

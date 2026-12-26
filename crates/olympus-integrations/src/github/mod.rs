@@ -2,13 +2,16 @@
 
 mod api;
 mod client;
+mod merge;
 mod minter;
 mod push;
+mod release;
 mod settings;
 
 pub use api::HttpGithub;
 pub use minter::{InvalidAppKey, TokenMinter};
 pub use push::GitCliRemote;
+pub use release::GithubReleaseDispatcher;
 pub use settings::{GithubApp, GithubEndpoints};
 
 /// The only branches that Olympus writes.

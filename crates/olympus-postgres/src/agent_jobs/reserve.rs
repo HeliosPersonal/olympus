@@ -11,6 +11,7 @@ use olympus_domain::{
     clock::Clock,
     domain::actor::Actor,
     ids::{ProjectId, StepId},
+    workflow::roles::Role,
 };
 use serde_json::json;
 use sqlx::{PgConnection, PgPool, Row};
@@ -22,15 +23,23 @@ use crate::storage::{
     audit::{self, NewAudit},
 };
 
-/// One transaction. Locks the run, the step and the account, always in this order.
-pub(super) async fn reserve(
+mod checks;
+
+pub(super) use checks::reserve_checks;
+
+struct Opened {
+    tx: sqlx::Transaction<'static, sqlx::Postgres>,
+    now: DateTime<Utc>,
+    /// The row of the attempt, when it has one.
+    own: Option<JobRow>,
+}
+
+/// Locks the run and the step. `None` when the claim no longer holds its step or its Job ended.
+async fn open(
     pool: &PgPool,
     clock: &dyn Clock,
-    actor: &Actor,
-    request: &JobRequest<'_>,
-    namespace: &str,
-) -> Result<Reservation, StorageError> {
-    let claim = request.claim;
+    claim: &Claim,
+) -> Result<Option<Opened>, StorageError> {
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT 1 FROM olympus.run WHERE id=$1 FOR KEY SHARE")
         .bind(claim.run_id.as_uuid())
@@ -51,52 +60,55 @@ pub(super) async fn reserve(
         .transpose()?;
     let finished = own.as_ref().is_some_and(|r| r.state == JobState::Finished);
     if finished || !claim_is_live(&mut tx, &claim_ref(claim), now).await? {
-        return Ok(Reservation::LeaseLost);
+        return Ok(None);
     }
+    Ok(Some(Opened { tx, now, own }))
+}
 
-    let env = request.envelope;
-    let grant = load_grant(&mut tx, request.grant_id).await?;
-    let revision: Option<i32> = sqlx::query_scalar(
-        "SELECT max(revision) FROM olympus.egress_allowlist_revision \
-         WHERE project_id=$1 AND role=$2",
-    )
-    .bind(claim.project_id.as_uuid())
-    .bind(env.role.as_str())
-    .fetch_one(&mut *tx)
-    .await?;
-    let ids = job_ids(claim);
-    let allowed = authorize(&ids, env, namespace, grant.as_ref(), revision, now);
-    let revision = match (allowed, revision) {
-        (Ok(()), Some(revision)) => revision,
-        (Ok(()), None) => {
-            let denied = JobDenied::NoEgressAllowlist(env.role);
-            return deny(tx, actor, request, denied, now).await;
-        }
-        (Err(denied), _) => return deny(tx, actor, request, denied, now).await,
-    };
-
-    if let Some(own) = own {
-        return Ok(Reservation::Held(own));
-    }
-    let previous = sqlx::query(&format!(
+/// The unfinished Job of the step, when another attempt left one.
+async fn unfinished(conn: &mut PgConnection, step: StepId) -> Result<Option<JobRow>, sqlx::Error> {
+    sqlx::query(&format!(
         "{SELECT_JOB} WHERE j.step_id=$1 AND j.state<>'finished' \
          ORDER BY j.created_at,j.attempt_id LIMIT 1"
     ))
-    .bind(claim.step_id.as_uuid())
-    .fetch_optional(&mut *tx)
-    .await?;
-    if let Some(previous) = previous {
-        return Ok(Reservation::Previous(decode(&previous)?));
-    }
+    .bind(step.as_uuid())
+    .fetch_optional(conn)
+    .await?
+    .as_ref()
+    .map(decode)
+    .transpose()
+}
 
-    let (account, secret_ref) = match choose_account(&mut tx, claim, env, now).await? {
-        Choice::Free(account, secret_ref) => (account, secret_ref),
-        Choice::Busy => return Ok(Reservation::NoCapacity),
-        Choice::Parked(until) => return Ok(Reservation::QuotaParked(until)),
-        Choice::Expired => return Ok(Reservation::AccountExpired),
-        Choice::Missing => return deny(tx, actor, request, JobDenied::NoAccount, now).await,
-    };
-    let row = JobRow {
+async fn project_image(
+    conn: &mut PgConnection,
+    project: ProjectId,
+) -> Result<Option<String>, sqlx::Error> {
+    let image: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT agent_image FROM olympus.project_repository WHERE project_id=$1",
+    )
+    .bind(project.as_uuid())
+    .fetch_optional(conn)
+    .await?;
+    Ok(image.flatten())
+}
+
+async fn allowlist_revision(
+    conn: &mut PgConnection,
+    project: ProjectId,
+    role: Role,
+) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT max(revision) FROM olympus.egress_allowlist_revision \
+         WHERE project_id=$1 AND role=$2",
+    )
+    .bind(project.as_uuid())
+    .bind(role.as_str())
+    .fetch_one(conn)
+    .await
+}
+
+fn new_row(claim: &Claim, image: Option<String>, revision: i32, now: DateTime<Utc>) -> JobRow {
+    JobRow {
         attempt_id: claim.attempt_id,
         project_id: claim.project_id,
         run_id: claim.run_id,
@@ -108,10 +120,103 @@ pub(super) async fn reserve(
             claim.iteration,
             claim.attempt_no,
         ),
-        secret_ref,
+        secret_ref: None,
+        image,
         egress_revision: revision,
         state: JobState::Reserved,
         created_at: now,
+    }
+}
+
+/// What a row says beyond [`JobRow`].
+struct Holding<'a> {
+    account: Option<Uuid>,
+    grant: Uuid,
+    role: &'a str,
+    namespace: &'a str,
+    inputs: Vec<Uuid>,
+}
+
+async fn insert(
+    conn: &mut PgConnection,
+    row: &JobRow,
+    holding: Holding<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO olympus.agent_job (attempt_id,project_id,run_id,step_id,account_id,grant_id,\
+         role,namespace,operation_key,job_name,egress_revision,input_artifact_ids,state,created_at,\
+         updated_at,image) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15)",
+    )
+    .bind(row.attempt_id.as_uuid())
+    .bind(row.project_id.as_uuid())
+    .bind(row.run_id.as_uuid())
+    .bind(row.step_id.as_uuid())
+    .bind(holding.account)
+    .bind(holding.grant)
+    .bind(holding.role)
+    .bind(holding.namespace)
+    .bind(&row.operation_key)
+    .bind(&row.job_name)
+    .bind(row.egress_revision)
+    .bind(holding.inputs)
+    .bind(row.state.as_str())
+    .bind(row.created_at)
+    .bind(&row.image)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// One transaction. Locks the run, the step and the account, always in this order.
+pub(super) async fn reserve(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    actor: &Actor,
+    request: &JobRequest<'_>,
+    namespace: &str,
+) -> Result<Reservation, StorageError> {
+    let claim = request.claim;
+    let Some(Opened { mut tx, now, own }) = open(pool, clock, claim).await? else {
+        return Ok(Reservation::LeaseLost);
+    };
+
+    let env = request.envelope;
+    let grant = load_grant(&mut tx, request.grant_id).await?;
+    let revision = allowlist_revision(&mut tx, claim.project_id, env.role).await?;
+    let ids = job_ids(claim);
+    let allowed = authorize(&ids, env, namespace, grant.as_ref(), revision, now);
+    let revision = match (allowed, revision) {
+        (Ok(()), Some(revision)) => revision,
+        (Ok(()), None) => {
+            let denied = JobDenied::NoEgressAllowlist(env.role);
+            return deny(tx, actor, claim, env.role.as_str(), denied, now).await;
+        }
+        (Err(denied), _) => {
+            return deny(tx, actor, claim, env.role.as_str(), denied, now).await;
+        }
+    };
+
+    if let Some(own) = own {
+        return Ok(Reservation::Held(own));
+    }
+    if let Some(previous) = unfinished(&mut tx, claim.step_id).await? {
+        return Ok(Reservation::Previous(previous));
+    }
+
+    let (account, secret_ref) = match choose_account(&mut tx, claim, env, now).await? {
+        Choice::Free(account, secret_ref) => (account, secret_ref),
+        Choice::Busy => return Ok(Reservation::NoCapacity),
+        Choice::Parked(until) => return Ok(Reservation::QuotaParked(until)),
+        Choice::Expired => return Ok(Reservation::AccountExpired),
+        Choice::Missing => {
+            let denied = JobDenied::NoAccount;
+            return deny(tx, actor, claim, env.role.as_str(), denied, now).await;
+        }
+    };
+    let image = project_image(&mut tx, claim.project_id).await?;
+    let row = JobRow {
+        secret_ref: Some(secret_ref),
+        ..new_row(claim, image, revision, now)
     };
     let inputs: Vec<Uuid> = env
         .workspace_bundle
@@ -119,27 +224,14 @@ pub(super) async fn reserve(
         .chain(&env.inputs)
         .map(|artifact| artifact.artifact_id.as_uuid())
         .collect();
-    sqlx::query(
-        "INSERT INTO olympus.agent_job (attempt_id,project_id,run_id,step_id,account_id,grant_id,\
-         role,namespace,operation_key,job_name,egress_revision,input_artifact_ids,state,created_at,\
-         updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)",
-    )
-    .bind(row.attempt_id.as_uuid())
-    .bind(row.project_id.as_uuid())
-    .bind(row.run_id.as_uuid())
-    .bind(row.step_id.as_uuid())
-    .bind(account)
-    .bind(request.grant_id)
-    .bind(env.role.as_str())
-    .bind(namespace)
-    .bind(&row.operation_key)
-    .bind(&row.job_name)
-    .bind(revision)
-    .bind(inputs)
-    .bind(row.state.as_str())
-    .bind(now)
-    .execute(&mut *tx)
-    .await?;
+    let holding = Holding {
+        account: Some(account),
+        grant: request.grant_id,
+        role: env.role.as_str(),
+        namespace,
+        inputs,
+    };
+    insert(&mut tx, &row, holding).await?;
     tx.commit().await?;
     Ok(Reservation::Held(row))
 }
@@ -274,11 +366,11 @@ async fn choose_account(
 async fn deny(
     mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
     actor: &Actor,
-    request: &JobRequest<'_>,
+    claim: &Claim,
+    role: &str,
     denied: JobDenied,
     now: DateTime<Utc>,
 ) -> Result<Reservation, StorageError> {
-    let claim = request.claim;
     let event = NewAudit {
         project_id: Some(claim.project_id),
         actor: actor.clone(),
@@ -288,7 +380,7 @@ async fn deny(
             "reason": denied.label(),
             "run_id": claim.run_id,
             "attempt_id": claim.attempt_id,
-            "role": request.envelope.role,
+            "role": role,
         }),
         occurred_at: now,
     };

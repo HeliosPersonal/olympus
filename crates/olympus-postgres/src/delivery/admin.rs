@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 use olympus_app::delivery::ports::{AdminError, DeliveryAdmin};
 use olympus_domain::{
+    agent_jobs::is_pinned_image,
     clock::SharedClock,
     delivery::{is_valid_ci_workflow, is_valid_repository},
     domain::actor::Actor,
@@ -89,6 +90,7 @@ impl DeliveryAdmin for PgDeliveryAdmin {
         slug: &str,
         repository: &str,
         ci_workflow: &str,
+        agent_image: Option<&str>,
     ) -> Result<ProjectId, AdminError> {
         if !is_valid_repository(repository) {
             return Err(AdminError::InvalidRepository);
@@ -96,14 +98,18 @@ impl DeliveryAdmin for PgDeliveryAdmin {
         if !is_valid_ci_workflow(ci_workflow) {
             return Err(AdminError::InvalidWorkflow);
         }
+        if agent_image.is_some_and(|image| !is_pinned_image(image)) {
+            return Err(AdminError::InvalidImage);
+        }
         let mut tx = self.pool.begin().await.map_err(other)?;
         let project = project(&mut tx, slug).await?;
         let now = self.clock.now();
-        sqlx::query("INSERT INTO olympus.project_repository (project_id,repository,ci_workflow,updated_at) VALUES ($1,$2,$3,$4) ON CONFLICT (project_id) DO UPDATE SET repository=EXCLUDED.repository,ci_workflow=EXCLUDED.ci_workflow,updated_at=EXCLUDED.updated_at")
+        sqlx::query("INSERT INTO olympus.project_repository (project_id,repository,ci_workflow,updated_at,agent_image) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (project_id) DO UPDATE SET repository=EXCLUDED.repository,ci_workflow=EXCLUDED.ci_workflow,agent_image=EXCLUDED.agent_image,updated_at=EXCLUDED.updated_at")
             .bind(project.as_uuid())
             .bind(repository)
             .bind(ci_workflow)
             .bind(now)
+            .bind(agent_image)
             .execute(&mut *tx)
             .await
             .map_err(other)?;
@@ -112,7 +118,7 @@ impl DeliveryAdmin for PgDeliveryAdmin {
             project_id: Some(project),
             actor: actor.clone(),
             event_name: "delivery.repository.set",
-            payload: serde_json::json!({"schema_version":1,"repository":repository,"ci_workflow":ci_workflow}),
+            payload: serde_json::json!({"schema_version":1,"repository":repository,"ci_workflow":ci_workflow,"agent_image":agent_image}),
             occurred_at: now,
         };
         audit::append(&mut tx, &event).await.map_err(other)?;

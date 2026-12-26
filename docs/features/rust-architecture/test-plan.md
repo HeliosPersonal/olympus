@@ -1,6 +1,6 @@
 # Test plan — Rust architecture and AI-drift guardrails
 
-All listed checks are planned. Record actual commands, results and skipped integration checks in the tracker. Every card also runs the standard Rust set (fmt, clippy `-D warnings`, build, `cargo xtask arch`, `tools/sdd/postgres-fixture.sh cargo test --workspace`).
+All cards of this package are done; results are recorded in the [tracker](tasks/tracker.md). Record actual commands, results and skipped integration checks in the tracker. Every card also runs the standard Rust set (fmt, clippy `-D warnings`, build, `cargo xtask arch`, `tools/sdd/postgres-fixture.sh cargo test --workspace`).
 
 | Acceptance | Card | Verification |
 |---|---|---|

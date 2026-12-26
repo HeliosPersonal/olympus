@@ -49,6 +49,8 @@ Each button carries an opaque token for a server-side action with an expiry and 
 
 A pending production or rollback decision sends a message with the target, short image digest, source SHA and evidence verdict, and one button that opens the exact approval page in the phone's browser. Only an authenticated portal session records the approval (ARCH-25a). No bot command, callback or reply can approve, deploy or roll back, and a crafted callback for such an action is rejected and audited. The approval page, its route and the approval record belong to constant-learning-poc/T5, so this card runs after it.
 
+Scope note (2026-12-26): no rollback approval page or rollback candidate exists yet. owner-channel/T6 delivers the production message; the rollback message's facts and approval-page link are delivered by constant-learning-poc/T9.
+
 ### AC-07 — Steer a browser-closed run only from Telegram
 
 Start a synthetic task, close the browser and drive it with the fake Bot API only through a quota park, a retry of a blocked step, and a pause and resume. The run reaches its waiting production approval step. AC-06 covers the message link. Record the decision timeline and confirm that no production action was possible from the bot.

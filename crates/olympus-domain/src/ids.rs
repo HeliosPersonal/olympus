@@ -16,5 +16,7 @@ ids!(
     AttemptId,
     ArtifactId,
     MemberId,
-    SignalId
+    SignalId,
+    CandidateId,
+    ReleaseTargetId
 );

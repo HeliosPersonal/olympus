@@ -510,6 +510,25 @@ async fn client_records(delivery: &Delivery, claim: &Claim) -> Vec<(String, i32,
     .collect()
 }
 
+/// The Claude Code version that both agent images install.
+fn pinned_cli_version() -> String {
+    let versions: Value =
+        serde_json::from_str(include_str!("../../../../images/agent/cli-versions.json"))
+            .expect("cli-versions.json");
+    let version = versions["claude_code"]["version"].as_str();
+    version.expect("a version").to_owned()
+}
+
+#[tokio::test]
+async fn client_record_names_the_pinned_cli_version() {
+    let delivery = Delivery::new().await;
+    let (_run, claim) = context(&delivery).await;
+    assert_eq!(delivery.step(&claim).await.result, StepResult::Succeeded);
+    let records = client_records(&delivery, &claim).await;
+    let versions: Vec<&str> = records.iter().map(|record| record.0.as_str()).collect();
+    assert_eq!(versions, [pinned_cli_version()]);
+}
+
 /// Steps that are refused before any Job.
 async fn assert_no_job(delivery: &Delivery, run: Run, claim: &Claim, kind: &str) {
     let outcome = delivery.step(claim).await;
@@ -591,7 +610,7 @@ async fn job_failures_map() {
     assert_eq!(
         client_records(&delivery, &next).await,
         [(
-            "unreported".to_owned(),
+            pinned_cli_version(),
             2,
             "claude-sonnet-5".to_owned(),
             "succeeded".to_owned()

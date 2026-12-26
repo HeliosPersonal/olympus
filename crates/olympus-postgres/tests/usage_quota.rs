@@ -264,7 +264,7 @@ impl World {
     async fn submit(&self, claim: &Claim) -> String {
         let row = self.hold(claim).await;
         self.set_state(claim, JobState::Submitted).await;
-        row.secret_ref
+        row.secret_ref.expect("an agent Job has an account")
     }
 
     async fn set_state(&self, claim: &Claim, state: JobState) {
@@ -1159,6 +1159,16 @@ impl JobLedger for ReapedFirst {
         namespace: &str,
     ) -> Result<Reservation, JobLedgerError> {
         self.0.reserve(actor, request, namespace).await
+    }
+
+    async fn reserve_checks(
+        &self,
+        actor: &Actor,
+        claim: &Claim,
+        namespace: &str,
+        input: olympus_domain::ids::ArtifactId,
+    ) -> Result<Reservation, JobLedgerError> {
+        self.0.reserve_checks(actor, claim, namespace, input).await
     }
 
     async fn set_state(&self, attempt: AttemptId, state: JobState) -> Result<bool, JobLedgerError> {

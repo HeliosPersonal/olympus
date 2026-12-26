@@ -1,5 +1,8 @@
 use crate::ids::{ArtifactId, ProjectId};
 
+/// Directory of the artifact root that holds the objects, one file per [`StorageKey`].
+pub const OBJECTS_DIR: &str = "objects";
+
 /// Validated object location `projects/<project uuid>/artifacts/<artifact uuid>`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StorageKey(String);

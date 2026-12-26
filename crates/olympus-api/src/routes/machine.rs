@@ -65,7 +65,10 @@ pub async fn ingress_limit(
     let path = request.uri().path();
     let (class, burst) = if path == "/api/v1/webhooks/github" {
         ("webhook", 30.0)
-    } else if path == "/api/v1/machine/ci-results" {
+    } else if path == "/api/v1/machine/ci-results"
+        || path == "/api/v1/machine/release-evidence"
+        || path.starts_with("/api/v1/machine/release/")
+    {
         ("ci-source", 100.0)
     } else if path.starts_with("/api/v1/agent/attempts/") {
         ("attempt-source", 100.0)
@@ -171,14 +174,6 @@ pub struct CiBody {
     correlation_id: String,
     payload: serde_json::Value,
 }
-#[derive(serde::Deserialize)]
-struct GithubClaims {
-    repository: String,
-    #[serde(rename = "ref")]
-    git_ref: String,
-    job_workflow_ref: String,
-    environment: Option<String>,
-}
 pub async fn ci_results(
     State(state): State<AppState>,
     config: Option<axum::Extension<AuthConfig>>,
@@ -188,49 +183,7 @@ pub async fn ci_results(
     let Some(config) = config else {
         return error(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
-    let Some(token) = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-    else {
-        return error(StatusCode::UNAUTHORIZED, "unauthenticated");
-    };
-    let (Some(audience), Some(url)) = (&config.github_audience, &config.github_jwks_url) else {
-        return error(StatusCode::UNAUTHORIZED, "unauthenticated");
-    };
-    let header = match jsonwebtoken::decode_header(token) {
-        Ok(header)
-            if matches!(
-                header.alg,
-                jsonwebtoken::Algorithm::RS256 | jsonwebtoken::Algorithm::ES256
-            ) =>
-        {
-            header
-        }
-        _ => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
-    };
-    let Some(kid) = header.kid else {
-        return error(StatusCode::UNAUTHORIZED, "unauthenticated");
-    };
-    let key = match crate::auth::jwks::key(url, &kid).await {
-        Ok(key) => key,
-        Err(_) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
-    };
-    let mut validation = jsonwebtoken::Validation::new(header.alg);
-    validation.set_issuer(&[&config.github_issuer]);
-    validation.set_audience(&[audience]);
-    validation.leeway = 60;
-    validation.validate_nbf = true;
-    let claims = match jsonwebtoken::decode::<GithubClaims>(token, &key, &validation) {
-        Ok(data) => data.claims,
-        Err(_) => return error(StatusCode::UNAUTHORIZED, "unauthenticated"),
-    };
-    let Some(pin) = config.github_pins.iter().find(|p| {
-        p.repository == claims.repository
-            && p.git_ref == claims.git_ref
-            && p.workflow == claims.job_workflow_ref
-            && p.environment == claims.environment
-    }) else {
+    let Some((_, pin)) = crate::auth::machine::github_oidc::verify(&config, &headers).await else {
         return error(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
     let key = format!(

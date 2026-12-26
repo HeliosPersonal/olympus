@@ -20,7 +20,7 @@ import {
   resourcesFor,
   integrationDefaults,
 } from "../operations/operations-data.js";
-export function Monitoring({ p, admin, change, enabled = true, route }) {
+export function Monitoring({ p, admin, change, busy, enabled = true, route }) {
   const [lastSync, sync] = useState(null),
     [unavailable, setUnavailable] = useState(false),
     [env, F] = useState("all");
@@ -93,6 +93,7 @@ export function Monitoring({ p, admin, change, enabled = true, route }) {
             type="checkbox"
             checked={p.autoTriage !== false}
             disabled={!admin}
+            aria-disabled={busy || !admin}
             onChange={(e) =>
               change((_, pr) => {
                 pr.autoTriage = e.target.checked;
@@ -222,6 +223,7 @@ export function Monitoring({ p, admin, change, enabled = true, route }) {
           {admin && !sel.task && !sel.archived && (
             <button
               className="btn primary"
+              aria-disabled={busy}
               onClick={() =>
                 update("Incident triage", (inc, d, pr) => {
                   triage(inc, d, pr);
@@ -250,7 +252,7 @@ export const integrations = [
   "GitHub",
   "OpenTelemetry",
 ];
-export function Cluster({ db, admin, change }) {
+export function Cluster({ db, admin, change, busy }) {
   const [service, S] = useState("Kubernetes");
   const [probe, setProbe] = useState("");
   const probeLabels = {
@@ -331,7 +333,9 @@ export function Cluster({ db, admin, change }) {
               />{" "}
               {tr("Enabled", "Увімкнено")}
             </label>
-            <button className="btn">{t("Зберегти")}</button>
+            <button className="btn" aria-disabled={busy}>
+              {t("Зберегти")}
+            </button>
           </fieldset>
         </form>
         {service === "Infisical" && admin && (
@@ -373,7 +377,7 @@ export function Cluster({ db, admin, change }) {
     </>
   );
 }
-export function Environments({ p, tasks, db, route, change, admin }) {
+export function Environments({ p, tasks, db, route, change, admin, busy }) {
   const [configuring, configure] = useState(false);
   const environments = environmentsFor(p);
   const env = environments.includes(route.split("/")[1])
@@ -415,7 +419,7 @@ export function Environments({ p, tasks, db, route, change, admin }) {
         </button>
 
       </div>
-      {configuring && <DeploymentSettings key={p.id + ":" + p.version} {...{ p, admin, change }} />}
+      {configuring && <DeploymentSettings key={p.id + ":" + p.version} {...{ p, admin, change, busy }} />}
       <div className="env-grid">
         <section>
           <div className="panelhead">
@@ -478,12 +482,12 @@ export function Environments({ p, tasks, db, route, change, admin }) {
       </div>
       <Inspection
         key={p.id + env}
-        {...{ db, p, env, resources, admin, change }}
+        {...{ db, p, env, resources, admin, change, busy }}
       />
     </>
   );
 }
-function Inspection({ db, p, env, resources, admin, change }) {
+function Inspection({ db, p, env, resources, admin, change, busy }) {
   const [target, T] = useState(""),
     [cmd, Q] = useState("status"),
     [prompt, Prompt] = useState("");
@@ -567,6 +571,7 @@ function Inspection({ db, p, env, resources, admin, change }) {
               <button
                 className="btn"
                 disabled={!admin || blocked}
+                aria-disabled={busy || !admin || blocked}
                 onClick={() =>
                   change((_, pr) => {
                     const job = {
@@ -636,7 +641,7 @@ function Inspection({ db, p, env, resources, admin, change }) {
     </section>
   );
 }
-export function Provision({ create, close, db }) {
+export function Provision({ create, close, db, busy }) {
   const [name, N] = useState(""),
     [slug, S] = useState(""),
     [desc, D] = useState(""),
@@ -758,6 +763,7 @@ export function Provision({ create, close, db }) {
             .slice(0, 3)
             .some((s) => db.connections?.[s]?.active === false)}
           className="btn primary"
+          aria-disabled={busy || undefined}
         >
           {tr("Provision demo project", "Створити демопроєкт")}
         </button>

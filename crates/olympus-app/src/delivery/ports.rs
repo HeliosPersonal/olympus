@@ -35,6 +35,8 @@ pub enum AdminError {
     InvalidRepository,
     #[error("invalid CI workflow")]
     InvalidWorkflow,
+    #[error("the agent image is not pinned by digest")]
+    InvalidImage,
     #[error(transparent)]
     Adapter(AdapterError),
 }
@@ -51,13 +53,15 @@ pub trait DeliveryAdmin: Send + Sync {
         slug: &str,
     ) -> Result<(ProjectId, i32, bool), AdminError>;
 
-    /// Sets the repository of the project and its CI workflow file, replacing earlier ones.
+    /// Sets the repository of the project, its CI workflow file and the image of its agent
+    /// Jobs, replacing earlier ones. Without an image the earlier one is cleared.
     async fn set_repository(
         &self,
         actor: &Actor,
         slug: &str,
         repository: &str,
         ci_workflow: &str,
+        agent_image: Option<&str>,
     ) -> Result<ProjectId, AdminError>;
 }
 

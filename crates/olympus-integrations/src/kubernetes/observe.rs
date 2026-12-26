@@ -43,9 +43,19 @@ fn condition(job: &Value) -> Option<JobCondition> {
 
 fn pod_observation(pod: &Value) -> Option<PodObservation> {
     let status = &pod["status"];
-    let state = status["containerStatuses"]
-        .as_array()
-        .and_then(|all| all.iter().find(|container| container["name"] == CONTAINER))
+    // An init container that waits or failed holds back the container of the Job.
+    let held_back = status["initContainerStatuses"].as_array().and_then(|all| {
+        all.iter().find(|container| {
+            let state = &container["state"];
+            let exit_code = state["terminated"]["exitCode"].as_i64();
+            !state["waiting"].is_null() || exit_code.is_some_and(|code| code != 0)
+        })
+    });
+    let state = held_back
+        .or_else(|| {
+            let all = status["containerStatuses"].as_array()?;
+            all.iter().find(|container| container["name"] == CONTAINER)
+        })
         .map_or(&Value::Null, |container| &container["state"]);
     let terminated = match &state["terminated"] {
         Value::Null => None,

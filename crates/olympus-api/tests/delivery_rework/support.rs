@@ -83,7 +83,7 @@ use uuid::Uuid;
 
 #[path = "../scoped_tools/support.rs"]
 #[allow(dead_code)]
-mod world;
+pub(crate) mod world;
 
 pub use world::{REPO, World, actor, git};
 
@@ -324,6 +324,7 @@ impl Delivery {
                 &self.world.slug,
                 world::REPO,
                 "candidate-build.yml",
+                None,
             )
             .await
             .expect("set the repository");
@@ -377,6 +378,7 @@ impl Delivery {
         .await
         .expect("insert the account");
         self.grant(&ROLES).await;
+        self.seed_release_target().await;
     }
 
     pub fn project(&self) -> ProjectId {
@@ -574,6 +576,7 @@ impl Delivery {
             job_ledger,
             catalog,
             store,
+            candidate: self.candidate_ports(),
         }
     }
 
@@ -587,6 +590,9 @@ impl Delivery {
             tool_wait: Duration::from_secs(60),
             tool_poll: Duration::from_millis(20),
             ci_timeout: Duration::from_secs(1800),
+            merge_timeout: Duration::from_secs(1800),
+            owner_merge_timeout: Duration::from_secs(604_800),
+            candidate_timeout: Duration::from_secs(3600),
         };
         let redactor = Redactor {
             registry: self.world.registry.clone(),
@@ -700,7 +706,10 @@ impl Delivery {
     }
 
     pub async fn reserve(&self, claim: &Claim) {
-        if matches!(claim.node_key.as_str(), "paired_verify" | "ci" | "deploy") {
+        if matches!(
+            claim.node_key.as_str(),
+            "paired_verify" | "ci" | "merge" | "candidate" | "deploy"
+        ) {
             self.queue()
                 .reserve_operation(claim)
                 .await
@@ -708,10 +717,13 @@ impl Delivery {
         }
     }
 
-    /// Drives a claimed step to success. A `ci` step passes with a green run and check.
+    /// Drives a claimed step to success. A `ci` step passes with a green run and check, a
+    /// `merge` step with automatic merge on and a `candidate` step with recorded build evidence.
     pub async fn complete(&self, claim: &Claim) {
         match claim.node_key.as_str() {
             "ci" => self.pass_ci(claim).await,
+            "merge" => self.pass_merge(claim).await,
+            "candidate" => self.pass_candidate(claim).await,
             node => {
                 let expected = match node {
                     "gate_implementation" | "gate_tests" | "ci_gate" => StepResult::GatePassed,

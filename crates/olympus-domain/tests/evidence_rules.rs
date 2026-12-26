@@ -13,6 +13,9 @@ use olympus_domain::{
 };
 use uuid::Uuid;
 
+#[path = "evidence_rules/job.rs"]
+mod job;
+
 fn result(command: &str, exit_kind: ExitKind, exit_code: Option<i32>) -> CheckResult {
     CheckResult {
         command: command.to_owned(),

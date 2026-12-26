@@ -1,0 +1,29 @@
+{
+  "metrics": [
+    {"instrument": "olympus.step.ready.age", "series": "olympus_step_ready_age", "unit": "s", "attributes": [], "meaning": "Age of the oldest ready step of a running run; 0 when none or when the job cap is 0."},
+    {"instrument": "olympus.step.lease_expirations", "series": "olympus_step_lease_expirations", "unit": "{expiration}", "attributes": [], "meaning": "Step leases that expired, counted from execution history."},
+    {"instrument": "olympus.outbox.pending.age", "series": "olympus_outbox_pending_age", "unit": "s", "attributes": [], "meaning": "Age of the oldest due pending outbox row; 0 when none."},
+    {"instrument": "olympus.job.outcomes", "series": "olympus_job_outcomes", "unit": "{job}", "attributes": ["outcome"], "meaning": "Finished agent Jobs by outcome."},
+    {"instrument": "olympus.step.quota_parked", "series": "olympus_step_quota_parked", "unit": "{step}", "attributes": [], "meaning": "Steps blocked because the quota is exhausted."},
+    {"instrument": "olympus.db.connections", "series": "olympus_db_connections", "unit": "{connection}", "attributes": ["state"], "meaning": "Connections of the Olympus application role (used) and its limit (limit)."},
+    {"instrument": "olympus.artifact.volume.size", "series": "olympus_artifact_volume_size", "unit": "By", "attributes": ["state"], "meaning": "Bytes of the files on the artifact volume (used) and the provisioned size (capacity)."},
+    {"instrument": "olympus.backup.present", "series": "olympus_backup_present", "unit": "1", "attributes": [], "meaning": "1 when the backup marker is readable, else 0."},
+    {"instrument": "olympus.backup.age", "series": "olympus_backup_age", "unit": "s", "attributes": [], "meaning": "Age of the newest backup set; absent without a readable marker."},
+    {"instrument": "olympus.orchestrator.tick.age", "series": "olympus_orchestrator_tick_age", "unit": "s", "attributes": [], "meaning": "Age of the last scheduler tick of this worker."}
+  ],
+  "alerts": [
+    {"name": "OlympusOrchestratorDown", "series": "olympus_orchestrator_tick_age", "condition": "absent(olympus_orchestrator_tick_age)", "for_seconds": 300, "severity": "critical"},
+    {"name": "OlympusSchedulerStalled", "series": "olympus_orchestrator_tick_age", "condition": "value > 180", "for_seconds": 120, "severity": "critical"},
+    {"name": "OlympusQueueStalled", "series": "olympus_step_ready_age", "condition": "value > 900", "for_seconds": 300, "severity": "critical"},
+    {"name": "OlympusLeaseExpiries", "series": "olympus_step_lease_expirations", "condition": "increase over 900 s > 3", "for_seconds": 0, "severity": "warning"},
+    {"name": "OlympusOutboxStale", "series": "olympus_outbox_pending_age", "condition": "value > 300", "for_seconds": 120, "severity": "warning"},
+    {"name": "OlympusJobFailures", "series": "olympus_job_outcomes", "condition": "increase of series with outcome != \"succeeded\" over 1800 s > 5", "for_seconds": 0, "severity": "warning"},
+    {"name": "OlympusQuotaParked", "series": "olympus_step_quota_parked", "condition": "value > 0", "for_seconds": 1800, "severity": "warning"},
+    {"name": "OlympusDbConnectionsHigh", "series": "olympus_db_connections", "condition": "value{state=\"used\"} / value{state=\"limit\"} >= 0.9", "for_seconds": 300, "severity": "warning"},
+    {"name": "OlympusArtifactVolumeHigh", "series": "olympus_artifact_volume_size", "condition": "value{state=\"used\"} / value{state=\"capacity\"} >= 0.85", "for_seconds": 600, "severity": "warning"},
+    {"name": "OlympusArtifactVolumeFull", "series": "olympus_artifact_volume_size", "condition": "value{state=\"used\"} / value{state=\"capacity\"} >= 0.95", "for_seconds": 60, "severity": "critical"},
+    {"name": "OlympusBackupStale", "series": "olympus_backup_age", "condition": "value > 90000", "for_seconds": 0, "severity": "critical"},
+    {"name": "OlympusBackupMissing", "series": "olympus_backup_present", "condition": "value == 0", "for_seconds": 300, "severity": "critical"}
+  ],
+  "backup": {"schedule": "0 2 * * *", "timezone": "Etc/UTC", "rpo_hours": 24, "rto_hours": 4}
+}
