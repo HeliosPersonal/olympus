@@ -331,3 +331,41 @@ fn three_consecutive_spikes_are_a_finding() {
     assert_eq!(result.status, ObservationStatus::Finding, "{result:?}");
     assert_eq!(result.signals, vec![SampleKind::ErrorRatio]);
 }
+
+#[test]
+fn window_missing_a_kind_is_unknown() {
+    // Healthy needs fresh, on-time samples of every kind; a missing kind never passes.
+    for kind in [
+        SampleKind::Generation,
+        SampleKind::Restarts,
+        SampleKind::ErrorRatio,
+    ] {
+        let samples: Vec<Sample> = complete_fresh_samples()
+            .into_iter()
+            .filter(|s| s.kind != kind)
+            .collect();
+        let result = classify(&window(), &samples, ends_at());
+        assert_eq!(
+            result.status,
+            ObservationStatus::Unknown,
+            "{kind:?}: {result:?}"
+        );
+        assert!(result.reason.is_some(), "{kind:?}: {result:?}");
+        assert!(!result.status.passes(), "{kind:?}");
+    }
+}
+
+#[test]
+fn detected_finding_wins_over_missing_kind() {
+    // Ingress samples are absent, but a restart counter of 2 is a confirmed finding.
+    let mut samples: Vec<Sample> = complete_fresh_samples()
+        .into_iter()
+        .filter(|s| s.kind != SampleKind::ErrorRatio)
+        .collect();
+    samples.retain(|s| s.kind != SampleKind::Restarts);
+    samples.extend([60, 120, 180].map(|s| sample(SampleKind::Restarts, s, 0.0)));
+    samples.push(sample(SampleKind::Restarts, 90, 2.0));
+    let result = classify(&window(), &samples, at(1));
+    assert_eq!(result.status, ObservationStatus::Finding, "{result:?}");
+    assert_eq!(result.signals, vec![SampleKind::Restarts]);
+}
