@@ -344,7 +344,7 @@
         "portal/tests/telegram-approval.spec.js",
         "portal/playwright.config.js"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t6.md",
       "dod": "Run telegram_production with crafted approve, deploy and rollback callbacks, and the telegram-approval Playwright specification from the linked page to a portal approval, including an expired portal session. Record actual evidence and close after independent review.",
       "agents": [
