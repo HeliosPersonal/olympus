@@ -4,9 +4,11 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use olympus_app::{
     reads::ReadError,
-    release::dispatch::{DeployOperation, DeployOperations, DispatchRequest},
+    release::dispatch::{
+        DeployOperation, DeployOperations, DispatchRequest, DispatchTarget, DispatchTargets,
+    },
 };
-use olympus_domain::ids::StepId;
+use olympus_domain::{ids::StepId, tools::SETTLE_AFTER};
 use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
@@ -23,7 +25,7 @@ impl DeployOperations for PgReleaseApproval {
             JOIN olympus.release_approval ra ON ra.project_id = o.project_id AND ra.operation_key = o.operation_key \
             JOIN olympus.release_candidate c ON c.id = ra.candidate_id \
             JOIN olympus.run r ON r.id = o.run_id \
-            WHERE o.step_id = $1 AND o.kind = 'deploy'")
+            WHERE o.step_id = $1 AND o.kind IN ('deploy','rollback')")
             .bind(step.as_uuid())
             .fetch_optional(&self.pool)
             .await
@@ -54,6 +56,18 @@ impl DeployOperations for PgReleaseApproval {
         Ok(changed.rows_affected() == 1)
     }
 
+    async fn claim_resend(&self, id: Uuid) -> Result<bool, ReadError> {
+        let now = self.clock.now();
+        let changed = sqlx::query("UPDATE olympus.operation SET updated_at = $2 WHERE id = $1 AND state = 'uncertain' AND updated_at <= $3")
+            .bind(id)
+            .bind(now)
+            .bind(now - SETTLE_AFTER)
+            .execute(&self.pool)
+            .await
+            .map_err(read_error)?;
+        Ok(changed.rows_affected() == 1)
+    }
+
     async fn mark_dispatched(&self, id: Uuid) -> Result<(), ReadError> {
         sqlx::query("UPDATE olympus.operation SET state = 'dispatched', updated_at = $2 WHERE id = $1 AND state = 'uncertain'")
             .bind(id)
@@ -73,5 +87,31 @@ impl DeployOperations for PgReleaseApproval {
             .await
             .map_err(read_error)?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl DispatchTargets for PgReleaseApproval {
+    async fn target(&self, approval_id: Uuid) -> Result<Option<DispatchTarget>, ReadError> {
+        let row = sqlx::query("SELECT ra.target, ra.image_digest, ra.source_sha, ra.decided_at, t.deploy_repository, t.deploy_workflow \
+            FROM olympus.release_approval ra \
+            JOIN olympus.release_target t ON t.project_id = ra.project_id AND t.target_id = ra.target \
+            WHERE ra.approval_id = $1")
+            .bind(approval_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(read_error)?;
+        let Some(row) = row else { return Ok(None) };
+        Ok(Some(DispatchTarget {
+            request: DispatchRequest {
+                target: row.try_get("target").map_err(read_error)?,
+                image_digest: row.try_get("image_digest").map_err(read_error)?,
+                source_sha: row.try_get("source_sha").map_err(read_error)?,
+                approval_id,
+            },
+            repository: row.try_get("deploy_repository").map_err(read_error)?,
+            workflow_path: row.try_get("deploy_workflow").map_err(read_error)?,
+            decided_at: row.try_get("decided_at").map_err(read_error)?,
+        }))
     }
 }
