@@ -2,7 +2,7 @@
 #![allow(clippy::disallowed_methods)]
 //! Gives the run of the Rust run screen fixture a release candidate, for the approval page tests.
 //!
-//! Subcommands: `seed` and `confirm`. Needs `OLYMPUS_TEST_DATABASE_URL` (a superuser URL of a disposable local
+//! Subcommands: `seed`, `confirm` and `age-session`. Needs `OLYMPUS_TEST_DATABASE_URL` (a superuser URL of a disposable local
 //! PostgreSQL) already seeded by `poc_fixture`. Used only by `tests/fixtures/rust-api/launch.mjs`.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
@@ -100,17 +100,36 @@ async fn confirm(pools: &Pools, run: RunId) -> Result<(), Failure> {
     Ok(())
 }
 
-async fn run_command(args: &[String]) -> Result<(), Failure> {
-    let run = args
-        .iter()
-        .position(|a| a == "--run")
+/// Moves the sign-in of every session into the past, so that an approval needs a new sign-in.
+async fn age_session(pools: &Pools, seconds: i32) -> Result<(), Failure> {
+    sqlx::query("UPDATE olympus.session SET auth_time = auth_time - make_interval(secs => $1)")
+        .bind(f64::from(seconds))
+        .execute(&pools.admin)
+        .await?;
+    println!("{}", json!({"aged": true}));
+    Ok(())
+}
+
+fn flag<'a>(args: &'a [String], name: &str) -> Result<&'a str, Failure> {
+    args.iter()
+        .position(|a| a == name)
         .and_then(|i| args.get(i + 1))
-        .ok_or("--run is required")?;
-    let run = RunId(run.parse()?);
+        .map(String::as_str)
+        .ok_or_else(|| format!("{name} is required").into())
+}
+
+async fn run_command(args: &[String]) -> Result<(), Failure> {
+    if args.first().map(String::as_str) == Some("age-session") {
+        let seconds = flag(args, "--seconds")?.parse()?;
+        return age_session(&pools().await?, seconds).await;
+    }
+    let run = RunId(flag(args, "--run")?.parse()?);
     match args.first().map(String::as_str) {
         Some("seed") => seed(&pools().await?, run).await,
         Some("confirm") => confirm(&pools().await?, run).await,
-        _ => Err("usage: release_fixture <seed|confirm> --run <uuid>".into()),
+        _ => Err(
+            "usage: release_fixture <seed|confirm> --run <uuid> | age-session --seconds <n>".into(),
+        ),
     }
 }
 

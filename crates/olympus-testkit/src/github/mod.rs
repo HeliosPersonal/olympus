@@ -5,6 +5,7 @@
 
 mod git_http;
 mod keys;
+mod listing;
 mod rest;
 mod state;
 
@@ -45,6 +46,8 @@ pub enum Endpoint {
     Reviews,
     Dispatch,
     Runs,
+    /// The runs of one workflow file.
+    WorkflowRuns,
 }
 
 /// A request that the fake received.
@@ -185,6 +188,33 @@ impl FakeGithub {
             .iter()
             .map(|(_, run)| run.clone())
             .collect()
+    }
+
+    /// A queued run on `main` that no dispatch created. It is listed, but `dispatches` does
+    /// not count it.
+    pub fn add_run(&self, repository: &str, workflow: &str, display_title: &str) -> u64 {
+        let head_sha = self.shared.tip(repository, "main").unwrap_or_default();
+        let now = self.shared.clock.now();
+        let mut inner = self.shared.lock();
+        let run_id = inner.next_run_id();
+        inner.run_times.insert(run_id, now);
+        inner.added_runs.push((
+            repository.to_owned(),
+            Dispatch {
+                workflow: workflow.to_owned(),
+                git_ref: "main".to_owned(),
+                inputs: BTreeMap::new(),
+                run_id,
+                display_title: display_title.to_owned(),
+                head_sha,
+            },
+        ));
+        run_id
+    }
+
+    /// The query of every listing of the runs of one workflow, percent-decoded.
+    pub fn run_listing_queries(&self) -> Vec<String> {
+        self.shared.lock().run_listings.clone()
     }
 
     /// Ends a dispatched workflow run: it lists `completed` with this conclusion. Until then

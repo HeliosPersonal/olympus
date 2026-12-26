@@ -1,6 +1,7 @@
 //! Ports of the dispatch of an approved deploy workflow.
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use olympus_domain::{ids::StepId, workflow::operations::OperationState};
 use uuid::Uuid;
 
@@ -45,12 +46,31 @@ pub struct DeployOperation {
     pub claimable: bool,
 }
 
+/// One approval with the repository and the workflow that release its target.
+#[derive(Debug, Clone)]
+pub struct DispatchTarget {
+    /// As approved.
+    pub request: DispatchRequest,
+    pub repository: String,
+    pub workflow_path: String,
+    pub decided_at: DateTime<Utc>,
+}
+
+#[async_trait]
+pub trait DispatchTargets: Send + Sync {
+    /// `None` when there is no such approval.
+    async fn target(&self, approval_id: Uuid) -> Result<Option<DispatchTarget>, ReadError>;
+}
+
 #[async_trait]
 pub trait DeployOperations: Send + Sync {
     /// `None` when the step has no operation with a release approval.
     async fn load(&self, step: StepId) -> Result<Option<DeployOperation>, ReadError>;
     /// Only from `reserved`; false when another state won.
     async fn mark_uncertain(&self, id: Uuid) -> Result<bool, ReadError>;
+    /// Only from `uncertain` and after the settle delay since the last send attempt; true
+    /// gives the caller the next attempt.
+    async fn claim_resend(&self, id: Uuid) -> Result<bool, ReadError>;
     /// Only from `uncertain`.
     async fn mark_dispatched(&self, id: Uuid) -> Result<(), ReadError>;
     /// Only from `uncertain`.

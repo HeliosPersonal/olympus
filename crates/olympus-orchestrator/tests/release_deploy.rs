@@ -4,10 +4,13 @@
 
 use std::{sync::Arc, time::Duration};
 
-use chrono::{SubsecRound, TimeDelta, Utc};
+use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 use olympus_app::{
     execution::{Claim, StepEngine, WorkQueue},
-    release::approval::{ReleaseApproval, ReportOutcome},
+    release::{
+        approval::{ReleaseApproval, ReportOutcome},
+        dispatch::DispatchTargets,
+    },
 };
 use olympus_domain::{
     clock::Clock,
@@ -320,10 +323,91 @@ async fn uncertain_without_a_run_is_sent_again_while_claimable() {
     world.execute(&claim, Duration::from_millis(50)).await;
     assert_eq!(world.state().await, "uncertain");
 
+    world.clock.advance(TimeDelta::seconds(60));
     world.execute(&claim, Duration::from_millis(50)).await;
     assert_eq!(world.dispatcher.find_calls(), 1);
     let requests = world.dispatcher.requests();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0], requests[1]);
     assert_eq!(world.state().await, "dispatched");
+}
+
+/// GitHub may list a new run late, so no resend happens at once (AC-11).
+#[tokio::test]
+async fn recent_uncertain_without_a_run_is_not_sent_again() {
+    let world = world().await;
+    let claim = world.claim_deploy().await;
+    world.dispatcher.lose_next_answer();
+    world.execute(&claim, Duration::from_millis(50)).await;
+    for elapsed in [0, 59] {
+        world.clock.advance(TimeDelta::seconds(elapsed));
+        let body = world.execute(&claim, Duration::from_millis(50)).await;
+        assert_failed(&body, FailureClass::Transient);
+        assert_eq!(
+            world.dispatcher.requests().len(),
+            1,
+            "after {elapsed} s: the run may not be listed yet"
+        );
+        assert_eq!(world.state().await, "uncertain");
+    }
+}
+
+#[tokio::test]
+async fn rollback_operation_loads_and_dispatches() {
+    let world = world().await;
+    let claim = world.claim_deploy().await;
+    let operation: Uuid = sqlx::query_scalar(
+        "UPDATE olympus.operation SET kind = 'rollback' WHERE run_id = $1 AND kind = 'deploy' RETURNING id",
+    )
+    .bind(world.run.as_uuid())
+    .fetch_one(&world.db.admin)
+    .await
+    .expect("turn the operation into a rollback");
+    let body = world.execute(&claim, Duration::from_millis(50)).await;
+    assert_eq!(
+        world.dispatcher.requests().len(),
+        1,
+        "a rollback operation is dispatched: {:?}",
+        body.result
+    );
+    let state: String =
+        sqlx::query_scalar("SELECT state::text FROM olympus.operation WHERE id = $1")
+            .bind(operation)
+            .fetch_one(&world.db.admin)
+            .await
+            .expect("the rollback operation");
+    assert_eq!(state, "dispatched");
+}
+
+#[tokio::test]
+async fn target_reads_the_approval_and_release_target() {
+    let world = world().await;
+    let (id, subject) = world.approval().await;
+    let decided_at: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT decided_at FROM olympus.release_approval WHERE approval_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&world.db.admin)
+    .await
+    .expect("the decision time");
+    let target = world
+        .port
+        .target(id)
+        .await
+        .expect("read the target")
+        .expect("the approval has a release target");
+    assert_eq!(target.repository, "HeliosPersonal/infrastructure-helios");
+    assert_eq!(target.workflow_path, ".github/workflows/olympus-deploy.yml");
+    assert_eq!(target.decided_at, decided_at);
+    assert_eq!(target.request.approval_id, id);
+    assert_eq!(
+        json!({
+            "target": target.request.target,
+            "image_digest": target.request.image_digest,
+            "source_sha": target.request.source_sha,
+        }),
+        subject
+    );
+    let unknown = world.port.target(Uuid::from_u128(1)).await;
+    assert!(unknown.expect("read an unknown approval").is_none());
 }

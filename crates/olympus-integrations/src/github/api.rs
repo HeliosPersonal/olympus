@@ -64,7 +64,7 @@ impl HttpGithub {
     }
 
     /// A request below the repository of the token.
-    async fn repo(
+    pub(super) async fn repo(
         &self,
         token: &InstallationToken,
         method: Method,

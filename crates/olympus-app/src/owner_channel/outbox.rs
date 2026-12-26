@@ -31,6 +31,8 @@ pub struct Claimed {
     pub member_id: MemberId,
     /// The messages to edit; empty for a new message.
     pub edit_message_ids: Vec<i64>,
+    /// The node of the step of a production decision.
+    pub node_key: Option<String>,
 }
 
 /// Fills the outbox from execution state.

@@ -10,6 +10,7 @@ mod labels;
 mod notice;
 mod notice_text;
 mod preferences;
+mod production;
 mod reply;
 mod text;
 pub mod token;
@@ -34,5 +35,6 @@ pub use notice::{
 };
 pub use notice_text::{plain, render_notice};
 pub use preferences::{Preferences, in_quiet_hours, latest_reminder, reminder_due};
+pub use production::{ProductionFacts, render_production, short_digest};
 pub use reply::{Reply, ReplyButton};
 pub use text::{Locale, Msg, render};

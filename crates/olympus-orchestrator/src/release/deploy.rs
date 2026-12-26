@@ -98,6 +98,14 @@ impl DeployExecutor {
                 .mark_dispatched(operation.id)
                 .await
                 .map_err(storage)
+        } else if !self
+            .operations
+            .claim_resend(operation.id)
+            .await
+            .map_err(storage)?
+        {
+            // The run of the last send may not be listed yet.
+            Ok(())
         } else if operation.claimable {
             self.send(&operation).await
         } else {
