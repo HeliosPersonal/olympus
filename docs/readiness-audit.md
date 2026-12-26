@@ -1,6 +1,6 @@
 # Readiness audit
 
-> **Superseded for four packages on 2026-12-22.** A cross-package review found contradictions that the audit of single cards could not show. Under [ARCH-42](architecture-decisions.md) every unfinished card of rust-core, agent-delivery, owner-channel and constant-learning-poc has `ready: false` and a "Re-preparation" section with the required changes. The [task inventory](task-inventory.md) shows the current flags. The rest of this page is the record of 2026-12-16.
+> **Historical record.** The counts and tables below describe 2026-12-16 and are not current. For the present state see the [project status](status.md); for current `ready` flags see the [task inventory](task-inventory.md). On 2026-12-22 [ARCH-42](architecture-decisions.md) reset the unfinished cards of that day to `ready: false` with a "Re-preparation" section. The `olympus.scope` label question listed under "Still open for the owner" was later settled by ARCH-36, ruling 6 (no labeling).
 
 Independent audit of every card against the [Definition of Ready](definition-of-ready.md), most recent round recorded 2026-12-16. Cards were written by one set of agents and audited by fresh fast-tier agents that did not write them, in up to six rounds. A card has `ready: true` only after a passing audit, with exceptions listed below. The [task inventory](task-inventory.md) shows the flags.
 

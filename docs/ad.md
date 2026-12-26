@@ -1,7 +1,7 @@
 ---
 status: Draft
 scope: Olympus product
-updated_at: "2026-12-13"
+updated_at: "2026-12-26"
 target_surfaces: [web-frontend, backend-service, worker]
 ---
 
@@ -62,7 +62,7 @@ C4Context
 
 Constant Learning is production-only for the PoC. Validate the candidate via the agreed production-only verification policy and require owner approval. The [F01 inventory](foundation/inventory.md) records identifiers. The [F02 ownership map](foundation/deployment-ownership.md) identifies cross-repo dependencies and legacy paths capable of reaching production. The [F03 refactoring assessment](foundation/refactoring.md) records migration and fallback. Runtime permissions and workload occupancy were read on 2026-12-16 ([topology reconciliation](foundation/topology-reconciliation.md), section 12): the deploy runs as cluster administrator on runner `k3s-01`, `apps-production` has no Role, RoleBinding or ServiceAccount except `default`, and the namespace also holds Overflow objects and objects declared by no repository read (Secret `ibkr-basic-auth`, ConfigMaps `wisewizard-config-*`) beside Constant Learning.
 
-Build the first delivery slice through the existing portal and the new Rust core. Use a synthetic task to verify the whole flow before requesting live access. Expand workflow authoring and additional project routes only after the core flow has been exercised. [ARCH-12](architecture-decisions.md)
+Build the first delivery slice through the existing portal and the new Rust core (built and verified on fixtures; see the [project status](status.md)). Use a synthetic task to verify the whole flow before requesting live access. Expand workflow authoring and additional project routes only after the core flow has been exercised. [ARCH-12](architecture-decisions.md)
 
 For the first live Constant Learning release, adopt the deployed target in place only after proving that its release identity cannot change neighboring resources in the shared namespace. If the check fails, move Constant Learning to an isolated namespace before enabling live writes. The legacy approval bypass must be closed in either case. [ARCH-13](architecture-decisions.md) As of 2026-12-16 the check fails: the release identity is cluster administrator and no identity limited to Constant Learning exists. In-place adoption therefore needs a new ServiceAccount, Role and RoleBinding for the Constant Learning objects and a deploy kubeconfig built from them. The choice between the shared and a dedicated namespace stays open until that restricted identity is shown to be denied on neighbors.
 
@@ -91,6 +91,8 @@ C4Container
         Container(worker, "Execution and observation worker", "Rust and Tokio", "Job leases, gates, retries, evidence and observation")
         ContainerDb(artifacts, "Artifact file store", "Helios Kubernetes PVC", "PoC files accessed by stable artifact identity")
         Container(execution, "Scoped agent harness", "Claude Code adapter", "Isolated role-specific tool execution and normalized results")
+        Container(bot, "Telegram gateway", "Rust", "Owner notifications and limited commands through the API")
+        Container(migrate, "Migration and backup Jobs", "Rust and shell", "Locked schema migrations behind a verified backup")
     }
     System_Ext(provider, "GitHub, Helios and telemetry")
     Rel(owner, portal, "Configures and acts")
@@ -102,12 +104,16 @@ C4Container
     Rel(worker, execution, "Dispatches a scoped task packet")
     Rel(api, provider, "Authenticates integration actions and evidence")
     Rel(worker, provider, "Reconciles operations and reads observations")
+    Rel(bot, api, "Reads decisions and sends commands")
+    Rel(migrate, store, "Migrates and backs up")
 ```
 
 API and orchestrator are separate processes built from one Rust workspace. Agent execution uses isolated Kubernetes Jobs. Integration adapters mediate GitHub, Kubernetes, Infisical, telemetry and any separately approved infrastructure operations. They resolve server-side identities from project and environment policy. The client calls the API for projections and commands. Current timer-driven prototype advancement and seeded demo events stay scoped to fixture mode.
 
 | Solution architecture | Owns |
 |---|---|
+| [Rust architecture](features/rust-architecture/sad.md) | Crate layout, dependency rules and the architecture check |
+| [CI pipeline](features/ci-pipeline/sad.md) | CI workflows, their conventions and owners |
 | [Platform foundation](features/platform-foundation/sad.md) | Deployment target and rollout boundary, rollback rehearsal and OpenObserve migration |
 | [Rust core](features/rust-core/sad.md) | Durable runs, PostgreSQL queue, identity, artifacts and typed UI connection |
 | [Agent delivery](features/agent-delivery/sad.md) | Independent role execution, runtime adapters, scoped tools, evidence and rework |
@@ -151,7 +157,7 @@ sequenceDiagram
     end
 ```
 
-The sequence shows a staging-to-production route. Branches or triggers are configurable by project. A staging-only run ends at the staging verdict. The Constant Learning production-only route tests the pinned source, starts the exact built image in a disposable test fixture, and verifies startup and the health response. It then waits for owner approval to deploy that same digest. For multiple configured environments, apply the selected workflow's explicit gates and show which evidence supports each transition. A blocked or stale stage stays visible with its reason and next permitted action.
+Before the build-only candidate, Olympus merges the verified pull request of the target project (ARCH-42); the diagram does not draw that step. The sequence shows a staging-to-production route. Branches or triggers are configurable by project. A staging-only run ends at the staging verdict. The Constant Learning production-only route tests the pinned source, starts the exact built image in a disposable test fixture, and verifies startup and the health response. It then waits for owner approval to deploy that same digest. For multiple configured environments, apply the selected workflow's explicit gates and show which evidence supports each transition. A blocked or stale stage stays visible with its reason and next permitted action.
 
 On import, inspect a pinned discovery revision and present read-only previews before registration. On new-project creation, store a versioned plan and the owner's confirmation, then reconcile each provider operation by durable key. Track partial outcomes even if the workflow stalls. On incident intake, verify source and project scope, narrow to the exact release where possible, record competing explanations and link one backlog record per deduplication identity under the triage policy. An unresolved cause remains inconclusive.
 
@@ -171,7 +177,7 @@ Post-deployment monitoring starts automatically. Olympus can prepare a productio
 
 The Phase 0 layout and proposed repository rename are reviewed independently of provider identifiers and Terraform state keys. Keep the existing backend state address unless a separate migration is approved and rehearsed. A rollback restores the last verified binding and preserves operation and evidence history.
 
-Phase 0 also moves fresh Helios telemetry to OpenObserve. Preserve Alloy during transfer. An externally observed heartbeat covers total node failure. Later Olympus monitoring consumes scoped evidence from the new backend. [OpenObserve migration plan](foundation/openobserve.md)
+Phase 0 also moved fresh Helios telemetry to OpenObserve. Preserve Alloy during transfer. An externally observed heartbeat covers total node failure. Later Olympus monitoring consumes scoped evidence from the new backend. [OpenObserve migration plan](foundation/openobserve.md)
 
 ## 8. Crosscutting concepts
 
