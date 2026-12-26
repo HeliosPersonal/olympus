@@ -179,6 +179,7 @@ async fn production_agent_dispatch_is_closed() {
     };
     assert_eq!(revision.len(), 40);
     drop(fetcher);
+    fixture.cluster.clear_calls();
 
     let input = serde_json::json!({"task_id":task_id, "expected_task_revision":1, "source_revision":revision,
         "role_policy":{"schema_version":1,"roles":{}}, "budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},
