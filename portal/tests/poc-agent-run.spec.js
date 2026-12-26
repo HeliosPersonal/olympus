@@ -4,7 +4,6 @@ import { test, expect } from "@playwright/test";
 // keeps its evidence over a restart of the orchestrator and of the API, and shows one rework.
 // Project `agent`: the real orchestrator and API with fake agents, checks and GitHub.
 const CONTROL = "http://127.0.0.1:4181";
-const RUNS_URL = "**/api/v1/projects/*/runs";
 // The longest wait for a state. A deferred Job or CI look alone takes 60 s.
 const DEADLINE = 300000;
 
@@ -92,18 +91,17 @@ test("browser_closed_agent_run_keeps_its_evidence", async ({ browser }, testInfo
 
   let runId;
   await inBrowser(browser, testInfo, seed.project_main, async (page) => {
-    // The portal still sends its fixed fake revision; agents need the one of the mirror.
-    await page.route(RUNS_URL, async (route) => {
-      if (route.request().method() !== "POST") return route.fallback();
-      const body = route.request().postDataJSON();
-      await route.continue({ postData: JSON.stringify({ ...body, source_revision: seed.source_revision }) });
-    });
+    // The fixture API uses a synthetic mirror; return its real head through the revision route.
+    await page.route("**/api/v1/projects/*/source-revision", (route) =>
+      route.fulfill({ json: { source_revision: seed.source_revision } }),
+    );
     const created = page.waitForResponse(
       (r) => /\/api\/v1\/projects\/[^/]+\/runs$/.test(new URL(r.url()).pathname) && r.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Start run", exact: true }).click();
     const response = await created;
     expect(response.status()).toBe(201);
+    expect(response.request().postDataJSON().source_revision).toBe(seed.source_revision);
     const { run } = await response.json();
     expect(run.source_revision).toBe(seed.source_revision);
     runId = run.id;

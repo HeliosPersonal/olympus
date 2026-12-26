@@ -25,6 +25,9 @@ test.beforeEach(async ({ page }) => {
   seed = await control("/reset", "POST");
   await setIdentity("owner-sub");
   await page.addInitScript(() => localStorage.setItem("gf.locale", "en"));
+  await page.route("**/api/v1/projects/*/source-revision", (route) =>
+    route.fulfill({ json: { source_revision: FIXTURE_SOURCE_REVISION } }),
+  );
 });
 
 // A route handler can still be answering a polled request when the test body ends. Wait for it
