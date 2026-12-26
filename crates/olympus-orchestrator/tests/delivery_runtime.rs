@@ -82,3 +82,10 @@ async fn process_fixture_uses_isolated_synthetic_resources() {
         assert!(fixture.dirs.path().join(path).is_dir());
     }
 }
+
+#[tokio::test]
+async fn process_fixture_configures_delivery_through_admin() {
+    let fixture = process::Fixture::start().await;
+    let project = fixture.configure_delivery();
+    assert!(uuid::Uuid::parse_str(&project).is_ok());
+}

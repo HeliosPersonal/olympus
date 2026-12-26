@@ -98,3 +98,104 @@ impl Drop for Process {
         let _ = self.0.wait();
     }
 }
+
+impl Fixture {
+    /// Use the real admin process for all delivery configuration.
+    pub fn admin(&self, args: &[&str]) -> serde_json::Value {
+        let binary =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/olympus-admin");
+        let output = Command::new(binary)
+            .args(args)
+            .env(
+                "OLYMPUS_DATABASE_URL",
+                self.db.url_for("olympus_app", &self.db.name),
+            )
+            .env("OLYMPUS_DB_POOL_MAX", "2")
+            .output()
+            .expect("run olympus-admin (build the workspace first)");
+        assert!(output.status.success(), "admin {args:?} failed: {output:?}");
+        serde_json::from_slice(&output.stdout).expect("one admin JSON result")
+    }
+
+    pub fn configure_delivery(&self) -> String {
+        let project = self.admin(&[
+            "register-project",
+            "--slug",
+            "constant-learning",
+            "--name",
+            "Constant Learning",
+        ])["project_id"]
+            .as_str()
+            .expect("registered project id")
+            .to_owned();
+        self.admin(&["publish-agent-workflow", "--slug", "constant-learning"]);
+        self.admin(&[
+            "set-repository",
+            "--slug",
+            "constant-learning",
+            "--repo",
+            REPOSITORY,
+        ]);
+        self.admin(&[
+            "register-provider-account",
+            "--slug",
+            "constant-learning",
+            "--name",
+            "fixture",
+            "--secret-ref",
+            "olympus-fixture-account",
+        ]);
+        self.admin(&[
+            "protect-path",
+            "--project-id",
+            &project,
+            "--pattern",
+            "/tools/deployment/**",
+        ]);
+        let hosts = self.dirs.path().join("hosts.json");
+        std::fs::write(&hosts, "[\"api.anthropic.com\"]").expect("hosts fixture");
+        let hosts = hosts.to_str().expect("fixture path");
+        for role in ["explorer", "analyst", "developer", "qa", "oracle"] {
+            let tools = if role == "developer" || role == "qa" {
+                vec!["read", "search", "edit", "test"]
+            } else {
+                vec!["read", "search"]
+            };
+            let profile = serde_json::json!({"project_id": project, "role": role, "profile_key": role,
+                "client": "claude_code", "model": "claude-sonnet-4-5", "effort": "medium",
+                "instructions": "Perform the fixture task.", "tools": tools,
+                "budget": {"max_turns":40, "max_tokens":null, "max_wall_ms":600000, "max_run_tokens":null},
+                "failover":{"allow_account_failover":false, "allow_runtime_failover":false}});
+            let file = self.dirs.path().join(format!("{role}.json"));
+            std::fs::write(&file, profile.to_string()).expect("profile fixture");
+            self.admin(&[
+                "publish-role-profile",
+                "--project-id",
+                &project,
+                "--file",
+                file.to_str().unwrap(),
+            ]);
+            self.admin(&[
+                "publish-egress-allowlist",
+                "--project-id",
+                &project,
+                "--role",
+                role,
+                "--hosts-file",
+                hosts,
+            ]);
+        }
+        self.admin(&[
+            "issue-execution-grant",
+            "--project-id",
+            &project,
+            "--namespace",
+            "olympus-agents",
+            "--roles",
+            "explorer,analyst,developer,qa,oracle",
+            "--expires-at",
+            "2099-01-01T00:00:00Z",
+        ]);
+        project
+    }
+}
