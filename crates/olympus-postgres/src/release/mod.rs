@@ -1,9 +1,13 @@
 //! PostgreSQL adapter of [`ReleaseEvidence`].
 
+pub(crate) mod approval;
+mod claim;
+mod deploy;
 mod evidence;
 mod pair;
 mod projection;
 mod target;
+mod view;
 
 use async_trait::async_trait;
 use olympus_app::{
@@ -19,6 +23,8 @@ use olympus_domain::{
     ids::{ProjectId, RunId},
 };
 use sqlx::{PgConnection, PgPool};
+
+pub use approval::PgReleaseApproval;
 
 /// Implements [`ReleaseEvidence`] on one pool.
 pub struct PgReleaseEvidence {

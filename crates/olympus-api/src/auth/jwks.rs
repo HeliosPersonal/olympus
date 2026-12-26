@@ -48,13 +48,8 @@ pub async fn key(url: &str, kid: &str) -> Result<jsonwebtoken::DecodingKey, Jwks
         {
             return jsonwebtoken::DecodingKey::from_jwk(key).map_err(|_| JwksError::InvalidKey);
         }
-        if state
-            .last_attempt
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
-        {
-            return Err(JwksError::Unavailable);
-        }
     }
+    // A caller that arrives during a fetch waits for its keys; the throttle is judged after it.
     let _refresh = entry.refresh.lock().await;
     {
         let mut state = entry.state.lock().await;

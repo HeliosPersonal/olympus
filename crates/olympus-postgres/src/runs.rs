@@ -46,6 +46,7 @@ impl From<signals::SignalError> for SignalError {
         match error {
             signals::SignalError::Rejected(reason) => Self::Rejected(reason),
             signals::SignalError::PayloadTooLarge => Self::PayloadTooLarge,
+            signals::SignalError::Denied(denial) => Self::Denied(denial),
             signals::SignalError::Database(_) => Self::Other(Box::new(error)),
         }
     }

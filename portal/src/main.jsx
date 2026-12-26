@@ -16,6 +16,7 @@ import {
 } from "./ui/panels.jsx";
 import { PocRun } from "./ui/poc-run.tsx";
 import { DecisionInbox } from "./ui/decision-inbox.tsx";
+import { ApprovalPage } from "./ui/approval.tsx";
 import { TelegramAccount } from "./ui/telegram-account.tsx";
 import { createClient, getPreferences, savePreferences } from "./api/client.ts";
 import { RunGraphPage } from "./ui/run-graph.tsx";
@@ -539,7 +540,9 @@ function App() {
   const title =
     page === "task"
       ? task?.title || "Задачу не знайдено"
-      : nav.find((a) => a[0] === page)?.[1] || "Огляд";
+      : page === "approval"
+        ? tr("Production approval", "Погодження production")
+        : nav.find((a) => a[0] === page)?.[1] || "Огляд";
   const rows = (arr) => (
     <div className="list">
       {arr.length === 0 && (
@@ -1238,6 +1241,14 @@ function App() {
             />
           )}
           {page === "telegram" && <TelegramAccount />}
+          {page === "approval" && (
+            <ApprovalPage
+              key={route}
+              projectId={scopeId}
+              runId={eventId}
+              nodeKey={route.split("/")[3]}
+            />
+          )}
           {page === "poc" &&
             (eventId === "run" ? (
               <RunGraphPage

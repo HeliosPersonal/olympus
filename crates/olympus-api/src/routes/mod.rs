@@ -10,7 +10,9 @@ pub(crate) mod machine;
 mod members;
 mod reads;
 mod release;
+mod release_approval;
 mod release_evidence;
+mod release_guard;
 pub(crate) mod runs;
 
 /// Authentication boundary applied to each API route.
@@ -27,6 +29,8 @@ pub fn route_class(path: &str) -> RouteClass {
         "/api/v1/webhooks/github"
         | "/api/v1/machine/ci-results"
         | "/api/v1/machine/release-evidence"
+        | "/api/v1/machine/release/claim"
+        | "/api/v1/machine/release/report"
         | "/api/v1/agent/attempts/{attempt_id}/heartbeat"
         | "/api/v1/agent/attempts/{attempt_id}/inputs/{artifact_id}"
         | crate::owner_channel::UPDATES_PATH
@@ -73,6 +77,8 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/graph"
         | "/api/v1/projects/{project_id}/artifacts/{artifact_id}"
         | "/api/v1/projects/{project_id}/runs/{run_id}/artifacts"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/approval/{node_key}"
+        | "/api/v1/projects/{project_id}/runs/{run_id}/approval/{node_key}/revoke"
         | "/api/v1/projects/{project_id}/runs/{run_id}/steps/{node_key}/decision" => {
             RouteClass::Human
         }
@@ -155,6 +161,22 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}/steps/{node_key}/decision",
             axum::routing::post(decisions::decide),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/approval/{node_key}",
+            get(release_approval::view),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/runs/{run_id}/approval/{node_key}/revoke",
+            axum::routing::post(release_approval::revoke),
+        )
+        .route(
+            "/api/v1/machine/release/claim",
+            axum::routing::post(release_guard::claim),
+        )
+        .route(
+            "/api/v1/machine/release/report",
+            axum::routing::post(release_guard::report),
         )
         .route(
             "/api/v1/webhooks/github",

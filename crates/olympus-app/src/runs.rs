@@ -2,6 +2,7 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use olympus_domain::release::approval::ApprovalDenial;
 use olympus_domain::{
     domain::{
         actor::Actor,
@@ -113,6 +114,9 @@ pub enum SignalError {
     Rejected(RejectReason),
     #[error("payload too large")]
     PayloadTooLarge,
+    /// A production approval that is not bound to the current candidate.
+    #[error("approval denied: {0:?}")]
+    Denied(ApprovalDenial),
     /// The message is the adapter error's own.
     #[error(transparent)]
     Other(AdapterError),

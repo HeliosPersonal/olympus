@@ -1,0 +1,15 @@
+.approval-page .approval-state {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.approval-page .approval-state--ready_for_approval {
+  border-color: var(--purple);
+}
+.approval-page .approval-subject {
+  overflow-wrap: anywhere;
+}
+.approval-page .approval-subject dd {
+  margin: 0 0 8px;
+}

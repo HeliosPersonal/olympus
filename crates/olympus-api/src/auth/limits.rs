@@ -16,7 +16,9 @@ pub async fn body_limit(request: Request, next: Next) -> Response {
         || crate::owner_channel::is_gateway_path(path)
     {
         Some(16_384)
-    } else if path.starts_with("/api/v1/agent/attempts/") && path.ends_with("/heartbeat") {
+    } else if path.starts_with("/api/v1/machine/release/")
+        || (path.starts_with("/api/v1/agent/attempts/") && path.ends_with("/heartbeat"))
+    {
         Some(4_096)
     } else if path.starts_with("/api/v1/projects/") && path.ends_with("/decision") {
         Some(16_384)

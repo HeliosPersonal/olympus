@@ -65,7 +65,10 @@ pub async fn ingress_limit(
     let path = request.uri().path();
     let (class, burst) = if path == "/api/v1/webhooks/github" {
         ("webhook", 30.0)
-    } else if path == "/api/v1/machine/ci-results" || path == "/api/v1/machine/release-evidence" {
+    } else if path == "/api/v1/machine/ci-results"
+        || path == "/api/v1/machine/release-evidence"
+        || path.starts_with("/api/v1/machine/release/")
+    {
         ("ci-source", 100.0)
     } else if path.starts_with("/api/v1/agent/attempts/") {
         ("attempt-source", 100.0)

@@ -3,6 +3,7 @@ pub mod dispatch;
 pub mod executor;
 pub mod maintenance;
 pub mod queue;
+pub mod release;
 pub mod scheduler;
 pub mod wiring;
 pub mod worker;

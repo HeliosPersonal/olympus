@@ -140,32 +140,63 @@ impl PgReleaseEvidence {
             .execute(&mut *tx)
             .await
             .map_err(storage)?;
-        let candidates = sqlx::query("SELECT c.id, c.run_id, t.target_id AS target, c.source_sha, c.image_digest, c.target_revision, c.state::text AS state, c.verification_revision, c.created_at, t.base_digest FROM olympus.release_candidate c JOIN olympus.release_target t ON t.id = c.target_id WHERE c.project_id = $1 AND ($2::uuid IS NULL OR c.run_id = $2) AND ($3::text IS NULL OR t.target_id = $3) ORDER BY c.created_at DESC, c.id DESC LIMIT $4")
-            .bind(project.as_uuid())
-            .bind(run.map(|run| run.as_uuid()))
-            .bind(target)
-            .bind(i64::from(limit))
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(storage)?;
-        let ids = candidates
-            .iter()
-            .map(|row| row.try_get("id").map_err(storage))
-            .collect::<Result<Vec<Uuid>, _>>()?;
-        let evidence = rows(&mut tx, &ids).await?;
+        let found = read(&mut tx, project, run, target, limit).await?;
         tx.commit().await.map_err(storage)?;
-        let now = self.clock.now();
-        candidates
-            .iter()
-            .zip(ids)
-            .map(|(candidate, id)| {
-                let own: Vec<EvidenceRow> = evidence
-                    .iter()
-                    .filter(|(candidate_id, _)| *candidate_id == id)
-                    .map(|(_, row)| row.clone())
-                    .collect();
-                view(candidate, &own, now)
-            })
-            .collect()
+        judge(&found, self.clock.now())
     }
+}
+
+/// The stored candidates, newest first, and the evidence rows of all of them.
+pub(super) struct Stored {
+    candidates: Vec<PgRow>,
+    ids: Vec<Uuid>,
+    evidence: Vec<(Uuid, EvidenceRow)>,
+}
+
+pub(super) async fn read(
+    conn: &mut PgConnection,
+    project: ProjectId,
+    run: Option<RunId>,
+    target: Option<&str>,
+    limit: u32,
+) -> Result<Stored, EvidenceError> {
+    let candidates = sqlx::query("SELECT c.id, c.run_id, t.target_id AS target, c.source_sha, c.image_digest, c.target_revision, c.state::text AS state, c.verification_revision, c.created_at, t.base_digest FROM olympus.release_candidate c JOIN olympus.release_target t ON t.id = c.target_id WHERE c.project_id = $1 AND ($2::uuid IS NULL OR c.run_id = $2) AND ($3::text IS NULL OR t.target_id = $3) ORDER BY c.created_at DESC, c.id DESC LIMIT $4")
+        .bind(project.as_uuid())
+        .bind(run.map(|run| run.as_uuid()))
+        .bind(target)
+        .bind(i64::from(limit))
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(storage)?;
+    let ids = candidates
+        .iter()
+        .map(|row| row.try_get("id").map_err(storage))
+        .collect::<Result<Vec<Uuid>, _>>()?;
+    let evidence = rows(conn, &ids).await?;
+    Ok(Stored {
+        candidates,
+        ids,
+        evidence,
+    })
+}
+
+/// The views of the stored candidates, judged at `now`.
+pub(super) fn judge(
+    stored: &Stored,
+    now: DateTime<Utc>,
+) -> Result<Vec<CandidateView>, EvidenceError> {
+    stored
+        .candidates
+        .iter()
+        .zip(&stored.ids)
+        .map(|(candidate, id)| {
+            let own: Vec<EvidenceRow> = stored
+                .evidence
+                .iter()
+                .filter(|(candidate_id, _)| candidate_id == id)
+                .map(|(_, row)| row.clone())
+                .collect();
+            view(candidate, &own, now)
+        })
+        .collect()
 }
