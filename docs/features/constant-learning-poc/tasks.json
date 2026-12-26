@@ -309,7 +309,7 @@
         "docs/features/constant-learning-poc/",
         "docs/task-inventory.md"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t8.md",
       "dod": "Run OpenObserve-fixture contract tests for current, delayed, absent, noisy and duplicate signals, including a generation change during observation. Record actual evidence and close after independent review.",
       "agents": [
