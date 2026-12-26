@@ -771,7 +771,7 @@
         "docs/features/agent-delivery/tasks.json",
         "docs/task-inventory.md"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t12.md",
       "dod": "Run candidate_merge against the fake GitHub service: moved head, moved base, failed or pending checks, blocking finding of the current and of a superseded verdict, protected path, lost merge response, merged tree that differs from the verified tree, owner merge in a disabled project and a repeated webhook. Assert one merge, one build dispatch and one pair evidence record. Record actual evidence and close after independent review.",
       "agents": [
