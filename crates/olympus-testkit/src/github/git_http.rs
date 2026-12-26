@@ -1,4 +1,4 @@
-//! `git push` over the smart HTTP protocol, served by `git receive-pack`.
+//! Repository-scoped smart HTTP, served by Git upload-pack and receive-pack.
 
 use std::{io::Write, process::Stdio, sync::Arc};
 
@@ -18,6 +18,8 @@ use super::{
 
 const ADVERTISEMENT: &str = "application/x-git-receive-pack-advertisement";
 const RESULT: &str = "application/x-git-receive-pack-result";
+const UPLOAD_ADVERTISEMENT: &str = "application/x-git-upload-pack-advertisement";
+const UPLOAD_RESULT: &str = "application/x-git-upload-pack-result";
 
 /// The token of a `Basic` header for the user `x-access-token`.
 fn password(headers: &HeaderMap) -> Option<String> {
@@ -30,9 +32,15 @@ fn password(headers: &HeaderMap) -> Option<String> {
     decoded.strip_prefix("x-access-token:").map(str::to_owned)
 }
 
-fn receive_pack(shared: &Shared, repository: &str, advertise: bool, input: &[u8]) -> Vec<u8> {
+fn run_pack(
+    shared: &Shared,
+    repository: &str,
+    service: &str,
+    advertise: bool,
+    input: &[u8],
+) -> Vec<u8> {
     let mut command = git_command();
-    command.args(["receive-pack", "--stateless-rpc"]);
+    command.args([service, "--stateless-rpc"]);
     if advertise {
         command.arg("--advertise-refs");
     }
@@ -65,6 +73,7 @@ pub(super) async fn handle(
     shared: Arc<Shared>,
     method: &Method,
     path: &str,
+    query: &str,
     headers: &HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -77,14 +86,36 @@ pub(super) async fn handle(
     };
     let repository = format!("{owner}/{name}");
     let advertise = *method == Method::GET && rest == ["info", "refs"];
-    let push = *method == Method::POST && rest == ["git-receive-pack"];
-    if !advertise && !push {
+    let requested = url::form_urlencoded::parse(query.as_bytes())
+        .find_map(|(key, value)| (key == "service").then(|| value.into_owned()));
+    let upload = (advertise && requested.as_deref() == Some("git-upload-pack"))
+        || (*method == Method::POST && rest == ["git-upload-pack"]);
+    let push = (advertise && requested.as_deref() == Some("git-receive-pack"))
+        || (*method == Method::POST && rest == ["git-receive-pack"]);
+    if !upload && !push {
         return failure(404);
     }
+    let endpoint = if upload {
+        Endpoint::Fetch
+    } else {
+        Endpoint::Push
+    };
+    let service = if upload {
+        "upload-pack"
+    } else {
+        "receive-pack"
+    };
+    let permission = if upload { "read" } else { "write" };
+    let advertisement = if upload {
+        UPLOAD_ADVERTISEMENT
+    } else {
+        ADVERTISEMENT
+    };
+    let result_type = if upload { UPLOAD_RESULT } else { RESULT };
     let refuse = |status: u16| {
         shared
             .lock()
-            .record(Endpoint::Push, &repository, status, Value::Null);
+            .record(endpoint, &repository, status, Value::Null);
         let mut response = failure(status);
         if status == 401 {
             response.headers_mut().insert(
@@ -95,29 +126,25 @@ pub(super) async fn handle(
         response
     };
     // An injected failure meets the advertisement, so that nothing is applied.
-    let fault = advertise
-        .then(|| shared.lock().fault(Endpoint::Push))
-        .flatten();
+    let fault = advertise.then(|| shared.lock().fault(endpoint)).flatten();
     if let Some(fault) = fault {
-        shared
-            .lock()
-            .record(Endpoint::Push, &repository, 0, Value::Null);
+        shared.lock().record(endpoint, &repository, 0, Value::Null);
         return injected(fault).await;
     }
     if !shared.has_repository(&repository) {
         return refuse(404);
     }
     let token = password(headers);
-    if let Some(status) = shared.refusal(token.as_deref(), &repository, ("contents", "write")) {
+    if let Some(status) = shared.refusal(token.as_deref(), &repository, ("contents", permission)) {
         return refuse(status);
     }
     let worker = shared.clone();
     let target = repository.clone();
     // A large push starts with a probe that changes nothing.
-    let probe = push && body.as_ref() == b"0000";
+    let probe = push && !advertise && body.as_ref() == b"0000";
     let output = tokio::task::spawn_blocking(move || {
-        let output = receive_pack(&worker, &target, advertise, &body);
-        if !advertise {
+        let output = run_pack(&worker, &target, service, advertise, &body);
+        if push && !advertise {
             worker.refresh(&target);
         }
         output
@@ -125,22 +152,28 @@ pub(super) async fn handle(
     .await
     .expect("git receive-pack finished");
     if advertise {
-        let mut framed = b"001f# service=git-receive-pack\n0000".to_vec();
+        let header = format!("# service=git-{service}\n");
+        let mut framed = format!("{:04x}{header}0000", header.len() + 4).into_bytes();
         framed.extend(output);
-        return pack_response(ADVERTISEMENT, framed);
+        if upload {
+            shared
+                .lock()
+                .record(endpoint, &repository, 200, Value::Null);
+        }
+        return pack_response(advertisement, framed);
     }
     if probe {
-        return pack_response(RESULT, output);
+        return pack_response(result_type, output);
     }
     let lost = {
         let mut inner = shared.lock();
-        inner.record(Endpoint::Push, &repository, 200, Value::Null);
-        inner.loses(Endpoint::Push)
+        inner.record(endpoint, &repository, 200, Value::Null);
+        inner.loses(endpoint)
     };
     if lost {
-        broken(200, RESULT)
+        broken(200, result_type)
     } else {
-        pack_response(RESULT, output)
+        pack_response(result_type, output)
     }
 }
 
@@ -214,6 +247,77 @@ mod tests {
             String::from_utf8_lossy(&actual.stdout).trim(),
             github.branch_tip("fixture/first", "main").unwrap()
         );
+        // A later fetch must advance an existing bare mirror, not just clone once.
+        let source = github.repo_dir("fixture/first");
+        let head = github.branch_tip("fixture/first", "main").unwrap();
+        let tree = git(
+            &read,
+            &[
+                "--git-dir",
+                text(&source),
+                "rev-parse",
+                &format!("{head}^{{tree}}"),
+            ],
+        );
+        assert!(tree.status.success());
+        let tree = String::from_utf8(tree.stdout).unwrap().trim().to_owned();
+        let commit = git(
+            &read,
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "--git-dir",
+                text(&source),
+                "commit-tree",
+                &tree,
+                "-p",
+                &head,
+                "-m",
+                "next fixture revision",
+            ],
+        );
+        assert!(
+            commit.status.success(),
+            "{}",
+            String::from_utf8_lossy(&commit.stderr)
+        );
+        let next = String::from_utf8(commit.stdout).unwrap().trim().to_owned();
+        assert!(
+            git(
+                &read,
+                &[
+                    "--git-dir",
+                    text(&source),
+                    "update-ref",
+                    "refs/heads/main",
+                    &next
+                ]
+            )
+            .status
+            .success()
+        );
+        let fetched = git(
+            &read,
+            &[
+                "--git-dir",
+                text(&mirror),
+                "fetch",
+                &first,
+                "+refs/heads/*:refs/heads/*",
+            ],
+        );
+        assert!(
+            fetched.status.success(),
+            "{}",
+            String::from_utf8_lossy(&fetched.stderr)
+        );
+        let refreshed = git(
+            &read,
+            &["--git-dir", text(&mirror), "rev-parse", "refs/heads/main"],
+        );
+        assert_eq!(String::from_utf8_lossy(&refreshed.stdout).trim(), next);
         let push = git(
             &read,
             &[
