@@ -364,7 +364,9 @@ async fn fixture_dispatch_is_loopback_only() {
                 break;
             }
             if case != "valid" {
-                assert_eq!(creates, 0, "{case}: no Job may be created");
+                if case != "later_redirect" {
+                    assert_eq!(creates, 0, "{case}: no Job may be created");
+                }
                 let jobs: i64 =
                     sqlx::query_scalar("SELECT count(*) FROM olympus.agent_job WHERE run_id=$1")
                         .bind(run)
@@ -411,17 +413,38 @@ async fn fixture_dispatch_is_loopback_only() {
             assert!(events > 0, "non-fixture Secret case must reach the run");
         }
         if case == "later_redirect" {
+            let job = calls
+                .iter()
+                .position(|call| {
+                    call.method == "POST" && call.path.ends_with("/jobs") && call.status == 201
+                })
+                .expect("one initial Job must be created before its Secret");
+            let redirect = calls
+                .iter()
+                .position(|call| {
+                    call.method == "POST" && call.path.ends_with("/secrets") && call.status == 302
+                })
+                .expect("the Secret request must actually receive a redirect");
+            assert!(job < redirect, "the Job owns the attempt Secret");
+            assert_eq!(
+                calls
+                    .iter()
+                    .filter(|call| call.method == "POST"
+                        && call.path.ends_with("/jobs")
+                        && call.status == 201)
+                    .count(),
+                1,
+                "the redirected response must not create another Job: {calls:?}"
+            );
             assert!(
-                calls.iter().any(|call| call.method == "POST"
-                    && call.path.ends_with("/secrets")
-                    && call.status == 302),
-                "later redirect must actually be returned: {calls:?}"
+                fixture.cluster.jobs().len() <= 1,
+                "only the original Job may remain; rejection may clean it up"
             );
         }
         if matches!(case, "redirect" | "later_redirect") {
             assert!(
                 calls.iter().all(|call| call.path != "/redirected"),
-                "handshake redirect must not be followed"
+                "redirect must not be followed"
             );
         }
     }
