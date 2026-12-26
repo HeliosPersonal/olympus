@@ -11,7 +11,7 @@ The owner can follow and steer Olympus from a phone. The portal inbox remains th
 ## Goals
 
 - Report a pending decision, a blocked run or an incident within a minute.
-- Let the owner inspect, answer, approve non-production gates, pause, resume, cancel and start work without opening the portal.
+- Let the owner inspect, pause, resume, cancel and retry work without opening the portal. Release 1 keeps accept and reject, clarification replies and starting work in the portal (ARCH-42 and ARCH-43).
 - Ensure that a compromised Telegram account or bot token cannot release to production, change configuration or read code and secrets.
 
 ## Threats and mitigations

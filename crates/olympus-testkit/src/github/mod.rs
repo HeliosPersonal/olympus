@@ -5,6 +5,8 @@
 
 mod git_http;
 mod keys;
+mod listing;
+mod merge;
 mod rest;
 mod state;
 
@@ -41,10 +43,16 @@ pub enum Endpoint {
     PrUpdate,
     PrRead,
     PrFind,
+    /// `PUT /pulls/{n}/merge`.
+    PrMerge,
+    /// `GET /git/commits/{sha}`.
+    CommitRead,
     CheckRuns,
     Reviews,
     Dispatch,
     Runs,
+    /// The runs of one workflow file.
+    WorkflowRuns,
 }
 
 /// A request that the fake received.
@@ -187,6 +195,33 @@ impl FakeGithub {
             .collect()
     }
 
+    /// A queued run on `main` that no dispatch created. It is listed, but `dispatches` does
+    /// not count it.
+    pub fn add_run(&self, repository: &str, workflow: &str, display_title: &str) -> u64 {
+        let head_sha = self.shared.tip(repository, "main").unwrap_or_default();
+        let now = self.shared.clock.now();
+        let mut inner = self.shared.lock();
+        let run_id = inner.next_run_id();
+        inner.run_times.insert(run_id, now);
+        inner.added_runs.push((
+            repository.to_owned(),
+            Dispatch {
+                workflow: workflow.to_owned(),
+                git_ref: "main".to_owned(),
+                inputs: BTreeMap::new(),
+                run_id,
+                display_title: display_title.to_owned(),
+                head_sha,
+            },
+        ));
+        run_id
+    }
+
+    /// The query of every listing of the runs of one workflow, percent-decoded.
+    pub fn run_listing_queries(&self) -> Vec<String> {
+        self.shared.lock().run_listings.clone()
+    }
+
     /// Ends a dispatched workflow run: it lists `completed` with this conclusion. Until then
     /// it lists `queued` with a null conclusion.
     pub fn complete_run(&self, repository: &str, run_id: u64, conclusion: &str) {
@@ -214,18 +249,6 @@ impl FakeGithub {
             .entry((repository.to_owned(), number))
             .or_default()
             .push((user.to_owned(), state.to_owned()));
-    }
-
-    pub fn merge(&self, repository: &str, number: i32) {
-        let now = self.shared.clock.now();
-        let mut inner = self.shared.lock();
-        let pull = inner
-            .pulls
-            .iter_mut()
-            .find(|pull| pull.repository == repository && pull.number == number)
-            .expect("the pull request exists");
-        pull.merged_at = Some(now);
-        pull.updated_at = now;
     }
 
     fn inject(&self, endpoint: Endpoint, fault: Fault) {

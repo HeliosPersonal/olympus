@@ -138,6 +138,39 @@ export type ArtifactView = {
   created_at: string;
 };
 
+export type ApprovalState =
+  | "ready_for_approval"
+  | "approved"
+  | "deploying"
+  | "deployed"
+  | "blocked"
+  | "rejected"
+  | "expired"
+  | "revoked"
+  | "superseded"
+  | "deploy_failed";
+
+export type ApprovalSubject = {
+  target: string;
+  image_digest: string;
+  source_sha: string;
+  verification_revision: string;
+};
+
+export type ApprovalView = {
+  node_key: string;
+  state: ApprovalState;
+  subject: ApprovalSubject | null;
+  verdict: { qualified: boolean; reasons: string[] } | null;
+  approval_id: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  expires_at: string | null;
+  operation: { key: string; state: string } | null;
+  /** Present only for a rollback. */
+  rollback?: { from_digest: string; migrations_added: number; infisical_compatible: boolean };
+};
+
 export type SessionState =
   | {
       state: "member";
@@ -238,3 +271,65 @@ export type RunGraph = {
     run_usage?: Breakdown;
   };
 };
+
+export type InboxKind = "human_decision" | "production_approval" | "rollback_approval" | "blocked_run" | "quota_parked";
+
+export type InboxAction = "decide" | "open_portal_approval" | "resume_run" | "resume_now" | "rerun_step" | "cancel_run";
+
+/** One pending decision. An observer gets it redacted: the decision detail is null and `actions` empty. */
+export type InboxItem = {
+  id: string;
+  kind: InboxKind;
+  project_id: string;
+  project_slug: string;
+  task_id: string;
+  task_key: string;
+  task_title: string | null;
+  run_id: string;
+  step_id: string | null;
+  node_key: string | null;
+  iteration: number | null;
+  approval_scope: string | null;
+  reason: string | null;
+  since: string;
+  deadline: string | null;
+  actions: InboxAction[];
+  deep_link: string;
+  redacted: boolean;
+};
+
+export type InboxPage = { items: InboxItem[]; total: number };
+
+export type BindingState = "pending" | "active" | "revoked";
+
+export type TelegramBinding = {
+  id: string;
+  state: BindingState;
+  telegram_user_id: number;
+  telegram_name: string;
+  created_at: string;
+  confirmed_at: string | null;
+  revoked_at: string | null;
+};
+
+export type ChannelState = {
+  state: "unknown" | "ok" | "degraded" | "unavailable";
+  reason: string | null;
+  updated_at: string;
+};
+
+export type BindingStatus = { binding: TelegramBinding | null; channel: ChannelState };
+
+export type LinkCode = { code: string; expires_at: string; start_url: string | null };
+
+export type BotPreferences = {
+  locale: "en" | "uk";
+  timezone: string;
+  quiet_start: string;
+  quiet_end: string;
+  digest_time: string;
+};
+
+export type PauseStatus = { paused: boolean; paused_at: string | null; cap: number };
+export type ResumeAllResult = { outcome: "resumed" | "not_paused"; cap: number };
+export type ResumeRunResult = { outcome: "resumed" | "held_again"; run_status: string; reason: string | null };

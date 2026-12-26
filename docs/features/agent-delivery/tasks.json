@@ -702,17 +702,20 @@
         "AC-11"
       ],
       "files_hint": [
-        "crates/olympus-domain/src/release/",
+        "crates/olympus-app/src/release/",
         "crates/olympus-postgres/src/release/",
-        "crates/olympus-domain/src/tools/",
-        "crates/olympus-app/src/tools/",
-        "crates/olympus-orchestrator/tests/release_dispatch_github.rs",
+        "crates/olympus-integrations/src/github/",
+        "crates/olympus-testkit/src/github/",
         "crates/olympus-orchestrator/src/release/",
+        "crates/olympus-orchestrator/src/wiring.rs",
         "crates/olympus-orchestrator/src/main.rs",
-        "crates/olympus-orchestrator/src/lib.rs",
-        "crates/olympus-orchestrator/tests/release_wiring.rs"
+        "crates/olympus-orchestrator/Cargo.toml",
+        "tools/arch/rules.toml",
+        "crates/olympus-orchestrator/tests/release_dispatch_github.rs",
+        "crates/olympus-orchestrator/tests/release_wiring.rs",
+        "crates/olympus-orchestrator/tests/release_deploy.rs"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t11.md",
       "dod": "Run release_dispatch_github against the fake GitHub service: narrowed tokens, four inputs, refused mismatches, run lookup by run name, a lost response with no second dispatch, the error mapping, the deploy-step routing and the fail-fast start of the orchestrator binary. Record actual evidence, state that no live write happened, and close after independent review.",
       "agents": [
@@ -736,7 +739,7 @@
         "PR-07",
         "ARCH-23"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T12",
@@ -753,9 +756,22 @@
         "crates/olympus-app/src/",
         "crates/olympus-postgres/src/",
         "crates/olympus-orchestrator/src/",
-        "migrations/"
+        "migrations/",
+        "crates/olympus-integrations/src/github/",
+        "crates/olympus-testkit/src/github/",
+        "crates/olympus-domain/tests/delivery_rules.rs",
+        "crates/olympus-postgres/tests/postgres_schema.rs",
+        "crates/olympus-postgres/tests/rework_attempts.rs",
+        "crates/olympus-api/tests/",
+        "crates/olympus-orchestrator/tests/",
+        "crates/olympus-orchestrator/examples/agent_slice_fixture.rs",
+        "portal/tests/poc-agent-run.spec.js",
+        "docs/features/agent-delivery/tasks/t12.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t12.md",
       "dod": "Run candidate_merge against the fake GitHub service: moved head, moved base, failed or pending checks, blocking finding of the current and of a superseded verdict, protected path, lost merge response, merged tree that differs from the verified tree, owner merge in a disabled project and a repeated webhook. Assert one merge, one build dispatch and one pair evidence record. Record actual evidence and close after independent review.",
       "agents": [
@@ -780,7 +796,7 @@
         "ARCH-23",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T13",
@@ -793,14 +809,31 @@
         "AC-13"
       ],
       "files_hint": [
-        "images/agent/",
+        "images/agent/dotnet.Dockerfile",
+        "deploy/release/images.json",
+        "deploy/tests/images.test.mjs",
+        "crates/olympus-domain/src/",
+        "crates/olympus-domain/tests/",
         "crates/olympus-app/src/",
-        "crates/olympus-orchestrator/src/",
+        "crates/olympus-integrations/src/",
+        "crates/olympus-integrations/tests/",
+        "crates/olympus-postgres/src/",
+        "crates/olympus-postgres/tests/",
         "crates/olympus-runner/",
-        "deploy/release/",
-        ".github/workflows/"
+        "crates/olympus-testkit/src/",
+        "crates/olympus-api/src/bin/olympus-admin/",
+        "crates/olympus-api/tests/",
+        "crates/olympus-orchestrator/tests/",
+        "crates/olympus-orchestrator/examples/",
+        "migrations/",
+        "tests/fixtures/",
+        "Cargo.lock",
+        "docs/features/agent-delivery/tasks/t13.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t13.md",
       "dod": "Build the image, run the pinned build and test commands of a fixture .NET project in it as a non-root user with a read-only root file system, and run job_checks for pass, fail, timeout and a tampered command. Report a skipped image build with its reason. Record actual evidence and close after independent review.",
       "agents": [
@@ -825,7 +858,7 @@
         "ARCH-29",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T14",

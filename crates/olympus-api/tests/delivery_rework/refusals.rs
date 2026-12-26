@@ -31,6 +31,7 @@ async fn moved_after_failure(delivery: &Delivery, endpoint: Endpoint) -> (Run, C
         &delivery.world.slug,
         MOVED_REPO,
         "candidate-build.yml",
+        None,
     );
     within("moving the repository", moved)
         .await

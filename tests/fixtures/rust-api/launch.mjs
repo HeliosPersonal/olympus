@@ -1,7 +1,7 @@
 // Starts the Rust API fixture beside Vite (T10): seed database, fake OIDC, olympus-api and a
 // JSON control server on 127.0.0.1:4181. Needs OLYMPUS_TEST_DATABASE_URL (disposable PostgreSQL).
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,12 +26,13 @@ const root = resolve(import.meta.dirname, "../../..");
 const targetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(root, "target");
 const apiBinary = join(targetDir, "debug", "olympus-api");
 const fixtureBinary = join(targetDir, "debug", "examples", "poc_fixture");
+const releaseBinary = join(targetDir, "debug", "examples", "release_fixture");
 const workDir = join(tmpdir(), "olympus-poc-fixture");
 const artifactRoot = join(workDir, "artifacts");
 const API = "http://127.0.0.1:4180";
 const DATABASE = "olympus_poc_fixture";
 
-const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--example", "poc_fixture"], {
+const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--example", "poc_fixture", "--example", "release_fixture"], {
   cwd: root,
   stdio: "inherit",
 });
@@ -41,12 +42,19 @@ const secrets = {
   OLYMPUS_OIDC_CLIENT_SECRET: randomBytes(24).toString("hex"),
   OLYMPUS_AGENT_TOKEN_KEY: randomBytes(32).toString("base64"),
   OLYMPUS_GITHUB_WEBHOOK_SECRET: randomBytes(24).toString("hex"),
+  OLYMPUS_OWNER_CHANNEL_KEY: randomBytes(32).toString("base64"),
 };
 
 function fixture(args) {
   const result = spawnSync(fixtureBinary, args, { cwd: root, encoding: "utf8", env: process.env });
   if (result.status !== 0) throw new Error(`poc_fixture ${args[0]} failed: ${result.stderr || result.stdout}`);
   return result.stdout.trim();
+}
+
+function releaseFixture(args) {
+  const result = spawnSync(releaseBinary, args, { cwd: root, encoding: "utf8", env: process.env, timeout: 30000 });
+  if (result.status !== 0) throw new Error(`release_fixture ${args[0]} failed: ${result.stderr || result.stdout}`);
+  return JSON.parse(result.stdout.trim());
 }
 
 let seed = null;
@@ -76,6 +84,7 @@ function apiEnv() {
     OLYMPUS_OIDC_JWKS_URL: "http://127.0.0.1:4182/jwks",
     OLYMPUS_ARTIFACT_ROOT: artifactRoot,
     OLYMPUS_GITHUB_PINS: "[]",
+    OLYMPUS_TELEGRAM_BOT_USERNAME: "olympus_test_bot",
   };
 }
 
@@ -119,6 +128,19 @@ const oidc = await startFakeOidc({ port: 4182, audience: "olympus-portal" });
 seedDatabase();
 await startApi();
 
+// Stands in for the gateway: signs a 60-second `oc1` token and forwards one update to the API.
+async function botUpdate(update) {
+  const signed = `oc1.${Math.floor(Date.now() / 1000) + 60}`;
+  const key = Buffer.from(secrets.OLYMPUS_OWNER_CHANNEL_KEY, "base64");
+  const signature = createHmac("sha256", key).update(signed).digest("base64url");
+  return fetch(`${API}/api/v1/owner-channel/updates`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${signed}.${signature}` },
+    body: JSON.stringify(update),
+    signal: AbortSignal.timeout(10000),
+  });
+}
+
 const body = (req) =>
   new Promise((done) => {
     let raw = "";
@@ -142,6 +164,11 @@ const control = createServer(async (req, res) => {
     if (req.method === "GET" && path === "/ready") return (await healthy()) ? send(200, { ready: true }) : send(503, { ready: false });
     if (req.method === "GET" && path === "/seed") return send(200, seed);
     if (req.method !== "POST") return send(404, { error: "not_found" });
+    if (path === "/bot-update") {
+      const response = await botUpdate(input);
+      res.writeHead(response.status, { "content-type": response.headers.get("content-type") ?? "application/json" });
+      return res.end(await response.text());
+    }
     if (path === "/identity") {
       if (!["owner-sub", "observer-sub"].includes(input.subject)) return send(400, { error: "unknown subject" });
       oidc.setSubject(input.subject);
@@ -171,6 +198,10 @@ const control = createServer(async (req, res) => {
       const out = fixture(["advance", "--run", input.run_id, "--node", input.node_key, "--result", input.result]);
       return send(200, JSON.parse(out));
     }
+    if (path === "/seed-release") return send(200, releaseFixture(["seed", "--run", input.run_id]));
+    if (path === "/confirm-release") return send(200, releaseFixture(["confirm", "--run", input.run_id]));
+    if (path === "/rollback-release") return send(200, releaseFixture(["rollback", "--run", input.run_id]));
+    if (path === "/age-session") return send(200, releaseFixture(["age-session", "--seconds", String(input.seconds)]));
     if (path === "/edit-task") {
       return send(200, JSON.parse(fixture(["edit-task", "--task", input.task_id])));
     }

@@ -25,7 +25,7 @@ const roleIcons = {
   release: GitBranch,
   human: ShieldCheck,
 };
-export function Profiles({ project, admin, save }) {
+export function Profiles({ project, admin, save, busy }) {
   const [id, select] = useState("dev");
   const profiles = {
     ...project.profiles,
@@ -69,12 +69,13 @@ export function Profiles({ project, admin, save }) {
         role={id}
         profile={profiles[id]}
         admin={admin}
+        busy={busy}
         save={(values) => save(id, values)}
       />
     </div>
   );
 }
-function Editor({ role, profile, admin, save }) {
+function Editor({ role, profile, admin, busy, save }) {
   const current = execution(profile),
     [draft, D] = useState({ ...current, prompt: profile.prompt || "" }),
     [status, S] = useState("");
@@ -186,7 +187,7 @@ function Editor({ role, profile, admin, save }) {
             {status || tr("Applies to new runs", "Для нових запусків")}
           </small>
           {admin && (
-            <button className="btn primary" disabled={!dirty}>
+            <button className="btn primary" disabled={!dirty} aria-disabled={busy}>
               {tr("Save profile", "Зберегти профіль")}
             </button>
           )}

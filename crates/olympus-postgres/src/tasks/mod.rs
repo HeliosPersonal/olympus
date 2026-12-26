@@ -103,7 +103,7 @@ impl TaskBoard for PgTaskBoard {
         node_key: &str,
         actor: &Actor,
     ) -> Result<RerunOutcome, TaskError> {
-        self.rerun_step(project, run, node_key, actor).await
+        self.rerun_step(project, run, node_key, actor, None).await
     }
 
     async fn get(&self, project: ProjectId, task: TaskId) -> Result<Option<TaskView>, TaskError> {

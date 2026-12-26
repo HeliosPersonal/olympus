@@ -155,3 +155,51 @@ fn cli_versions_are_exact() {
         .expect("CLI version");
     assert!(is_exact_version(cli), "{cli}");
 }
+
+/// The instructions of a Dockerfile, with continued lines joined and comments dropped.
+fn instructions(relative: &str) -> Vec<String> {
+    let joined = text(relative).replace("\\\n", " ");
+    joined
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+#[test]
+fn dotnet_dockerfile_repeats_the_agent_stages() {
+    let dotnet = instructions("images/agent/dotnet.Dockerfile");
+    for line in instructions(DOCKERFILE) {
+        // The one line that the .NET image extends.
+        if line.starts_with("RUN apt-get update") {
+            continue;
+        }
+        assert!(dotnet.contains(&line), "missing `{line}`");
+    }
+    let has = |part: &str| dotnet.iter().any(|line| line.contains(part));
+    for part in [
+        "ca-certificates git",
+        "libicu72",
+        "libssl3",
+        "zlib1g",
+        "libstdc++6",
+        "mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60",
+        "/usr/share/dotnet",
+        "/usr/bin/dotnet",
+        "NUGET_PACKAGES=/work/.nuget/packages",
+        "DOTNET_CLI_HOME=/work/.dotnet",
+        "DOTNET_ROOT=/usr/share/dotnet",
+        "DOTNET_NOLOGO=1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT=1",
+        "NUGET_CERT_REVOCATION_MODE=offline",
+    ] {
+        assert!(has(part), "missing `{part}`");
+    }
+    assert_eq!(
+        dotnet
+            .iter()
+            .filter(|line| line.starts_with("USER "))
+            .count(),
+        1
+    );
+}

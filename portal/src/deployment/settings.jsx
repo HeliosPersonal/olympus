@@ -5,7 +5,7 @@ import { environmentsFor, resourcesFor } from "../operations/operations-data.js"
 import { validate } from "../workflow/engine.js";
 import { tr } from "../ui/i18n.js";
 
-export function DeploymentSettings({ p, admin, change }) {
+export function DeploymentSettings({ p, admin, change, busy }) {
   const [targets, setTargets] = useState(() => Object.fromEntries(
     environmentsFor(p).map((env) => [
       env,
@@ -99,7 +99,7 @@ export function DeploymentSettings({ p, admin, change }) {
               </li>
             ))}
           </ol>
-          {admin && <button className="btn primary" disabled={!order.length}>{tr("Save deployment settings", "Зберегти налаштування розгортання")}</button>}
+          {admin && <button className="btn primary" disabled={!order.length} aria-disabled={busy}>{tr("Save deployment settings", "Зберегти налаштування розгортання")}</button>}
         </fieldset>
         {error && <p role="alert">{error}</p>}
       </form>

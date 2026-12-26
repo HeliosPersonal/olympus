@@ -1,5 +1,6 @@
 //! The graph of the agent delivery workflow: two routing gates and a CI gate in one chain,
-//! because a gate has one rework edge.
+//! because a gate has one rework edge. After the CI gate the verified commit is merged and its
+//! candidate is built.
 
 use serde_json::{Value, json};
 
@@ -28,6 +29,8 @@ pub fn agent_delivery_graph() -> WorkflowGraph {
         node("gate_tests", Gate, None, json!({})),
         node("ci", Operation, None, operation("ci")),
         node("ci_gate", Gate, None, json!({})),
+        node("merge", Operation, None, operation("merge")),
+        node("candidate", Operation, None, operation("candidate_build")),
         node(
             "approval",
             Human,
@@ -48,7 +51,9 @@ pub fn agent_delivery_graph() -> WorkflowGraph {
         ("gate_implementation", "gate_tests"),
         ("gate_tests", "ci"),
         ("ci", "ci_gate"),
-        ("ci_gate", "approval"),
+        ("ci_gate", "merge"),
+        ("merge", "candidate"),
+        ("candidate", "approval"),
         ("approval", "deploy"),
     ];
     let rework = [

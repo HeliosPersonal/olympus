@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use olympus_app::{
     capacity::{CapacityError, HoldReport, Instance, InstanceRegistry},
     execution::{Claim, ExecutionError, HeartbeatOutcome, Housekeeping, StepEngine, WorkQueue},
+    owner_channel::{OutboxError, OutboxProjector},
 };
 use olympus_domain::{
     clock::Clock,
@@ -69,6 +70,7 @@ impl Ports {
             engine: Arc::new(self.clone()),
             housekeeping: Arc::new(self.clone()),
             instances: Arc::new(self.clone()),
+            outbox: Arc::new(self.clone()),
         };
         let base = OrchestratorSettings::from_lookup(&|_| None).expect("default settings");
         let shutdown = tokio::time::sleep(stop_after);
@@ -78,6 +80,13 @@ impl Ports {
         )
         .await
         .expect("the worker returns after the shutdown request")
+    }
+}
+
+#[async_trait]
+impl OutboxProjector for Ports {
+    async fn project(&self) -> Result<usize, OutboxError> {
+        Ok(0)
     }
 }
 

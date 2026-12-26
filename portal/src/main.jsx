@@ -15,6 +15,10 @@ import {
   TaskForm,
 } from "./ui/panels.jsx";
 import { PocRun } from "./ui/poc-run.tsx";
+import { DecisionInbox } from "./ui/decision-inbox.tsx";
+import { ApprovalPage } from "./ui/approval.tsx";
+import { TelegramAccount } from "./ui/telegram-account.tsx";
+import { createClient, getPreferences, savePreferences } from "./api/client.ts";
 import { RunGraphPage } from "./ui/run-graph.tsx";
 import { Cluster, Environments, Monitoring, Provision } from "./ui/operations.jsx";
 import { environmentsFor } from "./operations/operations-data.js";
@@ -58,6 +62,8 @@ import {
   Braces,
   Workflow,
   Search,
+  Inbox,
+  Send,
 } from "lucide-react";
 import {
   seed,
@@ -102,8 +108,19 @@ const nav = [
   ["projects", "Проєкти", Layers3],
   ["cluster", "Cluster settings", Server],
   ["access", "Доступ", ShieldCheck],
+  ["inbox", "Inbox", Inbox],
+  ["telegram", "Telegram", Send],
   ["poc", "Rust run", Orbit],
 ];
+// The bot speaks the portal's language. Without an Olympus core session this does nothing.
+async function saveBotLocale(locale) {
+  try {
+    const client = createClient();
+    await savePreferences(client, { ...(await getPreferences(client)), locale });
+  } catch {
+    // Errors are ignored: the portal language is already set.
+  }
+}
 const money = (x) => "$" + x.toFixed(3),
   time = (x) =>
     new Date(x).toLocaleTimeString(language(), {
@@ -111,6 +128,14 @@ const money = (x) => "$" + x.toFixed(3),
       minute: "2-digit",
     }),
   go = (x) => (location.hash = x);
+// A malformed escape stays as typed: the API then answers that there is no such item.
+const inboxItemId = (segment) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
 const B = ({ children, onClick, primary = false, ...p }) => (
   <Button
     className={"btn " + (primary ? "primary" : "")}
@@ -244,6 +269,7 @@ function App() {
     updateLang = (v) => {
       setLanguage(v);
       Locale(v);
+      saveBotLocale(v);
       if (logged) setPrefs({ ...prefs, locale: v });
     };
   const setPrefs = (v) => {
@@ -514,7 +540,9 @@ function App() {
   const title =
     page === "task"
       ? task?.title || "Задачу не знайдено"
-      : nav.find((a) => a[0] === page)?.[1] || "Огляд";
+      : page === "approval"
+        ? tr("Production approval", "Погодження production")
+        : nav.find((a) => a[0] === page)?.[1] || "Огляд";
   const rows = (arr) => (
     <div className="list">
       {arr.length === 0 && (
@@ -1013,7 +1041,7 @@ function App() {
                   <a href={"#monitor/" + task.incident}>{task.incident} ↗</a>
                 )}
                 {admin && task.status === "backlog" && (
-                  <B primary onClick={() => edit(task, start)}>
+                  <B primary isPending={busy} onClick={() => edit(task, start)}>
                     <Play size={14} /> {tx("Запустити")}{" "}
                   </B>
                 )}
@@ -1180,6 +1208,7 @@ function App() {
               key={p.id}
               admin={admin}
               p={p}
+              busy={busy}
               save={(graph) =>
                 change((d, pr) => {
                   validate(graph);
@@ -1193,6 +1222,7 @@ function App() {
             <Profiles
               project={p}
               admin={admin}
+              busy={busy}
               save={(id, values) =>
                 change((_, pr) => {
                   pr.profiles[id] = {
@@ -1202,6 +1232,21 @@ function App() {
                   pr.version++;
                 }, "Agent profile updated · " + id)
               }
+            />
+          )}
+          {page === "inbox" && (
+            <DecisionInbox
+              key={scopeId ?? "list"}
+              itemId={scopeId ? inboxItemId(scopeId) : null}
+            />
+          )}
+          {page === "telegram" && <TelegramAccount />}
+          {page === "approval" && (
+            <ApprovalPage
+              key={route}
+              projectId={scopeId}
+              runId={eventId}
+              nodeKey={route.split("/")[3]}
             />
           )}
           {page === "poc" &&
@@ -1223,6 +1268,7 @@ function App() {
               route={route}
               admin={admin}
               change={change}
+              busy={busy}
             />
           )}
           {page === "access" && (
@@ -1235,7 +1281,7 @@ function App() {
             />
           )}
           {page === "cluster" && (
-            <Cluster db={db} admin={admin} change={change} />
+            <Cluster db={db} admin={admin} change={change} busy={busy} />
           )}
           {page === "monitor" && (
             <Monitoring
@@ -1243,6 +1289,7 @@ function App() {
               p={p}
               admin={admin}
               change={change}
+              busy={busy}
               enabled={db.connections?.OpenTelemetry?.active !== false}
             />
           )}
@@ -1273,6 +1320,7 @@ function App() {
       {admin && modal === "task" && (
         <TaskForm
           project={p}
+          busy={busy}
           close={() => M("")}
           create={async (values) => {
             const task = Object.assign(
@@ -1303,6 +1351,7 @@ function App() {
       {admin && modal === "project" && (
         <Provision
           db={db}
+          busy={busy}
           close={() => M("")}
           create={async (values) => {
             if (
@@ -1366,7 +1415,9 @@ function App() {
               />
             </label>
             {msg && <p>{tx(msg)}</p>}
-            <button className="btn primary">{tx("Зберегти")}</button>
+            <button className="btn primary" aria-disabled={busy}>
+              {tx("Зберегти")}
+            </button>
           </form>
         </div>
       )}

@@ -1,5 +1,8 @@
-//! `olympus-runner run` and `olympus-runner probe`.
+//! `olympus-runner run`, `probe` and the three commands of a check Job.
 
+mod check_jobs {
+    pub(crate) mod wiring;
+}
 mod wiring;
 
 use std::process::ExitCode;

@@ -1,0 +1,16 @@
+{
+  "history": [
+    {
+      "digest": "sha256:a8b527ec7faa9c85e4c2fff9ad689334529b40ee642886154d55b7e43c36ecc3",
+      "image": "olympus-api",
+      "deployed_at": "2026-11-02T08:00:00Z",
+      "verified": true
+    },
+    {
+      "digest": "sha256:48daac744a01ccf1d3301392d1f3a9885d6d099ce42c3155c2bf66b7b7b62ae2",
+      "image": "olympus-api",
+      "deployed_at": "2026-11-03T08:00:00Z",
+      "verified": true
+    }
+  ]
+}

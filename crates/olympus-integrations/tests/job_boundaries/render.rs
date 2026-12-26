@@ -31,9 +31,10 @@ fn spec(role: Role, attempt_no: i32) -> JobSpec {
         attempt_id: AttemptId(id(1)),
         project_id: ProjectId(id(2)),
         run_id: run,
-        role,
+        role: Some(role),
+        image: None,
         operation_key: operation_key(run, "implement", 0, attempt_no),
-        secret_ref: "olympus-provider-main".to_owned(),
+        secret_ref: Some("olympus-provider-main".to_owned()),
         egress_revision: 1,
         active_deadline_seconds: olympus_domain::agent_jobs::active_deadline_seconds(3_600_000),
         envelope: b"{\"fake\":\"envelope\"}".to_vec(),
@@ -288,6 +289,47 @@ fn pod_meets_restricted() {
     assert_eq!(security["capabilities"], json!({"drop": ["ALL"]}));
     assert!(at(&job, &container("/resources/limits/ephemeral-storage")).is_string());
     assert_eq!(text(&job, &container("/imagePullPolicy")), "IfNotPresent");
+}
+
+const CHECK_IMAGE: &str = "ghcr.io/heliospersonal/olympus-agent-dotnet@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+fn check_spec() -> JobSpec {
+    JobSpec {
+        role: None,
+        secret_ref: None,
+        image: Some(CHECK_IMAGE.to_owned()),
+        active_deadline_seconds: 1_800,
+        ..spec(Role::Qa, 1)
+    }
+}
+
+#[test]
+fn check_job_matches_golden() {
+    let job = render_job(&check_spec(), &settings());
+    assert_eq!(job, fixture("golden/job-checks.json"));
+    let text = job.to_string();
+    assert!(!text.contains(TOKEN) && !text.contains(IMAGE));
+
+    let volumes = items(&job, &pod("/volumes"));
+    assert!(volumes.iter().all(|volume| volume["name"] != "credentials"));
+    let mounts_token = |container: &Value| {
+        let mounted = container["volumeMounts"].as_array().expect("mounts");
+        mounted.iter().any(|mount| mount["name"] == "attempt")
+    };
+    let init = items(&job, &pod("/initContainers"));
+    let main = items(&job, &pod("/containers"));
+    assert_eq!(
+        [&init[0], &init[1], &main[0]].map(|c| (c["name"].as_str(), mounts_token(c))),
+        [
+            (Some("fetch"), true),
+            (Some("checks"), false),
+            (Some("agent"), true)
+        ]
+    );
+
+    let uid = "00000000-0000-4000-8000-000000000001";
+    let secret = render_attempt_secret(&check_spec(), &settings(), uid);
+    assert_eq!(secret["data"]["token"], json!(STANDARD.encode(TOKEN)));
 }
 
 const REQUIRED: [(&str, &str); 3] = [

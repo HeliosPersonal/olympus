@@ -11,13 +11,23 @@
       ],
       "files_hint": [
         "crates/olympus-domain/src/inbox/",
-        "crates/olympus-postgres/src/inbox/",
         "crates/olympus-domain/src/lib.rs",
-        "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-domain/tests/inbox_rules.rs",
-        "crates/olympus-api/src/inbox/",
+        "crates/olympus-app/src/inbox.rs",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-postgres/src/inbox.rs",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-postgres/tests/decision_inbox.rs",
+        "crates/olympus-postgres/tests/inbox_fixture/",
+        "crates/olympus-postgres/tests/decision_inbox/",
+        "crates/olympus-api/tests/inbox_support/",
+        "crates/olympus-api/src/inbox.rs",
+        "crates/olympus-api/src/lib.rs",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
         "crates/olympus-api/src/routes/mod.rs",
-        "crates/olympus-api/tests/decision_inbox.rs",
+        "crates/olympus-api/src/auth/middleware.rs",
+        "crates/olympus-api/tests/inbox_routes.rs",
         "migrations/",
         "portal/src/ui/decision-inbox.tsx",
         "portal/src/styles/decision-inbox.css",
@@ -26,7 +36,7 @@
         "portal/tests/decision-inbox.spec.js",
         "portal/playwright.config.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t1.md",
       "dod": "Run decision_inbox PostgreSQL cases for each item kind, removal in the resolving transaction, observer redaction and cross-project denial. Record actual evidence and close after independent review.",
       "agents": [
@@ -49,7 +59,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T2",
@@ -63,25 +73,34 @@
       ],
       "files_hint": [
         "crates/olympus-domain/src/owner_channel/",
-        "crates/olympus-postgres/src/owner_channel/",
         "crates/olympus-domain/src/lib.rs",
-        "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-domain/tests/owner_channel_text.rs",
+        "crates/olympus-app/src/owner_channel/",
+        "crates/olympus-app/src/lib.rs",
+        "crates/olympus-postgres/src/owner_channel/",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-postgres/src/storage/schema.rs",
+        "crates/olympus-postgres/tests/postgres_schema.rs",
+        "crates/olympus-testkit/src/owner_channel.rs",
+        "crates/olympus-testkit/src/lib.rs",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/src/auth/",
         "crates/olympus-api/src/routes/mod.rs",
-        "crates/olympus-api/src/testing.rs",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
         "crates/olympus-api/tests/telegram_binding.rs",
-        "migrations/",
+        "crates/olympus-api/tests/telegram_binding/",
+        "migrations/2700_telegram_binding.sql",
         "portal/src/ui/telegram-account.tsx",
+        "portal/src/styles/",
         "portal/src/api/",
         "portal/src/main.jsx",
         "portal/tests/telegram-binding.spec.js",
         "portal/playwright.config.js",
-        "tests/fixtures/rust-api/launch.mjs",
-        "crates/olympus-postgres/src/storage/schema.rs"
+        "tests/fixtures/rust-api/launch.mjs"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t2.md",
       "dod": "Run telegram_binding cases for expired, reused and foreign codes, an unconfirmed binding, an observer, revocation, a group chat and an unknown sender. Record actual evidence and close after independent review.",
       "agents": [
@@ -104,7 +123,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T3",
@@ -117,32 +136,35 @@
         "AC-03"
       ],
       "files_hint": [
-        "Cargo.toml",
-        "Cargo.lock",
-        "crates/olympus-domain/Cargo.toml",
-        "crates/olympus-telegram/",
-        "tests/fixtures/telegram-api/",
-        "crates/olympus-postgres/src/outbox/",
         "crates/olympus-domain/src/owner_channel/",
-        "crates/olympus-postgres/src/owner_channel/",
-        "crates/olympus-postgres/src/storage/roles.rs",
-        "crates/olympus-testkit/src/lib.rs",
-        "crates/olympus-domain/src/lib.rs",
-        "crates/olympus-postgres/src/lib.rs",
         "crates/olympus-domain/tests/owner_channel_render.rs",
-        "crates/olympus-xtask/tests/workspace_layout.rs",
+        "crates/olympus-app/src/owner_channel/",
+        "crates/olympus-postgres/src/lib.rs",
+        "crates/olympus-postgres/src/outbox/",
+        "crates/olympus-postgres/src/storage/schema.rs",
+        "crates/olympus-postgres/tests/outbox.rs",
+        "crates/olympus-postgres/tests/postgres_schema.rs",
+        "migrations/2800_outbox.sql",
+        "crates/olympus-integrations/src/lib.rs",
+        "crates/olympus-integrations/src/telegram/",
+        "crates/olympus-runner/src/bin/olympus-telegram/",
+        "crates/olympus-testkit/src/lib.rs",
+        "crates/olympus-testkit/src/telegram/",
+        "crates/olympus-testkit/tests/telegram_fake.rs",
         "crates/olympus-api/src/owner_channel/",
         "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
         "crates/olympus-api/src/routes/mod.rs",
-        "crates/olympus-api/src/testing.rs",
-        "crates/olympus-api/tests/outbox_projection.rs",
-        "crates/olympus-orchestrator/src/scheduler.rs",
-        "crates/olympus-orchestrator/tests/metrics.rs",
-        "migrations/",
-        "crates/olympus-postgres/src/storage/schema.rs",
-        "tools/arch/rules.toml"
+        "crates/olympus-api/src/auth/middleware.rs",
+        "crates/olympus-api/src/auth/limits.rs",
+        "crates/olympus-api/tests/telegram_gateway.rs",
+        "crates/olympus-api/tests/telegram_gateway/",
+        "crates/olympus-orchestrator/src/worker.rs",
+        "crates/olympus-orchestrator/src/wiring.rs",
+        "crates/olympus-orchestrator/tests/support/doubles.rs",
+        "docs/rust-architecture.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t3.md",
       "dod": "Run the gateway tests against a fake Bot API with a second poller, a crash between commit and update confirmation, duplicate updates, HTTP 429 and 403, message edits and a sentinel secret that must not appear in any sent message. Assert one-minute delivery with a fake clock, a foreign webhook alarm and the low-priority message kinds. Record actual evidence and close after independent review.",
       "agents": [
@@ -165,7 +187,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T4",
@@ -178,27 +200,36 @@
         "AC-04"
       ],
       "files_hint": [
-        "crates/olympus-domain/Cargo.toml",
         "crates/olympus-domain/src/owner_channel/",
-        "crates/olympus-postgres/src/owner_channel/",
-        "crates/olympus-postgres/src/outbox/project.rs",
+        "crates/olympus-domain/src/workflow/retry.rs",
+        "crates/olympus-domain/src/redact/mod.rs",
         "crates/olympus-domain/tests/owner_channel_commands.rs",
-        "crates/olympus-api/src/owner_channel/",
-        "crates/olympus-api/src/app.rs",
-        "crates/olympus-api/src/routes/mod.rs",
-        "crates/olympus-api/tests/telegram_commands.rs",
-        "crates/olympus-api/tests/telegram_binding.rs",
-        "Cargo.toml",
-        "Cargo.lock",
-        "migrations/",
-        "portal/src/ui/telegram-account.tsx",
-        "portal/src/api/",
-        "portal/tests/telegram-preferences.spec.js",
-        "portal/playwright.config.js",
+        "crates/olympus-domain/tests/owner_channel_render.rs",
+        "crates/olympus-app/src/owner_channel/",
+        "migrations/2900_owner_controls.sql",
+        "crates/olympus-postgres/src/owner_channel/",
+        "crates/olympus-postgres/src/outbox/",
         "crates/olympus-postgres/src/storage/schema.rs",
-        "tools/arch/rules.toml"
+        "crates/olympus-postgres/src/workflow/receipts.rs",
+        "crates/olympus-postgres/tests/postgres_schema.rs",
+        "crates/olympus-postgres/tests/outbox.rs",
+        "crates/olympus-api/src/auth/middleware.rs",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/routes/mod.rs",
+        "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-api/tests/telegram_commands.rs",
+        "crates/olympus-api/tests/telegram_gateway.rs",
+        "crates/olympus-api/tests/telegram_gateway/",
+        "crates/olympus-testkit/src/owner_channel.rs",
+        "portal/src/api/",
+        "portal/src/main.jsx",
+        "portal/src/ui/telegram-account.tsx",
+        "portal/src/ui/decision-inbox.tsx",
+        "portal/tests/telegram-preferences.spec.js",
+        "portal/playwright.config.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t4.md",
       "dod": "Run telegram_commands for each command, pause and resume during active claims, cancellation with and without confirmation, audit records and the digest. Add reminder, quiet-hours and locale cases with a fake clock. Record actual evidence and close after independent review.",
       "agents": [
@@ -221,7 +252,7 @@
       "traces": [
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T5",
@@ -234,20 +265,36 @@
         "AC-05"
       ],
       "files_hint": [
-        "crates/olympus-domain/src/owner_channel/",
-        "crates/olympus-postgres/src/owner_channel/",
-        "crates/olympus-api/src/owner_channel/",
+        "migrations/3000_owner_run_controls.sql",
+        "crates/olympus-domain/src/owner_channel/control.rs",
+        "crates/olympus-domain/src/owner_channel/command.rs",
+        "crates/olympus-domain/src/owner_channel/command_text.rs",
+        "crates/olympus-domain/src/owner_channel/mod.rs",
+        "crates/olympus-domain/tests/owner_channel_actions.rs",
+        "crates/olympus-app/src/owner_channel/control_ports.rs",
+        "crates/olympus-app/src/owner_channel/callbacks.rs",
+        "crates/olympus-app/src/owner_channel/commands.rs",
+        "crates/olympus-app/src/owner_channel/dispatch.rs",
+        "crates/olympus-app/src/owner_channel/outbox.rs",
+        "crates/olympus-app/src/owner_channel/mod.rs",
+        "crates/olympus-postgres/src/owner_channel/control.rs",
+        "crates/olympus-postgres/src/owner_channel/store.rs",
+        "crates/olympus-postgres/src/tasks/mod.rs",
+        "crates/olympus-postgres/src/tasks/rerun.rs",
+        "crates/olympus-postgres/src/outbox/deliver.rs",
+        "crates/olympus-api/src/owner_channel/mod.rs",
+        "crates/olympus-api/src/owner_channel/outbox_routes.rs",
+        "crates/olympus-api/src/owner_channel/provenance_routes.rs",
+        "crates/olympus-api/src/routes/mod.rs",
         "crates/olympus-api/tests/telegram_actions.rs",
-        "migrations/",
+        "crates/olympus-api/tests/telegram_commands/support.rs",
         "portal/src/api/provenance.ts",
         "portal/src/api/client.ts",
         "portal/src/ui/provenance-banner.tsx",
         "portal/src/ui/poc-run.tsx",
-        "portal/tests/provenance-banner.test.js",
-        "crates/olympus-postgres/src/storage/schema.rs",
-        "crates/olympus-api/src/routes/mod.rs"
+        "portal/tests/provenance-banner.test.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t5.md",
       "dod": "Run telegram_actions for each action, concurrent portal and bot decisions, expired, reused and stale tokens and a portal-only request. Assert that no action writes a signal and that every action leaves a bot action row, an audit event and a history entry. Add refusals for accept, reject, `/new` and the other portal-only requests, and provenance label cases. Record actual evidence and close after independent review.",
       "agents": [
@@ -271,7 +318,7 @@
         "PR-04",
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T6",
@@ -286,22 +333,18 @@
       ],
       "files_hint": [
         "crates/olympus-domain/src/owner_channel/",
-        "crates/olympus-postgres/src/owner_channel/",
         "crates/olympus-domain/tests/owner_channel_production.rs",
-        "crates/olympus-api/src/owner_channel/",
+        "crates/olympus-app/src/owner_channel/callbacks.rs",
+        "crates/olympus-app/src/owner_channel/outbox.rs",
+        "crates/olympus-postgres/src/outbox/deliver.rs",
+        "crates/olympus-api/src/owner_channel/outbox_routes.rs",
         "crates/olympus-api/tests/telegram_production.rs",
-        "migrations/",
-        "portal/src/ui/approval-page.tsx",
-        "portal/src/api/",
-        "portal/src/main.jsx",
+        "crates/olympus-api/examples/release_fixture.rs",
+        "tests/fixtures/rust-api/launch.mjs",
         "portal/tests/telegram-approval.spec.js",
-        "portal/playwright.config.js",
-        "tests/fixtures/rust-api/",
-        "crates/olympus-api/examples/poc_fixture.rs",
-        "crates/olympus-postgres/src/storage/schema.rs",
-        "crates/olympus-api/src/routes/mod.rs"
+        "portal/playwright.config.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t6.md",
       "dod": "Run telegram_production with crafted approve, deploy and rollback callbacks, and the telegram-approval Playwright specification from the linked page to a portal approval, including an expired portal session. Record actual evidence and close after independent review.",
       "agents": [
@@ -324,7 +367,7 @@
       "traces": [
         "ARCH-25a"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T7",
@@ -337,14 +380,14 @@
         "AC-07"
       ],
       "files_hint": [
-        "Cargo.lock",
-        "crates/olympus-telegram/tests/owner_channel_e2e.rs",
-        "crates/olympus-telegram/tests/support/",
-        "tests/fixtures/telegram-api/",
+        "crates/olympus-api/tests/owner_channel_e2e.rs",
+        "crates/olympus-api/tests/owner_channel_e2e/",
         "docs/features/owner-channel/evidence/",
-        "crates/olympus-telegram/Cargo.toml"
+        "docs/features/owner-channel/tasks/t7.md",
+        "docs/features/owner-channel/tasks/tracker.md",
+        "docs/features/owner-channel/tasks.json"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/owner-channel/tasks/t7.md",
       "dod": "Run cargo test --workspace with the owner_channel_e2e fixture against disposable services. Record the task, run, decision and message IDs and the skipped live Telegram coverage. Record actual evidence and close after independent review.",
       "agents": [
@@ -368,7 +411,7 @@
         "PR-06",
         "ARCH-25"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T8",

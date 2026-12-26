@@ -7,6 +7,7 @@ use std::time::Duration;
 use olympus_app::{
     capacity::{Instance, InstanceRegistry},
     execution::{Housekeeping, StepEngine, WorkQueue},
+    owner_channel::OutboxProjector,
 };
 use olympus_domain::{
     storage::claims::{ClaimConfig, ClaimConfigError},
@@ -131,6 +132,7 @@ pub struct WorkerPorts {
     pub engine: Arc<dyn StepEngine>,
     pub housekeeping: Arc<dyn Housekeeping>,
     pub instances: Arc<dyn InstanceRegistry>,
+    pub outbox: Arc<dyn OutboxProjector>,
 }
 
 /// Claims and dispatches until `stop` is set; a running dispatch is never cancelled.
@@ -170,6 +172,9 @@ async fn tick(ports: &WorkerPorts, instance: &Instance, claim: &ClaimConfig) {
     };
     if let Err(error) = result {
         tracing::warn!(%error, "orchestrator tick failed");
+    }
+    if let Err(error) = ports.outbox.project().await {
+        tracing::warn!(%error, "outbox projection failed");
     }
 }
 

@@ -8,6 +8,8 @@
 
 #[path = "delivery_rework/agent.rs"]
 mod agent;
+#[path = "delivery_rework/candidate.rs"]
+mod candidate;
 #[path = "delivery_rework/ci.rs"]
 mod ci;
 #[path = "delivery_rework/cluster.rs"]

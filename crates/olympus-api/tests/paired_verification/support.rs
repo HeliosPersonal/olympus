@@ -502,6 +502,10 @@ impl Paired {
     }
 
     pub fn service(&self) -> VerificationService {
+        self.service_with(self.runner.clone())
+    }
+
+    pub fn service_with(&self, runner: Arc<dyn CheckRunner>) -> VerificationService {
         let git: Arc<dyn WorktreeRepository> = Arc::new(GitWorktrees::new(&self.world.settings));
         let catalog: Arc<dyn ArtifactCatalog> = self.catalog.clone();
         let store: Arc<dyn ArtifactStore> = self.store.clone();
@@ -513,7 +517,7 @@ impl Paired {
             composition: self.composition.clone(),
             catalog,
             store,
-            runner: self.runner.clone(),
+            runner,
             tools: Arc::new(self.world.ledger()),
         };
         let redactor = Redactor {

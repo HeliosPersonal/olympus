@@ -19,10 +19,13 @@ use crate::{
 mod accept;
 mod agent;
 mod blobs;
+pub mod candidate;
+mod candidate_build;
 mod ci;
 mod envelope;
 mod gate;
 mod inputs;
+mod merge;
 pub mod ports;
 mod publish;
 mod result;
@@ -53,6 +56,7 @@ pub struct DeliveryPorts {
     pub tools: Arc<ToolExecutor>,
     pub tool_ledger: Arc<dyn ToolLedger>,
     pub github: Arc<dyn GithubApi>,
+    pub candidate: candidate::CandidatePorts,
 }
 
 /// The waits of the steps that look at external work.
@@ -61,6 +65,9 @@ pub struct DeliverySettings {
     pub tool_wait: Duration,
     pub tool_poll: Duration,
     pub ci_timeout: Duration,
+    pub merge_timeout: Duration,
+    pub owner_merge_timeout: Duration,
+    pub candidate_timeout: Duration,
 }
 
 impl Default for DeliverySettings {
@@ -69,6 +76,9 @@ impl Default for DeliverySettings {
             tool_wait: Duration::from_secs(600),
             tool_poll: Duration::from_secs(1),
             ci_timeout: Duration::from_secs(1800),
+            merge_timeout: Duration::from_secs(1800),
+            owner_merge_timeout: Duration::from_secs(604_800),
+            candidate_timeout: Duration::from_secs(3600),
         }
     }
 }

@@ -1,9 +1,20 @@
 import type {
   ApiErrorBody,
+  ApprovalSubject,
+  ApprovalView,
   ArtifactView,
   AttemptView,
+  BindingStatus,
+  BotPreferences,
   DeliveryEvidence,
+  InboxItem,
+  InboxKind,
+  InboxPage,
+  LinkCode,
+  PauseStatus,
   ProjectSummary,
+  ResumeAllResult,
+  ResumeRunResult,
   RerunResult,
   RunCancelResult,
   RunDetail,
@@ -17,6 +28,7 @@ import type {
   TaskReadView,
   TaskStartBody,
 } from "./types.ts";
+import type { ProvenanceEvent } from "./provenance.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -65,7 +77,7 @@ export type OlympusClient = {
 
 const enc = encodeURIComponent;
 
-// The client's method set is closed, so the task cancel and the delivery read are functions beside it.
+// The client's method set is closed, so the task cancel and the other reads are functions beside it.
 const taskCancels = new WeakMap<OlympusClient, (projectId: string, taskId: string) => Promise<TaskReadView>>();
 
 export function cancelTask(client: OlympusClient, projectId: string, taskId: string): Promise<TaskReadView> {
@@ -81,6 +93,97 @@ export function getDelivery(client: OlympusClient, projectId: string, runId: str
   if (!read) return Promise.reject(new Error("not a client of createClient"));
   return read(projectId, runId);
 }
+
+type InboxReads = {
+  list(filter: { kind?: InboxKind }): Promise<InboxPage>;
+  get(itemId: string): Promise<InboxItem>;
+};
+
+const inboxReads = new WeakMap<OlympusClient, InboxReads>();
+
+export function listInbox(client: OlympusClient, filter: { kind?: InboxKind } = {}): Promise<InboxPage> {
+  const reads = inboxReads.get(client);
+  if (!reads) return Promise.reject(new Error("not a client of createClient"));
+  return reads.list(filter);
+}
+
+export function getInboxItem(client: OlympusClient, itemId: string): Promise<InboxItem> {
+  const reads = inboxReads.get(client);
+  if (!reads) return Promise.reject(new Error("not a client of createClient"));
+  return reads.get(itemId);
+}
+
+type BindingCalls = {
+  create(): Promise<LinkCode>;
+  get(): Promise<BindingStatus>;
+  confirm(bindingId: string): Promise<void>;
+  revoke(bindingId: string): Promise<void>;
+};
+
+const bindingCalls = new WeakMap<OlympusClient, BindingCalls>();
+
+function binding(client: OlympusClient): BindingCalls {
+  const calls = bindingCalls.get(client);
+  if (!calls) throw new Error("not a client of createClient");
+  return calls;
+}
+
+export const createLinkCode = async (client: OlympusClient) => binding(client).create();
+export const getBinding = async (client: OlympusClient) => binding(client).get();
+export const confirmBinding = async (client: OlympusClient, bindingId: string) => binding(client).confirm(bindingId);
+export const revokeBinding = async (client: OlympusClient, bindingId: string) => binding(client).revoke(bindingId);
+
+type OwnerCalls = {
+  preferences(): Promise<BotPreferences>;
+  save(preferences: BotPreferences): Promise<BotPreferences>;
+  pause(): Promise<PauseStatus>;
+  resumeAll(): Promise<ResumeAllResult>;
+  resumeRun(projectId: string, runId: string): Promise<ResumeRunResult>;
+  provenance(projectId: string, runId: string): Promise<Provenance>;
+};
+
+type Provenance = { steered_from_telegram: boolean; events: ProvenanceEvent[] };
+
+const ownerCalls = new WeakMap<OlympusClient, OwnerCalls>();
+
+function owner(client: OlympusClient): OwnerCalls {
+  const calls = ownerCalls.get(client);
+  if (!calls) throw new Error("not a client of createClient");
+  return calls;
+}
+
+export const getPreferences = async (client: OlympusClient) => owner(client).preferences();
+export const savePreferences = async (client: OlympusClient, preferences: BotPreferences) =>
+  owner(client).save(preferences);
+export const getPause = async (client: OlympusClient) => owner(client).pause();
+export const resumeAll = async (client: OlympusClient) => owner(client).resumeAll();
+export const resumeRun = async (client: OlympusClient, projectId: string, runId: string) =>
+  owner(client).resumeRun(projectId, runId);
+export const getProvenance = async (client: OlympusClient, projectId: string, runId: string) =>
+  owner(client).provenance(projectId, runId);
+
+type ApprovalCalls = {
+  get(projectId: string, runId: string, nodeKey: string): Promise<ApprovalView>;
+  approve(projectId: string, runId: string, nodeKey: string, subject: ApprovalSubject): Promise<void>;
+};
+
+const approvalCalls = new WeakMap<OlympusClient, ApprovalCalls>();
+
+function approvals(client: OlympusClient): ApprovalCalls {
+  const calls = approvalCalls.get(client);
+  if (!calls) throw new Error("not a client of createClient");
+  return calls;
+}
+
+export const getApproval = async (client: OlympusClient, projectId: string, runId: string, nodeKey: string) =>
+  approvals(client).get(projectId, runId, nodeKey);
+export const approveRelease = async (
+  client: OlympusClient,
+  projectId: string,
+  runId: string,
+  nodeKey: string,
+  subject: ApprovalSubject,
+) => approvals(client).approve(projectId, runId, nodeKey, subject);
 
 export function createClient(opts: ClientOptions = {}): OlympusClient {
   const fetchImpl: typeof fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
@@ -234,5 +337,37 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
   deliveryReads.set(client, (projectId, runId) =>
     request<DeliveryEvidence>(`${project(projectId)}/runs/${enc(runId)}/delivery`),
   );
+  inboxReads.set(client, {
+    list: ({ kind }) => request<InboxPage>(`/api/v1/inbox${kind ? `?kind=${enc(kind)}` : ""}`),
+    get: async (itemId) => (await request<{ item: InboxItem }>(`/api/v1/inbox/${enc(itemId)}`)).item,
+  });
+  const run = (projectId: string, runId: string) => `${project(projectId)}/runs/${enc(runId)}`;
+  approvalCalls.set(client, {
+    get: async (projectId, runId, nodeKey) =>
+      (await request<{ approval: ApprovalView }>(`${run(projectId, runId)}/approval/${enc(nodeKey)}`)).approval,
+    approve: (projectId, runId, nodeKey, subject) =>
+      post<void>(`${run(projectId, runId)}/steps/${enc(nodeKey)}/decision`, {
+        decision: "approved",
+        subject,
+        comment: "",
+      }),
+  });
+  const bindingPath = "/api/v1/owner-channel/binding";
+  bindingCalls.set(client, {
+    create: () => post<LinkCode>(`${bindingPath}/code`, {}),
+    get: () => request<BindingStatus>(bindingPath),
+    confirm: (id) => post<void>(`${bindingPath}/${enc(id)}/confirm`, {}),
+    revoke: (id) => post<void>(`${bindingPath}/${enc(id)}/revoke`, {}),
+  });
+  const ownerPath = "/api/v1/owner-channel";
+  ownerCalls.set(client, {
+    preferences: () => request<BotPreferences>(`${ownerPath}/preferences`),
+    save: (preferences) => post<BotPreferences>(`${ownerPath}/preferences`, preferences),
+    pause: () => request<PauseStatus>(`${ownerPath}/pause`),
+    resumeAll: () => post<ResumeAllResult>(`${ownerPath}/resume`, {}),
+    resumeRun: (projectId, runId) =>
+      post<ResumeRunResult>(`${project(projectId)}/runs/${enc(runId)}/resume`, {}),
+    provenance: (projectId, runId) => request<Provenance>(`${project(projectId)}/runs/${enc(runId)}/provenance`),
+  });
   return client;
 }

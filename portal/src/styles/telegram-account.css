@@ -1,0 +1,41 @@
+.telegram-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.telegram-account h2,
+.telegram-account p {
+  margin: 0;
+}
+.telegram-account .telegram-panel {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+}
+.telegram-account .telegram-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.telegram-account a:not(.btn) {
+  text-decoration: underline;
+}
+.telegram-account [role="alert"],
+.telegram-account [role="status"] {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--panel);
+}
+.telegram-account button:focus-visible,
+.telegram-account a:focus-visible {
+  outline: 2px solid var(--purple) !important;
+  outline-offset: 2px;
+}

@@ -114,6 +114,8 @@ async fn publish_is_idempotent() {
             "gate_tests",
             "ci",
             "ci_gate",
+            "merge",
+            "candidate",
             "approval",
             "deploy",
         ]

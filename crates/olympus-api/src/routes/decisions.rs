@@ -12,6 +12,7 @@ use axum::{
 use olympus_app::runs::{NewSignal, SignalError};
 use olympus_domain::{
     ids::{ProjectId, RunId},
+    release::approval::ApprovalDenial,
     workflow::signals::{SignalKind, SignalOutcome},
 };
 use serde::Deserialize;
@@ -23,6 +24,19 @@ pub struct Decision {
     decision: String,
     subject: serde_json::Value,
     comment: Option<String>,
+}
+/// The answer for an approval that is not bound to the current candidate.
+fn denied(denial: &ApprovalDenial) -> Response {
+    let status = match denial {
+        ApprovalDenial::InvalidSubject => StatusCode::UNPROCESSABLE_ENTITY,
+        _ => StatusCode::CONFLICT,
+    };
+    let answer = ApiError::new(status, denial.code());
+    match denial {
+        ApprovalDenial::NotQualified(reasons) => answer.with("reasons", serde_json::json!(reasons)),
+        _ => answer,
+    }
+    .into_response()
 }
 pub async fn decide(
     State(state): State<AppState>,
@@ -95,6 +109,7 @@ pub async fn decide(
             error(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large")
         }
         Err(SignalError::Rejected(_)) => error(StatusCode::NOT_FOUND, "unknown_correlation"),
+        Err(SignalError::Denied(denial)) => denied(&denial),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     }
 }

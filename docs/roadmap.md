@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-22"
+updated_at: "2026-12-26"
 ---
 
 # Roadmap — Olympus
@@ -22,7 +22,7 @@ Develop, release and operate personal projects through one portal, configurable 
 
 ## Execution path
 
-Use the [serial execution order](implementation-plan.md) and [active registry](implementation-queue.json). Phase 0 and the CI pipeline are done. The Rust architecture package runs before the remaining Rust core cards. PostgreSQL owns state and ready steps. Production deploys and rollbacks require explicit authorization. A project may choose a staging route independently of Constant Learning.
+Use the [serial execution order](implementation-plan.md) and [active registry](implementation-queue.json). Progress is tracked only in the [project status](status.md). PostgreSQL owns state and ready steps. Production deploys and rollbacks require explicit authorization. A project may choose a staging route independently of Constant Learning.
 
 ## Open decisions
 
@@ -34,4 +34,4 @@ See [ARCH-01–42](architecture-decisions.md) for the accepted choices. Release 
 
 ## Shipped
 
-F01–F04 have historical preparation evidence. The existing portal is a prototype. New runtime and live evidence appear in the current package trackers.
+See the [project status](status.md) for what works, what is not wired yet and what was never exercised live.

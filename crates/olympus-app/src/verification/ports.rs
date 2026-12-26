@@ -82,6 +82,10 @@ pub struct CheckRequest {
     pub commit_sha: String,
     pub tree_sha: String,
     pub commands: Vec<String>,
+    /// The claim of the verification step.
+    pub claim: Claim,
+    /// The paths that hold the acceptance tests of QA.
+    pub qa_paths: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]

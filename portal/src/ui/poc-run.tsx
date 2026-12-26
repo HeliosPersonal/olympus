@@ -15,6 +15,7 @@ import {
   type TaskReadView,
 } from "../api/types.ts";
 import { tr } from "./i18n.js";
+import { ProvenanceBanner } from "./provenance-banner.tsx";
 import { useRunActions } from "./run-actions.tsx";
 import { RunPanel } from "./run-panel.tsx";
 import { TaskIntake } from "./task-intake.tsx";
@@ -342,6 +343,9 @@ export function PocRun() {
             )}
             {startError && <div role="alert">{tr("Olympus core error", "Помилка Olympus core")}</div>}
           </div>
+        )}
+        {task && projectId && runId && (
+          <ProvenanceBanner client={client} projectId={projectId} runId={runId} changes={detail} />
         )}
         {task && runId && (
           <RunPanel

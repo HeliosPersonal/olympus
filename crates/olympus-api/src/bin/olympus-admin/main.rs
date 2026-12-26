@@ -3,6 +3,7 @@
 mod accounts;
 mod delivery;
 mod register_project;
+mod release;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -20,6 +21,7 @@ use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
     PgCapacity, PgPool, PgProjectRegistry,
     delivery::PgDeliveryAdmin,
+    release::PgReleaseEvidence,
     storage::{
         StorageError, pool,
         settings::{DbSettings, SettingsError},
@@ -27,16 +29,18 @@ use olympus_postgres::{
     usage::PgProviderAccounts,
 };
 use register_project::{RegisterError, Registration};
+use release::{ReleaseCommand, ReleaseError};
 use serde_json::json;
 
 const USAGE: &str = "usage: olympus-admin set-job-cap <max_active, 0..=1000>
        olympus-admin register-project --slug <slug> --name <name>
        olympus-admin publish-agent-workflow --slug <slug>
-       olympus-admin set-repository --slug <slug> --repo <owner/name> [--ci-workflow <file>]
+       olympus-admin set-repository --slug <slug> --repo <owner/name> [--ci-workflow <file>] [--agent-image <name@sha256:digest>]
        olympus-admin register-provider-account --slug <slug> --name <name> --secret-ref <secret> [--monthly-fee-usd-micros <n>]
        olympus-admin reactivate-provider-account --slug <slug> --name <name>
        olympus-admin disable-provider-account --slug <slug> --name <name>
-       olympus-admin publish-pricing --slug <slug> --file <path>";
+       olympus-admin publish-pricing --slug <slug> --file <path>
+       olympus-admin register-release-target --slug <slug> --file <path>";
 
 #[derive(Debug, thiserror::Error)]
 enum AdminError {
@@ -52,6 +56,8 @@ enum AdminError {
     Delivery(#[from] DeliveryError),
     #[error(transparent)]
     Account(#[from] AccountError),
+    #[error(transparent)]
+    Release(#[from] ReleaseError),
     #[error("cannot write the result: {0}")]
     Output(#[from] std::io::Error),
 }
@@ -67,6 +73,7 @@ enum Command {
     RegisterProject(Registration),
     Delivery(DeliveryCommand),
     Account(AccountCommand),
+    Release(ReleaseCommand),
 }
 
 fn parse(args: &[String]) -> Option<Command> {
@@ -81,7 +88,8 @@ fn parse(args: &[String]) -> Option<Command> {
         }
         [command, flags @ ..] => delivery::parse(command, flags)
             .map(Command::Delivery)
-            .or_else(|| accounts::parse(command, flags).map(Command::Account)),
+            .or_else(|| accounts::parse(command, flags).map(Command::Account))
+            .or_else(|| release::parse(command, flags).map(Command::Release)),
         _ => None,
     }
 }
@@ -119,6 +127,13 @@ async fn manage_accounts(command: AccountCommand) -> Result<(), AdminError> {
     Ok(())
 }
 
+async fn register_target(command: &ReleaseCommand) -> Result<(), AdminError> {
+    let target = release::read(command)?;
+    let port = PgReleaseEvidence::new(connect().await?, Arc::new(SystemClock));
+    release::run(&port, command, target).await?;
+    Ok(())
+}
+
 fn fail(message: &str, code: u8) -> ExitCode {
     // Nothing is left to do when stderr itself cannot be written.
     let _ = writeln!(std::io::stderr(), "{message}");
@@ -137,6 +152,7 @@ fn exit_code(error: &AdminError) -> u8 {
             | DeliveryAdminError::InvalidWorkflow,
         )) => 2,
         AdminError::Account(error) if error.is_usage() => 2,
+        AdminError::Release(error) if error.is_usage() => 2,
         _ => 1,
     }
 }
@@ -152,6 +168,7 @@ async fn main() -> ExitCode {
         Command::RegisterProject(registration) => register(&registration).await,
         Command::Delivery(command) => administer(&command).await,
         Command::Account(command) => manage_accounts(command).await,
+        Command::Release(command) => register_target(&command).await,
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

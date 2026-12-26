@@ -1,0 +1,68 @@
+.decision-inbox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+.decision-inbox h2,
+.decision-inbox h3 {
+  margin: 0;
+}
+.decision-inbox > a {
+  justify-self: start;
+}
+.decision-inbox a:not(.btn) {
+  text-decoration: underline;
+}
+.decision-inbox .inbox-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.decision-inbox .inbox-panel dd {
+  margin: 0;
+}
+.decision-inbox .inbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.decision-inbox label select {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+}
+.decision-inbox .inbox-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.decision-inbox table {
+  margin: 0;
+  min-width: 720px;
+}
+.decision-inbox .inbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.decision-inbox [role="alert"],
+.decision-inbox [role="status"] {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--panel);
+}
+.decision-inbox [role="alert"] {
+  border-color: var(--purple);
+}
+.decision-inbox button:focus-visible,
+.decision-inbox a:focus-visible,
+.decision-inbox select:focus-visible {
+  outline: 2px solid var(--purple) !important;
+  outline-offset: 2px;
+}
