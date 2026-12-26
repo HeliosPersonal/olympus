@@ -369,3 +369,25 @@ fn detected_finding_wins_over_missing_kind() {
     assert_eq!(result.status, ObservationStatus::Finding, "{result:?}");
     assert_eq!(result.signals, vec![SampleKind::Restarts]);
 }
+
+#[test]
+fn errors_without_traffic_skip_the_bucket() {
+    // The total counter reset (its delta clamps to 0) while the errors counter still grew:
+    // there is no traffic to divide by, so the bucket is skipped, not reported as 0.0.
+    let base = Utc.with_ymd_and_hms(2026, 12, 26, 12, 0, 0).unwrap();
+    let points = [
+        RequestPoint {
+            observed_at: base,
+            pod: "pod-a".into(),
+            total: 500.0,
+            errors: 50.0,
+        },
+        RequestPoint {
+            observed_at: base + Duration::seconds(60),
+            pod: "pod-a".into(),
+            total: 10.0,
+            errors: 60.0,
+        },
+    ];
+    assert_eq!(error_ratios(&points), vec![]);
+}

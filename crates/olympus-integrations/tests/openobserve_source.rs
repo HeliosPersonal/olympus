@@ -50,6 +50,8 @@ struct Received {
 /// The fixture server state: what it answers and what it recorded.
 struct Server {
     answer: Answer,
+    /// Replaces the ingress request hits when set.
+    ingress: Option<Value>,
     received: Mutex<Vec<Received>>,
 }
 
@@ -68,6 +70,10 @@ async fn search(
     Json(body): Json<Value>,
 ) -> Response {
     let sql = body["query"]["sql"].as_str().unwrap_or_default().to_owned();
+    let (start, end) = (
+        body_micros(&body, "start_time"),
+        body_micros(&body, "end_time"),
+    );
     server.received.lock().expect("lock").push(Received {
         org,
         query: query.get("type").map(|kind| format!("type={kind}")),
@@ -93,14 +99,34 @@ async fn search(
     } else {
         REQUESTS
     };
-    let value: Value = serde_json::from_str(fixture).expect("fixture json");
+    let mut value: Value = match (&server.ingress, fixture == REQUESTS) {
+        (Some(ingress), true) => ingress.clone(),
+        _ => serde_json::from_str(fixture).expect("fixture json"),
+    };
+    // Like OpenObserve, answer only the hits inside the query's time range.
+    if let Some(hits) = value["hits"].as_array_mut() {
+        hits.retain(|hit| match hit["_timestamp"].as_i64() {
+            Some(at) => at >= start && at <= end,
+            None => true,
+        });
+    }
     Json(value).into_response()
+}
+
+fn body_micros(body: &Value, key: &str) -> i64 {
+    body["query"][key].as_i64().unwrap_or(i64::MIN)
 }
 
 /// Starts the fixture server on a free loopback port and returns its base URL.
 async fn start(answer: Answer) -> (String, Arc<Server>) {
+    start_with(answer, None).await
+}
+
+/// [`start`] with the ingress request hits replaced by `ingress`.
+async fn start_with(answer: Answer, ingress: Option<Value>) -> (String, Arc<Server>) {
     let server = Arc::new(Server {
         answer,
+        ingress,
         received: Mutex::new(Vec::new()),
     });
     let app = Router::new()
@@ -363,4 +389,39 @@ fn config_requires_auth_and_http_url() {
     .expect("a source");
     assert_eq!(set.org, "default");
     assert_eq!(set.auth, AUTH);
+}
+
+#[tokio::test]
+async fn incomplete_minute_bucket_is_not_stored() {
+    // The minute 12:01 holds two ingress reports: 12:01:10 is clean, 12:01:50 has the 10 errors.
+    let micros = |seconds: i64| (base() + Duration::seconds(seconds)).timestamp_micros();
+    let ingress = json!({"hits":[
+        {"_timestamp": micros(0), "controller_pod": "ingress-a", "total": 100, "errors": 0},
+        {"_timestamp": micros(70), "controller_pod": "ingress-a", "total": 150, "errors": 0},
+        {"_timestamp": micros(110), "controller_pod": "ingress-a", "total": 200, "errors": 10},
+    ]});
+    let (url, _server) = start_with(Answer::Normal, Some(ingress)).await;
+    let source = OpenObserveSource::new(config(url)).expect("source");
+
+    // At 12:01:30 the minute is still open: the lag of 30 s has not passed, so no ratio yet.
+    let early = SourceQuery {
+        until: base() + Duration::seconds(90),
+        ..query(NAMESPACE, DEPLOYMENT)
+    };
+    let samples = source.fetch(&early).await.expect("early fetch");
+    assert!(
+        of_kind(&samples, SampleKind::ErrorRatio).is_empty(),
+        "{samples:?}"
+    );
+
+    // At 12:02:45 the minute is complete, and the late errors count: 10 of 100 requests.
+    let complete = SourceQuery {
+        until: base() + Duration::seconds(165),
+        ..query(NAMESPACE, DEPLOYMENT)
+    };
+    let samples = source.fetch(&complete).await.expect("complete fetch");
+    let ratios = of_kind(&samples, SampleKind::ErrorRatio);
+    assert_eq!(ratios.len(), 1, "{samples:?}");
+    assert_eq!(ratios[0].observed_at, base() + Duration::seconds(60));
+    assert!((ratios[0].value - 0.1).abs() < 1e-9, "{ratios:?}");
 }

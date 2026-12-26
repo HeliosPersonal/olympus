@@ -5,7 +5,7 @@ use olympus_app::release::{
     observe::ReleaseObservations,
 };
 use olympus_domain::{clock::Clock, release::observe::ObservationStatus};
-use olympus_testkit::release::report_request;
+use olympus_testkit::release::{release_digest, report_request};
 
 use super::support::{WINDOW_SECS, after, complete_samples, digest, ends_at, world};
 
@@ -155,4 +155,33 @@ async fn window_is_1800_seconds_and_closes_at_end() {
     assert_eq!(closed.status_reason.as_deref(), Some("no_samples"));
     assert!(closed.closed_at.is_some());
     assert!(world.observations.open().await.expect("open").is_empty());
+}
+
+#[tokio::test]
+async fn confirmed_report_closes_other_observing_of_target() {
+    let world = world().await;
+    let first = world.prepare("OBS-6").await;
+    let second = world.prepare("OBS-7").await;
+    let one = world.deploy(first, &digest(), "206").await;
+    let rolled = world.clock.now();
+    world.report(&one, rolled).await;
+
+    // A later release of the same target is confirmed while the first window is still open.
+    world.at(after(rolled, 100));
+    let two = world.deploy(second, &release_digest('2'), "207").await;
+    let confirmed_at = world.clock.now();
+    world.report(&two, confirmed_at).await;
+
+    let closed = world.view(first).await;
+    assert_eq!(closed.status, "unknown", "{closed:?}");
+    assert_eq!(closed.status_reason.as_deref(), Some("generation_changed"));
+    assert!(closed.closed_at.is_some());
+    assert_eq!(world.view(second).await.status, "observing");
+    let open = world
+        .observations
+        .open()
+        .await
+        .expect("list open observations");
+    assert_eq!(open.len(), 1, "{open:?}");
+    assert_eq!(open[0].id, world.observation_of(second).await);
 }
