@@ -5,7 +5,7 @@
 use std::{
     path::{Path, PathBuf},
     process::Command,
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
 use olympus_app::{
@@ -486,7 +486,11 @@ async fn locked_ref(repo: &Repo, age: Duration) -> (String, PathBuf) {
     let lock = mirror.join(format!("{reference}.lock"));
     std::fs::create_dir_all(lock.parent().expect("a parent")).expect("create the ref directory");
     let file = std::fs::File::create(&lock).expect("create the lock");
-    file.set_modified(SystemTime::now() - age)
+    let created = file
+        .metadata()
+        .and_then(|meta| meta.modified())
+        .expect("the time of the lock");
+    file.set_modified(created - age)
         .expect("set the time of the lock");
     (reference, lock)
 }
