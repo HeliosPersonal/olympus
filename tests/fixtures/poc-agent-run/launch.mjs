@@ -2,13 +2,14 @@
 // world (GitHub and CI), fake OIDC, olympus-api, the orchestrator and a JSON control server on
 // 127.0.0.1:4181. Needs a disposable PostgreSQL: run it through tools/sdd/postgres-fixture.sh.
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { startFakeOidc } from "../rust-api/fake-oidc.mjs";
+import { demoPage } from "./demo-page.mjs";
 
 for (const name of ["OLYMPUS_TEST_DATABASE_URL", "OLYMPUS_TEST_FIXTURE_TOKEN"]) {
   if (!process.env[name]?.trim()) {
@@ -33,6 +34,10 @@ const PROJECT = "constant-learning";
 const REPOSITORY = "fixture-owner/constant-learning";
 const API = "http://127.0.0.1:4180";
 const DATABASE = "olympus_poc_fixture";
+// OLYMPUS_DEMO=1 (tools/demo.sh) adds the control page and the manual release actions.
+const DEMO = process.env.OLYMPUS_DEMO === "1";
+const releaseBinary = join(targetDir, "debug", "examples", "release_fixture");
+const CONTROL = "http://127.0.0.1:4181";
 // A stop or a start of a process fails after this.
 const PROCESS_DEADLINE = 30000;
 const sliceFlags = ["--database", DATABASE, "--work-dir", workDir, "--artifact-root", artifactRoot];
@@ -42,6 +47,7 @@ const env = { ...process.env, RUST_LOG: process.env.RUST_LOG ?? "warn" };
 for (const args of [
   ["-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--bin", "olympus-admin", "--example", "poc_fixture"],
   ["-p", "olympus-orchestrator", "--example", "agent_slice_fixture"],
+  ...(DEMO ? [["-p", "olympus-api", "--features", "fixture", "--example", "release_fixture"]] : []),
 ]) {
   const build = spawnSync("cargo", ["build", "-q", ...args], { cwd: root, stdio: "inherit" });
   if (build.status !== 0) process.exit(build.status ?? 1);
@@ -138,6 +144,7 @@ const secrets = {
   OLYMPUS_OIDC_CLIENT_SECRET: randomBytes(24).toString("hex"),
   OLYMPUS_AGENT_TOKEN_KEY: randomBytes(32).toString("base64"),
   OLYMPUS_GITHUB_WEBHOOK_SECRET: randomBytes(24).toString("hex"),
+  ...(DEMO ? { OLYMPUS_OWNER_CHANNEL_KEY: randomBytes(32).toString("base64") } : {}),
 };
 
 let seed = null;
@@ -191,6 +198,7 @@ async function startApi() {
       OLYMPUS_REPO_CACHE: repoCache,
       OLYMPUS_WORKTREE_ROOT: worktreeRoot,
       OLYMPUS_GITHUB_PINS: "[]",
+      ...(DEMO ? { OLYMPUS_TELEGRAM_BOT_USERNAME: "olympus_test_bot" } : {}),
     },
     "ignore",
   );
@@ -221,6 +229,50 @@ async function shutdown(code = 0) {
   await oidc?.close();
   rmSync(baseDir, { recursive: true, force: true });
   process.exit(code);
+}
+
+// Stands in for the Telegram gateway: signs a 60-second `oc1` token and forwards one update.
+async function botUpdate(update) {
+  const signed = `oc1.${Math.floor(Date.now() / 1000) + 60}`;
+  const key = Buffer.from(secrets.OLYMPUS_OWNER_CHANNEL_KEY, "base64");
+  const signature = createHmac("sha256", key).update(signed).digest("base64url");
+  const response = await fetch(`${API}/api/v1/owner-channel/updates`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${signed}.${signature}` },
+    body: JSON.stringify(update),
+    signal: AbortSignal.timeout(10000),
+  });
+  return { status: response.status, reply: await response.text() };
+}
+
+let updateId = 0;
+let subject = "owner-sub";
+
+// The routes of the control page; `undefined` when the path is not one of them.
+async function demoPost(path, input) {
+  if (path === "/telegram") {
+    const user = 4242;
+    return botUpdate({
+      update_id: ++updateId,
+      kind: "message",
+      from_user_id: user,
+      chat_id: user,
+      chat_type: "private",
+      text: String(input.text ?? ""),
+      display_name: "Demo Owner",
+      callback_data: null,
+      callback_query_id: null,
+      message_id: updateId,
+      reply_to_message_id: null,
+      date: Math.floor(Date.now() / 1000),
+    });
+  }
+  const command = { "/qualify-release": "qualify", "/confirm-release": "confirm", "/rollback-release": "rollback" }[path];
+  if (!command) return undefined;
+  // Accepts a run ID or a pasted portal address; the run is the last UUID in it.
+  const id = String(input.run ?? "").match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)?.at(-1);
+  if (!id) throw new Error("paste a run ID or the address of its approval page");
+  return run(releaseBinary, [command, "--run", id]);
 }
 
 const body = (req) =>
@@ -260,13 +312,23 @@ const control = createServer(async (req, res) => {
   };
   try {
     const origin = req.headers.origin;
-    if (origin !== undefined && origin !== "http://127.0.0.1:4173") return send(403, { error: "forbidden_origin" });
+    const own = DEMO && origin === CONTROL;
+    if (origin !== undefined && origin !== "http://127.0.0.1:4173" && !own) return send(403, { error: "forbidden_origin" });
+    // A page of another host that resolves to loopback must not reach the control actions.
+    if (DEMO && req.headers.host !== "127.0.0.1:4181") return send(403, { error: "forbidden_host" });
     if (req.method === "POST" && !/^application\/json\s*(;|$)/i.test(req.headers["content-type"] ?? "")) {
       return send(415, { error: "json_required" });
     }
     const { pathname: path, searchParams } = new URL(req.url, "http://127.0.0.1");
     if (req.method === "GET" && path === "/ready") return (await healthy()) ? send(200, { ready: true }) : send(503, { ready: false });
     if (req.method === "GET" && path === "/seed") return send(200, seed);
+    if (DEMO && req.method === "GET" && path === "/") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return res.end(demoPage);
+    }
+    if (DEMO && req.method === "GET" && path === "/state") {
+      return send(200, { subject, orchestrator: orchestrator && !ended(orchestrator.child) ? "running" : "stopped" });
+    }
     if (req.method === "GET" && path === "/report") {
       const id = searchParams.get("run") ?? "";
       if (!/^[0-9a-f-]{36}$/i.test(id)) return send(400, { error: "run must be a UUID" });
@@ -277,8 +339,11 @@ const control = createServer(async (req, res) => {
     if (path === "/identity") {
       if (!["owner-sub", "observer-sub"].includes(input.subject)) return send(400, { error: "unknown subject" });
       oidc.setSubject(input.subject);
+      subject = input.subject;
       return send(200, { subject: input.subject });
     }
+    const demo = DEMO ? await demoPost(path, input) : undefined;
+    if (demo !== undefined) return send(200, demo);
     if (!Object.hasOwn(actions, path)) return send(404, { error: "not_found" });
     return send(200, (await actions[path]()) ?? { done: path.slice(1) });
   } catch (error) {
@@ -298,6 +363,7 @@ try {
   await bindMirror();
   world = await startSlice("world");
   seed.source_revision = world.line.source_revision;
+  if (DEMO) await run(releaseBinary, ["prepare"]);
   oidc = await startFakeOidc({ port: 4182, audience: "olympus-portal" });
   await startApi();
   await startOrchestrator();

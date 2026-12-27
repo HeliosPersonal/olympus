@@ -2,24 +2,29 @@
 #![allow(clippy::disallowed_methods)]
 //! Gives the run of the Rust run screen fixture a release candidate, for the approval page tests.
 //!
-//! Subcommands: `seed`, `confirm`, `rollback` and `age-session`. Needs `OLYMPUS_TEST_DATABASE_URL` (a superuser URL of a disposable local
-//! PostgreSQL) already seeded by `poc_fixture`. Used only by `tests/fixtures/rust-api/launch.mjs`.
+//! Subcommands: `prepare`, `seed`, `qualify`, `confirm`, `rollback` and `age-session`. Needs `OLYMPUS_TEST_DATABASE_URL` (a superuser URL of a disposable local
+//! PostgreSQL) already seeded by `poc_fixture`. Used by `tests/fixtures/rust-api/launch.mjs` and by the local demo of
+//! `tests/fixtures/poc-agent-run/launch.mjs`.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use std::{process::ExitCode, sync::Arc};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use olympus_app::release::{
-    approval::{ClaimRequest, ReleaseApproval, ReportOutcome, RollbackStatement},
+    NewEvidence, ProducerIdentity, ReleaseEvidence,
+    approval::{ClaimRequest, DeployCaller, ReleaseApproval, ReportOutcome, RollbackStatement},
     observe::{ObservationStatus, RawSample, ReleaseObservations, SampleKind},
 };
 use olympus_domain::{
     clock::SharedClock,
     domain::actor::Actor,
     ids::{MemberId, ProjectId, RunId},
+    release::EvidenceKind,
 };
 use olympus_platform::clock::SystemClock;
-use olympus_postgres::release::{PgReleaseApproval, observe::PgReleaseObservations};
+use olympus_postgres::release::{
+    PgReleaseApproval, PgReleaseEvidence, observe::PgReleaseObservations,
+};
 use olympus_testkit::{
     ManualClock, TEST_APP_PASSWORD,
     release::{
@@ -80,6 +85,79 @@ async fn seed(pools: &Pools, run: RunId) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Names the digest that is live before the first candidate, which a rollback returns to, and
+/// leaves connections for these subcommands beside the running API and orchestrator.
+async fn prepare(pools: &Pools) -> Result<(), Failure> {
+    sqlx::query("ALTER ROLE olympus_app CONNECTION LIMIT 60")
+        .execute(&pools.admin)
+        .await?;
+    sqlx::query("UPDATE olympus.release_target SET base_digest = $1 WHERE base_digest IS NULL")
+        .bind(release_digest('2'))
+        .execute(&pools.admin)
+        .await?;
+    println!("{}", json!({"prepared": true}));
+    Ok(())
+}
+
+/// Adds the producer evidence that the fake CI of the agent fixture does not send (tests and
+/// smoke) to the candidate it built.
+async fn qualify(pools: &Pools, run: RunId) -> Result<(), Failure> {
+    let (project, target, source_sha, digest, repository, workflow, git_ref, producer_run): (
+        Uuid,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+    ) = sqlx::query_as(
+        "SELECT e.project_id, t.target_id, e.source_sha, e.image_digest, e.producer_repository, e.producer_workflow, e.producer_ref, e.producer_run_id FROM olympus.release_evidence e JOIN olympus.release_candidate c ON c.id = e.candidate_id JOIN olympus.release_target t ON t.project_id = e.project_id WHERE c.run_id = $1 AND e.kind = 'build' ORDER BY e.seq DESC LIMIT 1",
+    )
+    .bind(run.as_uuid())
+    .fetch_optional(&pools.admin)
+    .await?
+    .ok_or("the run has no built candidate yet; wait for the approval step")?;
+    let project = ProjectId(project);
+    let now = Utc::now();
+    let port = PgReleaseEvidence::new(pools.app.clone(), Arc::new(SystemClock));
+    for (kind, result) in [
+        (
+            EvidenceKind::Tests,
+            json!({"suite":"dotnet-test","passed":3,"failed":0,"skipped":0}),
+        ),
+        (
+            EvidenceKind::Smoke,
+            json!({"status":"passed","fixture_id":"smoke-0123456789",
+                "image_digest_run":digest,"health_status":200,"cleanup":"removed",
+                "started_at":(now - Duration::seconds(120)).to_rfc3339_opts(SecondsFormat::Secs, true),
+                "finished_at":(now - Duration::seconds(60)).to_rfc3339_opts(SecondsFormat::Secs, true)}),
+        ),
+    ] {
+        port.record_evidence(NewEvidence {
+            project,
+            run,
+            target: target.clone(),
+            kind,
+            source_sha: source_sha.clone(),
+            image_digest: digest.clone(),
+            producer: ProducerIdentity {
+                repository: repository.clone(),
+                workflow: workflow.clone(),
+                git_ref: git_ref.clone(),
+                run_id: producer_run.clone(),
+                run_attempt: 1,
+            },
+            result,
+            observed_at: now,
+        })
+        .await
+        .map_err(|error| format!("evidence refused: {error:?}"))?;
+    }
+    println!("{}", json!({"qualified": true}));
+    Ok(())
+}
+
 /// Claims the approval of the run and reports a successful rollout, as the Helios guard would.
 async fn confirm(pools: &Pools, run: RunId) -> Result<(), Failure> {
     let (approval_id, project, target, image_digest, source_sha, operation_key, live): (
@@ -96,7 +174,18 @@ async fn confirm(pools: &Pools, run: RunId) -> Result<(), Failure> {
     .bind(run.as_uuid())
     .fetch_one(&pools.admin)
     .await?;
-    let caller = deploy_caller(ProjectId(project));
+    // The pin of the release target, which the world of the agent fixture names differently.
+    let (repository, workflow): (String, String) = sqlx::query_as(
+        "SELECT deploy_repository, deploy_workflow FROM olympus.release_target WHERE project_id = $1",
+    )
+    .bind(project)
+    .fetch_one(&pools.admin)
+    .await?;
+    let caller = DeployCaller {
+        workflow: format!("{repository}/{workflow}@refs/heads/main"),
+        repository,
+        ..deploy_caller(ProjectId(project))
+    };
     let subject = json!({"target":target,"image_digest":image_digest,"source_sha":source_sha});
     let port = PgReleaseApproval::new(pools.app.clone(), Arc::new(SystemClock));
     let request = ClaimRequest {
@@ -203,13 +292,17 @@ async fn run_command(args: &[String]) -> Result<(), Failure> {
         let seconds = flag(args, "--seconds")?.parse()?;
         return age_session(&pools().await?, seconds).await;
     }
+    if args.first().map(String::as_str) == Some("prepare") {
+        return prepare(&pools().await?).await;
+    }
     let run = RunId(flag(args, "--run")?.parse()?);
     match args.first().map(String::as_str) {
         Some("seed") => seed(&pools().await?, run).await,
+        Some("qualify") => qualify(&pools().await?, run).await,
         Some("confirm") => confirm(&pools().await?, run).await,
         Some("rollback") => rollback(&pools().await?, run).await,
         _ => Err(
-            "usage: release_fixture <seed|confirm|rollback> --run <uuid> | age-session --seconds <n>".into(),
+            "usage: release_fixture prepare | <seed|qualify|confirm|rollback> --run <uuid> | age-session --seconds <n>".into(),
         ),
     }
 }

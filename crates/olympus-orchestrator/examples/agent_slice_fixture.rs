@@ -11,7 +11,7 @@ mod harness;
 use std::{path::PathBuf, process::ExitCode};
 
 use harness::{
-    Dirs, WorldInfo, orchestrator::run_orchestrator, report::report as run_report, world::World,
+    Dirs, WorldInfo, orchestrator::run_with, report::report as run_report, world::World,
 };
 use olympus_domain::ids::RunId;
 use olympus_platform::{shutdown, telemetry};
@@ -96,7 +96,9 @@ async fn orchestrator(args: &Args) -> Result<(), Failure> {
     let key = std::fs::read_to_string(args.dirs.work.join("github-app.pem"))?;
     let url = args.app_options()?.to_url_lossy().to_string();
     ready(json!({}));
-    run_orchestrator(&url, &args.dirs, &info, &key, stop).await?;
+    // The local demo (tools/demo.sh) lets the owner take a release to the end.
+    let deploy = std::env::var("OLYMPUS_DEMO").is_ok_and(|value| value == "1");
+    run_with(&url, &args.dirs, &info, &key, deploy, stop).await?;
     Ok(())
 }
 
