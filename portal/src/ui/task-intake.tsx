@@ -4,6 +4,7 @@ import { ApiError, sourceRevision, cancelTask, type OlympusClient } from "../api
 import { formatAmount } from "../api/graph.ts";
 import { TASK_LIST_LIMIT, type TaskBrief, type TaskReadView, type TaskState } from "../api/types.ts";
 import { tr } from "./i18n.js";
+import "../styles/task-intake.css";
 
 const STATES: [TaskState, string, string][] = [
   ["draft", "Draft", "Чернетка"],
@@ -45,6 +46,7 @@ function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; obser
         {tr("Brief", "Опис")} {task.task_key}
       </summary>
       <form
+        className="poc-brief-form"
         aria-label={`${tr("Brief", "Опис")} ${task.task_key}`}
         onSubmit={(event) => {
           event.preventDefault();
@@ -56,22 +58,25 @@ function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; obser
           });
         }}
       >
-        <input
-          className="poc-grow"
-          aria-label={`${tr("Expected result", "Очікуваний результат")} ${task.task_key}`}
-          placeholder={tr("Expected result", "Очікуваний результат")}
-          value={result}
-          disabled={observer}
-          onChange={(e) => setResult(e.target.value)}
-        />
-        <textarea
-          aria-label={`${tr("Acceptance criteria", "Критерії приймання")} ${task.task_key}`}
-          placeholder={tr("Acceptance criteria, one per line", "Критерії приймання, по одному в рядку")}
-          rows={3}
-          value={criteria}
-          disabled={observer}
-          onChange={(e) => setCriteria(e.target.value)}
-        />
+        <label>
+          <span>{tr("Expected result", "Очікуваний результат")}</span>
+          <input
+            aria-label={`${tr("Expected result", "Очікуваний результат")} ${task.task_key}`}
+            value={result}
+            disabled={observer}
+            onChange={(e) => setResult(e.target.value)}
+          />
+        </label>
+        <label>
+          <span>{tr("Acceptance criteria, one per line", "Критерії приймання, по одному в рядку")}</span>
+          <textarea
+            aria-label={`${tr("Acceptance criteria", "Критерії приймання")} ${task.task_key}`}
+            rows={3}
+            value={criteria}
+            disabled={observer}
+            onChange={(e) => setCriteria(e.target.value)}
+          />
+        </label>
         <Button type="submit" className="btn" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
           {tr("Save brief", "Зберегти опис")} {task.task_key}
         </Button>
@@ -102,7 +107,7 @@ function TaskRow({ task, observer, busy, onQueue, onStart, onCancel, onSaveBrief
           </span>
         </>
       )}
-      <div className="poc-row">
+      <div className="poc-row poc-intake-actions">
         {queueable && (
           <>
             <select
@@ -249,46 +254,45 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
   return (
     <div className="poc-panel poc-intake">
       <h3>{tr("Quick intake", "Швидке додавання")}</h3>
-      <form className="poc-row" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={create}>
-        <input
-          className="poc-grow"
-          aria-label={tr("Task sentence", "Задача одним реченням")}
-          placeholder={tr("Describe the task in one sentence", "Опишіть задачу одним реченням")}
-          maxLength={200}
-          value={sentence}
-          disabled={observer}
-          onChange={(e) => setSentence(e.target.value)}
-        />
+      <form className="poc-intake-fields" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={create}>
+        <label className="poc-intake-fill">
+          {tr("Task sentence", "Задача одним реченням")}
+          <input
+            placeholder={tr("Describe the task in one sentence", "Опишіть задачу одним реченням")}
+            maxLength={200}
+            value={sentence}
+            disabled={observer}
+            onChange={(e) => setSentence(e.target.value)}
+          />
+        </label>
         <Button type="submit" className="btn primary" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
           {tr("Create draft", "Створити чернетку")}
         </Button>
       </form>
-      <div className="poc-row">
-        <select
-          aria-label={tr("State filter", "Фільтр стану")}
-          value={state}
-          onChange={(e) => setState(e.target.value as TaskState | "")}
-        >
-          <option value="">{tr("All", "Усі")}</option>
-          {STATES.map(([value]) => (
-            <option key={value} value={value}>
-              {stateLabel(value)}
-            </option>
-          ))}
-        </select>
-        <input
-          type="search"
-          className="poc-grow"
-          aria-label={tr("Search titles", "Пошук за назвою")}
-          placeholder={tr("Search titles", "Пошук за назвою")}
-          maxLength={100}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      <div className="poc-intake-fields">
+        <label>
+          {tr("State filter", "Фільтр стану")}
+          <select
+            aria-label={tr("State filter", "Фільтр стану")}
+            value={state}
+            onChange={(e) => setState(e.target.value as TaskState | "")}
+          >
+            <option value="">{tr("All", "Усі")}</option>
+            {STATES.map(([value]) => (
+              <option key={value} value={value}>
+                {stateLabel(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="poc-intake-fill">
+          {tr("Search titles", "Пошук за назвою")}
+          <input type="search" maxLength={100} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
       </div>
       {writeError && <div role="alert">{writeError}</div>}
       {loadError && <div role="alert">{loadError}</div>}
-      <ul aria-label={tr("Backlog", "Беклог")}>
+      <ul className="poc-intake-list" aria-label={tr("Backlog", "Беклог")}>
         {tasks.map((task) => (
           <TaskRow
             key={task.id}

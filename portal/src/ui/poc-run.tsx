@@ -250,7 +250,7 @@ export function PocRun() {
     );
   } else if (phase === "unauthenticated") {
     body = (
-      <div className="poc-panel">
+      <div className="poc-panel poc-panel-stack">
         <p>{tr("Sign in to Olympus core", "Увійдіть в Olympus core")}</p>
         <a className="btn primary" href={LOGIN}>
           {tr("Sign in", "Sign in")}
@@ -274,7 +274,7 @@ export function PocRun() {
     body = (
       <>
         {projects.length > 1 && (
-          <label className="poc-row">
+          <label className="poc-project">
             <span className="poc-muted">{tr("Rust project", "Проєкт Rust")}</span>
             <select
               value={projectId ?? ""}
@@ -314,7 +314,7 @@ export function PocRun() {
             </div>
           ))}
         {task && (
-          <div className="poc-panel">
+          <div className="poc-panel poc-panel-stack">
             <div className="poc-row">
               <h3>
                 {task.task_key} {task.title}

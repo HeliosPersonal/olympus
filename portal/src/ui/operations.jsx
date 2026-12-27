@@ -162,7 +162,7 @@ export function Monitoring({ p, admin, change, busy, enabled = true, route }) {
         ))}
       </section>
       {sel && (
-        <section className="pad">
+        <section className="pad incident-detail">
           <small>
             {sel.id} · {sel.env} ·{" "}
             {sel.archived ? tr("Archived", "Архів") : sel.severity || "error"}
@@ -290,7 +290,7 @@ export function Cluster({ db, admin, change, busy }) {
           </button>
         ))}
       </div>
-      <section className="pad">
+      <section className="pad integration-settings">
         <Network />
         <h2>{service}</h2>
         <form
@@ -464,7 +464,7 @@ export function Environments({ p, tasks, db, route, change, admin, busy }) {
             </p>
           )}
         </section>
-        <section className="pad">
+        <section className="pad deployment-summary">
           <Server />
           <h2>{tr("Deployment target", "Ціль розгортання")}</h2>
           <dl className="target-info">
@@ -660,7 +660,7 @@ export function Provision({ create, close, db, busy }) {
   return (
     <div className="overlay">
       <form
-        className="dialog"
+        className="dialog provision-dialog"
         onSubmit={async (e) => {
           e.preventDefault();
           if (
@@ -709,7 +709,12 @@ export function Provision({ create, close, db, busy }) {
       >
         <div className="panelhead">
           <h2>{t("Новий проєкт")}</h2>
-          <button type="button" onClick={close}>
+          <button
+            type="button"
+            className="btn"
+            aria-label={tr("Close", "Закрити")}
+            onClick={close}
+          >
             ×
           </button>
         </div>
@@ -743,21 +748,23 @@ export function Provision({ create, close, db, busy }) {
             <option value="production">{tr("Production only", "Лише production")}</option>
           </select>
         </label>
-        <p>{tr("Provisioning preview", "План створення")} · demo</p>
-        <pre>
-          {[
-            "GitHub → " + repo,
-            "Infisical → /" + repo,
-            tr("Dedicated namespaces", "Виділені простори імен") +
-              " → " +
-              Object.values(targets).join(", "),
-            tr(
-              "Workflow → standard application",
-              "Workflow → стандартний застосунок",
-            ),
-          ].join("\n")}
-        </pre>
-        {error && <p>{error}</p>}
+        <div className="provision-preview">
+          <h3>{tr("Provisioning preview", "План створення")} · demo</h3>
+          <pre>
+            {[
+              "GitHub → " + repo,
+              "Infisical → /" + repo,
+              tr("Dedicated namespaces", "Виділені простори імен") +
+                " → " +
+                Object.values(targets).join(", "),
+              tr(
+                "Workflow → standard application",
+                "Workflow → стандартний застосунок",
+              ),
+            ].join("\n")}
+          </pre>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
         <button
           disabled={integrations
             .slice(0, 3)

@@ -722,7 +722,11 @@ function App() {
             <Workflow />
           </div>
           Olympus
-          <button className="mobile" onClick={() => Mobile(false)}>
+          <button
+            className="mobile"
+            aria-label={tr("Close menu", "Закрити меню")}
+            onClick={() => Mobile(false)}
+          >
             <X />
           </button>
         </div>
@@ -793,7 +797,7 @@ function App() {
         <header>
           <button
             className="mobile"
-            aria-label="Menu"
+            aria-label={tr("Menu", "Меню")}
             onClick={() => Mobile(true)}
           >
             <Menu />
@@ -989,13 +993,15 @@ function App() {
           {page === "board" && (
             <>
               <div className="tools">
-                <Search size={16} />
-                <input
-                  aria-label={tx("Пошук")}
-                  placeholder={tx("Знайти задачу…")}
-                  value={query}
-                  onChange={(e) => Q(e.target.value)}
-                />
+                <label className="searchbox">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    aria-label={tx("Пошук")}
+                    placeholder={tx("Знайти задачу…")}
+                    value={query}
+                    onChange={(e) => Q(e.target.value)}
+                  />
+                </label>
                 <select
                   aria-label={tx("Статус")}
                   value={filter}

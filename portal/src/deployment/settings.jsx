@@ -57,7 +57,7 @@ export function DeploymentSettings({ p, admin, change, busy }) {
   }
 
   return (
-    <section className="pad">
+    <section className="pad deployment-settings">
       <h2>{tr("Project deployment settings", "Налаштування розгортань проєкту")}</h2>
       <p>{tr("Configure available targets and the order used by new runs. Production always requires approval.", "Налаштуй доступні цілі та порядок для нових запусків. Production завжди потребує погодження.")}</p>
       <form onSubmit={save}>
@@ -80,7 +80,7 @@ export function DeploymentSettings({ p, admin, change, busy }) {
               }}><X size={14}/></button>
             </div>
           ))}
-          <div className="actions">
+          <div className="actions deployment-add">
             <label>
               {tr("New environment slug", "Назва нового середовища")}
               <input value={slug} onChange={(e) => setSlug(e.target.value)} />

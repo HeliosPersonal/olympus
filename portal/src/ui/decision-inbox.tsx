@@ -147,18 +147,18 @@ function ItemView({ item, onResume }: { item: InboxItem; onResume: Resume }) {
 function ItemTable({ items, onResume }: { items: InboxItem[]; onResume: Resume }) {
   if (items.length === 0) return <p>{tr("No pending decisions", "Немає рішень, що очікують")}</p>;
   return (
-    <div className="inbox-scroll">
-      <table aria-label="Decision inbox">
+    <div className="inbox-scroll" role="region" aria-labelledby="inbox-title" tabIndex={0}>
+      <table aria-label={tr("Decision inbox", "Вхідні рішення")}>
         <thead>
           <tr>
-            <th>{tr("Kind", "Тип")}</th>
-            <th>{tr("Project", "Проєкт")}</th>
-            <th>{tr("Task", "Задача")}</th>
+            <th className="inbox-kind">{tr("Kind", "Тип")}</th>
+            <th className="inbox-project">{tr("Project", "Проєкт")}</th>
+            <th className="inbox-task">{tr("Task", "Задача")}</th>
             <th>{tr("Reason", "Причина")}</th>
-            <th>{tr("Waiting since", "Очікує з")}</th>
-            <th>{tr("Deadline", "Термін")}</th>
-            <th>{tr("Actions", "Дії")}</th>
-            <th>{tr("Links", "Посилання")}</th>
+            <th className="inbox-time">{tr("Waiting since", "Очікує з")}</th>
+            <th className="inbox-time">{tr("Deadline", "Термін")}</th>
+            <th className="inbox-action-column">{tr("Actions", "Дії")}</th>
+            <th className="inbox-links">{tr("Links", "Посилання")}</th>
           </tr>
         </thead>
         <tbody>
@@ -233,10 +233,10 @@ export function DecisionInbox({ itemId }: { itemId: string | null }) {
         <a href="#inbox">{tr("Back to inbox", "Назад до вхідних")}</a>
       ) : (
         (view.state === "ready" || view.state === "loading") && (
-          <label className="inbox-row">
-            <span>{tr("Kind", "Тип")}</span>
+          <label className="inbox-filter">
+            <span>{tr("Kind filter", "Фільтр за типом")}</span>
             <select
-              aria-label="Kind filter"
+              aria-label={tr("Kind filter", "Фільтр за типом")}
               value={kind}
               onChange={(e) => setKind(e.target.value as InboxKind | "")}
             >

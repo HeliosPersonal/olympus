@@ -4,10 +4,20 @@
   gap: 14px;
   min-width: 0;
   max-width: 100%;
+  overflow: visible;
+  border: 0;
+  background: transparent;
 }
 .decision-inbox h2,
-.decision-inbox h3 {
+.decision-inbox h3,
+.decision-inbox p {
   margin: 0;
+}
+.decision-inbox h2 {
+  font-size: 20px;
+}
+.decision-inbox h3 {
+  font-size: 16px;
 }
 .decision-inbox > a {
   justify-self: start;
@@ -16,12 +26,21 @@
   text-decoration: underline;
 }
 .decision-inbox .inbox-panel {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 14px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.decision-inbox .inbox-panel dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 12px 20px;
+  min-width: 0;
+  margin: 0;
 }
 .decision-inbox .inbox-panel dd {
   margin: 0;
@@ -32,10 +51,12 @@
   gap: 8px;
   align-items: center;
 }
-.decision-inbox label select {
-  display: inline-block;
-  width: auto;
-  margin: 0;
+.decision-inbox .inbox-filter {
+  display: grid;
+  gap: var(--field-gap);
+  width: min(100%, 18rem);
+  font-size: 13px;
+  font-weight: 550;
 }
 .decision-inbox .inbox-scroll {
   overflow-x: auto;
@@ -43,12 +64,37 @@
 }
 .decision-inbox table {
   margin: 0;
-  min-width: 720px;
+  min-width: 64rem;
+  table-layout: fixed;
+}
+.decision-inbox :is(td, th) {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.decision-inbox .inbox-kind {
+  width: 13%;
+}
+.decision-inbox .inbox-project {
+  width: 12%;
+}
+.decision-inbox .inbox-task {
+  width: 14%;
+}
+.decision-inbox .inbox-time,
+.decision-inbox .inbox-action-column {
+  width: 11%;
+}
+.decision-inbox .inbox-links {
+  width: 10%;
 }
 .decision-inbox .inbox-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
+}
+.decision-inbox .inbox-actions .btn {
+  max-width: 100%;
 }
 .decision-inbox [role="alert"],
 .decision-inbox [role="status"] {
@@ -62,6 +108,7 @@
 }
 .decision-inbox button:focus-visible,
 .decision-inbox a:focus-visible,
+.decision-inbox .inbox-scroll:focus-visible,
 .decision-inbox select:focus-visible {
   outline: 2px solid var(--purple) !important;
   outline-offset: 2px;
