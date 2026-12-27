@@ -38,6 +38,18 @@ impl Fixture {
     pub async fn start() -> Self {
         let permit = FIXTURES.acquire().await.expect("a fixture permit");
         let db = TestDb::fresh().await;
+        // The schema accepts live provider references only. The fixture build requires
+        // `olympus-fixture-` references, so only this disposable database accepts them.
+        for statement in [
+            "ALTER TABLE olympus.provider_account DROP CONSTRAINT provider_account_secret_ref_check",
+            "ALTER TABLE olympus.provider_account ADD CONSTRAINT provider_account_secret_ref_check \
+             CHECK (secret_ref ~ '^olympus-(provider|fixture)-[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$')",
+        ] {
+            sqlx::query(statement)
+                .execute(&db.admin)
+                .await
+                .expect("allow fixture Secret references");
+        }
         let github = FakeGithub::start(
             Arc::new(SystemClock),
             &[REPOSITORY],
