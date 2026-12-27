@@ -1,5 +1,6 @@
 //! The packs of bundles that are not accepted yet. A new pack is marked with the role directory
 //! before it enters the mirror, so that the pack of a refused or forgotten bundle can be removed.
+//! Each directory has its own marker, so a pack stays while one of them may still accept it.
 
 use std::{
     io::ErrorKind,
@@ -38,8 +39,40 @@ async fn clear(scratch: &Path) -> Result<(), WorktreeGitError> {
     }
 }
 
+/// The pack of a marker named `pack-<hash>.<dir>.olympus-incoming`, and its directory.
+fn marked(marker: &Path) -> Option<(&str, &str)> {
+    let name = marker.file_name()?.to_str()?;
+    name.strip_suffix(MARKER)?
+        .strip_suffix('.')?
+        .split_once('.')
+}
+
+/// The marker files of the mirror.
+async fn markers(mirror: &Path) -> Result<Vec<PathBuf>, WorktreeGitError> {
+    let mut entries = match tokio::fs::read_dir(packs(mirror)).await {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let mut found = Vec::new();
+    while let Some(entry) = entries.next_entry().await? {
+        let path = entry.path();
+        if marked(&path).is_some() {
+            found.push(path);
+        }
+    }
+    Ok(found)
+}
+
+async fn is_marked(mirror: &Path, stem: &str) -> Result<bool, WorktreeGitError> {
+    let found = markers(mirror).await?;
+    Ok(found
+        .iter()
+        .any(|marker| marked(marker).is_some_and(|(pack, _)| pack == stem)))
+}
+
 /// Indexes the pack of a bundle and moves it into the mirror, marked for `dir`. A pack that the
-/// mirror already has is left as it is and is not marked.
+/// mirror already has and that no directory marks is left as it is and is not marked.
 pub(super) async fn receive(
     exec: &Exec,
     mirror: &Path,
@@ -75,12 +108,13 @@ async fn index_and_keep(
         .last()
         .filter(|hash| hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .ok_or_else(|| bad("the pack has no name"))?;
-    let kept = packs(mirror).join(format!("pack-{hash}.pack"));
-    if tokio::fs::try_exists(&kept).await? {
+    let stem = format!("pack-{hash}");
+    let kept = packs(mirror).join(format!("{stem}.pack"));
+    if tokio::fs::try_exists(&kept).await? && !is_marked(mirror, &stem).await? {
         return Ok(());
     }
     tokio::fs::create_dir_all(packs(mirror)).await?;
-    tokio::fs::write(kept.with_extension(MARKER), dir).await?;
+    tokio::fs::write(packs(mirror).join(format!("{stem}.{dir}.{MARKER}")), "").await?;
     // The index goes last: without it `git` does not read the pack.
     for extension in ["pack", "rev", "idx"] {
         let from = indexed.with_extension(extension);
@@ -91,35 +125,32 @@ async fn index_and_keep(
     Ok(())
 }
 
-/// Keeps the packs that are marked for `dir`, or removes them.
+/// Keeps the packs that are marked for `dir`, or removes those that no other directory marks.
 pub(super) async fn settle(
     mirror: &Path,
     dir: &str,
     accepted: bool,
 ) -> Result<(), WorktreeGitError> {
-    let mut entries = match tokio::fs::read_dir(packs(mirror)).await {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error.into()),
-    };
-    while let Some(entry) = entries.next_entry().await? {
-        let marker = entry.path();
-        if marker.extension().is_none_or(|found| found != MARKER) {
+    let found = markers(mirror).await?;
+    let own = found
+        .iter()
+        .filter_map(|marker| marked(marker).filter(|(_, owner)| *owner == dir));
+    for (stem, _) in own {
+        if accepted {
+            // An accepted pack stays for every directory that marks it.
+            for marker in &found {
+                if marked(marker).is_some_and(|(pack, _)| pack == stem) {
+                    remove_file(marker).await?;
+                }
+            }
             continue;
         }
-        match tokio::fs::read(&marker).await {
-            Ok(owner) if owner == dir.as_bytes() => {}
-            Ok(_) => continue,
-            // Another directory settled it meanwhile.
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) => return Err(error.into()),
-        }
-        if !accepted {
+        remove_file(&packs(mirror).join(format!("{stem}.{dir}.{MARKER}"))).await?;
+        if !is_marked(mirror, stem).await? {
             for extension in ["idx", "pack", "rev"] {
-                remove_file(&marker.with_extension(extension)).await?;
+                remove_file(&packs(mirror).join(format!("{stem}.{extension}"))).await?;
             }
         }
-        remove_file(&marker).await?;
     }
     Ok(())
 }

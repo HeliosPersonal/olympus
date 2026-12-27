@@ -22,6 +22,7 @@ use crate::{
     delivery::ports::{AgentLedger, RunSources},
     execution::Claim,
     verification::ports::{CheckRequest, CheckRunner, CheckRunnerError},
+    worktrees::ports::WorktreeGitError,
 };
 
 const REPORT_NAME: &str = "check-report.json";
@@ -173,7 +174,10 @@ impl CheckRunner for JobCheckRunner {
             .sources
             .commit_bundle(&request.slug, &request.commit_sha)
             .await
-            .map_err(unavailable)?;
+            .map_err(|error| match error {
+                WorktreeGitError::BundleTooLarge(_) => CheckRunnerError::BundleTooLarge,
+                other => unavailable(other),
+            })?;
         let input = self.store_bundle(claim, bundle).await?;
         let spec = CheckSpec {
             project_id: request.project_id,

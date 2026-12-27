@@ -31,19 +31,21 @@ impl CiLedger for PgDeliveryLedger {
         run: RunId,
         step: Option<StepId>,
         operation: OperationKind,
-        _repository: &str,
+        repository: &str,
         head_sha: &str,
     ) -> Result<Option<CallStatus>, DeliveryLedgerError> {
         let row = sqlx::query_as(
             "SELECT state,finished_at FROM olympus.tool_call \
              WHERE run_id=$1 AND ($2::uuid IS NULL OR step_id=$2) AND role='integration' \
              AND operation=$3 AND state='succeeded' AND request->'operation'->>'head_sha'=$4 \
+             AND repository=$5 \
              ORDER BY finished_at DESC LIMIT 1",
         )
         .bind(run.as_uuid())
         .bind(step.map(|step| step.as_uuid()))
         .bind(operation.as_str())
         .bind(head_sha)
+        .bind(repository)
         .fetch_optional(&self.pool)
         .await
         .map_err(adapter)?;

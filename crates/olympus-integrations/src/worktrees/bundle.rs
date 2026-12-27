@@ -87,7 +87,13 @@ pub(super) async fn read(
     incoming::receive(exec, mirror, dir, pack).await?;
     let mut exists = git_in(mirror);
     exists.args(["rev-parse", "--verify", &format!("{head}^{{commit}}")]);
-    Ok(stdout(&accept(exec, exists).await?))
+    match accept(exec, exists).await {
+        Ok(output) => Ok(stdout(&output)),
+        Err(error) => {
+            incoming::settle(mirror, dir, false).await?;
+            Err(error)
+        }
+    }
 }
 
 /// The commit that the header lists as `HEAD`, and the file positioned at the pack.
