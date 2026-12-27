@@ -102,13 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - group: api
-            args: --package olympus-api
-          - group: orchestrator
-            args: --package olympus-orchestrator
-          - group: workspace
-            args: --workspace --exclude olympus-api --exclude olympus-orchestrator
+        group: [api, orchestrator, orchestrator-e2e, workspace]
     services:
       azurite:
         # Same tag as tests/fixtures/azurite/compose.yaml. Test dependency only.
@@ -130,12 +124,11 @@ jobs:
       - name: Test with PostgreSQL and Azurite
         env:
           OLYMPUS_TEST_AZURITE_URL: http://127.0.0.1:10000/devstoreaccount1
-          TEST_ARGS: ${{ matrix.args }}
+          TEST_GROUP: ${{ matrix.group }}
         shell: bash
         run: |
           set -o pipefail
-          read -r -a test_args <<< "$TEST_ARGS"
-          tools/sdd/postgres-fixture.sh cargo test --locked "${test_args[@]}" 2>&1 | tee test.log
+          tools/sdd/postgres-fixture.sh tools/sdd/rust-test-group.sh "$TEST_GROUP" 2>&1 | tee test.log
       - name: Summarize test results
         if: always()
         run: cargo xtask test-summary --deny-ignored < test.log >> "$GITHUB_STEP_SUMMARY"
