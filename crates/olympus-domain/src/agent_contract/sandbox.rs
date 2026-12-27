@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::TaskEnvelope;
+use super::{StepMode, TaskEnvelope, ToolName};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -65,7 +65,21 @@ pub enum SandboxReply {
 
 /// The MCP tools that the envelope permits.
 pub fn exposed_tools(env: &TaskEnvelope) -> Vec<&'static str> {
-    // Stub (agent-delivery/T15 RED).
-    let _ = env;
-    Vec::new()
+    use ToolName::{Edit, Read, Search, Test};
+    const TOOLS: [(&str, &[ToolName]); 6] = [
+        ("read", &[Read]),
+        ("grep", &[Read, Search]),
+        ("glob", &[Read, Search]),
+        ("edit", &[Edit]),
+        ("write", &[Edit]),
+        ("test", &[Test]),
+    ];
+    if env.mode == StepMode::Llm {
+        return Vec::new();
+    }
+    TOOLS
+        .into_iter()
+        .filter(|(_, by)| by.iter().any(|tool| env.permitted_tools.contains(tool)))
+        .map(|(name, _)| name)
+        .collect()
 }
