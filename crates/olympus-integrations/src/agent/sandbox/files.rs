@@ -1,11 +1,12 @@
-//! Reads produced files through the sandbox, for a container without the workspace.
+//! The sandbox as the container without the workspace uses it.
 
 use std::{io, path::Path, path::PathBuf, time::Duration};
 
 use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use olympus_app::agent::ports::{WorkspaceError, WorkspaceFiles};
-use olympus_domain::agent_contract::{SandboxReply, SandboxRequest};
+use olympus_app::agent::ports::{SandboxControl, WorkspaceError, WorkspaceFiles};
+use olympus_domain::agent_contract::{AdapterFailure, SandboxReply, SandboxRequest};
+use tokio::net::UnixStream;
 
 use super::client;
 
@@ -43,6 +44,29 @@ impl WorkspaceFiles for SandboxFiles {
             }
             SandboxReply::Refused { reason } => Err(WorkspaceError::Rejected(reason)),
             _ => Err(broken("the sandbox sent another reply".to_owned())),
+        }
+    }
+}
+
+#[async_trait]
+impl SandboxControl for SandboxFiles {
+    async fn ready(&self, limit: Duration) -> Result<(), AdapterFailure> {
+        let listening = async {
+            while UnixStream::connect(&self.socket).await.is_err() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        };
+        tokio::time::timeout(limit, listening)
+            .await
+            .map_err(|_| AdapterFailure::Execution("the sandbox does not listen".to_owned()))
+    }
+
+    async fn quiesce(&self) -> Result<(), AdapterFailure> {
+        match client::call(&self.socket, &SandboxRequest::Quiesce, LIMIT).await? {
+            SandboxReply::Done => Ok(()),
+            _ => Err(AdapterFailure::Execution(
+                "the sandbox did not stop".to_owned(),
+            )),
         }
     }
 }

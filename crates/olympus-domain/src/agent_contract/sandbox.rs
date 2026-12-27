@@ -63,6 +63,20 @@ pub enum SandboxReply {
     },
 }
 
+/// The JSON-RPC answer of the MCP server to a message that it cannot serve.
+#[derive(Debug, Serialize)]
+pub struct RpcFailure {
+    pub jsonrpc: &'static str,
+    pub id: serde_json::Value,
+    pub error: RpcError,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RpcError {
+    pub code: i32,
+    pub message: &'static str,
+}
+
 /// The MCP tools that the envelope permits.
 pub fn exposed_tools(env: &TaskEnvelope) -> Vec<&'static str> {
     use ToolName::{Edit, Read, Search, Test};

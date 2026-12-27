@@ -1,6 +1,6 @@
 //! Ports of the agent runtime: the client, its workspace, its artifacts and its records.
 
-use std::{collections::BTreeMap, path::Path};
+use std::{collections::BTreeMap, path::Path, time::Duration};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -127,6 +127,15 @@ pub trait WorkspaceFiles: Send + Sync {
         relative: &str,
         max_bytes: u64,
     ) -> Result<Vec<u8>, WorkspaceError>;
+}
+
+/// The container that runs what the agent controls.
+#[async_trait]
+pub trait SandboxControl: Send + Sync {
+    /// Waits until it takes requests.
+    async fn ready(&self, limit: Duration) -> Result<(), AdapterFailure>;
+    /// Stops what it started and refuses all later work.
+    async fn quiesce(&self) -> Result<(), AdapterFailure>;
 }
 
 /// What [`JobWorkspace::bundle_result`] needs. Nothing of the repository of `tree` is read.

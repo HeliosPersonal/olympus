@@ -7,21 +7,21 @@ use std::{
     time::Duration,
 };
 
-use olympus_app::agent::execute::{ExecuteError, ExecutionPorts, execute_envelope};
-use olympus_domain::agent_contract::{AdapterFailure, SandboxReply, SandboxRequest};
-use olympus_integrations::agent::sandbox::client;
+use olympus_app::agent::{
+    execute::{ExecuteError, ExecutionPorts, execute_envelope},
+    ports::SandboxControl,
+};
+use olympus_domain::agent_contract::AdapterFailure;
 use serde_json::json;
-use tokio::{io::AsyncWriteExt, net::UnixStream};
+use tokio::io::AsyncWriteExt;
 
 use crate::job::{EntrypointSettings, JobError, RESULT_NAME, finish, read_envelope};
 
 /// The sandbox starts just before this container and may not listen yet.
 const SANDBOX_WAIT: Duration = Duration::from_secs(60);
-const QUIESCE_LIMIT: Duration = Duration::from_secs(60);
 
 pub struct SessionSettings {
     pub job: EntrypointSettings,
-    pub socket: PathBuf,
     pub outbox: PathBuf,
 }
 
@@ -56,28 +56,25 @@ fn io_error(error: io::Error) -> JobError {
 }
 
 /// Runs the agent, leaves its result in the outbox and returns the exit code.
-pub async fn run_session(settings: &SessionSettings, ports: &ExecutionPorts) -> i32 {
+pub async fn run_session(
+    settings: &SessionSettings,
+    ports: &ExecutionPorts,
+    sandbox: &dyn SandboxControl,
+) -> i32 {
     let log = &settings.job.termination_log;
-    finish(log, &ports.redactor, session(settings, ports).await).await
-}
-
-async fn wait_for_sandbox(socket: &Path) -> Result<(), JobError> {
-    let listening = async {
-        while UnixStream::connect(socket).await.is_err() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    };
-    tokio::time::timeout(SANDBOX_WAIT, listening)
-        .await
-        .map_err(|_| JobError::Io("the sandbox does not listen".to_owned()))
+    let ended = session(settings, ports, sandbox).await;
+    finish(log, &ports.redactor, ended).await
 }
 
 async fn session(
     settings: &SessionSettings,
     ports: &ExecutionPorts,
+    sandbox: &dyn SandboxControl,
 ) -> Result<Option<AdapterFailure>, JobError> {
     let env = read_envelope(&settings.job.envelope_path).await?;
-    wait_for_sandbox(&settings.socket).await?;
+    if let Err(failure) = sandbox.ready(SANDBOX_WAIT).await {
+        return Ok(Some(failure));
+    }
     let repo = settings.job.workdir.join("repo");
     let report = execute_envelope(ports, &env, &repo)
         .await
@@ -92,13 +89,7 @@ async fn session(
     let body = serde_json::to_vec(&body).map_err(|e| JobError::Io(e.to_string()))?;
     write_outbox(&settings.outbox, &body).await?;
     // Nothing that the agent started may change the workspace while it is published.
-    match client::call(&settings.socket, &SandboxRequest::Quiesce, QUIESCE_LIMIT).await {
-        Ok(SandboxReply::Done) => Ok(None),
-        Ok(_) => Ok(Some(AdapterFailure::Execution(
-            "the sandbox did not stop".to_owned(),
-        ))),
-        Err(failure) => Ok(Some(failure)),
-    }
+    Ok(sandbox.quiesce().await.err())
 }
 
 /// The file appears complete or not at all.

@@ -166,8 +166,8 @@ impl ClaudeCodeClient {
     }
 
     /// The token of the provider account, for every call. The CLI does not pass it to the
-    /// commands it starts, but they run as the same user and could read it. A variable of that name
-    /// on the host is never passed on.
+    /// commands it starts, but without a sandbox they run as the same user and could read it. A
+    /// variable of that name on the host is never passed on.
     pub fn with_oauth_token(mut self, token: Option<String>) -> Self {
         self.env
             .extend(token.map(|token| (OAUTH_TOKEN.to_owned(), token)));

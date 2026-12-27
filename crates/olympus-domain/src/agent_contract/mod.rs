@@ -20,6 +20,6 @@ pub use result::{
     AgentResultBody, FindingDraft, FindingSeverity, OutputError, ProducedFile, Responsible,
     ResultStatus, parse_result,
 };
-pub use sandbox::{SandboxReply, SandboxRequest, exposed_tools};
+pub use sandbox::{RpcError, RpcFailure, SandboxReply, SandboxRequest, exposed_tools};
 pub use validate::validate_envelope;
 pub(crate) use validate::{has_repeats, is_model};

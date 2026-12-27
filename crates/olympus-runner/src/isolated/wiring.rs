@@ -171,6 +171,7 @@ async fn session(args: &[String], env: Env) -> u8 {
         arguments.home.to_string_lossy().into_owned(),
     ));
     let state = arguments.home.join("state");
+    let sandbox = Arc::new(SandboxFiles { socket });
     let client = client(arguments.runner, state, env, clock.clone())
         .with_oauth_token(token)
         .with_sandbox(config);
@@ -179,17 +180,14 @@ async fn session(args: &[String], env: Env) -> u8 {
         redactor,
         spans: Arc::new(TracingSpanSink),
         artifacts: api,
-        files: Arc::new(SandboxFiles {
-            socket: socket.clone(),
-        }),
+        files: sandbox.clone(),
         clock,
     };
     let settings = SessionSettings {
         job: arguments.settings,
-        socket,
         outbox,
     };
-    exit_status(run_session(&settings, &ports).await)
+    exit_status(run_session(&settings, &ports, &*sandbox).await)
 }
 
 /// Runs until `SIGTERM`, which ends the sidecar with success.

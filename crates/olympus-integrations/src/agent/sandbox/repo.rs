@@ -9,7 +9,7 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use olympus_domain::agent_contract::{SandboxReply, SandboxRequest};
 
-use super::MAX_FILE_BYTES;
+use super::{MAX_FILE_BYTES, Refusal, refusal};
 
 const MAX_TEXT_BYTES: usize = 256 * 1024;
 const MAX_WRITE_BYTES: usize = 1024 * 1024;
@@ -25,8 +25,7 @@ pub(super) fn refused(reason: impl Into<String>) -> SandboxReply {
     }
 }
 
-/// Why a request is refused.
-type Answer<T> = Result<T, String>;
+type Answer<T> = Result<T, Refusal>;
 
 pub(super) struct Repository {
     root: PathBuf,
@@ -36,8 +35,8 @@ fn is_git(name: &std::ffi::OsStr) -> bool {
     name.eq_ignore_ascii_case(".git")
 }
 
-fn failed(path: &str) -> impl Fn(std::io::Error) -> String + '_ {
-    move |error| format!("{path}: {}", error.kind())
+fn failed(path: &str) -> impl Fn(std::io::Error) -> Refusal + '_ {
+    move |error| refusal(format!("{path}: {}", error.kind()))
 }
 
 /// Lines joined, at most `max_lines` of them and 256 KiB.
@@ -63,7 +62,7 @@ impl Repository {
 
     /// The place of a relative path without `..` or `.git`, which resolves inside the repository.
     fn resolve(&self, path: &str) -> Answer<PathBuf> {
-        let outside = || format!("{path}: not a path inside the repository");
+        let outside = || refusal(format!("{path}: not a path inside the repository"));
         let mut full = self.root.clone();
         for component in Path::new(path).components() {
             match component {
@@ -90,7 +89,7 @@ impl Repository {
         let full = self.resolve(path)?;
         let meta = fs::metadata(&full).map_err(failed(path))?;
         if !meta.is_file() {
-            return Err(format!("{path}: not a file"));
+            return Err(refusal(format!("{path}: not a file")));
         }
         let mut content = Vec::new();
         fs::File::open(&full)
@@ -99,7 +98,7 @@ impl Repository {
             .read_to_end(&mut content)
             .map_err(failed(path))?;
         if content.len() as u64 > max {
-            return Err(format!("{path}: over the size limit"));
+            return Err(refusal(format!("{path}: over the size limit")));
         }
         Ok(content)
     }
@@ -137,40 +136,42 @@ impl Repository {
                 replace_all,
             } => {
                 let content = String::from_utf8(self.bytes(&path, MAX_FILE_BYTES)?)
-                    .map_err(|_| format!("{path}: not a text file"))?;
+                    .map_err(|_| refusal(format!("{path}: not a text file")))?;
                 let found = if old.is_empty() {
                     0
                 } else {
                     content.matches(&old).count()
                 };
                 if found == 0 {
-                    return Err(format!("{path}: the old text is not in the file"));
+                    return Err(refusal(format!("{path}: the old text is not in the file")));
                 }
                 if found > 1 && !replace_all {
-                    return Err(format!("{path}: the old text is there {found} times"));
+                    return Err(refusal(format!(
+                        "{path}: the old text is there {found} times"
+                    )));
                 }
                 let length = content.len() as u64 + (found * new.len()) as u64;
                 if length > MAX_FILE_BYTES {
-                    return Err(format!("{path}: over the size limit"));
+                    return Err(refusal(format!("{path}: over the size limit")));
                 }
                 let full = self.resolve(&path)?;
                 fs::write(full, content.replace(&old, &new)).map_err(failed(&path))?;
                 Ok(SandboxReply::Done)
             }
             SandboxRequest::Test { .. } | SandboxRequest::Quiesce => {
-                Err("not a file request".to_owned())
+                Err(refusal("not a file request"))
             }
         }
     }
 
     fn write(&self, path: &str, content: &str) -> Answer<()> {
         if content.len() > MAX_WRITE_BYTES {
-            return Err(format!("{path}: over 1 MiB"));
+            return Err(refusal(format!("{path}: over 1 MiB")));
         }
         let full = self.resolve(path)?;
         // A link without a target would be written through.
         if fs::symlink_metadata(&full).is_ok_and(|_| !full.is_file()) {
-            return Err(format!("{path}: not a file"));
+            return Err(refusal(format!("{path}: not a file")));
         }
         if let Some(parent) = full.parent() {
             fs::create_dir_all(parent).map_err(failed(path))?;
@@ -242,7 +243,7 @@ impl Repository {
     fn glob(&self, pattern: &str) -> Answer<SandboxReply> {
         let pattern: Vec<Vec<char>> = pattern.split('/').map(|p| p.chars().collect()).collect();
         if pattern.len() > 64 {
-            return Err("the pattern is too deep".to_owned());
+            return Err(refusal("the pattern is too deep"));
         }
         let (files, stopped) = self.walk(self.root.clone());
         let found = files.into_iter().filter(|file| {

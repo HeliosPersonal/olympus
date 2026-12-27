@@ -13,6 +13,15 @@ use std::io;
 
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 
+/// Why the sandbox or the forwarder does not do what was asked.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct Refusal(String);
+
+fn refusal(reason: impl Into<String>) -> Refusal {
+    Refusal(reason.into())
+}
+
 /// The longest request line.
 const MAX_REQUEST_BYTES: u64 = 2 * 1024 * 1024;
 /// The longest reply line.

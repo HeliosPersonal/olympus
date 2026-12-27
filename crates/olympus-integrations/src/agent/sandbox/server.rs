@@ -90,15 +90,10 @@ impl Executor {
                     .await
                     .unwrap_or_else(|error| refused(format!("the command did not run: {error}")))
             }
-            file_request => {
-                let root = self.repo.clone();
-                tokio::task::spawn_blocking(move || Repository::open(&root)?.answer(file_request))
-                    .await
-                    .map_or_else(
-                        |error| refused(format!("the request failed: {error}")),
-                        |done| done.unwrap_or_else(refused),
-                    )
-            }
+            // Blocks this process, which serves one request at a time anyway.
+            file_request => Repository::open(&self.repo)
+                .and_then(|repo| repo.answer(file_request))
+                .unwrap_or_else(|reason| refused(reason.to_string())),
         }
     }
 }
