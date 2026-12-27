@@ -1,13 +1,13 @@
 //! The built portal, served from the image's read-only asset directory.
+use crate::app::AppState;
 use axum::{
+    extract::State,
     http::{StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use std::path::{Component, Path};
 
-const ROOT: &str = "/opt/olympus/portal";
-
-pub(super) async fn serve(uri: Uri) -> Response {
+pub(super) async fn serve(State(state): State<AppState>, uri: Uri) -> Response {
     let path = uri.path();
     if path == "/api" || path.starts_with("/api/") || path.contains('%') || path.contains('\\') {
         return StatusCode::NOT_FOUND.into_response();
@@ -19,7 +19,7 @@ pub(super) async fn serve(uri: Uri) -> Response {
     {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let root = match tokio::fs::canonicalize(ROOT).await {
+    let root = match tokio::fs::canonicalize(&state.portal_root).await {
         Ok(root) => root,
         Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
