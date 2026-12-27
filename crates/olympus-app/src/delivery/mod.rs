@@ -3,6 +3,7 @@
 use std::{sync::Arc, time::Duration};
 
 use olympus_domain::{clock::SharedClock, redact::Redactor};
+use tokio::task::JoinSet;
 
 use crate::{
     agent::ports::AttemptRecords,
@@ -35,6 +36,19 @@ mod verify;
 mod workspace;
 
 pub use step::{StepHandler, StepOutcome};
+
+/// [`holds_attempt_token`](olympus_domain::delivery::holds_attempt_token) off the async
+/// workers, because the content can be large.
+pub async fn scan_for_tokens(
+    content: Vec<u8>,
+    attempts: Vec<olympus_domain::ids::AttemptId>,
+) -> Result<bool, tokio::task::JoinError> {
+    // The set owns the task, and a join of a spawned task always yields one.
+    let mut scan = JoinSet::new();
+    scan.spawn_blocking(move || olympus_domain::delivery::holds_attempt_token(&content, &attempts));
+    // Should none be yielded, the content counts as holding a token.
+    scan.join_next().await.unwrap_or(Ok(true))
+}
 
 /// What the steps of the delivery act through.
 pub struct DeliveryPorts {

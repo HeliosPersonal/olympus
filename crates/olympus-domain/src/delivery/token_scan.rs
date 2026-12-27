@@ -54,6 +54,11 @@ fn is_line_break(byte: &u8) -> bool {
 
 /// Whether the content holds a token of one of the attempts, as text or base64 encoded. The
 /// text may be wrapped into lines, and the encoding also indented.
+///
+/// It does not see compressed content inside a blob (zip, gzip, image), UTF-16 or other
+/// charsets, hex, double or otherwise transformed encodings, encrypted content, or a token split
+/// across objects. The scan is defense in depth; the boundary on what a Job may do is the
+/// control.
 pub fn holds_attempt_token(content: &[u8], attempts: &[AttemptId]) -> bool {
     let text: Vec<Vec<u8>> = attempts
         .iter()

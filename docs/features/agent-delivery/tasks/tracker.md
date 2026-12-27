@@ -17,6 +17,6 @@
 | T13 | [Build project toolchain images and run paired checks in a Job](t13.md) | `olympus` | `fixture-only` | done | [PR #159](https://github.com/HeliosPersonal/olympus/pull/159): toolchain image and check Jobs; 1674 passed, 0 failed; review approved. |
 | T14 | [Compose the live delivery runtime](t14.md) | `olympus` | `fixture-only` | done | [PR 162](https://github.com/HeliosPersonal/olympus/pull/162): delivery runtime composed, production Job gate closed, full check green |
 | T15 | [Isolate provider credentials before live agent Jobs](t15.md) | `olympus` | `fixture-only` | done | Credential and agent code run in separate containers; Docker boundary tests and `cargo xtask check` pass. Production dispatch remains closed until T18. |
-| T16 | [Bound agent results, artifacts and secret scanning](t16.md) | `olympus` | `fixture-only` | todo | Split from T15; not ready. |
+| T16 | [Bound agent results, artifacts and secret scanning](t16.md) | `olympus` | `fixture-only` | done | Bounded results, artifacts and scans, refused bundle objects removed; `cargo xtask check` 1731 passed, 0 failed, arch 0. |
 | T17 | [Recover delivery operations and bind reviews and pushes](t17.md) | `olympus` | `fixture-only` | todo | Split from T15; not ready. |
 | T18 | [Prove the isolation boundary live and open the agent Job gate](t18.md) | `olympus` | `owner-gated-staging` | todo | Split from T15; not ready. |

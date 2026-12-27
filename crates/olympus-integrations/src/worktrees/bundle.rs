@@ -3,7 +3,6 @@
 use std::{
     io::{ErrorKind, SeekFrom},
     path::Path,
-    process::Stdio,
 };
 
 use olympus_app::worktrees::ports::WorktreeGitError;
@@ -13,7 +12,7 @@ use tokio::{
     process::Command,
 };
 
-use super::exec::Exec;
+use super::{exec::Exec, incoming};
 use crate::command::{git, git_in, stderr, stdout};
 
 /// The most bytes of the references and prerequisites before the pack of a bundle.
@@ -51,15 +50,27 @@ pub(super) async fn create(
     Ok(size)
 }
 
+/// Where the objects of a bundle go, and the role directory that they are marked for.
+pub(super) struct Target<'a> {
+    pub mirror: &'a Path,
+    pub worktree: &'a Path,
+    pub dir: &'a str,
+}
+
 /// Adds the checked objects of a bundle to the mirror and returns the commit that the bundle
-/// lists as `HEAD`.
+/// lists as `HEAD`. A new pack stays marked for the directory until it is settled.
 pub(super) async fn read(
     exec: &Exec,
-    mirror: &Path,
-    worktree: &Path,
+    target: Target<'_>,
     bundle: &Path,
     limit: u64,
 ) -> Result<String, WorktreeGitError> {
+    let Target {
+        mirror,
+        worktree,
+        dir,
+    } = target;
+    incoming::settle(mirror, dir, false).await?;
     let bundle = std::path::absolute(bundle)?;
     let meta = tokio::fs::metadata(&bundle).await?;
     if !meta.is_file() {
@@ -73,13 +84,7 @@ pub(super) async fn read(
     accept(exec, verify).await?;
 
     let (head, pack) = open_pack(&bundle).await?;
-    // Some versions of `git fetch` do not check the objects of a bundle, so the pack is
-    // indexed here: `--strict` checks every object and its links before it is kept.
-    let mut index = git_in(mirror);
-    index
-        .args(["index-pack", "--stdin", "--fix-thin", "--strict"])
-        .stdin(Stdio::from(pack.into_std().await));
-    accept(exec, index).await?;
+    incoming::receive(exec, mirror, dir, pack).await?;
     let mut exists = git_in(mirror);
     exists.args(["rev-parse", "--verify", &format!("{head}^{{commit}}")]);
     Ok(stdout(&accept(exec, exists).await?))
@@ -114,12 +119,15 @@ async fn open_pack(bundle: &Path) -> Result<(String, File), WorktreeGitError> {
     Ok((head, file))
 }
 
-fn bad(reason: &str) -> WorktreeGitError {
+pub(super) fn bad(reason: &str) -> WorktreeGitError {
     WorktreeGitError::BadBundle(reason.to_owned())
 }
 
 /// A command whose failure means that the bundle is bad.
-async fn accept(exec: &Exec, command: Command) -> Result<std::process::Output, WorktreeGitError> {
+pub(super) async fn accept(
+    exec: &Exec,
+    command: Command,
+) -> Result<std::process::Output, WorktreeGitError> {
     let output = exec.run(command).await?;
     if !output.status.success() {
         return Err(WorktreeGitError::BadBundle(stderr(&output)));

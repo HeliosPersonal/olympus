@@ -23,6 +23,9 @@ use super::ports::{
 
 const TRANSCRIPT_MEDIA_TYPE: &str = "application/x-olympus-transcript";
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
+const MAX_PRODUCED_FILES: usize = 32;
+/// Of all the produced files of a result together.
+const MAX_PRODUCED_BYTES: usize = 64 * 1024 * 1024;
 /// Names and media types under which the runtime stores its own artifacts.
 const RESERVED_NAMES: [&str; 2] = ["result.bundle", "agent-result.json"];
 const RESERVED_MEDIA_TYPES: [&str; 2] = ["application/x-git-bundle", TRANSCRIPT_MEDIA_TYPE];
@@ -116,6 +119,8 @@ enum Unusable {
     Secret,
     #[error("a produced file name repeats or is reserved, or its media type is reserved")]
     Name,
+    #[error("the produced files are too many or too large")]
+    TooLarge,
 }
 
 /// Whether a produced file poses as an artifact of the runtime or hides another one.
@@ -141,12 +146,20 @@ async fn read_files(
     if takes_a_name(listed) {
         return Err(Unusable::Name);
     }
+    if listed.len() > MAX_PRODUCED_FILES {
+        return Err(Unusable::TooLarge);
+    }
     let mut produced = Vec::new();
+    let mut total = 0;
     for file in listed {
         let bytes = ports
             .files
             .read(workdir, &file.path, MAX_FILE_BYTES)
             .await?;
+        total += bytes.len();
+        if total > MAX_PRODUCED_BYTES {
+            return Err(Unusable::TooLarge);
+        }
         // Text is redacted before it is stored; other bytes cannot be, so they are refused.
         if std::str::from_utf8(&bytes).is_err() && ports.redactor.registry.found_in(&bytes) {
             return Err(Unusable::Secret);

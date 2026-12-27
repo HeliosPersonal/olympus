@@ -16,7 +16,7 @@ use super::{
     DeliverySteps,
     agent::AgentStep,
     blobs::ReadError,
-    ports::{NewQaReview, OutOfScope, StoredFinding},
+    ports::{MAX_ATTEMPT_ARTIFACTS, NewQaReview, OutOfScope, StoredFinding},
     step::{Halt, ledger, transient},
     workspace::Workspace,
 };
@@ -41,8 +41,8 @@ const BUNDLE_MEDIA_TYPE: &str = "application/x-git-bundle";
 const MAX_RESULT_BYTES: usize = 1 << 20;
 pub(super) const MAX_TRANSCRIPT_BYTES: usize = 64 << 20;
 const MAX_TRANSCRIPT_LINES: usize = 200_000;
-/// The largest bundle limit that the worktree settings accept.
-const MAX_BUNDLE_BYTES: usize = 1 << 30;
+/// The largest result bundle that is read.
+const MAX_BUNDLE_BYTES: usize = 200 << 20;
 const RATIONALE_CHARS: std::ops::RangeInclusive<usize> = 10..=1000;
 
 /// The validated outputs of a Job.
@@ -69,8 +69,11 @@ struct Outputs<'a> {
 }
 
 /// Exactly one result and one transcript, at most one bundle and only from a role that
-/// commits, each under its media type, and no name twice.
+/// commits, each under its media type, no name twice and no more artifacts than the limit.
 fn outputs<'a>(views: &'a [ArtifactView], transcript: &str, role: Role) -> Option<Outputs<'a>> {
+    if views.len() > MAX_ATTEMPT_ARTIFACTS {
+        return None;
+    }
     let mut names: Vec<&str> = views.iter().map(|view| view.name.as_str()).collect();
     names.sort_unstable();
     if names.windows(2).any(|pair| pair[0] == pair[1]) {
