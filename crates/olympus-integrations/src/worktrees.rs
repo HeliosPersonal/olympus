@@ -19,6 +19,7 @@ use olympus_domain::{
     project::is_valid_slug,
     workflow::{role_branch::run_of_worktree_dir, scope::ChangedPath},
 };
+use tokio::sync::Mutex;
 
 mod bundle;
 mod composition;
@@ -35,6 +36,9 @@ pub struct GitWorktrees {
     root: PathBuf,
     bundle_max_bytes: u64,
     exec: Exec,
+    /// Held while marked packs are written, kept or removed, so that no read removes a pack
+    /// that another one is writing or that is being accepted.
+    incoming: Mutex<()>,
 }
 
 impl GitWorktrees {
@@ -44,6 +48,7 @@ impl GitWorktrees {
             root: settings.worktree_root.clone(),
             bundle_max_bytes: settings.bundle_max_bytes,
             exec: Exec::default(),
+            incoming: Mutex::new(()),
         }
     }
 
@@ -299,6 +304,7 @@ impl WorktreeRepository for GitWorktrees {
             worktree: &path,
             dir,
         };
+        let _incoming = self.incoming.lock().await;
         bundle::read(&self.exec, target, bundle, self.bundle_max_bytes).await
     }
 
@@ -310,6 +316,7 @@ impl WorktreeRepository for GitWorktrees {
     ) -> Result<(), WorktreeGitError> {
         self.entry(dir)?;
         let mirror = self.mirror(slug).await?;
+        let _incoming = self.incoming.lock().await;
         incoming::settle(&mirror, dir, accepted).await
     }
 
