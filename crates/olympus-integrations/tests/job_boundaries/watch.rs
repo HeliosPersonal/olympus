@@ -1,14 +1,16 @@
 //! How a submitted Job ends: the answers of the cluster, a lost lease and an expired account.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 use futures::future::join_all;
 use olympus_app::{
     agent_jobs::JobEnd,
+    agent_jobs::ports::JobCluster,
     execution::{Claim, StepEngine},
 };
 use olympus_domain::{domain::status::RunStatus, workflow::step_result::CommitOutcome};
-use olympus_testkit::fixtures::insert_ready_steps;
+use olympus_integrations::kubernetes::KubeJobCluster;
+use olympus_testkit::{ManualClock, fixtures::insert_ready_steps};
 use serde_json::{Value, json};
 
 use crate::{
@@ -16,7 +18,7 @@ use crate::{
     submit::receipt,
     support::{
         PAST_THE_LEASE, World, actor, claim_step, count_calls, describe, fixtures, outcome_case,
-        position, request, run_while, settle, start, submitted, wait_until,
+        position, request, run_while, settings, settle, start, submitted, wait_until,
     },
 };
 
@@ -329,4 +331,62 @@ async fn a_disabled_account_stays_disabled() {
             .expect("read the account");
     assert_eq!(status, "disabled");
     assert!(world.audits("agent.account.auth_expired").await.is_empty());
+}
+
+/// What the adapter reads from a pod with these statuses. No database.
+async fn observed(init: Value, agent: Value) -> (Option<i32>, Option<String>) {
+    let clock = Arc::new(ManualClock::new(start()));
+    let cluster = FakeCluster::start(clock).await;
+    let dir = tempfile::tempdir().expect("token dir");
+    let client = KubeJobCluster::new(cluster.connection(dir.path()), settings()).expect("client");
+    cluster.put_job("job", &json!({}));
+    cluster.apply(
+        "job",
+        &json!({"job_age_seconds": 60, "job_status": {}, "pods": [{"age_seconds": 60, "status": {
+            "phase": "Running",
+            "initContainerStatuses": init,
+            "containerStatuses": [{"name": "agent", "state": agent}],
+        }}]}),
+    );
+    let pod = client
+        .observe("job")
+        .await
+        .expect("observe")
+        .and_then(|job| job.pod)
+        .expect("a pod");
+    let code = pod.terminated.map(|ended| ended.exit_code);
+    (code, pod.waiting_reason)
+}
+
+fn ended(code: i32) -> Value {
+    json!({"terminated": {"exitCode": code, "reason": "Error"}})
+}
+
+/// The credential container is an init container; the sandbox sidecar is stopped with the pod.
+#[tokio::test]
+async fn cli_container_exit_is_classified() {
+    for code in 10..=15 {
+        let init = json!([
+            {"name": "prepare", "state": ended(0)},
+            {"name": "sandbox", "state": ended(137)},
+            {"name": "cli", "state": ended(code)},
+        ]);
+        let waiting = json!({"waiting": {"reason": "PodInitializing"}});
+        assert_eq!(observed(init, waiting).await, (Some(code), None));
+    }
+}
+
+#[tokio::test]
+async fn sandbox_exit_is_ignored() {
+    for sandbox in [
+        ended(137),
+        json!({"waiting": {"reason": "PodInitializing"}}),
+    ] {
+        let init = json!([
+            {"name": "prepare", "state": ended(0)},
+            {"name": "sandbox", "state": sandbox},
+            {"name": "cli", "state": ended(0)},
+        ]);
+        assert_eq!(observed(init, ended(0)).await, (Some(0), None));
+    }
 }

@@ -42,21 +42,39 @@
         "automountServiceAccountToken": false,
         "enableServiceLinks": false,
         "priorityClassName": "olympus-agent-job",
-        "nodeSelector": { "olympus/agents": "true" },
+        "nodeSelector": {
+          "olympus/agents": "true"
+        },
         "tolerations": [
-          { "key": "olympus/agents", "operator": "Equal", "value": "true", "effect": "NoSchedule" }
+          {
+            "key": "olympus/agents",
+            "operator": "Equal",
+            "value": "true",
+            "effect": "NoSchedule"
+          }
         ],
         "dnsPolicy": "None",
-        "dnsConfig": { "nameservers": ["127.0.0.1"] },
+        "dnsConfig": {
+          "nameservers": [
+            "127.0.0.1"
+          ]
+        },
         "hostAliases": [
-          { "ip": "10.43.0.50", "hostnames": ["olympus-api.olympus.svc.cluster.local"] }
+          {
+            "ip": "10.43.0.50",
+            "hostnames": [
+              "olympus-api.olympus.svc.cluster.local"
+            ]
+          }
         ],
         "securityContext": {
           "runAsNonRoot": true,
           "runAsUser": 10001,
           "runAsGroup": 10001,
           "fsGroup": 10001,
-          "seccompProfile": { "type": "RuntimeDefault" }
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
         },
         "containers": [
           {
@@ -64,50 +82,125 @@
             "image": "ghcr.io/heliospersonal/olympus-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "imagePullPolicy": "IfNotPresent",
             "args": [
-              "run",
-              "--envelope", "/var/run/olympus/envelope.json",
-              "--api-url", "http://olympus-api.olympus.svc.cluster.local:8080",
-              "--token-file", "/var/run/olympus/token"
+              "publish",
+              "--envelope",
+              "/var/run/olympus/envelope.json",
+              "--api-url",
+              "http://olympus-api.olympus.svc.cluster.local:8080",
+              "--token-file",
+              "/var/run/olympus/token"
             ],
             "env": [
-              { "name": "HOME", "value": "/home/agent" },
-              { "name": "HTTPS_PROXY", "value": "http://10.43.0.51:3128" },
-              { "name": "HTTP_PROXY", "value": "http://10.43.0.51:3128" }
+              {
+                "name": "HOME",
+                "value": "/home/agent"
+              },
+              {
+                "name": "HTTPS_PROXY",
+                "value": "http://10.43.0.51:3128"
+              },
+              {
+                "name": "HTTP_PROXY",
+                "value": "http://10.43.0.51:3128"
+              }
             ],
             "resources": {
-              "requests": { "cpu": "500m", "memory": "1Gi", "ephemeral-storage": "1Gi" },
-              "limits": { "cpu": "2", "memory": "4Gi", "ephemeral-storage": "5Gi" }
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi",
+                "ephemeral-storage": "1Gi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "1Gi",
+                "ephemeral-storage": "5Gi"
+              }
             },
             "securityContext": {
               "allowPrivilegeEscalation": false,
               "privileged": false,
               "readOnlyRootFilesystem": true,
-              "capabilities": { "drop": ["ALL"] }
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
             },
             "terminationMessagePath": "/dev/termination-log",
             "terminationMessagePolicy": "File",
             "volumeMounts": [
-              { "name": "workspace", "mountPath": "/work" },
-              { "name": "home", "mountPath": "/home/agent" },
-              { "name": "tmp", "mountPath": "/tmp" },
-              { "name": "attempt", "mountPath": "/var/run/olympus", "readOnly": true },
-              { "name": "credentials", "mountPath": "/credentials", "readOnly": true }
+              {
+                "name": "attempt",
+                "mountPath": "/var/run/olympus",
+                "readOnly": true
+              },
+              {
+                "name": "workspace",
+                "mountPath": "/work"
+              },
+              {
+                "name": "outbox",
+                "mountPath": "/outbox"
+              },
+              {
+                "name": "publish-tmp",
+                "mountPath": "/tmp"
+              }
             ]
           }
         ],
         "volumes": [
-          { "name": "workspace", "emptyDir": { "sizeLimit": "4Gi" } },
-          { "name": "home", "emptyDir": { "sizeLimit": "256Mi" } },
-          { "name": "tmp", "emptyDir": { "sizeLimit": "512Mi" } },
+          {
+            "name": "workspace",
+            "emptyDir": {
+              "sizeLimit": "4Gi"
+            }
+          },
+          {
+            "name": "exchange",
+            "emptyDir": {
+              "sizeLimit": "16Mi"
+            }
+          },
+          {
+            "name": "outbox",
+            "emptyDir": {
+              "sizeLimit": "64Mi"
+            }
+          },
           {
             "name": "attempt",
             "secret": {
               "secretName": "olympus-attempt-0190a000000070008000000000000001",
               "defaultMode": 288,
               "items": [
-                { "key": "envelope.json", "path": "envelope.json" },
-                { "key": "token", "path": "token" }
+                {
+                  "key": "envelope.json",
+                  "path": "envelope.json"
+                },
+                {
+                  "key": "token",
+                  "path": "token"
+                }
               ]
+            }
+          },
+          {
+            "name": "prepare-tmp",
+            "emptyDir": {
+              "sizeLimit": "512Mi"
+            }
+          },
+          {
+            "name": "sandbox-home",
+            "emptyDir": {
+              "sizeLimit": "256Mi"
+            }
+          },
+          {
+            "name": "sandbox-tmp",
+            "emptyDir": {
+              "sizeLimit": "512Mi"
             }
           },
           {
@@ -115,8 +208,249 @@
             "secret": {
               "secretName": "olympus-provider-main",
               "defaultMode": 288,
-              "items": [{ "key": "oauth-token", "path": "oauth-token" }]
+              "items": [
+                {
+                  "key": "oauth-token",
+                  "path": "oauth-token"
+                }
+              ]
             }
+          },
+          {
+            "name": "cli-home",
+            "emptyDir": {
+              "sizeLimit": "256Mi"
+            }
+          },
+          {
+            "name": "cli-tmp",
+            "emptyDir": {
+              "sizeLimit": "512Mi"
+            }
+          },
+          {
+            "name": "publish-tmp",
+            "emptyDir": {
+              "sizeLimit": "512Mi"
+            }
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "prepare",
+            "image": "ghcr.io/heliospersonal/olympus-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "imagePullPolicy": "IfNotPresent",
+            "args": [
+              "prepare",
+              "--envelope",
+              "/var/run/olympus/envelope.json",
+              "--api-url",
+              "http://olympus-api.olympus.svc.cluster.local:8080",
+              "--token-file",
+              "/var/run/olympus/token"
+            ],
+            "env": [
+              {
+                "name": "HOME",
+                "value": "/home/agent"
+              },
+              {
+                "name": "HTTPS_PROXY",
+                "value": "http://10.43.0.51:3128"
+              },
+              {
+                "name": "HTTP_PROXY",
+                "value": "http://10.43.0.51:3128"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi",
+                "ephemeral-storage": "1Gi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "1Gi",
+                "ephemeral-storage": "5Gi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "privileged": false,
+              "readOnlyRootFilesystem": true,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "terminationMessagePolicy": "File",
+            "volumeMounts": [
+              {
+                "name": "attempt",
+                "mountPath": "/var/run/olympus",
+                "readOnly": true
+              },
+              {
+                "name": "workspace",
+                "mountPath": "/work"
+              },
+              {
+                "name": "prepare-tmp",
+                "mountPath": "/tmp"
+              }
+            ]
+          },
+          {
+            "name": "sandbox",
+            "image": "ghcr.io/heliospersonal/olympus-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "imagePullPolicy": "IfNotPresent",
+            "args": [
+              "sandbox",
+              "--socket",
+              "/exchange/sandbox.sock",
+              "--repo",
+              "/work/repo"
+            ],
+            "env": [
+              {
+                "name": "HOME",
+                "value": "/home/agent"
+              },
+              {
+                "name": "HTTPS_PROXY",
+                "value": "http://10.43.0.51:3128"
+              },
+              {
+                "name": "HTTP_PROXY",
+                "value": "http://10.43.0.51:3128"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "500m",
+                "memory": "1Gi",
+                "ephemeral-storage": "1Gi"
+              },
+              "limits": {
+                "cpu": "2",
+                "memory": "4Gi",
+                "ephemeral-storage": "5Gi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "privileged": false,
+              "readOnlyRootFilesystem": true,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "terminationMessagePolicy": "File",
+            "volumeMounts": [
+              {
+                "name": "workspace",
+                "mountPath": "/work"
+              },
+              {
+                "name": "exchange",
+                "mountPath": "/exchange"
+              },
+              {
+                "name": "sandbox-home",
+                "mountPath": "/home/agent"
+              },
+              {
+                "name": "sandbox-tmp",
+                "mountPath": "/tmp"
+              }
+            ],
+            "restartPolicy": "Always"
+          },
+          {
+            "name": "cli",
+            "image": "ghcr.io/heliospersonal/olympus-agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "imagePullPolicy": "IfNotPresent",
+            "args": [
+              "session",
+              "--envelope",
+              "/var/run/olympus/envelope.json",
+              "--api-url",
+              "http://olympus-api.olympus.svc.cluster.local:8080",
+              "--token-file",
+              "/var/run/olympus/token"
+            ],
+            "env": [
+              {
+                "name": "HOME",
+                "value": "/home/agent"
+              },
+              {
+                "name": "HTTPS_PROXY",
+                "value": "http://10.43.0.51:3128"
+              },
+              {
+                "name": "HTTP_PROXY",
+                "value": "http://10.43.0.51:3128"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "250m",
+                "memory": "512Mi",
+                "ephemeral-storage": "1Gi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "2Gi",
+                "ephemeral-storage": "5Gi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "privileged": false,
+              "readOnlyRootFilesystem": true,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "terminationMessagePolicy": "File",
+            "volumeMounts": [
+              {
+                "name": "attempt",
+                "mountPath": "/var/run/olympus",
+                "readOnly": true
+              },
+              {
+                "name": "credentials",
+                "mountPath": "/credentials",
+                "readOnly": true
+              },
+              {
+                "name": "exchange",
+                "mountPath": "/exchange"
+              },
+              {
+                "name": "outbox",
+                "mountPath": "/outbox"
+              },
+              {
+                "name": "cli-home",
+                "mountPath": "/home/agent"
+              },
+              {
+                "name": "cli-tmp",
+                "mountPath": "/tmp"
+              }
+            ]
           }
         ]
       }

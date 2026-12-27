@@ -9,6 +9,7 @@ pub mod http_api;
 mod probe;
 mod process;
 mod replay;
+pub mod sandbox;
 mod spans;
 mod stream;
 mod workspace;

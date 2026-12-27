@@ -1024,3 +1024,59 @@ async fn turn_spans_reach_opentelemetry() {
         );
     }
 }
+
+/// With a sandbox the CLI has no built-in tool and does not start in the repository (T15).
+#[tokio::test]
+async fn sandboxed_cli_has_no_builtin_tools() {
+    let mut llm = envelope("llm");
+    llm.effort = None;
+    for (env, case, turns, allowed) in [
+        (
+            developer_full(),
+            "success",
+            "30",
+            &["read", "grep", "glob", "edit", "write", "test"][..],
+        ),
+        (llm, "llm_valid", "1", &[][..]),
+    ] {
+        let harness = Harness::new();
+        std::fs::write(harness.workdir.path().join("CLAUDE.md"), "hostile").expect("a file");
+        let config = harness.state.path().join("mcp.json");
+        let runner = Recorder::replay(case);
+        harness
+            .client(runner.clone())
+            .with_sandbox(config.clone())
+            .run(&env, harness.workdir.path())
+            .await;
+
+        let calls = runner.calls();
+        let call = calls.last().expect("a run call");
+        let system = harness
+            .state
+            .path()
+            .join(format!("system-prompt-{}.md", env.attempt_id));
+        let mut expected = head(MODEL, turns, "");
+        expected.push("--append-system-prompt-file".into());
+        expected.push(system.to_string_lossy().into_owned());
+        if env.effort.is_some() {
+            expected.extend(strings(&["--effort", "medium"]));
+        }
+        if !allowed.is_empty() {
+            expected.push("--mcp-config".into());
+            expected.push(config.to_string_lossy().into_owned());
+            expected.push("--allowedTools".into());
+            expected.extend(allowed.iter().map(|tool| format!("mcp__olympus__{tool}")));
+        }
+        assert_eq!(call.spec.args, expected);
+
+        for call in calls.iter() {
+            let cwd = &call.spec.cwd;
+            assert!(!cwd.starts_with(harness.workdir.path()), "{cwd:?}");
+            assert_eq!(
+                std::fs::read_dir(cwd).expect("the directory").count(),
+                0,
+                "{cwd:?} is empty"
+            );
+        }
+    }
+}

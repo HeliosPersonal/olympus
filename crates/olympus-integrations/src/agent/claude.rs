@@ -158,6 +158,13 @@ impl ClaudeCodeClient {
         self
     }
 
+    /// Replaces the built-in tools with the MCP server that `mcp_config` describes.
+    pub fn with_sandbox(self, mcp_config: PathBuf) -> Self {
+        // Stub (agent-delivery/T15 RED).
+        drop(mcp_config);
+        self
+    }
+
     pub(super) fn command(&self, args: Vec<String>, cwd: &Path, stdin: Vec<u8>) -> CommandSpec {
         CommandSpec {
             program: self.program.clone(),
