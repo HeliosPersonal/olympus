@@ -69,12 +69,31 @@ impl GitMirror {
         }
         let remote = format!("{}/{}.git", endpoints.git_url, token.repository());
         let dir = self.dir(slug)?;
-        // A failed or interrupted fetch must never leave a head associated with an old origin.
-        match tokio::fs::remove_file(dir.join(FETCH_REPOSITORY)).await {
-            Ok(()) => {}
+        // The marker survives a refresh of the same repository, so readers keep the last head.
+        // It is dropped before an origin change and after a failed fetch.
+        let marker = dir.join(FETCH_REPOSITORY);
+        let repository = token.repository().to_ascii_lowercase();
+        match tokio::fs::read_to_string(&marker).await {
+            Ok(bound) if bound == repository => {}
+            Ok(_) => remove_marker(&marker).await?,
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
+        let fetched = self.fetch_bound(slug, &dir, &url, &remote, token).await;
+        if fetched.is_err() {
+            remove_marker(&marker).await?;
+        }
+        fetched
+    }
+
+    async fn fetch_bound(
+        &self,
+        slug: &str,
+        dir: &Path,
+        url: &reqwest::Url,
+        remote: &str,
+        token: &InstallationToken,
+    ) -> Result<MirrorHead, MirrorError> {
         let auth = format!(
             "Authorization: Basic {}",
             STANDARD.encode(format!("x-access-token:{}", token.value()))
@@ -101,7 +120,7 @@ impl GitMirror {
         };
         let mut ls = git();
         prepare(&mut ls);
-        ls.args(["ls-remote", "--symref", &remote, "HEAD"]);
+        ls.args(["ls-remote", "--symref", remote, "HEAD"]);
         let output = self.run(ls).await?;
         if !output.status.success() {
             return Err(MirrorError::Git("remote query failed".into()));
@@ -120,8 +139,8 @@ impl GitMirror {
         {
             return Err(MirrorError::NoDefaultBranch);
         }
-        self.ensure_bare(&dir).await?;
-        let mut fetch = git_in(&dir);
+        self.ensure_bare(dir).await?;
+        let mut fetch = git_in(dir);
         prepare(&mut fetch);
         fetch.args([
             "fetch",
@@ -130,13 +149,13 @@ impl GitMirror {
             "--no-tags",
             "--no-recurse-submodules",
             "--no-write-fetch-head",
-            &remote,
+            remote,
             "+refs/heads/*:refs/remotes/origin/*",
         ]);
         if !self.run(fetch).await?.status.success() {
             return Err(MirrorError::Git("remote fetch failed".into()));
         }
-        let mut head = git_in(&dir);
+        let mut head = git_in(dir);
         head.args([
             "symbolic-ref",
             REMOTE_HEAD,
@@ -215,6 +234,13 @@ impl GitMirror {
             }
         }
         Ok(())
+    }
+}
+
+async fn remove_marker(marker: &Path) -> std::io::Result<()> {
+    match tokio::fs::remove_file(marker).await {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 
