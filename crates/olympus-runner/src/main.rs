@@ -1,6 +1,10 @@
-//! `olympus-runner run`, `probe` and the three commands of a check Job.
+//! `olympus-runner run`, `probe`, the commands of an isolated agent Job and the three commands of
+//! a check Job.
 
 mod check_jobs {
+    pub(crate) mod wiring;
+}
+mod isolated {
     pub(crate) mod wiring;
 }
 mod wiring;

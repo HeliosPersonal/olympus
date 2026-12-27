@@ -24,7 +24,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 const MAX_ENVELOPE_BYTES: u64 = 2 * 1024 * 1024;
 const INPUT_BUNDLE: &str = "workspace.bundle";
 const BUNDLE_MEDIA_TYPE: &str = "application/x-git-bundle";
-const RESULT_MEDIA_TYPE: &str = "application/vnd.olympus.agent-result+json";
+pub(crate) const RESULT_NAME: &str = "agent-result.json";
+pub(crate) const RESULT_MEDIA_TYPE: &str = "application/vnd.olympus.agent-result+json";
 /// Where the inputs go inside the workspace; never committed.
 const INPUTS_EXCLUDE: &str = ".olympus/";
 
@@ -41,6 +42,22 @@ pub struct JobPorts {
     pub api: Arc<dyn AgentApi>,
     pub workspace: Arc<dyn JobWorkspace>,
     pub registry: Arc<SecretRegistry>,
+}
+
+/// What publishing the work of an attempt needs.
+pub struct PublishPorts {
+    pub api: Arc<dyn AgentApi>,
+    pub workspace: Arc<dyn JobWorkspace>,
+    pub redactor: Redactor,
+    pub registry: Arc<SecretRegistry>,
+}
+
+/// The input bundle of an attempt whose changes are published.
+pub(crate) fn publishable(env: &TaskEnvelope) -> Option<&ArtifactRef> {
+    match env.role {
+        Role::Developer | Role::Qa => env.workspace_bundle.as_ref(),
+        _ => None,
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -133,11 +150,20 @@ pub async fn report_error(log: &Path, redactor: &Redactor, error: &JobError) -> 
 
 /// Runs the Job and returns its exit code.
 pub async fn run_job(settings: &EntrypointSettings, ports: &JobPorts) -> i32 {
-    let redactor = &ports.execution.redactor;
-    let failure = match flow(settings, ports).await {
+    let ended = flow(settings, ports).await;
+    finish(&settings.termination_log, &ports.execution.redactor, ended).await
+}
+
+/// The exit code of an ended command, after writing why it failed.
+pub(crate) async fn finish(
+    log: &Path,
+    redactor: &Redactor,
+    ended: Result<Option<AdapterFailure>, JobError>,
+) -> i32 {
+    let failure = match ended {
         Ok(None) => return 0,
         Ok(Some(failure)) => failure,
-        Err(error) => return report_error(&settings.termination_log, redactor, &error).await,
+        Err(error) => return report_error(log, redactor, &error).await,
     };
     let detail = redactor.redact(Surface::Transcript, &failure.to_string());
     tracing::error!(failure = failure.label(), %detail, "the agent attempt failed");
@@ -145,7 +171,7 @@ pub async fn run_job(settings: &EntrypointSettings, ports: &JobPorts) -> i32 {
         AdapterFailure::QuotaExhausted { reset_at } => reset_at.map(|at| at.to_rfc3339()),
         _ => None,
     };
-    write_termination(&settings.termination_log, failure.label(), reset_at).await;
+    write_termination(log, failure.label(), reset_at).await;
     exit_code(&failure)
 }
 
@@ -167,9 +193,10 @@ pub async fn read_envelope(path: &Path) -> Result<TaskEnvelope, JobError> {
 }
 
 /// Creates `<workdir>/repo` from the bundle at `start`, or empty without a bundle.
-async fn prepare_repo(
+pub(crate) async fn prepare_repo(
     settings: &EntrypointSettings,
-    ports: &JobPorts,
+    api: &dyn AgentApi,
+    workspace: &dyn JobWorkspace,
     env: &TaskEnvelope,
     repo: &Path,
     start: &str,
@@ -181,12 +208,10 @@ async fn prepare_repo(
         return tokio::fs::create_dir_all(repo).await.map_err(io_error);
     };
     let downloaded = settings.workdir.join(INPUT_BUNDLE);
-    ports
-        .api
-        .download_input(bundle, &downloaded)
+    api.download_input(bundle, &downloaded)
         .await
         .map_err(|e| JobError::Download(e.to_string()))?;
-    let cloned = ports.workspace.clone_bundle(&downloaded, repo, start).await;
+    let cloned = workspace.clone_bundle(&downloaded, repo, start).await;
     // The agent could change it, so the result is built from another download.
     tokio::fs::remove_file(&downloaded)
         .await
@@ -207,8 +232,8 @@ async fn prepare_repo(
     exclude.flush().await.map_err(io_error)
 }
 
-async fn download_inputs(
-    ports: &JobPorts,
+pub(crate) async fn download_inputs(
+    api: &dyn AgentApi,
     env: &TaskEnvelope,
     repo: &Path,
 ) -> Result<(), JobError> {
@@ -234,9 +259,7 @@ async fn download_inputs(
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(io_error(error)),
             _ => {}
         }
-        ports
-            .api
-            .download_input(input, &dest)
+        api.download_input(input, &dest)
             .await
             .map_err(|e| JobError::Download(e.to_string()))?;
     }
@@ -245,23 +268,21 @@ async fn download_inputs(
 
 /// Commits what a developer or QA attempt changed and uploads it as a bundle. `Some` when the
 /// work must not be published.
-async fn upload_work(
-    settings: &EntrypointSettings,
-    ports: &JobPorts,
+pub(crate) async fn upload_work(
+    scratch: &Path,
+    ports: &PublishPorts,
     env: &TaskEnvelope,
     bundle: &ArtifactRef,
     repo: &Path,
     start: &str,
 ) -> Result<Option<AdapterFailure>, JobError> {
-    let message = ports.execution.redactor.redact(
+    let message = ports.redactor.redact(
         Surface::Transcript,
         &format!("olympus: {} iteration {}", env.node_key, env.iteration),
     );
-    let out = settings.workdir.join("result.bundle");
+    let out = scratch.join("result.bundle");
     // The agent cannot know this name.
-    let input = settings
-        .workdir
-        .join(format!("result-input-{}.bundle", uuid::Uuid::now_v7()));
+    let input = scratch.join(format!("result-input-{}.bundle", uuid::Uuid::now_v7()));
     ports
         .api
         .download_input(bundle, &input)
@@ -281,11 +302,10 @@ async fn upload_work(
         Ok(None) => {}
         Ok(Some(_)) => {
             let bytes = tokio::fs::read(&out).await.map_err(io_error)?;
-            upload(ports, "result.bundle", BUNDLE_MEDIA_TYPE, bytes).await?;
+            upload(&*ports.api, "result.bundle", BUNDLE_MEDIA_TYPE, bytes).await?;
         }
         Err(error @ (WorkspaceError::Rejected(_) | WorkspaceError::TooLarge(_))) => {
             let message = ports
-                .execution
                 .redactor
                 .redact(Surface::Transcript, &error.to_string());
             return Ok(Some(AdapterFailure::InvalidOutput(message)));
@@ -295,15 +315,13 @@ async fn upload_work(
     Ok(None)
 }
 
-async fn upload(
-    ports: &JobPorts,
+pub(crate) async fn upload(
+    api: &dyn AgentApi,
     name: &str,
     media_type: &str,
     bytes: Vec<u8>,
 ) -> Result<(), JobError> {
-    ports
-        .api
-        .put(name, media_type, bytes)
+    api.put(name, media_type, bytes)
         .await
         .map(|_| ())
         .map_err(|e| JobError::Upload(e.to_string()))
@@ -319,8 +337,8 @@ async fn flow(
     validate_envelope(&env, ports.execution.clock.now()).map_err(JobError::EnvelopeInvalid)?;
     let repo = settings.workdir.join("repo");
     let start = env.resume_sha.as_deref().unwrap_or(&env.source_revision);
-    prepare_repo(settings, ports, &env, &repo, start).await?;
-    download_inputs(ports, &env, &repo).await?;
+    prepare_repo(settings, &*ports.api, &*ports.workspace, &env, &repo, start).await?;
+    download_inputs(&*ports.api, &env, &repo).await?;
     let report = execute_envelope(&ports.execution, &env, &repo)
         .await
         .map_err(|error| match error {
@@ -331,13 +349,19 @@ async fn flow(
         Ok(body) => body,
         Err(failure) => return Ok(Some(failure)),
     };
-    if matches!(env.role, Role::Developer | Role::Qa)
-        && let Some(bundle) = &env.workspace_bundle
-        && let Some(failure) = upload_work(settings, ports, &env, bundle, &repo, start).await?
+    let publish = PublishPorts {
+        api: ports.api.clone(),
+        workspace: ports.workspace.clone(),
+        redactor: ports.execution.redactor.clone(),
+        registry: ports.registry.clone(),
+    };
+    if let Some(bundle) = publishable(&env)
+        && let Some(failure) =
+            upload_work(&settings.workdir, &publish, &env, bundle, &repo, start).await?
     {
         return Ok(Some(failure));
     }
     let result = serde_json::to_vec(&body).map_err(|e| JobError::Upload(e.to_string()))?;
-    upload(ports, "agent-result.json", RESULT_MEDIA_TYPE, result).await?;
+    upload(&*ports.api, RESULT_NAME, RESULT_MEDIA_TYPE, result).await?;
     Ok(None)
 }

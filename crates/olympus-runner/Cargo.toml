@@ -15,7 +15,7 @@ olympus-integrations = { path = "../olympus-integrations" }
 olympus-platform = { path = "../olympus-platform" }
 serde_json.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["io-std"] }
 tracing.workspace = true
 uuid.workspace = true
 
