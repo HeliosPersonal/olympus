@@ -63,6 +63,8 @@ fn worker(
     };
     let worker_settings = WorkerSettings::from_lookup(&env_lookup, settings.tick_ms)?;
     let fallback = executor::from_lookup(&env_lookup)?;
+    #[cfg(not(feature = "delivery-fixture-dispatch"))]
+    let composed = delivery.is_some();
     let mut executor: Arc<dyn StepExecutor> = match delivery {
         Some((delivery, ledger)) => Arc::new(olympus_orchestrator::delivery::DeliveryRouter {
             ledger,
@@ -71,8 +73,10 @@ fn worker(
         }),
         None => fallback,
     };
+    // The development fixture executor (already checked by `from_lookup`) creates no Job, so it
+    // needs no gate unless delivery is composed.
     #[cfg(not(feature = "delivery-fixture-dispatch"))]
-    {
+    if composed || env_lookup("OLYMPUS_ORCH_EXECUTOR").as_deref() != Some("fixture") {
         let db = olympus_postgres::storage::settings::DbSettings::from_lookup(&env_lookup)
             .map_err(OrchestratorError::Settings)?;
         let pool =
@@ -225,7 +229,11 @@ async fn main() -> ExitCode {
     let background = if let Some(reaper) = reaper {
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let mut reaper_stop = stopped.clone();
+        // reason: main owns the handle and awaits it after sending stop
+        #[allow(clippy::disallowed_methods)]
         let tools = tools.map(|tools| tokio::spawn(async move { tools.run(stopped).await }));
+        // reason: main owns the handle and awaits it after sending stop
+        #[allow(clippy::disallowed_methods)]
         let reaper = tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
             loop {
@@ -241,7 +249,15 @@ async fn main() -> ExitCode {
     };
 
     // Register the signal handlers before announcing the process (see olympus-api).
-    let stop = shutdown::signal();
+    let signal = shutdown::signal();
+    let background_stop = background.as_ref().map(|(stop, _, _)| stop.clone());
+    // The background loops stop claiming at the signal, not after the step worker drained.
+    let stop = async move {
+        signal.await;
+        if let Some(stop) = background_stop {
+            stop.send_replace(true);
+        }
+    };
     println!("{}", json!({"event": "started", "service": SERVICE}));
 
     let result = match composed_worker {
