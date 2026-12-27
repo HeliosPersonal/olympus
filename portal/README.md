@@ -13,6 +13,8 @@ Open http://127.0.0.1:4173. English is the default. Change language at sign-in o
 
 The Vite server proxies `/api/v1` to `OLYMPUS_RUST_API` (default `http://127.0.0.1:4180`), so the Rust screens need a running `olympus-api`. The end-to-end fixtures below start one. The API image includes the built portal, and CI runs only `npm run e2e`, the prototype specs.
 
+`tools/demo.sh` (from the repository root) starts the whole local prototype for manual end-to-end testing; see [docs/demo.md](../docs/demo.md).
+
 ## Review paths
 
 - Use the header task switcher or Cmd/Ctrl+K, arrow keys and Enter to open tasks across projects. Breadcrumbs lead to the board or project overview. Audit entries link to the originating block.

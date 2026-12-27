@@ -34,7 +34,15 @@ use olympus_orchestrator::{
     wiring,
     worker::{self, WorkerSettings},
 };
+use olympus_orchestrator::{
+    dispatch::StepExecutor,
+    release::{
+        Release,
+        deploy::{DEPLOY_WAIT_MS, DeployExecutor},
+    },
+};
 use olympus_platform::clock::SystemClock;
+use olympus_postgres::release::PgReleaseApproval;
 use olympus_postgres::{
     PgArtifactCatalog,
     agent::PgAttemptRecords,
@@ -51,6 +59,7 @@ use olympus_postgres::{
     },
 };
 use olympus_testkit::PvcStore;
+use olympus_testkit::release::FakeDispatcher;
 use sqlx::PgPool;
 use tokio::sync::watch;
 
@@ -192,6 +201,19 @@ pub async fn run_orchestrator(
     app_key_pem: &str,
     shutdown: impl Future<Output = ()>,
 ) -> Result<(), SliceError> {
+    run_with(database_url, dirs, info, app_key_pem, false, shutdown).await
+}
+
+/// [`run_orchestrator`] that also runs the deploy step, against a deploy workflow in memory
+/// that someone else concludes. Only the local demo asks for it.
+pub async fn run_with(
+    database_url: &str,
+    dirs: &Dirs,
+    info: &WorldInfo,
+    app_key_pem: &str,
+    deploy: bool,
+    shutdown: impl Future<Output = ()>,
+) -> Result<(), SliceError> {
     let lookup = |name: &str| (name == "OLYMPUS_DATABASE_URL").then(|| database_url.to_owned());
     let worker_ports = wiring::ports(&lookup)
         .map_err(setup("the worker ports"))?
@@ -224,9 +246,25 @@ pub async fn run_orchestrator(
         parts.redactor.clone(),
         Arc::new(SystemClock),
     );
-    let executor = Arc::new(DeliveryExecutor {
+    let mut executor: Arc<dyn StepExecutor> = Arc::new(DeliveryExecutor {
         handler: Arc::new(steps),
     });
+    if deploy {
+        let approvals = Arc::new(PgReleaseApproval::new(
+            parts.pool.clone(),
+            Arc::new(SystemClock),
+        ));
+        let release = Release {
+            deploy: Arc::new(DeployExecutor {
+                dispatcher: Arc::new(FakeDispatcher::default()),
+                operations: approvals.clone(),
+                poll: Duration::from_millis(500),
+                wait: Duration::from_millis(DEPLOY_WAIT_MS),
+            }),
+            operations: approvals,
+        };
+        executor = release.wrap(executor);
+    }
     let records = PgPullRequests::new(parts.pool.clone(), Arc::new(SystemClock));
     let reconciler = PullRequestReconciler::new(
         Arc::new(records),
