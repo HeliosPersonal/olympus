@@ -1028,6 +1028,7 @@
       ],
       "acs": [
         "AC-05",
+        "AC-06",
         "AC-08"
       ],
       "files_hint": [
@@ -1069,7 +1070,7 @@
         "PR-06",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T18",
