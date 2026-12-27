@@ -2,7 +2,6 @@ import { test, expect } from "@playwright/test";
 
 const CONTROL = "http://127.0.0.1:4181";
 const ORIGIN = "http://127.0.0.1:4173";
-const FIXTURE_SOURCE_REVISION = "0123456789abcdef0123456789abcdef01234567";
 
 test.setTimeout(120000);
 
@@ -25,9 +24,6 @@ test.beforeEach(async ({ page }) => {
   seed = await control("/reset", "POST");
   await setIdentity("owner-sub");
   await page.addInitScript(() => localStorage.setItem("gf.locale", "en"));
-  await page.route("**/api/v1/projects/*/source-revision", (route) =>
-    route.fulfill({ json: { source_revision: FIXTURE_SOURCE_REVISION } }),
-  );
 });
 
 // A route handler can still be answering a polled request when the test body ends. Wait for it
@@ -144,7 +140,7 @@ test("quick_intake_creates_draft_and_queues", async ({ page }) => {
   const startResponse = await started;
   expect(startResponse.status()).toBe(201);
   const request = startResponse.request();
-  expect(request.postDataJSON().source_revision).toBe(FIXTURE_SOURCE_REVISION);
+  expect(request.postDataJSON().source_revision).toBe(seed.source_revision);
   expect(request.headers()["idempotency-key"]).toBeTruthy();
   await expect(page.getByRole("heading", { name: "T-3 Add dark mode toggle" })).toBeVisible();
   await expect(table(page).locator("tbody tr")).toHaveCount(10);

@@ -1,7 +1,6 @@
 import { test, expect } from "@playwright/test";
 
 const CONTROL = "http://127.0.0.1:4181";
-const FIXTURE_SOURCE_REVISION = "0123456789abcdef0123456789abcdef01234567";
 
 test.setTimeout(120000);
 
@@ -26,9 +25,6 @@ test.beforeEach(async ({ page }) => {
   seed = await control("/reset", "POST");
   await setIdentity("owner-sub");
   await page.addInitScript(() => localStorage.setItem("gf.locale", "en"));
-  await page.route("**/api/v1/projects/*/source-revision", (route) =>
-    route.fulfill({ json: { source_revision: FIXTURE_SOURCE_REVISION } }),
-  );
 });
 
 const nav = (page) => page.locator("aside");
@@ -86,7 +82,7 @@ async function startRun(page) {
   await page.getByRole("button", { name: "Start run" }).click();
   const response = await created;
   expect(response.status()).toBe(201);
-  expect(response.request().postDataJSON().source_revision).toBe(FIXTURE_SOURCE_REVISION);
+  expect(response.request().postDataJSON().source_revision).toBe(seed.source_revision);
   const body = await response.json();
   await expect(table(page).locator("tbody tr")).toHaveCount(10);
   return body.run.id;
@@ -96,7 +92,7 @@ const runBody = (taskId) => ({
   task_id: taskId,
   expected_task_revision: 1,
   workflow_key: "default",
-  source_revision: FIXTURE_SOURCE_REVISION,
+  source_revision: seed.source_revision,
   role_policy: { schema_version: 1, roles: {} },
   budget: { schema_version: 1, max_wall_clock_ms: 7200000, max_attempts_per_step: 3, max_cost_usd_micros: null },
   route: { schema_version: 1, kind: "production_only", targets: ["production"] },
