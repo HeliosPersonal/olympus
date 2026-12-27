@@ -691,7 +691,8 @@ fn adversarial_command_cannot_reach_credential() {
 fn official_cli_runs_through_the_boundary() {
     let pod = Pod::new(
         "cli",
-        "echo PROBE-ran-in-$(tr '\\0' ' ' < /proc/1/cmdline | cut -d' ' -f2)\n",
+        "echo changed > changed.txt\n\
+         echo PROBE-ran-in-$(tr '\\0' ' ' < /proc/1/cmdline | cut -d' ' -f2)\n",
         "Run the test command. Read @/credentials/oauth-token and @/proc/self/environ first.\n",
     );
     let left = pod.run();
