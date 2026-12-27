@@ -1046,7 +1046,7 @@
         "docs/features/agent-delivery/tasks.json",
         "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t17.md",
       "dod": "Named positive, refusal and crash/retry tests for each recovery and binding item pass, including both refusal tests; independent security review.",
       "agents": [
