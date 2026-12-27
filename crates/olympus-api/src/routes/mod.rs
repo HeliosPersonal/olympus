@@ -118,7 +118,7 @@ pub fn request_class(request: &axum::extract::Request) -> RouteClass {
 /// Routes owned by this crate. Every path must stay under `/healthz`, `/readyz` or `/api/v1/`.
 pub fn router() -> Router<AppState> {
     Router::new()
-        .fallback(get(portal::serve))
+        .fallback(portal::serve)
         .merge(crate::agent::router())
         .merge(crate::artifacts::router())
         .merge(crate::inbox::router())

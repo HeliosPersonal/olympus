@@ -2,14 +2,20 @@
 use crate::app::AppState;
 use axum::{
     extract::State,
-    http::{StatusCode, Uri, header},
+    http::{Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use std::path::{Component, Path};
 
-pub(super) async fn serve(State(state): State<AppState>, uri: Uri) -> Response {
+pub(super) async fn serve(State(state): State<AppState>, method: Method, uri: Uri) -> Response {
     let path = uri.path();
-    if path == "/api" || path.starts_with("/api/") || path.contains('%') || path.contains('\\') {
+    // An unknown path answers 404 to every other method, not 405: the fallback adds no route.
+    if !matches!(method, Method::GET | Method::HEAD)
+        || path == "/api"
+        || path.starts_with("/api/")
+        || path.contains('%')
+        || path.contains('\\')
+    {
         return StatusCode::NOT_FOUND.into_response();
     }
     let relative = Path::new(path.trim_start_matches('/'));
