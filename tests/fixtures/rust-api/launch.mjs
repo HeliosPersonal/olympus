@@ -79,6 +79,7 @@ function seedMirror(slug) {
   command("git", ["-C", dir, "update-ref", "refs/remotes/origin/main", commit]);
   command("git", ["-C", dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
   writeFileSync(join(dir, "olympus-fetch-repository"), repository);
+  return commit;
 }
 
 let seed = null;
@@ -88,7 +89,9 @@ function seedDatabase() {
   seed = JSON.parse(fixture(["seed", "--database", DATABASE, "--artifact-root", artifactRoot]));
   mkdirSync(repoCache, { recursive: true });
   mkdirSync(worktreeRoot, { recursive: true });
-  for (const slug of ["constant-learning", "other-project", "empty"]) seedMirror(slug);
+  const heads = ["constant-learning", "other-project", "empty"].map((slug) => seedMirror(slug));
+  // The specs compare what "Start run" sends with the head of the main project's mirror.
+  seed.source_revision = heads[0];
 }
 
 let api = null;

@@ -2,7 +2,6 @@ import { test, expect } from "@playwright/test";
 
 const CONTROL = "http://127.0.0.1:4181";
 const ORIGIN = "http://127.0.0.1:4173";
-const FIXTURE_SOURCE_REVISION = "0123456789abcdef0123456789abcdef01234567";
 
 test.setTimeout(120000);
 
@@ -25,9 +24,6 @@ test.beforeEach(async ({ page }) => {
   seed = await control("/reset", "POST");
   await setIdentity("owner-sub");
   await page.addInitScript(() => localStorage.setItem("gf.locale", "en"));
-  await page.route("**/api/v1/projects/*/source-revision", (route) =>
-    route.fulfill({ json: { source_revision: FIXTURE_SOURCE_REVISION } }),
-  );
 });
 
 // A route handler can still be answering a polled request when the test body ends. Wait for it
@@ -73,7 +69,7 @@ const stepRow = (page, node, iteration) =>
 const rowText = (row) =>
   row.evaluate((li) => {
     const copy = li.cloneNode(true);
-    copy.querySelectorAll("select, button, label").forEach((el) => el.remove());
+    copy.querySelectorAll("select, button, label, details").forEach((el) => el.remove());
     return copy.textContent;
   });
 
@@ -144,7 +140,7 @@ test("quick_intake_creates_draft_and_queues", async ({ page }) => {
   const startResponse = await started;
   expect(startResponse.status()).toBe(201);
   const request = startResponse.request();
-  expect(request.postDataJSON().source_revision).toBe(FIXTURE_SOURCE_REVISION);
+  expect(request.postDataJSON().source_revision).toBe(seed.source_revision);
   expect(request.headers()["idempotency-key"]).toBeTruthy();
   await expect(page.getByRole("heading", { name: "T-3 Add dark mode toggle" })).toBeVisible();
   await expect(table(page).locator("tbody tr")).toHaveCount(10);
@@ -455,4 +451,24 @@ test("started_task_with_cancelled_run_offers_no_queue", async ({ page }) => {
   await expect(row).toContainText("Backlog");
   await expect(button(row, "Start T-3")).toBeVisible();
   await expect(button(row, "Queue T-3")).toHaveCount(0);
+});
+
+test("brief_editor_makes_a_new_task_queueable", async ({ page }) => {
+  await openPoc(page);
+  await page.getByRole("textbox", { name: "Task sentence" }).fill("Greet by name");
+  await button(page, "Create draft").click();
+  const row = item(page, "T-3");
+  await row.locator("summary").click();
+  await row.getByLabel("Expected result T-3").fill("The greeter greets the operator");
+  await row.getByLabel("Acceptance criteria T-3").fill("The greeting names the operator\n\nIt is polite");
+  const edited = posted(page, /\/tasks\/[^/]+\/edit$/);
+  await button(row, "Save brief T-3").click();
+  const response = await edited;
+  expect(response.status()).toBe(200);
+  expect(response.request().postDataJSON().brief.acceptance_criteria).toEqual([
+    "The greeting names the operator",
+    "It is polite",
+  ]);
+  await button(row, "Queue T-3").click();
+  await expect(button(row, "Start T-3")).toBeVisible();
 });

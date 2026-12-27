@@ -2,7 +2,7 @@ import { Button } from "@heroui/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, sourceRevision, cancelTask, type OlympusClient } from "../api/client.ts";
 import { formatAmount } from "../api/graph.ts";
-import { TASK_LIST_LIMIT, type TaskReadView, type TaskState } from "../api/types.ts";
+import { TASK_LIST_LIMIT, type TaskBrief, type TaskReadView, type TaskState } from "../api/types.ts";
 import { tr } from "./i18n.js";
 
 const STATES: [TaskState, string, string][] = [
@@ -31,9 +31,56 @@ type RowProps = {
   onQueue: (priority: number) => void;
   onStart: () => void;
   onCancel: () => void;
+  onSaveBrief: (brief: TaskBrief) => void;
 };
 
-function TaskRow({ task, observer, busy, onQueue, onStart, onCancel }: RowProps) {
+/** The two fields a task needs before it can be queued. Notes stay as they are. */
+function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; observer: boolean; busy: boolean; onSave: RowProps["onSaveBrief"] }) {
+  const brief = (task.brief ?? {}) as Partial<TaskBrief>;
+  const [result, setResult] = useState(brief.expected_result ?? "");
+  const [criteria, setCriteria] = useState((brief.acceptance_criteria ?? []).join("\n"));
+  return (
+    <details>
+      <summary>
+        {tr("Brief", "Опис")} {task.task_key}
+      </summary>
+      <form
+        aria-label={`${tr("Brief", "Опис")} ${task.task_key}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave({
+            schema_version: brief.schema_version ?? 1,
+            expected_result: result.trim(),
+            acceptance_criteria: criteria.split("\n").map((line) => line.trim()).filter(Boolean),
+            notes: brief.notes ?? "",
+          });
+        }}
+      >
+        <input
+          className="poc-grow"
+          aria-label={`${tr("Expected result", "Очікуваний результат")} ${task.task_key}`}
+          placeholder={tr("Expected result", "Очікуваний результат")}
+          value={result}
+          disabled={observer}
+          onChange={(e) => setResult(e.target.value)}
+        />
+        <textarea
+          aria-label={`${tr("Acceptance criteria", "Критерії приймання")} ${task.task_key}`}
+          placeholder={tr("Acceptance criteria, one per line", "Критерії приймання, по одному в рядку")}
+          rows={3}
+          value={criteria}
+          disabled={observer}
+          onChange={(e) => setCriteria(e.target.value)}
+        />
+        <Button type="submit" className="btn" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
+          {tr("Save brief", "Зберегти опис")} {task.task_key}
+        </Button>
+      </form>
+    </details>
+  );
+}
+
+function TaskRow({ task, observer, busy, onQueue, onStart, onCancel, onSaveBrief }: RowProps) {
   const [priority, setPriority] = useState(task.priority);
   useEffect(() => setPriority(task.priority), [task.priority]);
   // A disabled control drops the focus, so a call in flight only marks the controls.
@@ -87,6 +134,9 @@ function TaskRow({ task, observer, busy, onQueue, onStart, onCancel }: RowProps)
           </Button>
         )}
       </div>
+      {queueable && (
+        <BriefForm key={task.revision} task={task} observer={observer} busy={busy} onSave={onSaveBrief} />
+      )}
     </li>
   );
 }
@@ -249,6 +299,12 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
               void write(async () => (await client.queueTask(projectId, task.id, { priority })).id)
             }
             onStart={() => void write(() => start(task))}
+            onSaveBrief={(brief) =>
+              void write(async () => {
+                const body = { expected_revision: task.revision, title: task.title, brief };
+                return (await client.editTask(projectId, task.id, body)).id;
+              })
+            }
             onCancel={() =>
               void write(async () => {
                 await cancelTask(client, projectId, task.id);
