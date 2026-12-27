@@ -38,6 +38,7 @@ use state::{Fault, Shared};
 pub enum Endpoint {
     Token,
     Push,
+    Fetch,
     BranchHead,
     PrCreate,
     PrUpdate,
@@ -310,7 +311,15 @@ async fn route(
 ) -> Response {
     let path = uri.path().to_owned();
     if path.starts_with("/git/") {
-        return git_http::handle(shared, &method, &path, &headers, body).await;
+        return git_http::handle(
+            shared,
+            &method,
+            &path,
+            uri.query().unwrap_or_default(),
+            &headers,
+            body,
+        )
+        .await;
     }
     let query = uri.query().unwrap_or_default();
     rest::handle(&shared, &method, &path, query, &headers, &body).await

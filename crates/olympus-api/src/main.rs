@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -17,6 +18,41 @@ mod fixture_cost;
 
 const SERVICE: &str = "olympus-api";
 
+fn config_failure(name: &'static str, reason: &'static str) -> ExitCode {
+    let _ = writeln!(
+        std::io::stderr(),
+        "{}",
+        json!({"event":"startup_failed","reason":reason,"name":name})
+    );
+    ExitCode::from(78)
+}
+
+struct UnconfiguredMirror;
+
+#[async_trait::async_trait]
+impl olympus_app::worktrees::mirror::RepositoryMirror for UnconfiguredMirror {
+    async fn fetch(
+        &self,
+        _slug: &str,
+        _remote_url: &str,
+    ) -> Result<
+        olympus_app::worktrees::mirror::MirrorHead,
+        olympus_app::worktrees::mirror::MirrorError,
+    > {
+        Err(olympus_app::worktrees::mirror::MirrorError::NoDefaultBranch)
+    }
+
+    async fn default_head(
+        &self,
+        _slug: &str,
+    ) -> Result<
+        Option<olympus_app::worktrees::mirror::MirrorHead>,
+        olympus_app::worktrees::mirror::MirrorError,
+    > {
+        Ok(None)
+    }
+}
+
 // reason: composition root reads the process environment
 #[allow(clippy::disallowed_methods)]
 fn env_lookup(key: &str) -> Option<String> {
@@ -27,35 +63,57 @@ fn env_lookup(key: &str) -> Option<String> {
 // reason: The startup line is part of the process contract.
 #[allow(clippy::print_stdout)]
 async fn main() -> ExitCode {
-    let _telemetry = telemetry::init_tracing(SERVICE);
-
+    if let Some(name) = olympus_platform::runtime_settings::missing(
+        olympus_platform::runtime_settings::Binary::Api,
+        &env_lookup,
+    ) {
+        return config_failure(name, "missing_config");
+    }
     let settings = match ApiSettings::from_lookup(&env_lookup) {
         Ok(settings) => settings,
         Err(err) => {
-            tracing::error!(error = %err, "invalid configuration");
-            return ExitCode::FAILURE;
+            let name = match err {
+                olympus_platform::config::ConfigError::Invalid { var, .. }
+                | olympus_platform::config::ConfigError::OutOfRange { var, .. } => var,
+            };
+            return config_failure(name, "invalid_config");
         }
     };
 
     let auth = match AuthConfig::from_lookup(env_lookup) {
         Ok(auth) => auth,
         Err(err) => {
-            tracing::error!(error = %err, "invalid authentication configuration");
-            return ExitCode::FAILURE;
+            use olympus_api::auth::config::AuthConfigError;
+            let name = match err {
+                AuthConfigError::Missing(name)
+                | AuthConfigError::MissingOrInvalid(name)
+                | AuthConfigError::InvalidHttpsUrl(name) => name,
+                AuthConfigError::Invalid("agent token key")
+                | AuthConfigError::AgentTokenKeyLength => "OLYMPUS_AGENT_TOKEN_KEY",
+                AuthConfigError::Invalid("GitHub pins") => "OLYMPUS_GITHUB_PINS",
+                AuthConfigError::Invalid("trusted proxy CIDR") => "OLYMPUS_TRUSTED_PROXY_CIDRS",
+                AuthConfigError::Invalid(name) => name,
+            };
+            return config_failure(name, "invalid_config");
         }
     };
     let artifact_settings = match ArtifactSettings::from_lookup(&env_lookup) {
         Ok(settings) => settings,
         Err(err) => {
-            tracing::error!(error = %err, "invalid artifact configuration");
-            return ExitCode::FAILURE;
+            use olympus_blobstore::config::ArtifactConfigError;
+            let (name, reason) = match err {
+                ArtifactConfigError::Missing { var } => (var, "missing_config"),
+                ArtifactConfigError::Invalid { var, .. }
+                | ArtifactConfigError::OutOfRange { var, .. }
+                | ArtifactConfigError::NotWritable { var, .. } => (var, "invalid_config"),
+            };
+            return config_failure(name, reason);
         }
     };
     let artifact_store = match PvcStore::open(artifact_settings.root.clone()).await {
         Ok(store) => store,
-        Err(err) => {
-            tracing::error!(error = %err, "cannot open the artifact store");
-            return ExitCode::FAILURE;
+        Err(_) => {
+            return config_failure("OLYMPUS_ARTIFACT_ROOT", "invalid_config");
         }
     };
     let listener = match tokio::net::TcpListener::bind(settings.bind).await {
@@ -73,14 +131,6 @@ async fn main() -> ExitCode {
         }
     };
 
-    // Register the signal handlers before announcing the process, so a SIGTERM sent right
-    // after the started line is a graceful shutdown and not a default-action kill.
-    let stop = shutdown::signal();
-    println!(
-        "{}",
-        json!({"event": "started", "service": SERVICE, "addr": addr.to_string()})
-    );
-
     let db_settings = match olympus_postgres::storage::settings::DbSettings::from_lookup(&|key| {
         env_lookup(key).or_else(|| {
             if key == "OLYMPUS_DATABASE_URL" {
@@ -93,19 +143,72 @@ async fn main() -> ExitCode {
     }) {
         Ok(value) => value,
         Err(err) => {
-            tracing::error!(error = %err, "invalid database configuration");
-            return ExitCode::FAILURE;
+            use olympus_postgres::storage::settings::SettingsError;
+            let name = match err {
+                SettingsError::MissingUrl => "OLYMPUS_DATABASE_URL",
+                SettingsError::InvalidUrl => "OLYMPUS_DATABASE_URL",
+                SettingsError::PoolMaxOutOfRange(_) => "OLYMPUS_DB_POOL_MAX",
+                SettingsError::PoolMinAboveMax { .. } => "OLYMPUS_DB_POOL_MIN",
+                SettingsError::AcquireTimeoutOutOfRange(_) => "OLYMPUS_DB_ACQUIRE_TIMEOUT_MS",
+                SettingsError::Invalid { var, .. } => var,
+            };
+            return config_failure(name, "invalid_config");
         }
     };
     let pool = match olympus_postgres::storage::pool::connect_lazy(&db_settings) {
         Ok(pool) => pool,
-        Err(err) => {
-            tracing::error!(error = %err, "invalid database URL");
-            return ExitCode::FAILURE;
+        Err(_) => {
+            return config_failure("OLYMPUS_DATABASE_URL", "invalid_config");
         }
     };
-    let state = AppState::new(pool, Arc::new(SystemClock))
+    let mut state = AppState::new(pool.clone(), Arc::new(SystemClock))
         .with_artifacts(Arc::new(artifact_store), artifact_settings.max_bytes);
+    let unavailable = Arc::new(UnconfiguredMirror);
+    state.runs = Arc::new(
+        olympus_postgres::PgRunCommands::new(pool.clone(), Arc::new(SystemClock))
+            .with_mirror(unavailable.clone()),
+    );
+    state.tasks = Arc::new(
+        olympus_postgres::PgTaskBoard::new(pool.clone(), Arc::new(SystemClock))
+            .with_mirror(unavailable),
+    );
+    if env_lookup("OLYMPUS_REPO_CACHE").is_some() || env_lookup("OLYMPUS_WORKTREE_ROOT").is_some() {
+        let settings =
+            match olympus_integrations::settings::WorktreeSettings::from_lookup(&env_lookup) {
+                Ok(settings) => settings,
+                Err(error) => {
+                    let (name, reason) = match error {
+                        olympus_integrations::settings::SettingsError::Missing(name) => {
+                            (name, "missing_config")
+                        }
+                        olympus_integrations::settings::SettingsError::Invalid(name) => {
+                            (name, "invalid_config")
+                        }
+                    };
+                    return config_failure(name, reason);
+                }
+            };
+        let mirror = Arc::new(olympus_integrations::mirror::GitMirror::new(&settings));
+        state.runs = Arc::new(
+            olympus_postgres::PgRunCommands::new(pool.clone(), Arc::new(SystemClock))
+                .with_mirror(mirror.clone()),
+        );
+        state.tasks = Arc::new(
+            olympus_postgres::PgTaskBoard::new(pool.clone(), Arc::new(SystemClock))
+                .with_mirror(mirror.clone()),
+        );
+        state.source_revision = Some(Arc::new(
+            olympus_app::worktrees::mirror::MirrorSourceRevision::new(
+                Arc::new(
+                    olympus_postgres::workflow::role_branch::PgRoleBranches::new(
+                        pool,
+                        Arc::new(SystemClock),
+                    ),
+                ),
+                mirror,
+            ),
+        ));
+    }
     #[cfg(feature = "fixture")]
     let state = if env_lookup("OLYMPUS_ENV").as_deref() == Some("development")
         && env_lookup("OLYMPUS_FIXTURE_COST").as_deref() == Some("fake")
@@ -115,6 +218,12 @@ async fn main() -> ExitCode {
         state
     };
     let app = build_router_with_auth(state, auth);
+    let _telemetry = telemetry::init_tracing(SERVICE);
+    let stop = shutdown::signal();
+    println!(
+        "{}",
+        json!({"event": "started", "service": SERVICE, "addr": addr.to_string()})
+    );
     match axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

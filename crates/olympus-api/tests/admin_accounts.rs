@@ -248,7 +248,8 @@ async fn admin_register_account() {
         refused(None, args);
     }
     let output = admin(None, &args);
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(output.status.code(), Some(78), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("missing_config"));
     no_secret_name(&output);
     assert_eq!(accounts(&db).await.len(), 1);
 

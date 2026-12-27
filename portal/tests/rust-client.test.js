@@ -148,6 +148,21 @@ test("start_sends_idempotency_and_csrf", async () => {
   assert.deepEqual(JSON.parse(post.init.body), body);
 });
 
+test("source_revision_reads_authenticated_project_endpoint", async () => {
+  const { client } = await modules();
+  const calls = [];
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const api = client.createClient({ fetchImpl: async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    return jsonResponse(200, { source_revision: sha });
+  } });
+  assert.equal(await client.sourceRevision(api, "p1"), sha);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith("/api/v1/projects/p1/source-revision"));
+  assert.equal(calls[0].init.credentials, "same-origin");
+  assert.ok(!calls[0].init.method || calls[0].init.method === "GET");
+});
+
 test("request_times_out_after_5s", async (t) => {
   const { client, outcome } = await modules();
   t.mock.timers.enable({ apis: ["setTimeout"] });

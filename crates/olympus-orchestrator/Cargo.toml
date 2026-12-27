@@ -8,9 +8,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+delivery-fixture-dispatch = ["olympus-integrations/delivery-fixture-dispatch"]
+
 [dependencies]
 async-trait = { workspace = true }
 olympus-app = { path = "../olympus-app" }
+olympus-blobstore = { path = "../olympus-blobstore" }
 olympus-domain = { path = "../olympus-domain" }
 olympus-integrations = { path = "../olympus-integrations" }
 olympus-platform = { path = "../olympus-platform" }

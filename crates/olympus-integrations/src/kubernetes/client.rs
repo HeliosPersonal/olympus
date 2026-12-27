@@ -34,6 +34,10 @@ impl ClusterConnection {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClusterSetupError {
+    #[error("invalid OLYMPUS_AGENT_NAMESPACE")]
+    InvalidNamespace,
+    #[error("invalid {0}")]
+    InvalidFixture(&'static str),
     #[error("cluster connection: {0}")]
     Io(#[from] std::io::Error),
     #[error("cluster client: {0}")]
@@ -70,6 +74,8 @@ pub(super) enum Reply {
 pub(super) struct KubeClient {
     http: Client,
     connection: ClusterConnection,
+    #[cfg(feature = "delivery-fixture-dispatch")]
+    fixture: bool,
 }
 
 impl KubeClient {
@@ -89,7 +95,40 @@ impl KubeClient {
         Ok(Self {
             http: builder.build()?,
             connection,
+            #[cfg(feature = "delivery-fixture-dispatch")]
+            fixture: false,
         })
+    }
+
+    #[cfg(feature = "delivery-fixture-dispatch")]
+    pub(super) fn fixture(connection: ClusterConnection) -> Result<Self, ClusterSetupError> {
+        let mut client = Self::new(connection)?;
+        client.fixture = true;
+        Ok(client)
+    }
+
+    #[cfg(feature = "delivery-fixture-dispatch")]
+    pub(super) async fn fixture_handshake(&self) -> Result<(), ClusterError> {
+        let response = self
+            .http
+            .get(format!(
+                "{}/olympus-fixture-cluster",
+                self.connection.base_url
+            ))
+            .send()
+            .await
+            .map_err(|error| unavailable(NoAnswer::Transport(error)))?;
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(unavailable(NoAnswer::Status(response.status().as_u16())));
+        }
+        let body = response
+            .bytes()
+            .await
+            .map_err(|error| unavailable(NoAnswer::Transport(error)))?;
+        if body.as_ref() != b"olympus-fixture-cluster-v1" {
+            return Err(unavailable(NoAnswer::Unreadable("handshake")));
+        }
+        Ok(())
     }
 
     pub(super) async fn send(
@@ -99,6 +138,15 @@ impl KubeClient {
         query: &[(&str, &str)],
         body: Option<&Value>,
     ) -> Result<Reply, ClusterError> {
+        #[cfg(feature = "delivery-fixture-dispatch")]
+        let token = if self.fixture {
+            "olympus-fixture-kube-token".to_owned()
+        } else {
+            tokio::fs::read_to_string(&self.connection.token_file)
+                .await
+                .map_err(|error| unavailable(NoAnswer::Token(error)))?
+        };
+        #[cfg(not(feature = "delivery-fixture-dispatch"))]
         let token = tokio::fs::read_to_string(&self.connection.token_file)
             .await
             .map_err(|error| unavailable(NoAnswer::Token(error)))?;

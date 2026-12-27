@@ -67,7 +67,8 @@ async fn set_job_cap_rejects_bad_input() {
         }
     }
     let output = admin(None, &["set-job-cap", "6"]);
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(output.status.code(), Some(78), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("OLYMPUS_DATABASE_URL"));
     assert!(!output.stderr.is_empty(), "{output:?}");
     assert_eq!(state(&db).await, (1000, "migration".into(), 0));
 }

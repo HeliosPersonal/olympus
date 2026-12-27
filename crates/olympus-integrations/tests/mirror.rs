@@ -299,7 +299,25 @@ async fn resolver_returns_default_branch_head() {
     ));
     let resolver = MirrorSourceRevision::new(ledger, Arc::new(GitMirror::new(&f.settings)));
 
+    for id in [project, unfetched] {
+        sqlx::query("INSERT INTO olympus.project_repository (project_id, repository, ci_workflow, updated_at) VALUES ($1, 'Fixture/Mirror', 'ci.yml', now())")
+            .bind(id.0)
+            .execute(&db.app)
+            .await
+            .expect("bind the repository");
+    }
     f.mirror.fetch(SLUG, &f.url()).await.expect("fetch");
+    let unbound = resolver.resolve(project).await.expect("resolve");
+    assert_eq!(
+        unbound, None,
+        "a mirror not bound to the repository is not used"
+    );
+    // What a completed `fetch_github` records for the repository it fetched.
+    std::fs::write(
+        f.mirror_dir().join("olympus-fetch-repository"),
+        "fixture/mirror",
+    )
+    .expect("bind the mirror");
     let first = resolver.resolve(project).await.expect("resolve");
     assert_eq!(first.as_deref(), Some(f.base.as_str()));
 

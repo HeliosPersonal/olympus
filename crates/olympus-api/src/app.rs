@@ -6,6 +6,8 @@ use crate::{error::ApiError, routes};
 /// Shared state handed to every route. Later cards add fields here.
 #[derive(Clone)]
 pub struct AppState {
+    pub source_revision:
+        Option<std::sync::Arc<dyn olympus_app::worktrees::mirror::SourceRevisionResolver>>,
     pub clock: SharedClock,
     pub identity: std::sync::Arc<dyn olympus_app::identity::IdentityStore>,
     pub runs: std::sync::Arc<dyn olympus_app::runs::RunCommands>,
@@ -21,6 +23,8 @@ pub struct AppState {
     pub run_directory: std::sync::Arc<dyn olympus_app::artifacts::RunDirectory>,
     pub job_inputs: std::sync::Arc<dyn olympus_app::agent_jobs::ports::JobInputs>,
     pub cost: std::sync::Arc<dyn olympus_app::cost::CostSource>,
+    /// The directory of the built portal.
+    pub portal_root: std::sync::Arc<std::path::Path>,
     pub inbox: std::sync::Arc<dyn olympus_app::inbox::DecisionInbox>,
     pub telegram_binding: std::sync::Arc<dyn olympus_app::owner_channel::TelegramBinding>,
     pub commands: std::sync::Arc<dyn olympus_app::owner_channel::CommandDispatcher>,
@@ -43,6 +47,13 @@ impl AppState {
     ) -> Self {
         self.artifacts = store;
         self.artifact_max_bytes = max_bytes;
+        self
+    }
+
+    /// Serves the built portal from another directory than the image's.
+    #[must_use]
+    pub fn with_portal_root(mut self, root: impl Into<std::sync::Arc<std::path::Path>>) -> Self {
+        self.portal_root = root.into();
         self
     }
 

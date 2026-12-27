@@ -3,7 +3,7 @@
 // 127.0.0.1:4181. Needs a disposable PostgreSQL: run it through tools/sdd/postgres-fixture.sh.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -22,9 +22,15 @@ const targetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGE
 const apiBinary = join(targetDir, "debug", "olympus-api");
 const seedBinary = join(targetDir, "debug", "examples", "poc_fixture");
 const sliceBinary = join(targetDir, "debug", "examples", "agent_slice_fixture");
+const adminBinary = join(targetDir, "debug", "olympus-admin");
 const baseDir = join(tmpdir(), "olympus-agent-fixture");
 const workDir = join(baseDir, "work");
 const artifactRoot = join(baseDir, "artifacts");
+// The same directories as the `world` process uses under its work directory.
+const repoCache = join(workDir, "cache");
+const worktreeRoot = join(workDir, "worktrees");
+const PROJECT = "constant-learning";
+const REPOSITORY = "fixture-owner/constant-learning";
 const API = "http://127.0.0.1:4180";
 const DATABASE = "olympus_poc_fixture";
 // A stop or a start of a process fails after this.
@@ -34,7 +40,7 @@ const sliceFlags = ["--database", DATABASE, "--work-dir", workDir, "--artifact-r
 const env = { ...process.env, RUST_LOG: process.env.RUST_LOG ?? "warn" };
 
 for (const args of [
-  ["-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--example", "poc_fixture"],
+  ["-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--bin", "olympus-admin", "--example", "poc_fixture"],
   ["-p", "olympus-orchestrator", "--example", "agent_slice_fixture"],
 ]) {
   const build = spawnSync("cargo", ["build", "-q", ...args], { cwd: root, stdio: "inherit" });
@@ -109,11 +115,11 @@ async function startSlice(name) {
 }
 
 // Runs a command of a fixture binary to its end without blocking the fake OIDC.
-function run(binary, args) {
+function run(binary, args, extraEnv = {}) {
   return new Promise((done, failed) => {
     const child = spawn(binary, args, {
       cwd: root,
-      env,
+      env: { ...env, ...extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
       timeout: PROCESS_DEADLINE,
     });
@@ -149,6 +155,19 @@ const healthy = async () => {
   }
 };
 
+// The API resolves a source revision only from a mirror that is bound to the repository of the
+// project. No refresh runs here, so the launcher binds it; the `world` process then fetches.
+async function bindMirror() {
+  await run(adminBinary, ["set-repository", "--slug", PROJECT, "--repo", REPOSITORY], {
+    OLYMPUS_DATABASE_URL: seed.database_url_app,
+  });
+  const dir = join(repoCache, `${PROJECT}.git`);
+  mkdirSync(repoCache, { recursive: true });
+  const init = spawnSync("git", ["init", "--quiet", "--bare", dir], { stdio: "inherit", timeout: PROCESS_DEADLINE });
+  if (init.status !== 0) throw new Error("git init of the mirror failed");
+  writeFileSync(join(dir, "olympus-fetch-repository"), REPOSITORY);
+}
+
 async function startApi() {
   if (api && !ended(api.child)) return;
   api = start(
@@ -169,6 +188,8 @@ async function startApi() {
       OLYMPUS_OIDC_TOKEN_URL: "http://127.0.0.1:4182/token",
       OLYMPUS_OIDC_JWKS_URL: "http://127.0.0.1:4182/jwks",
       OLYMPUS_ARTIFACT_ROOT: artifactRoot,
+      OLYMPUS_REPO_CACHE: repoCache,
+      OLYMPUS_WORKTREE_ROOT: worktreeRoot,
       OLYMPUS_GITHUB_PINS: "[]",
     },
     "ignore",
@@ -274,6 +295,7 @@ try {
   mkdirSync(workDir, { recursive: true });
   mkdirSync(artifactRoot, { recursive: true });
   seed = await run(seedBinary, ["seed", "--database", DATABASE, "--artifact-root", artifactRoot]);
+  await bindMirror();
   world = await startSlice("world");
   seed.source_revision = world.line.source_revision;
   oidc = await startFakeOidc({ port: 4182, audience: "olympus-portal" });

@@ -2450,9 +2450,21 @@ fn production_process_starts_with_attested_configuration() {
         time::Duration,
     };
     let artifact_root = tempfile::TempDir::new().expect("artifact root");
+    let repo_cache = tempfile::TempDir::new().expect("repository cache");
+    let worktree_root = tempfile::TempDir::new().expect("worktree root");
     let mut command = Command::new(env!("CARGO_BIN_EXE_olympus-api"));
     command
         .env_clear()
+        .env(
+            "OLYMPUS_DATABASE_URL",
+            "postgres://olympus_app@127.0.0.1:1/none",
+        )
+        .env(
+            "OLYMPUS_AGENT_TOKEN_KEY",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        )
+        .env("OLYMPUS_REPO_CACHE", repo_cache.path())
+        .env("OLYMPUS_WORKTREE_ROOT", worktree_root.path())
         .env("OLYMPUS_ENV", "production")
         .env("OLYMPUS_ARTIFACT_ROOT", artifact_root.path())
         .env("OLYMPUS_API_BIND", "127.0.0.1:0")

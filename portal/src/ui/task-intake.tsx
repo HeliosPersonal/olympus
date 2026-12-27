@@ -1,8 +1,8 @@
 import { Button } from "@heroui/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, cancelTask, type OlympusClient } from "../api/client.ts";
+import { ApiError, sourceRevision, cancelTask, type OlympusClient } from "../api/client.ts";
 import { formatAmount } from "../api/graph.ts";
-import { FIXTURE_SOURCE_REVISION, TASK_LIST_LIMIT, type TaskReadView, type TaskState } from "../api/types.ts";
+import { TASK_LIST_LIMIT, type TaskReadView, type TaskState } from "../api/types.ts";
 import { tr } from "./i18n.js";
 
 const STATES: [TaskState, string, string][] = [
@@ -114,7 +114,7 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
   const [written, setWritten] = useState(0);
   // A write the list on the screen may not show yet.
   const unseen = useRef(false);
-  const startKeys = useRef(new Map<string, string>());
+  const startKeys = useRef(new Map<string, { key: string; sourceRevision: string }>());
 
   useEffect(() => {
     const timer = setTimeout(() => setQ(search), DEBOUNCE_MS);
@@ -180,11 +180,14 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
   // A retry after a lost answer repeats the key, so it cannot start a second run.
   async function start(task: TaskReadView) {
     const attempt = `${task.id}:${task.revision}`;
-    const key = startKeys.current.get(attempt) ?? crypto.randomUUID();
-    startKeys.current.set(attempt, key);
     try {
-      const body = { expected_task_revision: task.revision, source_revision: FIXTURE_SOURCE_REVISION };
-      await client.startTask(projectId, task.id, body, key);
+      let pending = startKeys.current.get(attempt);
+      if (!pending) {
+        pending = { key: crypto.randomUUID(), sourceRevision: await sourceRevision(client, projectId) };
+        startKeys.current.set(attempt, pending);
+      }
+      const body = { expected_task_revision: task.revision, source_revision: pending.sourceRevision };
+      await client.startTask(projectId, task.id, body, pending.key);
       startKeys.current.delete(attempt);
     } catch (err) {
       if (err instanceof ApiError) startKeys.current.delete(attempt);

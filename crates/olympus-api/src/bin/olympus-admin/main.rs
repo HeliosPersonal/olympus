@@ -1,6 +1,7 @@
 //! `olympus-admin`: operator commands that write to the Olympus database.
 
 mod accounts;
+mod agent_setup;
 mod delivery;
 mod register_project;
 mod release;
@@ -20,12 +21,15 @@ use olympus_domain::domain::actor::Actor;
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
     PgCapacity, PgPool, PgProjectRegistry,
+    agent_jobs::PgJobAdmin,
     delivery::PgDeliveryAdmin,
+    profiles::PgRoleProfiles,
     release::PgReleaseEvidence,
     storage::{
         StorageError, pool,
         settings::{DbSettings, SettingsError},
     },
+    tools::PgToolLedger,
     usage::PgProviderAccounts,
 };
 use register_project::{RegisterError, Registration};
@@ -40,6 +44,12 @@ const USAGE: &str = "usage: olympus-admin set-job-cap <max_active, 0..=1000>
        olympus-admin reactivate-provider-account --slug <slug> --name <name>
        olympus-admin disable-provider-account --slug <slug> --name <name>
        olympus-admin publish-pricing --slug <slug> --file <path>
+       olympus-admin protect-path --project-id <uuid> --pattern <pattern>
+       olympus-admin publish-role-profile --project-id <uuid> --file <path>
+       olympus-admin publish-egress-allowlist --project-id <uuid> --role <role> --hosts-file <path>
+       olympus-admin issue-execution-grant --project-id <uuid> --namespace <namespace> --roles <roles> --expires-at <time>
+       olympus-admin revoke-execution-grant --project-id <uuid> --grant-id <uuid>
+       olympus-admin set-automatic-merge --project-id <uuid> --enabled <true|false>
        olympus-admin register-release-target --slug <slug> --file <path>";
 
 #[derive(Debug, thiserror::Error)]
@@ -58,6 +68,8 @@ enum AdminError {
     Account(#[from] AccountError),
     #[error(transparent)]
     Release(#[from] ReleaseError),
+    #[error(transparent)]
+    Setup(#[from] agent_setup::SetupError),
     #[error("cannot write the result: {0}")]
     Output(#[from] std::io::Error),
 }
@@ -74,6 +86,7 @@ enum Command {
     Delivery(DeliveryCommand),
     Account(AccountCommand),
     Release(ReleaseCommand),
+    Setup(agent_setup::SetupCommand),
 }
 
 fn parse(args: &[String]) -> Option<Command> {
@@ -89,7 +102,8 @@ fn parse(args: &[String]) -> Option<Command> {
         [command, flags @ ..] => delivery::parse(command, flags)
             .map(Command::Delivery)
             .or_else(|| accounts::parse(command, flags).map(Command::Account))
-            .or_else(|| release::parse(command, flags).map(Command::Release)),
+            .or_else(|| release::parse(command, flags).map(Command::Release))
+            .or_else(|| agent_setup::parse(command, flags).map(Command::Setup)),
         _ => None,
     }
 }
@@ -127,6 +141,24 @@ async fn manage_accounts(command: AccountCommand) -> Result<(), AdminError> {
     Ok(())
 }
 
+async fn set_up(command: agent_setup::SetupCommand) -> Result<(), AdminError> {
+    let pool = connect().await?;
+    let clock = Arc::new(SystemClock);
+    let profiles = PgRoleProfiles::new(pool.clone(), clock.clone());
+    let jobs = PgJobAdmin::new(pool.clone(), clock.clone());
+    let tools = PgToolLedger::new(pool.clone(), clock.clone());
+    let delivery = PgDeliveryAdmin::new(pool, clock);
+    let ports = agent_setup::SetupPorts {
+        profiles: &profiles,
+        jobs: &jobs,
+        tools: &tools,
+        delivery: &delivery,
+    };
+    let line = agent_setup::run(ports, command).await?;
+    writeln!(std::io::stdout(), "{line}")?;
+    Ok(())
+}
+
 async fn register_target(command: &ReleaseCommand) -> Result<(), AdminError> {
     let target = release::read(command)?;
     let port = PgReleaseEvidence::new(connect().await?, Arc::new(SystemClock));
@@ -153,6 +185,7 @@ fn exit_code(error: &AdminError) -> u8 {
         )) => 2,
         AdminError::Account(error) if error.is_usage() => 2,
         AdminError::Release(error) if error.is_usage() => 2,
+        AdminError::Setup(error) if error.is_usage() => 2,
         _ => 1,
     }
 }
@@ -163,15 +196,42 @@ async fn main() -> ExitCode {
     let Some(command) = parse(&args) else {
         return fail(USAGE, 2);
     };
+    if let Some(name) = olympus_platform::runtime_settings::missing(
+        olympus_platform::runtime_settings::Binary::Admin,
+        &env_lookup,
+    ) {
+        return fail(
+            &json!({"event":"startup_failed","reason":"missing_config","name":name}).to_string(),
+            78,
+        );
+    }
     let done = match command {
         Command::SetJobCap(max_active) => set_job_cap(max_active).await,
         Command::RegisterProject(registration) => register(&registration).await,
         Command::Delivery(command) => administer(&command).await,
         Command::Account(command) => manage_accounts(command).await,
         Command::Release(command) => register_target(&command).await,
+        Command::Setup(command) => set_up(command).await,
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
+        Err(AdminError::Settings(error)) => {
+            let (name, reason) = match error {
+                SettingsError::MissingUrl => ("OLYMPUS_DATABASE_URL", "missing_config"),
+                SettingsError::InvalidUrl => ("OLYMPUS_DATABASE_URL", "invalid_config"),
+                SettingsError::PoolMaxOutOfRange(_) => ("OLYMPUS_DB_POOL_MAX", "invalid_config"),
+                SettingsError::PoolMinAboveMax { .. } => ("OLYMPUS_DB_POOL_MIN", "invalid_config"),
+                SettingsError::AcquireTimeoutOutOfRange(_) => {
+                    ("OLYMPUS_DB_ACQUIRE_TIMEOUT_MS", "invalid_config")
+                }
+                SettingsError::Invalid { var, .. } => (var, "invalid_config"),
+            };
+            fail(
+                &json!({"event":"startup_failed","reason":reason,"name":name}).to_string(),
+                78,
+            )
+        }
+        Err(AdminError::Pool(_)) => fail("olympus-admin: database unavailable", 1),
         Err(error) => fail(&format!("olympus-admin: {error}"), exit_code(&error)),
     }
 }

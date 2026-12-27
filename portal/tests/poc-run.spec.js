@@ -26,6 +26,9 @@ test.beforeEach(async ({ page }) => {
   seed = await control("/reset", "POST");
   await setIdentity("owner-sub");
   await page.addInitScript(() => localStorage.setItem("gf.locale", "en"));
+  await page.route("**/api/v1/projects/*/source-revision", (route) =>
+    route.fulfill({ json: { source_revision: FIXTURE_SOURCE_REVISION } }),
+  );
 });
 
 const nav = (page) => page.locator("aside");
@@ -83,6 +86,7 @@ async function startRun(page) {
   await page.getByRole("button", { name: "Start run" }).click();
   const response = await created;
   expect(response.status()).toBe(201);
+  expect(response.request().postDataJSON().source_revision).toBe(FIXTURE_SOURCE_REVISION);
   const body = await response.json();
   await expect(table(page).locator("tbody tr")).toHaveCount(10);
   return body.run.id;

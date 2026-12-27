@@ -881,6 +881,7 @@ async fn main_runs_maintenance() {
         Command::new(env!("CARGO_BIN_EXE_olympus-orchestrator"))
             .env("OLYMPUS_DATABASE_URL", db.url_for("olympus_app", &db.name))
             .env("OLYMPUS_ARTIFACT_ROOT", artifacts.path())
+            .env("OLYMPUS_ENV", "development")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()

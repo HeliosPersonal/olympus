@@ -73,6 +73,7 @@ fn orchestrator_runs_while_api_port_is_taken() {
 
     let child = Command::new(env!("CARGO_BIN_EXE_olympus-orchestrator"))
         .env("OLYMPUS_API_BIND", format!("127.0.0.1:{port}"))
+        .env("OLYMPUS_ENV", "development")
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()

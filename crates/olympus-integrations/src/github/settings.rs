@@ -42,6 +42,40 @@ impl GithubEndpoints {
             git_url: url(get, GIT_URL, DEFAULT_GIT_URL)?,
         })
     }
+
+    /// Fixture endpoints are available only in the isolated fixture artifact.
+    #[cfg(feature = "delivery-fixture-dispatch")]
+    pub fn fixture_from_lookup(
+        get: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Self, SettingsError> {
+        if get("OLYMPUS_ENV").as_deref() != Some("development") {
+            return Err(SettingsError::Invalid("OLYMPUS_ENV"));
+        }
+        fn endpoint(
+            get: &dyn Fn(&str) -> Option<String>,
+            name: &'static str,
+        ) -> Result<String, SettingsError> {
+            let value = get(name).ok_or(SettingsError::Missing(name))?;
+            let url = reqwest::Url::parse(&value).map_err(|_| SettingsError::Invalid(name))?;
+            let valid = url.scheme() == "http"
+                && url
+                    .host_str()
+                    .and_then(|host| host.parse::<std::net::IpAddr>().ok())
+                    .is_some_and(|ip| ip.is_loopback())
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none();
+            if !valid {
+                return Err(SettingsError::Invalid(name));
+            }
+            Ok(value.trim_end_matches('/').to_owned())
+        }
+        Ok(Self {
+            api_url: endpoint(get, API_URL)?,
+            git_url: endpoint(get, GIT_URL)?,
+        })
+    }
 }
 
 fn number(get: &dyn Fn(&str) -> Option<String>, name: &'static str) -> Result<u64, SettingsError> {
@@ -55,7 +89,10 @@ fn number(get: &dyn Fn(&str) -> Option<String>, name: &'static str) -> Result<u6
 
 fn repositories(get: &dyn Fn(&str) -> Option<String>) -> Result<Vec<String>, SettingsError> {
     let list = get(REPOSITORIES).ok_or(SettingsError::Missing(REPOSITORIES))?;
-    let repositories: Vec<String> = list.split(',').map(|r| r.trim().to_owned()).collect();
+    let repositories: Vec<String> = list
+        .split(',')
+        .map(|r| r.trim().to_ascii_lowercase())
+        .collect();
     let part = |part: &str| {
         !matches!(part, "" | "." | "..")
             && part
@@ -63,6 +100,10 @@ fn repositories(get: &dyn Fn(&str) -> Option<String>) -> Result<Vec<String>, Set
                 .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
     };
     let valid = repositories.len() <= MAX_REPOSITORIES
+        && repositories
+            .iter()
+            .enumerate()
+            .all(|(i, name)| !repositories[..i].contains(name))
         && repositories.iter().all(|repository| {
             repository
                 .split_once('/')

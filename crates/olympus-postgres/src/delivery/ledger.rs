@@ -190,6 +190,13 @@ impl AgentLedger for PgDeliveryLedger {
             return Err(DeliveryLedgerError::LeaseLost);
         }
         insert_blocker(&mut tx, claim, kind, detail, now).await?;
+        if kind == "credential_isolation_required" {
+            sqlx::query("INSERT INTO olympus.execution_history (id,project_id,run_id,step_id,attempt_id,event_name,schema_version,cause,actor,payload,occurred_at) SELECT $1,$2,$3,$4,$5,'agent.dispatch.blocked',1,$6,$7,'{}',$8 WHERE NOT EXISTS (SELECT 1 FROM olympus.execution_history WHERE attempt_id=$5 AND cause=$6)")
+                .bind(new_id()).bind(claim.project_id.as_uuid()).bind(claim.run_id.as_uuid())
+                .bind(claim.step_id.as_uuid()).bind(claim.attempt_id.as_uuid()).bind(kind)
+                .bind(olympus_domain::domain::actor::Actor::Orchestrator(claim.worker_id.clone()).as_history_string()).bind(now)
+                .execute(&mut *tx).await.map_err(adapter)?;
+        }
         tx.commit().await.map_err(adapter)
     }
 

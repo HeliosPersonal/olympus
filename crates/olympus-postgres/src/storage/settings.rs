@@ -11,6 +11,8 @@ pub struct DbSettings {
 pub enum SettingsError {
     #[error("database URL missing")]
     MissingUrl,
+    #[error("invalid database URL")]
+    InvalidUrl,
     #[error("pool maximum out of range: {0}")]
     PoolMaxOutOfRange(u32),
     #[error("pool minimum {min} exceeds maximum {max}")]
@@ -32,11 +34,14 @@ fn read<T: std::str::FromStr>(
             .map_err(|_| SettingsError::Invalid { var, value }),
     }
 }
+
 impl DbSettings {
     pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Self, SettingsError> {
         let url = get("OLYMPUS_DATABASE_URL")
             .filter(|s| !s.is_empty())
             .ok_or(SettingsError::MissingUrl)?;
+        url.parse::<sqlx::postgres::PgConnectOptions>()
+            .map_err(|_| SettingsError::InvalidUrl)?;
         let pool_max = read(get, "OLYMPUS_DB_POOL_MAX", 8)?;
         if !(1..=10).contains(&pool_max) {
             return Err(SettingsError::PoolMaxOutOfRange(pool_max));

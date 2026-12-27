@@ -50,6 +50,8 @@ impl AppState {
             redactor: redactor.clone(),
         });
         Self {
+            source_revision: None,
+            portal_root: Arc::from(std::path::Path::new("/opt/olympus/portal")),
             owner_control,
             preferences,
             release: release(&pool, clock.clone()),

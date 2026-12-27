@@ -27,7 +27,6 @@ const WORKER_ID_VAR: &str = "OLYMPUS_ORCH_WORKER_ID";
 const SLOTS_VAR: &str = "OLYMPUS_ORCH_SLOTS";
 const CURRENT_VAR: &str = "OLYMPUS_SEMANTICS_CURRENT";
 const SUPPORTED_VAR: &str = "OLYMPUS_SEMANTICS_SUPPORTED";
-const DEFAULT_SLOTS: usize = 4;
 const IDLE_SLEEP_MS: u64 = 25;
 
 #[derive(Debug, Clone)]
@@ -100,7 +99,12 @@ impl WorkerSettings {
             Some(_) => return Err(WorkerConfigError::Invalid(WORKER_ID_VAR)),
         };
         let slots = match lookup(SLOTS_VAR) {
-            None => DEFAULT_SLOTS,
+            None => olympus_platform::runtime_settings::default_value(
+                olympus_platform::runtime_settings::Binary::Orchestrator,
+                SLOTS_VAR,
+            )
+            .and_then(|value| value.parse().ok())
+            .expect("valid catalogued slot default"),
             Some(raw) => raw
                 .parse()
                 .ok()
@@ -110,7 +114,14 @@ impl WorkerSettings {
         let mut claim = ClaimConfig::from_lookup(lookup).map_err(|error| match error {
             ClaimConfigError::InvalidLookup(var) => WorkerConfigError::Invalid(var),
             ClaimConfigError::InvalidConfiguration => {
-                WorkerConfigError::Invalid("claim lease and heartbeat")
+                let lease = lookup("OLYMPUS_CLAIM_LEASE_MS")
+                    .and_then(|value| value.parse::<i64>().ok())
+                    .unwrap_or_else(|| ClaimConfig::default().lease_ms);
+                WorkerConfigError::Invalid(if (5_000..=600_000).contains(&lease) {
+                    "OLYMPUS_CLAIM_HEARTBEAT_MS"
+                } else {
+                    "OLYMPUS_CLAIM_LEASE_MS"
+                })
             }
         })?;
         let policy = policy_from_lookup(lookup)?;

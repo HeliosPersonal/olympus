@@ -51,8 +51,8 @@ impl GitRunSources {
     }
 }
 
-async fn succeed(mut command: Command) -> Result<Output, WorktreeGitError> {
-    let output = tokio::time::timeout(TIME_LIMIT, command.output())
+async fn succeed(command: Command) -> Result<Output, WorktreeGitError> {
+    let output = tokio::time::timeout(TIME_LIMIT, crate::command::output(command))
         .await
         .map_err(|_| WorktreeGitError::Timeout)??;
     if !output.status.success() {

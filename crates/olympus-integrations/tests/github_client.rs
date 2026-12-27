@@ -694,7 +694,7 @@ async fn private_key_is_read_in_one_place() {
             sources(&src, &mut files);
         }
     }
-    let naming: Vec<String> = files
+    let mut naming: Vec<String> = files
         .iter()
         .filter(|file| {
             std::fs::read_to_string(file)
@@ -708,7 +708,15 @@ async fn private_key_is_read_in_one_place() {
                 .into_owned()
         })
         .collect();
-    assert_eq!(naming, ["olympus-integrations/src/github/minter.rs"]);
+    naming.sort();
+    // The settings catalogue lists the name for its presence check; only the minter reads the key.
+    assert_eq!(
+        naming,
+        [
+            "olympus-integrations/src/github/minter.rs",
+            "olympus-platform/src/runtime_settings.rs",
+        ]
+    );
 
     let world = World::new().await;
     let minter = world.minter(0);

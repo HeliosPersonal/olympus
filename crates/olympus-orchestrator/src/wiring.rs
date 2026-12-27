@@ -170,6 +170,7 @@ fn observing(pool: PgPool, source: Option<Arc<dyn ObservationSource>>) -> Observ
 fn database_error(error: SettingsError) -> ReleaseConfigError {
     ReleaseConfigError::Invalid(match error {
         SettingsError::MissingUrl => return ReleaseConfigError::Missing(DATABASE_URL_VAR),
+        SettingsError::InvalidUrl => DATABASE_URL_VAR,
         SettingsError::PoolMaxOutOfRange(_) => "OLYMPUS_DB_POOL_MAX",
         SettingsError::PoolMinAboveMax { .. } => "OLYMPUS_DB_POOL_MIN",
         SettingsError::AcquireTimeoutOutOfRange(_) => "OLYMPUS_DB_ACQUIRE_TIMEOUT_MS",

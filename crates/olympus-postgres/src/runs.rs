@@ -30,6 +30,8 @@ impl From<start_run::StartRunError> for StartRunError {
             Source::TaskCancelled => Self::TaskCancelled,
             Source::RunActive { run_id } => Self::RunActive { run_id },
             Source::InvalidState(state) => Self::InvalidState(state),
+            Source::SourceUnavailable => Self::SourceUnavailable,
+            Source::SourceMismatch => Self::SourceMismatch,
             Source::Database(
                 sqlx::Error::PoolTimedOut
                 | sqlx::Error::PoolClosed
@@ -56,18 +58,41 @@ impl From<signals::SignalError> for SignalError {
 pub struct PgRunCommands {
     pool: PgPool,
     clock: SharedClock,
+    mirror: Option<std::sync::Arc<dyn olympus_app::worktrees::mirror::RepositoryMirror>>,
 }
 
 impl PgRunCommands {
     pub fn new(pool: PgPool, clock: SharedClock) -> Self {
-        Self { pool, clock }
+        Self {
+            pool,
+            clock,
+            mirror: None,
+        }
+    }
+    pub fn with_mirror(
+        mut self,
+        mirror: std::sync::Arc<dyn olympus_app::worktrees::mirror::RepositoryMirror>,
+    ) -> Self {
+        self.mirror = Some(mirror);
+        self
     }
 }
 
 #[async_trait]
 impl RunCommands for PgRunCommands {
     async fn start(&self, command: StartRunCommand) -> Result<StartRunOutput, StartRunError> {
-        Ok(start_run(&self.pool, self.clock.as_ref(), command).await?)
+        Ok(match &self.mirror {
+            Some(mirror) => {
+                start_run::start_run_with_mirror(
+                    &self.pool,
+                    self.clock.as_ref(),
+                    command,
+                    mirror.as_ref(),
+                )
+                .await?
+            }
+            None => start_run(&self.pool, self.clock.as_ref(), command).await?,
+        })
     }
 
     async fn workflow_graph(

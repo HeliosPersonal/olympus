@@ -313,7 +313,7 @@ fn answer(
             )
         }
         Endpoint::WorkflowRuns => workflow_runs(shared, repository, parts[2], query),
-        Endpoint::Token | Endpoint::Push => failure(404),
+        Endpoint::Token | Endpoint::Push | Endpoint::Fetch => failure(404),
     }
 }
 

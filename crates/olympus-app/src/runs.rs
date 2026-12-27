@@ -100,6 +100,10 @@ pub enum StartRunError {
     /// Only an explicit task start refuses a state.
     #[error("invalid state: {0}")]
     InvalidState(&'static str),
+    #[error("source revision unavailable")]
+    SourceUnavailable,
+    #[error("source revision differs from the current mirror head")]
+    SourceMismatch,
     #[error("database unavailable")]
     Unavailable,
     /// The message is the adapter error's own.

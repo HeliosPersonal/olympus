@@ -174,6 +174,7 @@ pub(super) async fn reserve(
     actor: &Actor,
     request: &JobRequest<'_>,
     namespace: &str,
+    fixture_only: bool,
 ) -> Result<Reservation, StorageError> {
     let claim = request.claim;
     let Some(Opened { mut tx, now, own }) = open(pool, clock, claim).await? else {
@@ -197,6 +198,22 @@ pub(super) async fn reserve(
     };
 
     if let Some(own) = own {
+        if fixture_only
+            && !own
+                .secret_ref
+                .as_deref()
+                .is_some_and(|name| name.starts_with("olympus-fixture-"))
+        {
+            return deny(
+                tx,
+                actor,
+                claim,
+                env.role.as_str(),
+                JobDenied::NoAccount,
+                now,
+            )
+            .await;
+        }
         return Ok(Reservation::Held(own));
     }
     if let Some(previous) = unfinished(&mut tx, claim.step_id).await? {
@@ -213,6 +230,17 @@ pub(super) async fn reserve(
             return deny(tx, actor, claim, env.role.as_str(), denied, now).await;
         }
     };
+    if fixture_only && !secret_ref.starts_with("olympus-fixture-") {
+        return deny(
+            tx,
+            actor,
+            claim,
+            env.role.as_str(),
+            JobDenied::NoAccount,
+            now,
+        )
+        .await;
+    }
     let image = project_image(&mut tx, claim.project_id).await?;
     let row = JobRow {
         secret_ref: Some(secret_ref),

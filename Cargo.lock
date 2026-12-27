@@ -1742,6 +1742,7 @@ dependencies = [
  "gethostname",
  "nix",
  "olympus-app",
+ "olympus-blobstore",
  "olympus-domain",
  "olympus-integrations",
  "olympus-platform",

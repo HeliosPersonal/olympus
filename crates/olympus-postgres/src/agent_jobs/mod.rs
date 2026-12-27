@@ -42,11 +42,30 @@ const SELECT_JOB: &str = "SELECT j.attempt_id,j.project_id,j.run_id,j.step_id,j.
 pub struct PgJobLedger {
     pool: PgPool,
     clock: SharedClock,
+    fixture_only: bool,
+    credential_closed: bool,
 }
 
 impl PgJobLedger {
     pub fn new(pool: PgPool, clock: SharedClock) -> Self {
-        Self { pool, clock }
+        Self {
+            pool,
+            clock,
+            fixture_only: false,
+            credential_closed: false,
+        }
+    }
+
+    /// Restrict reservations to synthetic fixture account references.
+    pub fn fixture_only(mut self) -> Self {
+        self.fixture_only = true;
+        self
+    }
+
+    /// Refuse agent reservations while provider credential isolation is unavailable.
+    pub fn credential_closed(mut self) -> Self {
+        self.credential_closed = true;
+        self
     }
 }
 
@@ -166,9 +185,21 @@ impl JobLedger for PgJobLedger {
         request: &JobRequest<'_>,
         namespace: &str,
     ) -> Result<Reservation, JobLedgerError> {
-        reserve::reserve(&self.pool, self.clock.as_ref(), actor, request, namespace)
-            .await
-            .map_err(ledger)
+        if self.credential_closed {
+            return Ok(Reservation::Denied(
+                olympus_domain::agent_jobs::JobDenied::CredentialIsolationRequired,
+            ));
+        }
+        reserve::reserve(
+            &self.pool,
+            self.clock.as_ref(),
+            actor,
+            request,
+            namespace,
+            self.fixture_only,
+        )
+        .await
+        .map_err(ledger)
     }
 
     async fn reserve_checks(
