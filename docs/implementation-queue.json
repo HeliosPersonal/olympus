@@ -300,6 +300,18 @@
         "T15": {
           "repository": "olympus",
           "execution": "fixture-only"
+        },
+        "T16": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T17": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T18": {
+          "repository": "olympus",
+          "execution": "owner-gated-staging"
         }
       }
     },
