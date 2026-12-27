@@ -114,9 +114,8 @@ impl Repository {
                 let content = self.bytes(&path, MAX_FILE_BYTES)?;
                 let content = String::from_utf8_lossy(&content);
                 let skip = usize::try_from(offset).unwrap_or(usize::MAX);
-                let limit = usize::try_from(limit).map_or(MAX_READ_LINES, |limit| {
-                    limit.min(MAX_READ_LINES)
-                });
+                let limit = usize::try_from(limit)
+                    .map_or(MAX_READ_LINES, |limit| limit.min(MAX_READ_LINES));
                 Ok(text(content.lines().skip(skip).map(str::to_owned), limit))
             }
             SandboxRequest::ReadBytes { path, max } => {

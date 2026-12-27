@@ -11,7 +11,7 @@ use olympus_app::agent::ports::AgentClient;
 use olympus_domain::{
     agent_contract::{
         AdapterFailure, AdapterOutcome, ClientKind, ClientProbe, ModelSource, Prompt,
-        ResolvedModel, StepMode, TaskEnvelope, ToolName, Usage, compose_prompt,
+        ResolvedModel, StepMode, TaskEnvelope, ToolName, Usage, compose_prompt, exposed_tools,
         instructions_sha256, parse_result,
     },
     clock::SharedClock,
@@ -52,7 +52,12 @@ pub struct ClaudeCodeClient {
     state_dir: PathBuf,
     env: Vec<(String, String)>,
     clock: SharedClock,
+    /// The MCP configuration that replaces the built-in tools.
+    sandbox: Option<PathBuf>,
 }
+
+/// Lets a tool call run as long as a test command may.
+const MCP_TOOL_TIMEOUT: (&str, &str) = ("MCP_TOOL_TIMEOUT", "1830000");
 
 /// The flags of every run, probes included: the settings of the target repository never load.
 pub(super) fn base_args(model: &str, max_turns: u32, tools: &str) -> Vec<String> {
@@ -89,8 +94,10 @@ fn cli_tools(tool: ToolName) -> &'static [&'static str] {
     }
 }
 
-fn run_args(env: &TaskEnvelope, system_prompt: &Path) -> Vec<String> {
+fn run_args(env: &TaskEnvelope, system_prompt: &Path, sandbox: Option<&Path>) -> Vec<String> {
     let tools: Vec<&str> = match env.mode {
+        // With a sandbox every tool is one of its MCP server.
+        _ if sandbox.is_some() => Vec::new(),
         StepMode::Agent => TOOL_ORDER
             .into_iter()
             .filter(|name| {
@@ -119,6 +126,14 @@ fn run_args(env: &TaskEnvelope, system_prompt: &Path) -> Vec<String> {
     if tools.contains(&"Bash") {
         rules.extend(env.test_commands.iter().map(|c| format!("Bash({c})")));
     }
+    if let Some(config) = sandbox {
+        let exposed = exposed_tools(env);
+        rules.extend(exposed.iter().map(|tool| format!("mcp__olympus__{tool}")));
+        if !rules.is_empty() {
+            args.push("--mcp-config".to_owned());
+            args.push(config.to_string_lossy().into_owned());
+        }
+    }
     if !rules.is_empty() {
         // Last, because it takes every following argument.
         args.push("--allowedTools".to_owned());
@@ -146,6 +161,7 @@ impl ClaudeCodeClient {
             state_dir,
             env,
             clock,
+            sandbox: None,
         }
     }
 
@@ -159,10 +175,24 @@ impl ClaudeCodeClient {
     }
 
     /// Replaces the built-in tools with the MCP server that `mcp_config` describes.
-    pub fn with_sandbox(self, mcp_config: PathBuf) -> Self {
-        // Stub (agent-delivery/T15 RED).
-        drop(mcp_config);
+    pub fn with_sandbox(mut self, mcp_config: PathBuf) -> Self {
+        let (name, value) = MCP_TOOL_TIMEOUT;
+        self.env.push((name.to_owned(), value.to_owned()));
+        self.sandbox = Some(mcp_config);
         self
+    }
+
+    /// Where the CLI starts. With a sandbox it is an empty directory, so that no file of the
+    /// repository configures it.
+    async fn working_dir(&self, workdir: &Path) -> Result<PathBuf, AdapterFailure> {
+        if self.sandbox.is_none() {
+            return Ok(workdir.to_path_buf());
+        }
+        let empty = self.state_dir.join("cwd");
+        tokio::fs::create_dir_all(&empty)
+            .await
+            .map_err(execution("working directory"))?;
+        Ok(empty)
     }
 
     pub(super) fn command(&self, args: Vec<String>, cwd: &Path, stdin: Vec<u8>) -> CommandSpec {
@@ -220,7 +250,7 @@ impl ClaudeCodeClient {
             .await
             .map_err(execution("system prompt file"))?;
         let spec = self.command(
-            run_args(env, &system),
+            run_args(env, &system, self.sandbox.as_deref()),
             workdir,
             prompt.user.clone().into_bytes(),
         );
@@ -270,13 +300,12 @@ impl AgentClient for ClaudeCodeClient {
             malformed_lines: 0,
             elapsed_ms: 0,
         };
-        let output = match self.version(workdir, limit).await {
-            Ok(version) => {
-                outcome.client_version = version;
-                self.invoke(env, &prompt, workdir, limit).await
-            }
-            Err(failure) => Err(failure),
-        };
+        let output = async {
+            let workdir = self.working_dir(workdir).await?;
+            outcome.client_version = self.version(&workdir, limit).await?;
+            self.invoke(env, &prompt, &workdir, limit).await
+        }
+        .await;
         let now = self.clock.now();
         outcome.elapsed_ms = u64::try_from((now - started).num_milliseconds()).unwrap_or(0);
         let output = match output {
