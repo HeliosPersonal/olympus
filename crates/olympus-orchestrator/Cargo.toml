@@ -23,17 +23,16 @@ gethostname = { workspace = true }
 tokio-util = { workspace = true }
 uuid = { workspace = true }
 serde_json = { workspace = true }
-sqlx = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-base64 = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
 olympus-testkit = { path = "../olympus-testkit" }
 serde_json = { workspace = true }
+sqlx = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 

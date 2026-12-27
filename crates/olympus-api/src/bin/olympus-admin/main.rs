@@ -21,12 +21,15 @@ use olympus_domain::domain::actor::Actor;
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
     PgCapacity, PgPool, PgProjectRegistry,
+    agent_jobs::PgJobAdmin,
     delivery::PgDeliveryAdmin,
+    profiles::PgRoleProfiles,
     release::PgReleaseEvidence,
     storage::{
         StorageError, pool,
         settings::{DbSettings, SettingsError},
     },
+    tools::PgToolLedger,
     usage::PgProviderAccounts,
 };
 use register_project::{RegisterError, Registration};
@@ -138,6 +141,24 @@ async fn manage_accounts(command: AccountCommand) -> Result<(), AdminError> {
     Ok(())
 }
 
+async fn set_up(command: agent_setup::SetupCommand) -> Result<(), AdminError> {
+    let pool = connect().await?;
+    let clock = Arc::new(SystemClock);
+    let profiles = PgRoleProfiles::new(pool.clone(), clock.clone());
+    let jobs = PgJobAdmin::new(pool.clone(), clock.clone());
+    let tools = PgToolLedger::new(pool.clone(), clock.clone());
+    let delivery = PgDeliveryAdmin::new(pool, clock);
+    let ports = agent_setup::SetupPorts {
+        profiles: &profiles,
+        jobs: &jobs,
+        tools: &tools,
+        delivery: &delivery,
+    };
+    let line = agent_setup::run(ports, command).await?;
+    writeln!(std::io::stdout(), "{line}")?;
+    Ok(())
+}
+
 async fn register_target(command: &ReleaseCommand) -> Result<(), AdminError> {
     let target = release::read(command)?;
     let port = PgReleaseEvidence::new(connect().await?, Arc::new(SystemClock));
@@ -190,13 +211,7 @@ async fn main() -> ExitCode {
         Command::Delivery(command) => administer(&command).await,
         Command::Account(command) => manage_accounts(command).await,
         Command::Release(command) => register_target(&command).await,
-        Command::Setup(command) => match connect().await {
-            Ok(pool) => match agent_setup::run(pool, command).await {
-                Ok(line) => writeln!(std::io::stdout(), "{line}").map_err(AdminError::from),
-                Err(error) => Err(AdminError::from(error)),
-            },
-            Err(error) => Err(error),
-        },
+        Command::Setup(command) => set_up(command).await,
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

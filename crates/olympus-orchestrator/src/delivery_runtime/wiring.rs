@@ -22,6 +22,7 @@ use olympus_integrations::{
     delivery_sources::GitRunSources,
     github::{GitCliRemote, GithubEndpoints, HttpGithub, TokenMinter},
     kubernetes::{AgentJobSettings, ClusterConnection, KubeJobCluster},
+    mirror::{GitMirror, GithubMirror},
     settings::WorktreeSettings,
     worktrees::GitWorktrees,
 };
@@ -35,6 +36,7 @@ use olympus_postgres::{
     agent_jobs::PgJobLedger,
     delivery::PgDeliveryLedger,
     evidence::PgVerificationLedger,
+    mirror::PgMirrorProjects,
     profiles::PgRoleProfiles,
     release::PgReleaseEvidence,
     storage::{pool, settings::DbSettings},
@@ -45,16 +47,18 @@ use olympus_postgres::{
     },
 };
 
+use crate::mirror_refresh::MirrorRefresh;
+
 fn missing(name: &'static str) -> Error {
     Error::Missing(name)
 }
-pub(super) fn integration_error(error: olympus_integrations::settings::SettingsError) -> Error {
+fn integration_error(error: olympus_integrations::settings::SettingsError) -> Error {
     match error {
         olympus_integrations::settings::SettingsError::Missing(name) => Error::Missing(name),
         olympus_integrations::settings::SettingsError::Invalid(name) => Error::Invalid(name),
     }
 }
-pub(super) fn database_error(error: olympus_postgres::storage::settings::SettingsError) -> Error {
+fn database_error(error: olympus_postgres::storage::settings::SettingsError) -> Error {
     use olympus_postgres::storage::settings::SettingsError;
     match error {
         SettingsError::MissingUrl => Error::Missing("OLYMPUS_DATABASE_URL"),
@@ -109,6 +113,30 @@ pub fn standalone_reaper(get: &dyn Fn(&str) -> Option<String>) -> Result<Option<
         clock,
         Actor::Orchestrator("job-reaper".into()),
     )))
+}
+
+/// The ports of the mirror refresh, or `None` when no repository is configured.
+pub fn mirror_refresh(
+    get: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<MirrorRefresh>, Error> {
+    if get("OLYMPUS_GITHUB_REPOSITORIES").is_none() {
+        return Ok(None);
+    }
+    let settings = WorktreeSettings::from_lookup(get).map_err(integration_error)?;
+    let db = DbSettings::from_lookup(get).map_err(database_error)?;
+    let pool = pool::connect_lazy(&db).map_err(|_| Error::Invalid("OLYMPUS_DATABASE_URL"))?;
+    let minter = TokenMinter::from_lookup(get, Arc::new(SystemClock)).map_err(integration_error)?;
+    #[cfg(feature = "delivery-fixture-dispatch")]
+    let endpoints = GithubEndpoints::fixture_from_lookup(get).map_err(integration_error)?;
+    #[cfg(not(feature = "delivery-fixture-dispatch"))]
+    let endpoints = GithubEndpoints::from_lookup(get).map_err(integration_error)?;
+    let github = HttpGithub::new(endpoints.clone(), minter)
+        .map_err(|_| Error::Invalid("OLYMPUS_GITHUB_API_URL"))?;
+    Ok(Some(MirrorRefresh {
+        projects: Arc::new(PgMirrorProjects::new(pool)),
+        github: Arc::new(github),
+        mirror: Arc::new(GithubMirror::new(GitMirror::new(&settings), endpoints)),
+    }))
 }
 
 pub async fn build(get: &dyn Fn(&str) -> Option<String>) -> Result<DeliveryRuntime, Error> {

@@ -4,7 +4,6 @@
 
 use std::{collections::BTreeSet, path::Path};
 
-use base64::{Engine, engine::general_purpose::STANDARD};
 use olympus_app::agent::ports::{AgentApi, AttemptArtifacts, JobWorkspace, ResultRequest};
 use olympus_domain::{
     agent_contract::TaskEnvelope, evidence::CheckSpec, redact::SecretRegistry,
@@ -14,7 +13,7 @@ use olympus_integrations::agent::{
     GitJobWorkspace,
     http_api::{AttemptScope, HttpAgentApi},
 };
-use olympus_testkit::fake_cluster::FakeCluster;
+use olympus_testkit::fake_cluster::{FakeCluster, secret_data};
 use serde_json::{Value, json};
 
 const DEVELOPER_PATH: &str = "src/feature.rs";
@@ -44,11 +43,7 @@ impl Player {
             if !self.done.insert(name.clone()) {
                 continue;
             }
-            let data = |key: &str| {
-                STANDARD
-                    .decode(secret["data"][key].as_str().expect("secret data"))
-                    .expect("base64")
-            };
+            let data = |key: &str| secret_data(&secret, key);
             let token = String::from_utf8(data("token")).expect("token");
             let role = job["metadata"]["labels"]["olympus.dev/agent-role"]
                 .as_str()

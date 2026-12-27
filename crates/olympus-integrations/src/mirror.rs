@@ -10,7 +10,7 @@ use std::{
 use async_trait::async_trait;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use olympus_app::tools::InstallationToken;
-use olympus_app::worktrees::mirror::{MirrorError, MirrorHead, RepositoryMirror};
+use olympus_app::worktrees::mirror::{HostedMirror, MirrorError, MirrorHead, RepositoryMirror};
 use olympus_domain::project::is_valid_slug;
 use tokio::process::Command;
 
@@ -254,6 +254,28 @@ fn is_allowed_remote(url: &str) -> bool {
         return !authority.is_empty() && !authority.contains('@');
     }
     url.starts_with("file://") || Path::new(url).is_absolute()
+}
+
+/// [`GitMirror`] bound to the Git endpoints of the hosting service.
+pub struct GithubMirror {
+    mirror: GitMirror,
+    endpoints: crate::github::GithubEndpoints,
+}
+
+impl GithubMirror {
+    pub fn new(mirror: GitMirror, endpoints: crate::github::GithubEndpoints) -> Self {
+        Self { mirror, endpoints }
+    }
+}
+
+#[async_trait]
+impl HostedMirror for GithubMirror {
+    async fn refresh(&self, slug: &str, token: &InstallationToken) -> Result<(), MirrorError> {
+        self.mirror
+            .fetch_github(slug, &self.endpoints, token)
+            .await
+            .map(|_| ())
+    }
 }
 
 #[async_trait]

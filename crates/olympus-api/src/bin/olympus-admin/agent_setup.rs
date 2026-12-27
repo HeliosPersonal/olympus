@@ -1,11 +1,13 @@
 //! Operator setup for role profiles and scoped agent Job grants.
 
-use std::{io::Read, path::PathBuf, sync::Arc};
+use std::{io::Read, path::PathBuf};
 
 use chrono::{DateTime, Utc};
 use olympus_app::{
     agent_jobs::ports::{JobAdmin, JobAdminError, NewGrant},
+    delivery::ports::DeliveryAdmin,
     profiles::{ProfileError, RoleProfiles},
+    tools::ToolLedger,
 };
 use olympus_domain::{
     agent_contract::{ClientKind, Effort, ToolName},
@@ -14,8 +16,6 @@ use olympus_domain::{
     profiles::{FailoverPolicy, NewProfile, ProfileBudget},
     workflow::roles::Role,
 };
-use olympus_platform::clock::SystemClock;
-use olympus_postgres::{PgPool, agent_jobs::PgJobAdmin, profiles::PgRoleProfiles};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -136,9 +136,16 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &PathBuf) -> Result<T, SetupE
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-pub async fn run(pool: PgPool, command: SetupCommand) -> Result<Value, SetupError> {
+/// The ports the setup commands write through.
+pub struct SetupPorts<'a> {
+    pub profiles: &'a dyn RoleProfiles,
+    pub jobs: &'a dyn JobAdmin,
+    pub tools: &'a dyn ToolLedger,
+    pub delivery: &'a dyn DeliveryAdmin,
+}
+
+pub async fn run(ports: SetupPorts<'_>, command: SetupCommand) -> Result<Value, SetupError> {
     let actor = Actor::Machine("olympus-admin".into());
-    let clock = Arc::new(SystemClock);
     Ok(match command {
         SetupCommand::Profile(project, file) => {
             let profile: ProfileFile = read_json(&file)?;
@@ -157,41 +164,37 @@ pub async fn run(pool: PgPool, command: SetupCommand) -> Result<Value, SetupErro
                 budget: profile.budget,
                 failover: profile.failover,
             };
-            let published = PgRoleProfiles::new(pool, clock)
-                .publish(&actor, new)
-                .await?;
+            let published = ports.profiles.publish(&actor, new).await?;
             json!({"event":"role_profile_published","project_id":project,"profile_key":published.profile.profile_key,"revision":published.revision})
         }
         SetupCommand::Allowlist(project, role, file) => {
             let hosts = read_json(&file)?;
-            let revision = PgJobAdmin::new(pool, clock)
+            let revision = ports
+                .jobs
                 .publish_allowlist(&actor, project, role, hosts)
                 .await?;
             json!({"event":"egress_allowlist_published","project_id":project,"role":role,"revision":revision})
         }
         SetupCommand::Grant(grant) => {
             let project = grant.project_id;
-            let id = PgJobAdmin::new(pool, clock)
-                .issue_grant(&actor, grant)
-                .await?;
+            let id = ports.jobs.issue_grant(&actor, grant).await?;
             json!({"event":"execution_grant_issued","project_id":project,"grant_id":id})
         }
         SetupCommand::Revoke(project, grant) => {
-            let was_active = PgJobAdmin::new(pool, clock)
-                .revoke_grant(&actor, project, grant)
-                .await?;
+            let was_active = ports.jobs.revoke_grant(&actor, project, grant).await?;
             json!({"event":"execution_grant_revoked","project_id":project,"grant_id":grant,"was_active":was_active})
         }
         SetupCommand::Protect(project, pattern) => {
-            use olympus_app::tools::ToolLedger;
-            let created = olympus_postgres::tools::PgToolLedger::new(pool, clock)
+            let created = ports
+                .tools
                 .protect_path(&actor, project, &pattern)
                 .await
                 .map_err(SetupError::Protect)?;
             json!({"event":"path_protected","project_id":project,"pattern":pattern,"created":created})
         }
         SetupCommand::AutomaticMerge(project, enabled) => {
-            olympus_postgres::delivery::PgDeliveryAdmin::new(pool, clock)
+            ports
+                .delivery
                 .set_automatic_merge(&actor, project, enabled)
                 .await
                 .map_err(SetupError::Delivery)?;

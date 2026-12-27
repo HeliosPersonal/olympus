@@ -17,8 +17,11 @@ use olympus_platform::clock::SystemClock;
 use olympus_platform::config::OrchestratorSettings;
 use olympus_platform::{shutdown, telemetry, telemetry::ops_metrics::OpsMetrics};
 use serde_json::json;
+use tokio::task::JoinSet;
 
-mod delivery_runtime;
+mod delivery_runtime {
+    pub mod wiring;
+}
 mod mirror_refresh;
 
 const SERVICE: &str = "olympus-orchestrator";
@@ -170,7 +173,7 @@ async fn main() -> ExitCode {
             && std::path::Path::new("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
                 .is_file());
     let delivery = if delivery_enabled {
-        match delivery_runtime::build(&env_lookup).await {
+        match delivery_runtime::wiring::build(&env_lookup).await {
             Ok(runtime) => Some(runtime),
             Err(error) => return refuse(error),
         }
@@ -208,7 +211,7 @@ async fn main() -> ExitCode {
     };
     #[cfg(not(feature = "delivery-fixture-dispatch"))]
     let standalone_reaper = if delivery.is_none() {
-        match delivery_runtime::standalone_reaper(&env_lookup) {
+        match delivery_runtime::wiring::standalone_reaper(&env_lookup) {
             Ok(reaper) => reaper,
             Err(error) => return refuse(error),
         }
@@ -218,23 +221,27 @@ async fn main() -> ExitCode {
     #[cfg(feature = "delivery-fixture-dispatch")]
     let standalone_reaper: Option<olympus_app::agent_jobs::JobReaper> = None;
     let _telemetry = telemetry::init_tracing(SERVICE);
-    let refresh = match mirror_refresh::start(&env_lookup) {
-        Ok(refresh) => refresh,
+    // Each set owns its tasks: dropping it aborts them.
+    let mut refresh = JoinSet::new();
+    match delivery_runtime::wiring::mirror_refresh(&env_lookup) {
+        Ok(Some(mirrors)) => {
+            refresh.spawn(mirrors.run());
+        }
+        Ok(None) => {}
         Err(error) => return refuse(error),
-    };
+    }
     let (tools, reaper) = match delivery {
         Some(delivery) => (Some(delivery.tools), Some(delivery.reaper)),
         None => (None, standalone_reaper),
     };
-    let background = if let Some(reaper) = reaper {
+    let background = reaper.map(|reaper| {
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let mut reaper_stop = stopped.clone();
-        // reason: main owns the handle and awaits it after sending stop
-        #[allow(clippy::disallowed_methods)]
-        let tools = tools.map(|tools| tokio::spawn(async move { tools.run(stopped).await }));
-        // reason: main owns the handle and awaits it after sending stop
-        #[allow(clippy::disallowed_methods)]
-        let reaper = tokio::spawn(async move {
+        let mut tasks = JoinSet::new();
+        if let Some(tools) = tools {
+            tasks.spawn(async move { tools.run(stopped).await });
+        }
+        tasks.spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
             loop {
                 tokio::select! {
@@ -243,14 +250,12 @@ async fn main() -> ExitCode {
                 }
             }
         });
-        Some((stop, tools, reaper))
-    } else {
-        None
-    };
+        (stop, tasks)
+    });
 
     // Register the signal handlers before announcing the process (see olympus-api).
     let signal = shutdown::signal();
-    let background_stop = background.as_ref().map(|(stop, _, _)| stop.clone());
+    let background_stop = background.as_ref().map(|(stop, _)| stop.clone());
     // The background loops stop claiming at the signal, not after the step worker drained.
     let stop = async move {
         signal.await;
@@ -271,18 +276,10 @@ async fn main() -> ExitCode {
         },
         None => run(settings, None, stop).await,
     };
-    if let Some(refresh) = refresh {
-        refresh.abort();
-        let _ = refresh.await;
-    }
-    if let Some((stop, tools, reaper)) = background {
+    refresh.shutdown().await;
+    if let Some((stop, mut tasks)) = background {
         stop.send_replace(true);
-        let wait = async {
-            if let Some(tools) = tools {
-                let _ = tools.await;
-            }
-            let _ = reaper.await;
-        };
+        let wait = async { while tasks.join_next().await.is_some() {} };
         if tokio::time::timeout(std::time::Duration::from_secs(610), wait)
             .await
             .is_err()

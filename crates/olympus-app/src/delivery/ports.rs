@@ -63,6 +63,14 @@ pub trait DeliveryAdmin: Send + Sync {
         ci_workflow: &str,
         agent_image: Option<&str>,
     ) -> Result<ProjectId, AdminError>;
+
+    /// Changes a configured repository's automatic merge policy and records the actor.
+    async fn set_automatic_merge(
+        &self,
+        actor: &Actor,
+        project: ProjectId,
+        enabled: bool,
+    ) -> Result<(), AdminError>;
 }
 
 /// What a step of the delivery needs to know about its run.

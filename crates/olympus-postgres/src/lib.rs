@@ -9,6 +9,7 @@ pub mod identity;
 pub mod inbox;
 pub mod maintenance;
 mod members;
+pub mod mirror;
 pub mod outbox;
 pub mod owner_channel;
 pub mod profiles;
