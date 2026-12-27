@@ -228,6 +228,12 @@ impl World {
             .fetch(PROJECT_SLUG, &remote.to_string_lossy())
             .await
             .map_err(setup("the mirror"))?;
+        set_up(&app, &admin, project).await?;
+        // A fetch by URL records no repository; the orchestrator's refresh would.
+        let bound = settings
+            .repo_cache
+            .join(format!("{PROJECT_SLUG}.git/olympus-fetch-repository"));
+        std::fs::write(bound, REPOSITORY.to_ascii_lowercase()).map_err(setup("the mirror"))?;
         let resolver = MirrorSourceRevision::new(
             Arc::new(PgRoleBranches::new(app.clone(), clock)),
             Arc::new(GitMirror::new(&settings)),
@@ -238,7 +244,6 @@ impl World {
             .map_err(setup("the source revision"))?
             .ok_or_else(|| SliceError::Setup("the mirror has no head".into()))?;
 
-        set_up(&app, &admin, project).await?;
         let info = WorldInfo {
             project_id: project,
             api_url: github.api_url(),

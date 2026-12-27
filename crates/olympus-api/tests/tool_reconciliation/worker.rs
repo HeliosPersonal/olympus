@@ -13,7 +13,7 @@ use tokio::{sync::watch, task::JoinHandle};
 use uuid::Uuid;
 
 use crate::{
-    support::{Case, Kind, pr_open, push_to},
+    support::{Case, Hooks, Kind, Point, hooked, pr_open, push_to},
     world::{REPO, World},
 };
 
@@ -165,4 +165,121 @@ async fn worker_executes_and_recovers() {
         .await
         .expect("run returns within 1 s")
         .expect("run does not panic");
+}
+
+/// A worker on the wrapped ports of `hooks`, with maintenance only at its start.
+fn start_hooked(world: &World, hooks: &Arc<Hooks>) -> Running {
+    let records = Arc::new(PgPullRequests::new(
+        world.db.app.clone(),
+        world.clock.clone(),
+    ));
+    let reconciler = PullRequestReconciler::new(
+        records,
+        world.client(),
+        world.clock.clone(),
+        RECONCILE_EVERY,
+    );
+    let settings = ToolWorkerSettings {
+        idle: Duration::from_millis(20),
+        maintenance_every: Duration::from_secs(3600),
+        batch: 50,
+    };
+    let worker = ToolWorker::new(hooked(world, hooks), reconciler, settings);
+    let (stop, stopped) = watch::channel(false);
+    let handle = tokio::spawn(async move { worker.run(stopped).await });
+    Running { handle, stop }
+}
+
+async fn state_of(world: &World, id: Uuid) -> String {
+    sqlx::query_scalar("SELECT state::text FROM olympus.tool_call WHERE id = $1")
+        .bind(id)
+        .fetch_one(&world.db.admin)
+        .await
+        .expect("read the call")
+}
+
+/// Stopping waits for the one call in progress and claims no other one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn shutdown_drains_worker() {
+    let world = World::new().await;
+    let mut case = Case {
+        kind: Kind::Push,
+        grant: world.grant(OperationRole::Developer).await,
+        operation: push_to(""),
+        head: String::new(),
+    };
+    let first = accept_push(&world, &mut case, "src/a.rs").await;
+    // A second row, of another role, so that the first one stays current.
+    let grant = world.grant(OperationRole::Qa).await;
+    let head = world
+        .work(OperationRole::Qa, &[("tests/acceptance/b.rs", "// b\n")])
+        .await;
+    let second = world
+        .accept(
+            OperationRole::Qa,
+            world.request(&grant, "second", push_to(&head)),
+        )
+        .await;
+    let hooks = Hooks::new();
+    hooks.pause_at(Point::WriteEntry);
+    let worker = start_hooked(&world, &hooks);
+    tokio::time::timeout(Duration::from_secs(60), hooks.reached.notified())
+        .await
+        .expect("the first write starts");
+
+    worker.stop.send(true).expect("the worker listens");
+    tokio::task::yield_now().await;
+    assert!(
+        !worker.handle.is_finished(),
+        "the call in progress is awaited"
+    );
+    hooks.resume.notify_one();
+    tokio::time::timeout(Duration::from_secs(60), worker.handle)
+        .await
+        .expect("the worker returns")
+        .expect("no panic");
+
+    assert_eq!(state_of(&world, first).await, "succeeded");
+    assert_eq!(state_of(&world, second).await, "accepted");
+    assert_eq!(pushes(&world), 1);
+}
+
+/// A write whose answer never comes is given up after 600 s, stays unresolved, and is read
+/// back by the next process instead of being sent again.
+#[tokio::test]
+async fn shutdown_timeout_reconciles_uncertain_write() {
+    let world = World::new().await;
+    let mut case = Case {
+        kind: Kind::Push,
+        grant: world.grant(OperationRole::Developer).await,
+        operation: push_to(""),
+        head: String::new(),
+    };
+    let id = accept_push(&world, &mut case, "src/a.rs").await;
+    let hooks = Hooks::new();
+    hooks.stop_at(Point::WriteReturn);
+    let worker = start_hooked(&world, &hooks);
+    tokio::time::timeout(Duration::from_secs(60), hooks.reached.notified())
+        .await
+        .expect("the write is applied");
+    worker.stop.send(true).expect("the worker listens");
+    tokio::task::yield_now().await;
+    assert!(!worker.handle.is_finished());
+
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(601)).await;
+    tokio::time::resume();
+    tokio::time::timeout(Duration::from_secs(5), worker.handle)
+        .await
+        .expect("the worker returns before its 610 s deadline")
+        .expect("no panic");
+    assert_ne!(state_of(&world, id).await, "succeeded");
+    assert_eq!(pushes(&world), 1);
+
+    // A write without an answer is read back only after 300 s.
+    world.advance(301);
+    let restarted = start_worker(&world);
+    until_succeeded(&world, id).await;
+    assert_eq!(pushes(&world), 1, "the write is not repeated");
+    restarted.stop.send(true).expect("the worker listens");
 }

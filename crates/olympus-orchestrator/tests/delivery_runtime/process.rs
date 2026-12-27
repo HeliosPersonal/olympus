@@ -15,6 +15,14 @@ use olympus_testkit::{
 use tempfile::TempDir;
 
 pub const REPOSITORY: &str = "fixture-owner/constant-learning";
+pub const TARGET: &str = "constant-learning-production";
+pub const IMAGE_REPO: &str = "ghcr.io/fixture-owner/constant-learning";
+pub const BUILD_WORKFLOW: &str =
+    "fixture-owner/constant-learning/.github/workflows/candidate-build.yml@refs/heads/main";
+
+/// The connection limits of the database roles count for the whole cluster, and every fixture
+/// runs two product processes with several pools, so one fixture lives at a time.
+static FIXTURES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 pub struct Fixture {
     pub db: TestDb,
@@ -22,10 +30,13 @@ pub struct Fixture {
     pub cluster: FakeCluster,
     pub dirs: TempDir,
     pub token_file: PathBuf,
+    // Last, so that it is released after the database is gone.
+    _permit: tokio::sync::SemaphorePermit<'static>,
 }
 
 impl Fixture {
     pub async fn start() -> Self {
+        let permit = FIXTURES.acquire().await.expect("a fixture permit");
         let db = TestDb::fresh().await;
         let github = FakeGithub::start(
             Arc::new(SystemClock),
@@ -46,6 +57,7 @@ impl Fixture {
             cluster,
             dirs,
             token_file,
+            _permit: permit,
         }
     }
 
@@ -55,6 +67,8 @@ impl Fixture {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").expect("PATH for git"))
             .env("OLYMPUS_ENV", "development")
+            // Each process stays far below the connection limit of its role.
+            .env("OLYMPUS_DB_POOL_MAX", "3")
             .env(
                 "OLYMPUS_DATABASE_URL",
                 self.db.url_for("olympus_app", &self.db.name),
@@ -102,8 +116,7 @@ impl Drop for Process {
 impl Fixture {
     /// Use the real admin process for all delivery configuration.
     pub fn admin(&self, args: &[&str]) -> serde_json::Value {
-        let binary =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/olympus-admin");
+        let binary = olympus_testkit::binaries::api_binary("olympus-admin");
         let output = Command::new(binary)
             .args(args)
             .env(
@@ -139,6 +152,9 @@ impl Fixture {
             "constant-learning",
             "--repo",
             REPOSITORY,
+            // The check Job of the paired verification runs in the image of the project.
+            "--agent-image",
+            &format!("fixture/agent@sha256:{}", "a".repeat(64)),
         ]);
         self.admin(&[
             "register-provider-account",
@@ -155,6 +171,29 @@ impl Fixture {
             &project,
             "--pattern",
             "/tools/deployment/**",
+        ]);
+        self.admin(&[
+            "set-automatic-merge",
+            "--project-id",
+            &project,
+            "--enabled",
+            "true",
+        ]);
+        // The merge step names the candidate build workflow of the one release target.
+        let target = serde_json::json!({"target_id": TARGET, "namespace": "apps-production",
+            "deployment": "constant-learning", "image_repo": IMAGE_REPO,
+            "public_host": "constant-learning.example.org", "source_repository": REPOSITORY,
+            "source_workflow": BUILD_WORKFLOW,
+            "deploy_repository": "fixture-owner/infrastructure",
+            "deploy_workflow": ".github/workflows/olympus-deploy.yml", "base_digest": null});
+        let file = self.dirs.path().join("target.json");
+        std::fs::write(&file, target.to_string()).expect("target fixture");
+        self.admin(&[
+            "register-release-target",
+            "--slug",
+            "constant-learning",
+            "--file",
+            file.to_str().expect("fixture path"),
         ]);
         let hosts = self.dirs.path().join("hosts.json");
         std::fs::write(&hosts, "[\"api.anthropic.com\"]").expect("hosts fixture");
@@ -177,7 +216,7 @@ impl Fixture {
                 "--project-id",
                 &project,
                 "--file",
-                file.to_str().unwrap(),
+                file.to_str().expect("fixture"),
             ]);
             self.admin(&[
                 "publish-egress-allowlist",
@@ -219,20 +258,25 @@ impl Fixture {
             .bind(uuid::Uuid::now_v7()).bind(b"fixture-session".as_slice()).bind(member)
             .execute(&self.db.app).await.expect("insert fixture session");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve API port");
-        let address = listener.local_addr().unwrap();
+        let address = listener.local_addr().expect("fixture");
         drop(listener);
-        let binary =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/olympus-api");
+        let binary = olympus_testkit::binaries::api_binary("olympus-api");
         let child = Command::new(binary)
             .env_clear()
             .env("OLYMPUS_ENV", "development")
+            // Each process stays far below the connection limit of its role.
+            .env("OLYMPUS_DB_POOL_MAX", "3")
             .env(
                 "OLYMPUS_DATABASE_URL",
                 self.db.url_for("olympus_app", &self.db.name),
             )
             .env("OLYMPUS_API_BIND", address.to_string())
             .env("OLYMPUS_PUBLIC_ORIGIN", "https://olympus.example.com")
-            .env("OLYMPUS_ALLOWED_HOSTS", "olympus.example.com")
+            // The fake Jobs call the API on its loopback address.
+            .env(
+                "OLYMPUS_ALLOWED_HOSTS",
+                format!("olympus.example.com,127.0.0.1,{address}"),
+            )
             .env("OLYMPUS_ARTIFACT_ROOT", self.dirs.path().join("artifacts"))
             .env("OLYMPUS_REPO_CACHE", self.dirs.path().join("mirrors"))
             .env("OLYMPUS_WORKTREE_ROOT", self.dirs.path().join("worktrees"))
@@ -297,12 +341,12 @@ impl Api {
         let status = headers
             .lines()
             .next()
-            .unwrap()
+            .expect("fixture")
             .split_whitespace()
             .nth(1)
-            .unwrap()
+            .expect("fixture")
             .parse()
-            .unwrap();
+            .expect("fixture");
         (
             status,
             serde_json::from_str(body).unwrap_or(serde_json::Value::Null),

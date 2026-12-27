@@ -569,18 +569,22 @@ mod tests {
 
     #[tokio::test]
     async fn handshake_and_cluster_calls_are_recorded_in_order() {
-        let cluster = FakeCluster::start(Arc::new(ManualClock::new(chrono::Utc::now()))).await;
+        let cluster =
+            FakeCluster::start(Arc::new(ManualClock::new(chrono::DateTime::UNIX_EPOCH))).await;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .unwrap();
+            .expect("fixture");
         let marker = client
             .get(format!("{}/olympus-fixture-cluster", cluster.base_url()))
             .send()
             .await
-            .unwrap();
+            .expect("fixture");
         assert_eq!(marker.status(), 200);
-        assert_eq!(marker.text().await.unwrap(), "olympus-fixture-cluster-v1");
+        assert_eq!(
+            marker.text().await.expect("fixture"),
+            "olympus-fixture-cluster-v1"
+        );
         let jobs = client
             .get(format!(
                 "{}/apis/batch/v1/namespaces/olympus-agents/jobs",
@@ -590,7 +594,7 @@ mod tests {
             .query(&[("labelSelector", "fixture=test")])
             .send()
             .await
-            .unwrap();
+            .expect("fixture");
         assert_eq!(jobs.status(), 200);
         let calls = cluster.calls();
         assert_eq!(calls.len(), 2);
@@ -601,7 +605,7 @@ mod tests {
             .get(format!("{}/olympus-fixture-cluster", cluster.base_url()))
             .send()
             .await
-            .unwrap();
+            .expect("fixture");
         assert_eq!(redirect.status(), 302);
         assert_eq!(redirect.headers()["location"], "http://127.0.0.1:1/");
         cluster.redirect("GET", "/jobs", "http://127.0.0.1:1/later");
@@ -613,7 +617,7 @@ mod tests {
             .bearer_auth(ORCHESTRATOR_TOKEN)
             .send()
             .await
-            .unwrap();
+            .expect("fixture");
         assert_eq!(later.status(), 302);
         assert_eq!(later.headers()["location"], "http://127.0.0.1:1/later");
     }

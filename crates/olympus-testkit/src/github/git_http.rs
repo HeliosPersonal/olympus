@@ -215,7 +215,7 @@ mod tests {
     #[tokio::test]
     async fn smart_http_fetch_respects_repository_and_read_scope() {
         let github = FakeGithub::start(
-            Arc::new(ManualClock::new(chrono::Utc::now())),
+            Arc::new(ManualClock::new(chrono::DateTime::UNIX_EPOCH)),
             &["fixture/first", "fixture/other"],
             &[("README.md", "synthetic\n")],
         )
@@ -225,7 +225,7 @@ mod tests {
             BTreeMap::from([("contents".into(), "read".into())]),
         );
         let none = github.shared.issue("fixture/first", BTreeMap::new());
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("fixture");
         let mirror = dir.path().join("mirror.git");
         let first = format!("{}/fixture/first.git", github.git_url());
         let other = format!("{}/fixture/other.git", github.git_url());
@@ -245,11 +245,11 @@ mod tests {
         assert!(actual.status.success());
         assert_eq!(
             String::from_utf8_lossy(&actual.stdout).trim(),
-            github.branch_tip("fixture/first", "main").unwrap()
+            github.branch_tip("fixture/first", "main").expect("fixture")
         );
         // A later fetch must advance an existing bare mirror, not just clone once.
         let source = github.repo_dir("fixture/first");
-        let head = github.branch_tip("fixture/first", "main").unwrap();
+        let head = github.branch_tip("fixture/first", "main").expect("fixture");
         let tree = git(
             &read,
             &[
@@ -260,7 +260,10 @@ mod tests {
             ],
         );
         assert!(tree.status.success());
-        let tree = String::from_utf8(tree.stdout).unwrap().trim().to_owned();
+        let tree = String::from_utf8(tree.stdout)
+            .expect("fixture")
+            .trim()
+            .to_owned();
         let commit = git(
             &read,
             &[
@@ -283,7 +286,10 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&commit.stderr)
         );
-        let next = String::from_utf8(commit.stdout).unwrap().trim().to_owned();
+        let next = String::from_utf8(commit.stdout)
+            .expect("fixture")
+            .trim()
+            .to_owned();
         assert!(
             git(
                 &read,
