@@ -118,6 +118,17 @@ Rulings under ARCH-42:
 | ARCH-46 | For [agent-delivery T10](features/agent-delivery/tasks/t10.md) only, `olympus-orchestrator` may have a test-only dev dependency on `olympus-integrations`, with the `futures` and `tempfile` dev dependencies. The card makes the minimal `tools/arch/rules.toml` edit for them although it is not about guardrails. The coordinating agent merges that pull request after review and green CI. | The test harness runs the real worker with the real adapters. This is an exception to ARCH-45 and to the rule of `AGENTS.md` on protected files. Production code of the crate is unchanged: it holds no adapter. |
 | ARCH-47 | Repository paths stay unredacted in stored findings, in `qa_check_manifest` and in the evidence artifact. The owner accepts this risk. | A reader of the project can see them, also by downloading the evidence artifact. |
 
+## Accepted on 2026-12-27
+
+| ID | Owner decision | Consequences |
+|---|---|---|
+| ARCH-48 | Prove first-install backup and the ordinary migration gate in a dedicated [Olympus fixture card](features/constant-learning-poc/adr/0001-bootstrap-backup.md). | PoC T12 requires the verified fixture result and corrected backup image. |
+| ARCH-49 | Phase the Infisical transition and retain the shared namespace while a [scoped admission policy](features/constant-learning-poc/adr/0002-scoped-workload-admission.md) can prove isolation. | T13 verifies the scoped read identity before rotating the shared credential. T19 renders and tests the policy in Helios. T14 owns approval to install and the live proof. Failure requires a dedicated-namespace plan. |
+| ARCH-50 | Run the [bounded README change](features/constant-learning-poc/tasks/t17.md) as the first live delivery. | One active Job, one attempt per Developer and QA, 30 minutes total including queueing, a 60-minute grant with 30 minutes available before start, and a 50,000-accounted-token threshold checked between attempts. Owner merge precedes candidate CI and production approval. |
+| ARCH-51 | Use a [new small second project](features/portfolio-expansion/adr/0001-second-project-routes.md) with separate staging and production. | Constant Learning is the existing route. Portfolio T6 pins new repository and resource names before provisioning. |
+| ARCH-52 | Use [Olympus API keys](features/portfolio-expansion/adr/0002-mcp-api-keys.md) for the draft-scoped MCP client. | Specify the key lifecycle, scopes and audit before implementation. This extends ARCH-21. |
+| ARCH-53 | [Archive and remove project payloads](features/portfolio-expansion/adr/0003-archive-and-delete-payloads.md) while retaining minimal run history and audit. | Revoke external bindings, remove artifact and transcript bytes, and specify how restores reconcile removals. |
+
 ## Open decisions
 
 Open as of 2026-12-17, after the rulings of 2026-12-16 from the [topology reconciliation](foundation/topology-reconciliation.md) (section 12):

@@ -73,6 +73,8 @@ Render separate Rust API and orchestrator workloads, database role and connectio
 
 With separately authorized platform scope, join the dedicated agent node, apply reviewed configuration and verify private data routes, deployed Rust processes, Olympus database backup/restore proof, persistent artifacts, allowed Google/Keycloak portal identity and denial of direct-origin and machine routes. Leave Constant Learning unchanged. Install the reviewed guarded Helios workflow and target configuration in a deny-by-default state. Verify it rejects production invocation without an exact approval while leaving the currently deployed image unchanged. Configure the GitHub App ruleset that limits it to `olympus/*` branches, with a bypass for pull requests only, and a second ruleset on `main` that requires the checks and an up-to-date branch and has no bypass for the App (ARCH-42). Load every Secret from Infisical, and register the project, repository, release target and Job cap. Run the first scheduled backup and a restore drill from it, and confirm that Olympus alerts reach the owner without Olympus.
 
+First-install evidence must show that a real backup of the empty Olympus schema can be restored and accepted by the ordinary migration gate. Produce that disposable proof before live enablement (ARCH-48).
+
 ### AC-13 — Authorize and apply closure of the legacy production paths
 
 With specific owner authorization, apply the reviewed trigger and credential transition. Before any new live promotion, prove a main push and former launch routes cannot write to production without approval. Stop and record a blocker if any route still permits an unauthorised write. Automatic merge stays disabled until this closure is proven (ARCH-42).
@@ -80,6 +82,8 @@ With specific owner authorization, apply the reviewed trigger and credential tra
 ### AC-14 — Verify live production isolation and protected delivery readiness
 
 Under explicit non-deploy authorization, verify installed protected workflow and exercised legacy denial, exact target identity, scoped release permissions and denial on neighboring resources. If scope cannot be safely enforced, block on dedicated namespace migration. Capture a verified rollback candidate and compatibility evidence. Rehearse the break-glass rollback that works while Olympus is down and the node rebuild runbook, and record their timings.
+
+Prepare and test the admission policy in a Helios fixture before its separately approved installation. Verify the installed revision and the workload scope before issuing GO (ARCH-49).
 
 ### AC-15 — Deploy the separately approved Constant Learning digest
 
@@ -92,6 +96,8 @@ Record links from one owner-initiated run to the independent implementation and 
 ### AC-17 — Seed the live runtime and run the first live agent task
 
 With owner authorization, publish the role profiles, egress allowlist and delivery workflow, register the subscription account and prove one Job that calls Claude Code through the proxy. Then run one small, owner-chosen Constant Learning task with real Developer and QA agents to a candidate that waits for approval. The owner merges the pull request of the first run, and automatic merge is enabled for the project only after it. Record the commits, usage, duration and cost labels. Stop on an unexpected network path, a credential in an artifact or a merge that skips a condition. This card deploys nothing.
+
+The first live run uses a README-only change and the owner-approved bounds in ARCH-50. The owner merges the verified integration PR before the candidate is published from main.
 
 ## 6. Verification
 

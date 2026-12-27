@@ -10,11 +10,14 @@ Cross-package prerequisite: **constant-learning-poc/T16**. Follow the [serial im
 flowchart LR
   T1
   T1 --> T15
+  T6 --> T15
   T7 --> T15
   T1 --> T2
   T3
   T3 --> T4
   T4 --> T5
+  T6 --> T5
+  T5 --> T15
   T7 --> T6
   T1 --> T7
   T2 --> T8

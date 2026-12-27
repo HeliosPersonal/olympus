@@ -404,6 +404,10 @@
           "repository": "helios",
           "execution": "fixture-only"
         },
+        "T18": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
         "T12": {
           "repository": "helios",
           "execution": "owner-gated-production"
@@ -411,6 +415,10 @@
         "T13": {
           "repository": "constant-learning",
           "execution": "owner-gated-production"
+        },
+        "T19": {
+          "repository": "helios",
+          "execution": "fixture-only"
         },
         "T14": {
           "repository": "helios",

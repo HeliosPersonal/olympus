@@ -18,11 +18,19 @@ Extend the verified core to existing and new projects, configurable workflow and
 - **T8 Aggregate redacted telemetry, incident evidence and model usage.** Use scoped OpenObserve projections for current health and incidents, separating facts, hypotheses and missing coverage. Track token, duration and cost by run and role, labelled as provider-reported, API-equivalent estimate, allocated subscription share or unknown without double count. Add a manually entered monthly infrastructure cost.
 - **T9 Exercise portability checks and the Azure Blob migration path.** Validate backup and restore, independent worker scaling and portable workflow export. Rehearse copying private artifact payloads with stable IDs and checksums from Helios storage to Azure-compatible test storage. No live cloud writes or artifact migration under a draft.
 - **T10 Validate the full-product exit criteria across two independent routes.** Run an existing and a newly provisioned project through at least two policy routes. Demonstrate role-separated work, stable workflow revisions, accessible views, verified evidence, contextual incidents, exact manual production approvals and recovery. Preserve intentional holds and record remaining product gaps.
-- **T11 Serve the Olympus MCP server and project assistant.** Expose an MCP server as a client of the Olympus API with its own machine identity. Tools list the backlog, read task and run state, create draft tasks and return the next ready task. Suggestions become drafts only, and Start and every approval stay explicit owner actions (ARCH-21).
+- **T11 Serve the draft-scoped Olympus MCP server.** Expose an MCP server as a client of the Olympus API using dedicated, revocable and expiring Olympus API keys scoped to one project. Tools list the backlog, read task and run state, create draft tasks and return the next ready task. Deny missing, expired, revoked or cross-project keys. Suggestions become drafts only, and Start and every approval stay explicit owner actions (ARCH-21, ARCH-52).
 - **T12 Publish role profiles and model settings.** Edit role profiles in the portal and publish them as immutable revisions with instructions, model, effort, tools and budget. Export them like workflows. A model change never adds a tool or permission, and the capability catalogue shows installed models.
 - **T13 Manage account settings, language and sessions.** Show identity, role, language and current sessions. English is the default and the selected language persists. Expired or revoked sessions return to sign-in with a safe return route.
-- **T14 Archive and delete a project.** Archive a project so it accepts no new runs, then delete it after revoking its GitHub, Infisical and cluster bindings. Deletion purges its rows, artifacts and transcripts by `project_id` and keeps the audit record of the deletion.
-- **T15 Onboard a second project end to end.** A second project gets its own candidate build contract, repository and App bindings, release target, restricted release identity, Helios deploy route, toolchain image and observation policy. One task of that project reaches an approved release without a change to the Olympus code. Bindings and grants of one project never work for the other.
+- **T14 Archive a project and remove its payloads.** Archive a project so it accepts no new runs. Revoke its GitHub, Infisical and cluster bindings before removing its artifact and transcript payloads by `project_id`. Retain the minimum execution history and audit record of the deletion, and reconcile completed removals after restore (ARCH-53).
+- **T15 Onboard a second project end to end.** A newly provisioned small second project gets separate staging and production targets, its own candidate build contract, repository and App bindings, restricted release identities, Helios deploy routes, toolchain image and observation policy. One task reaches authorized staging verification and a separately approved production release without a change to the Olympus code. Bindings and grants of one project never work for the other (ARCH-51).
+
+## ADR index
+
+| Record | Decision | Status |
+|---|---|---|
+| [0001](adr/0001-second-project-routes.md) | Provision a small second project with distinct staging and production | Accepted |
+| [0002](adr/0002-mcp-api-keys.md) | Use dedicated Olympus API keys for the MCP client | Accepted |
+| [0003](adr/0003-archive-and-delete-payloads.md) | Archive projects and remove payloads while retaining audit history | Accepted |
 
 ## Recovery
 

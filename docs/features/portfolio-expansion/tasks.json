@@ -43,7 +43,9 @@
       "layer": "app",
       "deps": [
         "T1",
-        "T7"
+        "T7",
+        "T6",
+        "T5"
       ],
       "acs": [
         "AC-15"
@@ -53,7 +55,7 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t15.md",
-      "dod": "Plan the per-project CI contract, bindings, release identity, deploy route, observation policy and the negative cross-project cases. Name the second project. Record actual evidence and close after independent review.",
+      "dod": "Plan the new small project’s separate staging and production routes and bind them to the T6 provisioning plan.",
       "agents": [
         {
           "role": "planner",
@@ -68,7 +70,8 @@
       ],
       "traces": [
         "PR-01",
-        "ARCH-33"
+        "ARCH-33",
+        "ARCH-51"
       ],
       "ready": false
     },
@@ -189,7 +192,8 @@
       "title": "Exercise isolated staging on a second project or synthetic target",
       "layer": "infra",
       "deps": [
-        "T4"
+        "T4",
+        "T6"
       ],
       "acs": [
         "AC-05"
@@ -372,7 +376,7 @@
     },
     {
       "id": "T11",
-      "title": "Serve the Olympus MCP server and project assistant",
+      "title": "Serve the draft-scoped Olympus MCP server",
       "layer": "app",
       "deps": [],
       "acs": [
@@ -384,7 +388,7 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t11.md",
-      "dod": "Plan MCP contract tests for each tool, draft-only creation, a denied start and a cross-project request. Record actual evidence and close after independent review.",
+      "dod": "Plan key issuance, expiry, revocation, project-scoped reads and draft-only writes with denial and audit evidence.",
       "agents": [
         {
           "role": "planner",
@@ -399,7 +403,8 @@
       ],
       "traces": [
         "PR-04",
-        "ARCH-21"
+        "ARCH-21",
+        "ARCH-52"
       ],
       "ready": false
     },
@@ -474,7 +479,7 @@
     },
     {
       "id": "T14",
-      "title": "Archive and delete a project",
+      "title": "Archive a project and remove its payloads",
       "layer": "app",
       "deps": [
         "T1"
@@ -490,7 +495,7 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t14.md",
-      "dod": "Plan archive, binding revocation and purge tests, including a running task that blocks deletion. Record actual evidence and close after independent review.",
+      "dod": "Plan archive, external revocation, payload removal, retained audit metadata and restore reconciliation evidence.",
       "agents": [
         {
           "role": "planner",
@@ -505,7 +510,8 @@
       ],
       "traces": [
         "PR-01",
-        "ARCH-28"
+        "ARCH-28",
+        "ARCH-53"
       ],
       "ready": false
     },
