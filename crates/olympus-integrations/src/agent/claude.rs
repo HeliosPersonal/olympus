@@ -19,7 +19,7 @@ use olympus_domain::{
 
 use super::{
     process::{CommandOutput, CommandRunner, CommandSpec},
-    stream::parse_stream,
+    stream::parse_run,
 };
 
 /// The variables of the host that the CLI may see.
@@ -322,12 +322,13 @@ impl AgentClient for ClaudeCodeClient {
             .lines()
             .map(str::to_owned)
             .collect();
-        let parsed = parse_stream(
+        let parsed = parse_run(
             &outcome.transcript,
             &output.stderr,
             output.exit_code,
             &env.model,
             now,
+            self.sandbox.is_some().then_some("olympus"),
         );
         outcome.usage = parsed.usage;
         outcome.turns = parsed.turns;

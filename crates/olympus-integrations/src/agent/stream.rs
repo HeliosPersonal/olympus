@@ -72,6 +72,8 @@ fn sum(turns: &[TurnRecord]) -> Usage {
 #[derive(Default)]
 struct Events {
     signals: Signals,
+    /// The one MCP server that the adapter itself configured.
+    own_server: Option<&'static str>,
     model: Option<String>,
     /// `message.id` of each turn, parallel to `turns`.
     ids: Vec<String>,
@@ -86,7 +88,11 @@ impl Events {
                 Some("init") => {
                     self.model = text(&event["model"]);
                     let servers = event["mcp_servers"].as_array();
-                    self.signals.project_settings |= servers.is_some_and(|s| !s.is_empty());
+                    let foreign = |server: &Value| {
+                        self.own_server.is_none() || server["name"].as_str() != self.own_server
+                    };
+                    self.signals.project_settings |=
+                        servers.is_some_and(|servers| servers.iter().any(foreign));
                 }
                 Some("hook_started" | "hook_response") => self.signals.project_settings = true,
                 _ => {}
@@ -129,7 +135,22 @@ pub fn parse_stream(
     requested_model: &str,
     now: DateTime<Utc>,
 ) -> ParsedRun {
-    let mut events = Events::default();
+    parse_run(lines, stderr, exit_code, requested_model, now, None)
+}
+
+/// [`parse_stream`] of a run that may load the MCP server `own_server` and no other.
+pub(super) fn parse_run(
+    lines: &[String],
+    stderr: &str,
+    exit_code: Option<i32>,
+    requested_model: &str,
+    now: DateTime<Utc>,
+    own_server: Option<&'static str>,
+) -> ParsedRun {
+    let mut events = Events {
+        own_server,
+        ..Events::default()
+    };
     let mut malformed_lines = 0;
     for line in lines.iter().filter(|line| !line.trim().is_empty()) {
         match serde_json::from_str::<Value>(line) {
