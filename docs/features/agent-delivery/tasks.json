@@ -888,7 +888,7 @@
         "Cargo.toml",
         "Cargo.lock"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t14.md",
       "dod": "Verify the production build refuses agent Job dispatch; use separate fixture-feature binaries against disposable PostgreSQL and loopback fake services to drive a task to waiting approval, and check required settings. Record evidence and close after independent review.",
       "agents": [
