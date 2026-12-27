@@ -9,7 +9,9 @@ use olympus_app::{
     verification::{CurrentVerdictError, VerdictReader, VerifyError, ports::CheckRunnerError},
 };
 use olympus_domain::{
-    evidence::{ExitKind, ReportError, VerdictOutcome, VerdictStatus, composition_message},
+    evidence::{
+        ExitKind, ReportError, VerdictOutcome, VerdictRow, VerdictStatus, composition_message,
+    },
     ids::RunId,
     tools::OperationRole,
     workflow::{roles::Role, scope::ScopeViolation},
@@ -697,4 +699,78 @@ async fn qa_history_with_developer_work_drops_nothing() {
 #[tokio::test]
 async fn developer_history_with_qa_checks_drops_nothing() {
     shared_history_keeps_both(Role::Qa).await;
+}
+
+/// Removes a composed commit and its verify ref, as a mirror that was made again lacks them.
+fn lose_composed(paired: &Paired, verdict: &VerdictRow) {
+    let sha = &verdict.composed_commit_sha;
+    paired.mirror_git(&["update-ref", "-d", &reference(verdict.run_id, sha)]);
+    let object = paired
+        .mirror()
+        .join("objects")
+        .join(&sha[..2])
+        .join(&sha[2..]);
+    std::fs::remove_file(object).expect("remove the composed commit");
+}
+
+/// New work of the developer after a first verdict.
+async fn more_work(paired: &Paired) -> String {
+    paired
+        .world
+        .work(
+            OperationRole::Developer,
+            &[("src/more.rs", "pub fn more() {}\n")],
+        )
+        .await
+}
+
+#[tokio::test]
+async fn lost_parent_is_left_out_of_the_composition() {
+    let paired = Paired::new().await;
+    let (_, qa) = paired.both_work().await;
+    let first = paired.passed().await;
+    let developer = more_work(&paired).await;
+    lose_composed(&paired, &first);
+
+    let second = paired.passed().await;
+
+    assert_eq!(second.outcome, VerdictOutcome::Pass);
+    assert_eq!(
+        second.parent_composed_sha.as_ref(),
+        Some(&first.composed_commit_sha)
+    );
+    assert_eq!(
+        paired.mirror_git(&["log", "-1", "--format=%P", &second.composed_commit_sha]),
+        format!("{developer} {qa}")
+    );
+}
+
+#[tokio::test]
+async fn lost_composed_commit_is_recomposed() {
+    let paired = Paired::new().await;
+    paired.both_work().await;
+    let first = paired.passed().await;
+    lose_composed(&paired, &first);
+
+    let again = paired.passed().await;
+
+    assert!(same(&first, &again), "{again:?}");
+    assert_eq!(paired.pinned(&first), first.composed_commit_sha);
+    assert_eq!(paired.rows().await, 1);
+}
+
+#[tokio::test]
+async fn unrecoverable_composed_commit_is_reported() {
+    let paired = Paired::new().await;
+    paired.both_work().await;
+    let first = paired.passed().await;
+    more_work(&paired).await;
+    let second = paired.passed().await;
+    // Without its parent the second composition gives another commit.
+    lose_composed(&paired, &first);
+    lose_composed(&paired, &second);
+
+    let lost = paired.verify().await;
+
+    assert!(matches!(lost, Err(VerifyError::ComposedLost)), "{lost:?}");
 }

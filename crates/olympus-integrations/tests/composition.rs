@@ -5,6 +5,7 @@
 use std::{
     path::{Path, PathBuf},
     process::Command,
+    time::{Duration, SystemTime},
 };
 
 use olympus_app::{
@@ -476,4 +477,46 @@ async fn attributes_of_a_configured_tree_never_apply() {
         &["merge-tree", "--write-tree", &merge_base, &developer, &qa],
     );
     assert_conflict(&repo, &developer, &qa).await;
+}
+
+/// A mirror with one commit and a lock of a verify ref that is `age` old.
+async fn locked_ref(repo: &Repo, age: Duration) -> (String, PathBuf) {
+    let mirror = repo.mirror().await;
+    let reference = format!("refs/olympus/verify/{}/{}", RunId(new_id()), repo.base);
+    let lock = mirror.join(format!("{reference}.lock"));
+    std::fs::create_dir_all(lock.parent().expect("a parent")).expect("create the ref directory");
+    let file = std::fs::File::create(&lock).expect("create the lock");
+    file.set_modified(SystemTime::now() - age)
+        .expect("set the time of the lock");
+    (reference, lock)
+}
+
+#[tokio::test]
+async fn stale_verification_lock_is_removed() {
+    let repo = role_repo();
+    let (reference, lock) = locked_ref(&repo, Duration::from_secs(601)).await;
+    let composition = repo.composition();
+
+    composition
+        .pin(SLUG, &reference, &repo.base)
+        .await
+        .expect("pin over a stale lock");
+
+    assert!(!lock.exists(), "the stale lock remains");
+    let pinned = composition
+        .resolve(SLUG, &reference)
+        .await
+        .expect("resolve");
+    assert_eq!(pinned.map(|found| found.0), Some(repo.base.clone()));
+}
+
+#[tokio::test]
+async fn fresh_verification_lock_is_kept() {
+    let repo = role_repo();
+    let (reference, lock) = locked_ref(&repo, Duration::ZERO).await;
+
+    let refused = repo.composition().pin(SLUG, &reference, &repo.base).await;
+
+    assert!(refused.is_err(), "pinned over a live lock");
+    assert!(lock.exists(), "the live lock was removed");
 }

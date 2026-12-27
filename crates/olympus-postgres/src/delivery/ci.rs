@@ -31,6 +31,7 @@ impl CiLedger for PgDeliveryLedger {
         run: RunId,
         step: Option<StepId>,
         operation: OperationKind,
+        _repository: &str,
         head_sha: &str,
     ) -> Result<Option<CallStatus>, DeliveryLedgerError> {
         let row = sqlx::query_as(

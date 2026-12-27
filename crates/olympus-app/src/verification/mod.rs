@@ -110,6 +110,8 @@ pub enum VerifyError {
     TooLarge(Role),
     #[error("the {} changed paths outside its scope: {:?}", .0.as_str(), .1)]
     ScopeViolation(Role, Vec<ScopeViolation>),
+    #[error("the composed commit of a stored verdict cannot be made again")]
+    ComposedLost,
     #[error("the two heads conflict: {0:?}")]
     MergeConflict(Vec<String>),
     #[error("the composed tree changes the checks of QA: {0:?}")]

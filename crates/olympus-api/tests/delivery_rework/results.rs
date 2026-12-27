@@ -840,3 +840,18 @@ async fn too_many_artifacts_block_the_step() {
     });
     assert_untrusted(&delivery, Limits::default(), act, "65 artifacts").await;
 }
+
+#[tokio::test]
+async fn oversized_check_bundle_blocks_as_bundle_too_large() {
+    let delivery = Delivery::new().await;
+    let run = delivery.start_run().await;
+    let claim = delivery.claim_step(run, "paired_verify").await;
+    delivery.runner.too_large_next();
+
+    let outcome = delivery.step_as_dispatched(&claim).await;
+
+    assert_eq!(outcome.result, blocked("bundle_too_large"));
+    assert_eq!(delivery.count_kind(run, "bundle_too_large").await, 1);
+    assert_eq!(delivery.runner.runs(), 1);
+    delivery.assert_nothing_to_claim(run).await;
+}

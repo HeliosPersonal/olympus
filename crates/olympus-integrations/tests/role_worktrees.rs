@@ -2096,3 +2096,71 @@ async fn rereading_an_accepted_pack_never_marks_it() {
         .expect("read another bundle");
     assert!(f.holds_commit(&head), "an accepted pack was removed");
 }
+
+/// The pack files of the mirror, sorted.
+fn pack_files(f: &Fixture) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(f.mirror_dir().join("objects/pack"))
+        .map(|entries| {
+            entries
+                .map(|entry| entry.expect("a directory entry").path())
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn bundle_with_a_missing_head_leaves_no_pack() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let (head, bundle) = f.agent_work(&dev, "src/first.rs", "// one\n").await;
+    // The header names a commit that the pack lacks.
+    let mut bytes = std::fs::read(&bundle).expect("read the bundle");
+    let line = format!("{head} HEAD\n");
+    let at = bytes
+        .windows(line.len())
+        .position(|window| window == line.as_bytes())
+        .expect("the HEAD line");
+    bytes[at..at + 40].fill(b'1');
+    std::fs::write(&bundle, bytes).expect("write the bundle");
+    let before = pack_files(&f);
+
+    let read = f
+        .trees()
+        .read_bundle(&f.slug, &dir_name(&dev), &bundle)
+        .await;
+
+    assert!(read.is_err(), "{read:?}");
+    assert_eq!(pack_files(&f), before);
+    assert!(!f.holds_commit(&head));
+}
+
+#[tokio::test]
+async fn identical_packs_of_two_directories_do_not_remove_each_other() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let qa = f.create(Role::Qa).await;
+    let (head, bundle) = f.agent_work(&dev, "src/first.rs", "// one\n").await;
+    let trees = f.trees();
+    let (first, second) = (dir_name(&dev), dir_name(&qa));
+    for dir in [&first, &second] {
+        trees
+            .read_bundle(&f.slug, dir, &bundle)
+            .await
+            .expect("read the bundle");
+    }
+
+    trees
+        .settle_bundle(&f.slug, &first, false)
+        .await
+        .expect("refuse the first");
+    assert!(f.holds_commit(&head), "the pack of the other was removed");
+
+    trees
+        .settle_bundle(&f.slug, &second, false)
+        .await
+        .expect("refuse the second");
+    assert!(!f.holds_commit(&head), "a refused pack remains");
+    assert_eq!(f.markers(), Vec::<PathBuf>::new());
+}

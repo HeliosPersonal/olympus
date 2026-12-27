@@ -2,7 +2,8 @@
 //! tolerates is `PullRequestExists` for `pr_open`; any other one blocks the run.
 //!
 //! The refusals come from the tool ledger itself. A repository that changes during a run does
-//! this: the push of the head went to the old one, so the new one has none.
+//! this: the push of the head went to the old one, so the new one has none. The step would push
+//! again, so these cases give it the receipt of the old repository.
 
 use olympus_app::{delivery::ports::DeliveryAdmin, execution::Claim};
 use olympus_postgres::delivery::PgDeliveryAdmin;
@@ -10,7 +11,7 @@ use olympus_testkit::github::Endpoint;
 
 use crate::{
     flow::transient,
-    support::{Delivery, Run, actor, blocked, within},
+    support::{Delivery, REPO, Run, actor, blocked, within},
 };
 
 const MOVED_REPO: &str = "acme/moved";
@@ -36,6 +37,7 @@ async fn moved_after_failure(delivery: &Delivery, endpoint: Endpoint) -> (Run, C
     within("moving the repository", moved)
         .await
         .expect("set the repository");
+    *delivery.faults.receipt_of.lock().expect("fault") = Some(REPO.to_owned());
     let claim = delivery.claim(run).await;
     assert_eq!(claim.node_key, "ci");
     (run, claim)

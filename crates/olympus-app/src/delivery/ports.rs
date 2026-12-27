@@ -254,6 +254,8 @@ pub enum ReviewError {
     NotOracle,
     #[error("the run has no such verdict")]
     UnknownVerdict,
+    #[error("the review was not given this verdict")]
+    VerdictNotGiven,
     #[error("the rationale needs 10 to 1000 characters")]
     RationaleLength,
     #[error("delivery ledger: {0}")]
@@ -309,6 +311,7 @@ pub trait CiLedger: Send + Sync {
         run: RunId,
         step: Option<StepId>,
         operation: OperationKind,
+        repository: &str,
         head_sha: &str,
     ) -> Result<Option<CallStatus>, DeliveryLedgerError>;
 

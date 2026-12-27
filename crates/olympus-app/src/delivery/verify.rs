@@ -53,7 +53,8 @@ impl DeliverySteps {
             Err(
                 cause @ (VerifyError::ContextPack(_)
                 | VerifyError::BadReport(_)
-                | VerifyError::RunNotFound),
+                | VerifyError::RunNotFound
+                | VerifyError::ComposedLost),
             ) => Err(permanent(&cause.to_string())),
             Err(cause) => Err(transient("verification", &cause)),
         }
