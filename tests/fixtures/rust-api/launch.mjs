@@ -3,7 +3,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { startFakeOidc } from "./fake-oidc.mjs";
@@ -27,12 +27,15 @@ const targetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGE
 const apiBinary = join(targetDir, "debug", "olympus-api");
 const fixtureBinary = join(targetDir, "debug", "examples", "poc_fixture");
 const releaseBinary = join(targetDir, "debug", "examples", "release_fixture");
+const adminBinary = join(targetDir, "debug", "olympus-admin");
 const workDir = join(tmpdir(), "olympus-poc-fixture");
 const artifactRoot = join(workDir, "artifacts");
+const repoCache = join(workDir, "cache");
+const worktreeRoot = join(workDir, "worktrees");
 const API = "http://127.0.0.1:4180";
 const DATABASE = "olympus_poc_fixture";
 
-const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--example", "poc_fixture", "--example", "release_fixture"], {
+const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--bin", "olympus-admin", "--example", "poc_fixture", "--example", "release_fixture"], {
   cwd: root,
   stdio: "inherit",
 });
@@ -57,11 +60,35 @@ function releaseFixture(args) {
   return JSON.parse(result.stdout.trim());
 }
 
+function command(binary, args, env) {
+  const result = spawnSync(binary, args, { cwd: root, encoding: "utf8", env: { ...process.env, ...env }, timeout: 30000 });
+  if (result.status !== 0) throw new Error(`${binary} ${args.join(" ")} failed: ${result.stderr || result.stdout}`);
+  return result.stdout.trim();
+}
+
+// No orchestrator runs here, so the launcher writes what its refresh would: a bare mirror with
+// a default branch, bound to the repository of the project. "Start run" reads its head.
+function seedMirror(slug) {
+  const repository = `fixture-owner/${slug}`;
+  command(adminBinary, ["set-repository", "--slug", slug, "--repo", repository], { OLYMPUS_DATABASE_URL: seed.database_url_app });
+  const dir = join(repoCache, `${slug}.git`);
+  const identity = { GIT_AUTHOR_NAME: "fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
+  command("git", ["init", "--quiet", "--bare", dir]);
+  const tree = command("git", ["-C", dir, "hash-object", "-w", "-t", "tree", "/dev/null"]);
+  const commit = command("git", ["-C", dir, "commit-tree", tree, "-m", "fixture"], identity);
+  command("git", ["-C", dir, "update-ref", "refs/remotes/origin/main", commit]);
+  command("git", ["-C", dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+  writeFileSync(join(dir, "olympus-fetch-repository"), repository);
+}
+
 let seed = null;
 function seedDatabase() {
   rmSync(workDir, { recursive: true, force: true });
   mkdirSync(artifactRoot, { recursive: true });
   seed = JSON.parse(fixture(["seed", "--database", DATABASE, "--artifact-root", artifactRoot]));
+  mkdirSync(repoCache, { recursive: true });
+  mkdirSync(worktreeRoot, { recursive: true });
+  for (const slug of ["constant-learning", "other-project", "empty"]) seedMirror(slug);
 }
 
 let api = null;
@@ -83,6 +110,8 @@ function apiEnv() {
     OLYMPUS_OIDC_TOKEN_URL: "http://127.0.0.1:4182/token",
     OLYMPUS_OIDC_JWKS_URL: "http://127.0.0.1:4182/jwks",
     OLYMPUS_ARTIFACT_ROOT: artifactRoot,
+    OLYMPUS_REPO_CACHE: repoCache,
+    OLYMPUS_WORKTREE_ROOT: worktreeRoot,
     OLYMPUS_GITHUB_PINS: "[]",
     OLYMPUS_TELEGRAM_BOT_USERNAME: "olympus_test_bot",
   };
