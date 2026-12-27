@@ -391,6 +391,7 @@ fn ci_workflows_are_the_named_files() {
 #[test]
 fn workflows_keep_the_required_checks() {
     let rust = read_text(".github/workflows/rust.yml");
+    let rust_test_groups = read_text("tools/sdd/rust-test-group.sh");
     let portal = read_text(".github/workflows/portal.yml");
     let supply = read_text(".github/workflows/supply-chain.yml");
     let workflow = read_text(".github/workflows/workflows.yml");
@@ -401,13 +402,20 @@ fn workflows_keep_the_required_checks() {
                 "cargo fmt --all -- --check",
                 "cargo clippy --workspace --all-targets --locked -- -D warnings",
                 "cargo build --workspace --locked",
-                "postgres-fixture.sh cargo test --locked",
+                "postgres-fixture.sh tools/sdd/rust-test-group.sh",
                 "fail-fast: false",
-                "args: --package olympus-api",
-                "args: --package olympus-orchestrator",
-                "args: --workspace --exclude olympus-api --exclude olympus-orchestrator",
+                "group: [api, orchestrator, orchestrator-e2e, workspace]",
                 "mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37",
                 "http://127.0.0.1:10000/devstoreaccount1",
+            ],
+        ),
+        (
+            &rust_test_groups,
+            vec![
+                "e2e_targets=(agent_slice poc_release_lifecycle)",
+                "cargo test --locked --package olympus-api",
+                "cargo test --locked --package \"$orchestrator\" --doc",
+                "cargo test --locked --workspace --exclude olympus-api --exclude \"$orchestrator\"",
             ],
         ),
         (
@@ -467,7 +475,7 @@ fn workflows_keep_the_required_checks() {
 fn test_job_summarizes_and_uploads_logs() {
     let text = read_text(".github/workflows/rust.yml");
     let job = text.split("  test:\n").nth(1).expect("test job");
-    let command = "cargo test --locked \"${test_args[@]}\" 2>&1 | tee test.log";
+    let command = "tools/sdd/rust-test-group.sh \"$TEST_GROUP\" 2>&1 | tee test.log";
     for expected in [
         command,
         "Summarize test results",

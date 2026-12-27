@@ -8,7 +8,7 @@
 | `.github/workflows/images.yml` | Build the six images; publish them to GHCR by digest and write `release-manifest.json` | Image input changes (build only); pushes to `main`; manual | List the images to build; Build an image without pushing; Publish an image to GHCR; Write the release manifest |
 | `.github/workflows/portal.yml` | Build and test the portal | Portal changes; pushes to `main` | Build and test the portal |
 | `.github/workflows/protected-paths.yml` | Fail agent pull requests that change pipeline, deployment or guardrail files | Every pull request | Check protected paths |
-| `.github/workflows/rust.yml` | Format, lint, build, test and enforce architecture rules | Rust and related changes; pushes to `main` | Check formatting; lint with clippy; build; Test with PostgreSQL and Azurite (api, orchestrator, workspace); Test release tooling; Check architecture rules |
+| `.github/workflows/rust.yml` | Format, lint, build, test and enforce architecture rules | Rust and related changes; pushes to `main` | Check formatting; lint with clippy; build; Test with PostgreSQL and Azurite (api, orchestrator, orchestrator-e2e, workspace); Test release tooling; Check architecture rules |
 | `.github/workflows/sdd.yml` | Test SDD tooling and task routing | SDD tools/docs changes; pushes to `main` | Test task routing and card manifests |
 | `.github/workflows/supply-chain.yml` | Check dependency policy and advisories | Dependency changes; schedule; manual; pushes to `main` | Check dependency policy; Audit security advisories |
 | `.github/workflows/workflows.yml` | Lint and audit workflow files | Workflow changes; pushes to `main` | Lint workflow files; Audit workflows with zizmor |
@@ -28,7 +28,7 @@ node --test "deploy/tests/*.test.mjs"
 
 `node --test "deploy/tests/*.test.mjs"` builds the six images with Docker (`dry_run_image_builds`). The `release-tooling` job skips that one test, because the builds do not fit its 10 minutes; the `build` job of `images.yml` builds the same images.
 
-The Rust test jobs run in parallel. The API and orchestrator each have a job, and the workspace job tests all other crates, including newly added workspace members. Each job starts its own disposable PostgreSQL and Azurite, reports its test results and uploads a group-specific log on failure. To run the entire suite locally, start Azurite, set `OLYMPUS_TEST_AZURITE_URL`, then run `tools/sdd/postgres-fixture.sh cargo test --workspace --locked`.
+The four Rust test jobs run in parallel. The `orchestrator-e2e` job runs `agent_slice` and `poc_release_lifecycle`. The `orchestrator` job runs the other orchestrator tests, including documentation tests. The `api` job runs the API tests, and `workspace` tests all other crates, including newly added workspace members. Each job starts its own disposable PostgreSQL and Azurite, reports its test results and uploads a group-specific log on failure. To run the entire suite locally, start Azurite, set `OLYMPUS_TEST_AZURITE_URL`, then run `tools/sdd/postgres-fixture.sh cargo test --workspace --locked`. To reproduce one job, pass `tools/sdd/rust-test-group.sh <group>` to the PostgreSQL fixture script.
 
 ### Releases
 
