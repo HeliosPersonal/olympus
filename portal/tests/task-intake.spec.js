@@ -73,7 +73,7 @@ const stepRow = (page, node, iteration) =>
 const rowText = (row) =>
   row.evaluate((li) => {
     const copy = li.cloneNode(true);
-    copy.querySelectorAll("select, button, label").forEach((el) => el.remove());
+    copy.querySelectorAll("select, button, label, details").forEach((el) => el.remove());
     return copy.textContent;
   });
 
@@ -455,4 +455,24 @@ test("started_task_with_cancelled_run_offers_no_queue", async ({ page }) => {
   await expect(row).toContainText("Backlog");
   await expect(button(row, "Start T-3")).toBeVisible();
   await expect(button(row, "Queue T-3")).toHaveCount(0);
+});
+
+test("brief_editor_makes_a_new_task_queueable", async ({ page }) => {
+  await openPoc(page);
+  await page.getByRole("textbox", { name: "Task sentence" }).fill("Greet by name");
+  await button(page, "Create draft").click();
+  const row = item(page, "T-3");
+  await row.locator("summary").click();
+  await row.getByLabel("Expected result T-3").fill("The greeter greets the operator");
+  await row.getByLabel("Acceptance criteria T-3").fill("The greeting names the operator\n\nIt is polite");
+  const edited = posted(page, /\/tasks\/[^/]+\/edit$/);
+  await button(row, "Save brief T-3").click();
+  const response = await edited;
+  expect(response.status()).toBe(200);
+  expect(response.request().postDataJSON().brief.acceptance_criteria).toEqual([
+    "The greeting names the operator",
+    "It is polite",
+  ]);
+  await button(row, "Queue T-3").click();
+  await expect(button(row, "Start T-3")).toBeVisible();
 });
