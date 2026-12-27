@@ -16,7 +16,7 @@
 | T12 | [Merge the verified pull request and prepare the release candidate](t12.md) | `olympus` | `fixture-only` | done | [PR #156](https://github.com/HeliosPersonal/olympus/pull/156): verified merge and candidate preparation; 1609 passed, 0 failed; review approved; real GitHub not exercised. |
 | T13 | [Build project toolchain images and run paired checks in a Job](t13.md) | `olympus` | `fixture-only` | done | [PR #159](https://github.com/HeliosPersonal/olympus/pull/159): toolchain image and check Jobs; 1674 passed, 0 failed; review approved. |
 | T14 | [Compose the live delivery runtime](t14.md) | `olympus` | `fixture-only` | done | [PR 162](https://github.com/HeliosPersonal/olympus/pull/162): delivery runtime composed, production Job gate closed, full check green |
-| T15 | [Isolate provider credentials before live agent Jobs](t15.md) | `olympus` | `fixture-only` | todo | Container boundary designed (2026-12-27); independent readiness audit required. Split into T15 to T18; production dispatch remains closed. |
+| T15 | [Isolate provider credentials before live agent Jobs](t15.md) | `olympus` | `fixture-only` | todo | Container boundary designed (2026-12-27); ready after the DoR audit fixes. Split into T15 to T18; production dispatch remains closed. |
 | T16 | [Bound agent results, artifacts and secret scanning](t16.md) | `olympus` | `fixture-only` | todo | Split from T15; not ready. |
 | T17 | [Recover delivery operations and bind reviews and pushes](t17.md) | `olympus` | `fixture-only` | todo | Split from T15; not ready. |
 | T18 | [Prove the isolation boundary live and open the agent Job gate](t18.md) | `olympus` | `owner-gated-staging` | todo | Split from T15; not ready. |

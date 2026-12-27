@@ -932,7 +932,6 @@
         "crates/olympus-domain/",
         "crates/olympus-integrations/",
         "crates/olympus-testkit/",
-        "images/",
         "docs/features/agent-delivery/tasks/t15.md",
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json",
@@ -966,7 +965,7 @@
         "ARCH-29",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T16",
