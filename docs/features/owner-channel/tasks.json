@@ -448,7 +448,7 @@
         "ARCH-25",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }

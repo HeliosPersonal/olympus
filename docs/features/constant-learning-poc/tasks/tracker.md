@@ -12,10 +12,10 @@
 | T8 | [Correlate post-release telemetry with the deployed generation](t8.md) | `olympus` | `fixture-only` | done | [PR #155](https://github.com/HeliosPersonal/olympus/pull/155): post-release observation; gate passed; review approved; no live OpenObserve. |
 | T9 | [Prepare owner-approved rollback and prove repeat-safe dispatch](t9.md) | `olympus` | `fixture-only` | done | [PR #157](https://github.com/HeliosPersonal/olympus/pull/157): owner-approved rollback proposals; gate passed; review approved. |
 | T10 | [Prove the browser-closed production-only lifecycle in a fixture](t10.md) | `olympus` | `fixture-only` | done | [PR #158](https://github.com/HeliosPersonal/olympus/pull/158): fixture lifecycle proof; 1634 passed, e2e 101 passed. |
-| T11 | [Render the PoC deployment and private service boundaries](t11.md) | `helios` | `fixture-only` | todo | |
-| T12 | [Enable the authorized production PoC control plane](t12.md) | `helios` | `owner-gated-production` | todo | |
-| T13 | [Authorize and apply closure of the legacy production paths](t13.md) | `constant-learning` | `owner-gated-production` | todo | |
-| T14 | [Verify live production isolation and protected delivery readiness](t14.md) | `helios` | `owner-gated-production` | todo | |
-| T17 | [Seed the live runtime and run the first live agent task](t17.md) | `olympus` | `owner-gated-production` | todo | |
-| T15 | [Deploy the separately approved Constant Learning digest](t15.md) | `helios` | `owner-gated-production` | todo | |
-| T16 | [Close the production-only proof with audit and monitoring evidence](t16.md) | `olympus` | `metadata-only` | todo | |
+| T11 | [Render the PoC deployment and private service boundaries](t11.md) | `helios` | `fixture-only` | todo | Ready after independent DOR-01–11 audit. Render-only card; live values and enablement are T12 owner steps. |
+| T12 | [Enable the authorized production PoC control plane](t12.md) | `helios` | `owner-gated-production` | todo | First-install blocker reproduced in disposable PostgreSQL: the backup query fails because the migration ledger is absent. The first migration requires a verified backup. Also pin release identity and live inputs before audit. |
+| T13 | [Authorize and apply closure of the legacy production paths](t13.md) | `constant-learning` | `owner-gated-production` | todo | Reconcile the reviewed T7 patch with the live runbook, project-limited Infisical identity and ServicesIdentity rotation. |
+| T14 | [Verify live production isolation and protected delivery readiness](t14.md) | `helios` | `owner-gated-production` | todo | Confirm enforced workload policy, scoped release permissions and the approved isolation evidence from T13. |
+| T17 | [Seed the live runtime and run the first live agent task](t17.md) | `olympus` | `owner-gated-production` | todo | Admin commands prepared. Requires agent-delivery/T18 proof and the owner’s task, time, attempts, usage and grant limits. |
+| T15 | [Deploy the separately approved Constant Learning digest](t15.md) | `helios` | `owner-gated-production` | todo | Ready after independent DOR-01–11 audit. Waits for T14 GO, the exact T17 candidate and owner deployment approval. |
+| T16 | [Close the production-only proof with audit and monitoring evidence](t16.md) | `olympus` | `metadata-only` | todo | Ready after independent DOR-01–11 audit. Waits for T15 and owner-channel/T8 evidence. |

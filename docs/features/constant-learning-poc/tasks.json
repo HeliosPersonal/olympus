@@ -464,7 +464,7 @@
         "ARCH-15",
         "ARCH-29"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T12",
@@ -514,7 +514,10 @@
       "files_hint": [
         ".github/workflows/",
         "tools/deployment/",
-        "docs/deployment.md"
+        "docs/deployment.md",
+        "README.md",
+        "docs/features/personal-trainer-mvp/pilot-runbook.md",
+        "tests/delivery/"
       ],
       "status": "todo",
       "file": "docs/features/constant-learning-poc/tasks/t13.md",
@@ -644,7 +647,7 @@
       "traces": [
         "PR-07"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T16",
@@ -678,7 +681,7 @@
       "traces": [
         "PR-12"
       ],
-      "ready": false
+      "ready": true
     }
   ]
 }
