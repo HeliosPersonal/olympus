@@ -940,7 +940,7 @@
         "Cargo.toml",
         "Cargo.lock"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t15.md",
       "dod": "Adversarial and official-CLI fixture tests prove the container boundary, the production gate stays closed, and an independent security review approves; record evidence.",
       "agents": [
