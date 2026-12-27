@@ -58,6 +58,8 @@ pub struct ClaudeCodeClient {
 
 /// Lets a tool call run as long as a test command may.
 const MCP_TOOL_TIMEOUT: (&str, &str) = ("MCP_TOOL_TIMEOUT", "1830000");
+/// Without it the CLI reads the file of every `@path` in the prompt, the credential included.
+const NO_ATTACHMENTS: (&str, &str) = ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1");
 
 /// The flags of every run, probes included: the settings of the target repository never load.
 pub(super) fn base_args(model: &str, max_turns: u32, tools: &str) -> Vec<String> {
@@ -176,8 +178,9 @@ impl ClaudeCodeClient {
 
     /// Replaces the built-in tools with the MCP server that `mcp_config` describes.
     pub fn with_sandbox(mut self, mcp_config: PathBuf) -> Self {
-        let (name, value) = MCP_TOOL_TIMEOUT;
-        self.env.push((name.to_owned(), value.to_owned()));
+        for (name, value) in [MCP_TOOL_TIMEOUT, NO_ATTACHMENTS] {
+            self.env.push((name.to_owned(), value.to_owned()));
+        }
         self.sandbox = Some(mcp_config);
         self
     }

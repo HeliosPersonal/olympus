@@ -1068,6 +1068,9 @@ async fn sandboxed_cli_has_no_builtin_tools() {
             expected.extend(allowed.iter().map(|tool| format!("mcp__olympus__{tool}")));
         }
         assert_eq!(call.spec.args, expected);
+        // The CLI must not read the files that the prompt names with `@`.
+        let attachments = ("CLAUDE_CODE_DISABLE_ATTACHMENTS".to_owned(), "1".to_owned());
+        assert!(call.spec.env.contains(&attachments));
 
         for call in calls.iter() {
             let cwd = &call.spec.cwd;
