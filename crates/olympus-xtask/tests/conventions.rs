@@ -321,7 +321,11 @@ fn ci_workflows_are_the_named_files() {
                 ("format", "Check formatting", 10),
                 ("lint", "Lint with clippy", 30),
                 ("build", "Build the workspace without test features", 30),
-                ("test", "Test with PostgreSQL and Azurite", 45),
+                (
+                    "test",
+                    "Test with PostgreSQL and Azurite (${{ matrix.group }})",
+                    45,
+                ),
                 ("architecture", "Check architecture rules", 10),
             ],
         ),
@@ -397,7 +401,11 @@ fn workflows_keep_the_required_checks() {
                 "cargo fmt --all -- --check",
                 "cargo clippy --workspace --all-targets --locked -- -D warnings",
                 "cargo build --workspace --locked",
-                "postgres-fixture.sh cargo test --workspace --locked",
+                "postgres-fixture.sh cargo test --locked",
+                "fail-fast: false",
+                "args: --package olympus-api",
+                "args: --package olympus-orchestrator",
+                "args: --workspace --exclude olympus-api --exclude olympus-orchestrator",
                 "mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37",
                 "http://127.0.0.1:10000/devstoreaccount1",
             ],
@@ -459,22 +467,21 @@ fn workflows_keep_the_required_checks() {
 fn test_job_summarizes_and_uploads_logs() {
     let text = read_text(".github/workflows/rust.yml");
     let job = text.split("  test:\n").nth(1).expect("test job");
+    let command = "cargo test --locked \"${test_args[@]}\" 2>&1 | tee test.log";
     for expected in [
-        "cargo test --workspace --locked 2>&1 | tee test.log",
+        command,
         "Summarize test results",
         "if: always()",
         "test-summary --deny-ignored < test.log >> \"$GITHUB_STEP_SUMMARY\"",
         "Upload the test log",
         "actions/upload-artifact@",
-        "name: test-log",
+        "name: test-log-${{ matrix.group }}",
         "if: failure()",
         "retention-days: 7",
     ] {
         assert!(job.contains(expected), "missing {expected}");
     }
-    let test = job
-        .find("cargo test --workspace --locked")
-        .expect("test command");
+    let test = job.find(command).expect("test command");
     let summary = job.find("Summarize test results").expect("summary step");
     let upload = job.find("Upload the test log").expect("upload step");
     assert!(test < summary && summary < upload);
@@ -706,7 +713,7 @@ fn rust_cache_is_saved_only_on_main() {
         ("format", "lint", ""),
         ("lint", "build", "check"),
         ("build", "test", "check"),
-        ("test", "\n  ", "test"),
+        ("test", "release-tooling", "test-${{ matrix.group }}"),
     ];
     for (job_name, next_job, key) in jobs {
         if job_name == "format" {

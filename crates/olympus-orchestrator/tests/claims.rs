@@ -415,10 +415,21 @@ async fn lease_guard_lost_is_cancelled_on_stale() {
         !reclaimed.is_empty(),
         "reclaim_expired never reclaimed the step after 100 attempts while the heartbeat held its lock"
     );
-    claim_next(&db.app, clock.as_ref(), "other", &worker.cfg)
-        .await
-        .unwrap()
-        .unwrap();
+    // The old heartbeat can also hold the step lock when the new worker tries to claim it.
+    let next = tokio::time::timeout(std::time::Duration::from_millis(500), async {
+        loop {
+            if let Some(next) = claim_next(&db.app, clock.as_ref(), "other", &worker.cfg)
+                .await
+                .expect("claim a ready step")
+            {
+                break next;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("claim the reclaimed step");
+    assert_eq!(next.step_id, claim.step_id);
     tokio::time::timeout(
         std::time::Duration::from_millis(500),
         guard.lost().cancelled(),
