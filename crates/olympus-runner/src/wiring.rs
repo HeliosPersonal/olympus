@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use crate::check_jobs::wiring as check_jobs;
+use crate::{check_jobs::wiring as check_jobs, isolated::wiring as isolated};
 use olympus_app::agent::{
     execute::ExecutionPorts,
     ports::{AgentApi, AgentClient},
@@ -44,6 +44,18 @@ const RUN_FLAGS: [&str; 10] = [
     "--case",
 ];
 const PROBE_FLAGS: [&str; 4] = ["--client", "--candidates", "--replay", "--case"];
+
+/// Logs a wrong invocation and returns the exit code.
+pub(crate) async fn invalid_arguments(args: &[String], error: &UsageError) -> u8 {
+    tracing::error!(%error, "invalid arguments");
+    let log = args
+        .iter()
+        .skip_while(|arg| *arg != "--termination-log")
+        .nth(1)
+        .map_or(TERMINATION_LOG, String::as_str);
+    write_termination(Path::new(log), "configuration", None).await;
+    CONFIGURATION
+}
 
 /// Why the arguments cannot be used.
 #[derive(Debug, thiserror::Error)]
@@ -84,7 +96,7 @@ fn runner(flags: &Flags) -> Result<Arc<dyn CommandRunner>, UsageError> {
     }
 }
 
-fn client(
+pub(crate) fn client(
     runner: Arc<dyn CommandRunner>,
     state_dir: PathBuf,
     env: Env,
@@ -99,32 +111,42 @@ fn say(mut stream: impl Write, line: &str) {
 }
 
 /// What the arguments of `run` say, with absolute paths.
-struct RunArguments {
-    settings: EntrypointSettings,
-    credentials_dir: PathBuf,
-    home: PathBuf,
-    runner: Arc<dyn CommandRunner>,
-    flags: Flags,
+pub(crate) struct RunArguments {
+    pub(crate) settings: EntrypointSettings,
+    pub(crate) credentials_dir: PathBuf,
+    pub(crate) home: PathBuf,
+    pub(crate) runner: Arc<dyn CommandRunner>,
+    pub(crate) flags: Flags,
 }
 
-fn run_arguments(args: &[String], env: &Env) -> Result<RunArguments, UsageError> {
-    let flags = flags(args, &RUN_FLAGS)?;
+/// The envelope, the workspace and the termination log of a command.
+pub(crate) fn job_settings(flags: &Flags) -> Result<EntrypointSettings, UsageError> {
     let path =
         |name: &str, default: &str| absolute(flags.get(name).map_or(default, String::as_str));
+    let envelope = flags
+        .get("--envelope")
+        .ok_or_else(|| usage("--envelope is required"))?;
+    Ok(EntrypointSettings {
+        envelope_path: absolute(envelope)?,
+        workdir: path("--workdir", "/work")?,
+        termination_log: path("--termination-log", TERMINATION_LOG)?,
+    })
+}
+
+pub(crate) fn run_arguments(
+    args: &[String],
+    env: &Env,
+    known: &[&str],
+) -> Result<RunArguments, UsageError> {
+    let flags = flags(args, known)?;
     let home = flags
         .get("--home")
         .or_else(|| env.iter().find(|(name, _)| name == "HOME").map(|(_, v)| v))
         .ok_or_else(|| usage("--home is required without HOME"))?;
-    let envelope = flags
-        .get("--envelope")
-        .ok_or_else(|| usage("--envelope is required"))?;
+    let credentials = flags.get("--credentials");
     Ok(RunArguments {
-        settings: EntrypointSettings {
-            envelope_path: absolute(envelope)?,
-            workdir: path("--workdir", "/work")?,
-            termination_log: path("--termination-log", TERMINATION_LOG)?,
-        },
-        credentials_dir: path("--credentials", "/credentials")?,
+        settings: job_settings(&flags)?,
+        credentials_dir: absolute(credentials.map_or("/credentials", String::as_str))?,
         home: absolute(home)?,
         runner: runner(&flags)?,
         flags,
@@ -132,11 +154,12 @@ fn run_arguments(args: &[String], env: &Env) -> Result<RunArguments, UsageError>
 }
 
 /// The one agent API that the flags select.
-async fn agent_api(
-    arguments: &RunArguments,
+pub(crate) async fn agent_api(
+    flags: &Flags,
+    envelope_path: &Path,
     registry: &SecretRegistry,
 ) -> Result<Arc<dyn AgentApi>, JobError> {
-    let flag = |name: &str| arguments.flags.get(name);
+    let flag = |name: &str| flags.get(name);
     match (flag("--api-dir"), flag("--api-url"), flag("--token-file")) {
         (Some(dir), None, None) => Ok(Arc::new(DirectoryAgentApi {
             dir: PathBuf::from(dir),
@@ -151,7 +174,7 @@ async fn agent_api(
             if !registry.found_in(token.as_bytes()) {
                 return Err(JobError::Credential);
             }
-            let env = read_envelope(&arguments.settings.envelope_path).await?;
+            let env = read_envelope(envelope_path).await?;
             let scope = AttemptScope {
                 project_id: env.project_id,
                 run_id: env.run_id,
@@ -173,25 +196,17 @@ async fn run_command(args: &[String], env: Env) -> u8 {
         .iter()
         .find(|(name, _)| name == "PATH")
         .map(|(_, value)| value.clone());
-    let arguments = match run_arguments(args, &env) {
+    let arguments = match run_arguments(args, &env, &RUN_FLAGS) {
         Ok(arguments) => arguments,
-        Err(error) => {
-            tracing::error!(%error, "invalid arguments");
-            let log = args
-                .iter()
-                .skip_while(|arg| *arg != "--termination-log")
-                .nth(1)
-                .map_or(TERMINATION_LOG, String::as_str);
-            write_termination(Path::new(log), "configuration", None).await;
-            return CONFIGURATION;
-        }
+        Err(error) => return invalid_arguments(args, &error).await,
     };
     let registry = Arc::new(SecretRegistry::new());
     let redactor = Redactor {
         registry: registry.clone(),
     };
     let prepared = async {
-        let api = agent_api(&arguments, &registry).await?;
+        let envelope = &arguments.settings.envelope_path;
+        let api = agent_api(&arguments.flags, envelope, &registry).await?;
         let token = oauth_token(&arguments.credentials_dir, &registry).await?;
         Ok((api, token))
     };
@@ -298,13 +313,19 @@ pub(crate) async fn run(args: Vec<String>, env: Env) -> u8 {
     match args.split_first() {
         Some((command, rest)) if command == "run" => run_command(rest, env).await,
         Some((command, rest)) if command == "probe" => probe_command(rest, env).await,
+        Some((command, rest))
+            if ["prepare", "sandbox", "session", "mcp", "publish"].contains(&command.as_str()) =>
+        {
+            isolated::run(command, rest, env).await
+        }
         Some((command, rest)) if ["fetch", "checks", "report"].contains(&command.as_str()) => {
             check_jobs::run(command, rest, env).await
         }
         _ => {
             say(
                 std::io::stderr(),
-                "usage: olympus-runner <run|probe|fetch|checks|report> [flags]",
+                "usage: olympus-runner <run|probe|prepare|sandbox|session|mcp|publish|fetch|checks|report> \
+                 [flags]",
             );
             CONFIGURATION
         }

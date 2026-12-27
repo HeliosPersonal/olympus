@@ -52,12 +52,6 @@ fn at<'a>(value: &'a Value, pointer: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("nothing at {pointer}"))
 }
 
-fn text<'a>(value: &'a Value, pointer: &str) -> &'a str {
-    at(value, pointer)
-        .as_str()
-        .unwrap_or_else(|| panic!("no string at {pointer}"))
-}
-
 fn items<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
     at(value, pointer)
         .as_array()
@@ -177,9 +171,11 @@ fn job_matches_the_helios_boundary() {
     assert_eq!(boundary["api_host"], authority);
     assert!(authority.ends_with(&format!(":{}", boundary["api_port"])));
     let maximum = boundary["container_max"].as_object().expect("limits");
-    for (resource, most) in maximum {
-        let limit = &at(&job, &container("/resources/limits"))[resource];
-        assert!(quantity(limit) <= quantity(most), "{resource}");
+    for each in all_containers(&job) {
+        for (resource, most) in maximum {
+            let limit = &each["resources"]["limits"][resource];
+            assert!(quantity(limit) <= quantity(most), "{resource}");
+        }
     }
 }
 
@@ -252,7 +248,7 @@ fn pod_meets_restricted() {
         "add",
         "projected",
         "seLinuxOptions",
-        "initContainers",
+        "shareProcessNamespace",
         "serviceAccountName",
     ] {
         assert!(!has_key(&job, forbidden), "{forbidden}");
@@ -282,13 +278,99 @@ fn pod_meets_restricted() {
         security["seccompProfile"],
         json!({"type": "RuntimeDefault"})
     );
-    let security = at(&job, &container("/securityContext"));
-    assert_eq!(security["allowPrivilegeEscalation"], json!(false));
-    assert_eq!(security["privileged"], json!(false));
-    assert_eq!(security["readOnlyRootFilesystem"], json!(true));
-    assert_eq!(security["capabilities"], json!({"drop": ["ALL"]}));
-    assert!(at(&job, &container("/resources/limits/ephemeral-storage")).is_string());
-    assert_eq!(text(&job, &container("/imagePullPolicy")), "IfNotPresent");
+    for each in all_containers(&job) {
+        let security = &each["securityContext"];
+        assert_eq!(security["allowPrivilegeEscalation"], json!(false));
+        assert_eq!(security["privileged"], json!(false));
+        assert_eq!(security["readOnlyRootFilesystem"], json!(true));
+        assert_eq!(security["capabilities"], json!({"drop": ["ALL"]}));
+        assert!(each["resources"]["limits"]["ephemeral-storage"].is_string());
+        assert_eq!(each["imagePullPolicy"], "IfNotPresent");
+    }
+}
+
+fn all_containers(job: &Value) -> Vec<&Value> {
+    let init = items(job, &pod("/initContainers"));
+    init.iter().chain(items(job, &pod("/containers"))).collect()
+}
+
+#[test]
+fn agent_job_separates_credential_and_code() {
+    let job = rendered();
+    let containers = all_containers(&job);
+    let layout: Vec<(&str, &str, Vec<&str>)> = containers
+        .iter()
+        .map(|c| {
+            let mounts = c["volumeMounts"].as_array().expect("mounts");
+            let mut names: Vec<&str> = mounts
+                .iter()
+                .map(|m| m["name"].as_str().expect("a name"))
+                .collect();
+            names.sort_unstable();
+            (
+                c["name"].as_str().expect("a name"),
+                c["args"][0].as_str().expect("a command"),
+                names,
+            )
+        })
+        .collect();
+    assert_eq!(
+        layout,
+        [
+            (
+                "prepare",
+                "prepare",
+                vec!["attempt", "prepare-tmp", "workspace"]
+            ),
+            (
+                "sandbox",
+                "sandbox",
+                vec!["exchange", "sandbox-home", "sandbox-tmp", "workspace"]
+            ),
+            (
+                "cli",
+                "session",
+                vec![
+                    "attempt",
+                    "cli-home",
+                    "cli-tmp",
+                    "credentials",
+                    "exchange",
+                    "outbox"
+                ]
+            ),
+            (
+                "agent",
+                "publish",
+                vec!["attempt", "outbox", "publish-tmp", "workspace"]
+            ),
+        ]
+    );
+    assert_eq!(containers[1]["restartPolicy"], "Always");
+    for other in [0, 2, 3] {
+        assert!(containers[other].get("restartPolicy").is_none());
+    }
+    for each in &containers {
+        assert!(each.get("envFrom").is_none() && each.get("command").is_none());
+        for variable in each["env"].as_array().expect("env") {
+            assert!(variable.get("valueFrom").is_none(), "{variable}");
+            assert_ne!(variable["name"], "ANTHROPIC_BASE_URL");
+        }
+    }
+    for name in ["HTTPS_PROXY", "HTTP_PROXY"] {
+        for each in [containers[1], containers[2]] {
+            let env = each["env"].as_array().expect("env");
+            assert!(env.iter().any(|v| v["name"] == name), "{name}");
+        }
+    }
+    assert_eq!(*at(&job, &pod("/restartPolicy")), "Never");
+}
+
+/// A check Job holds no provider credential and keeps its layout.
+#[test]
+fn check_job_is_unchanged() {
+    let job = render_job(&check_spec(), &settings());
+    assert_eq!(job, fixture("golden/job-checks.json"));
 }
 
 const CHECK_IMAGE: &str = "ghcr.io/heliospersonal/olympus-agent-dotnet@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";

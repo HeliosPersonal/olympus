@@ -924,31 +924,25 @@
       ],
       "acs": [
         "AC-04",
-        "AC-05",
-        "AC-08"
+        "AC-05"
       ],
       "files_hint": [
         "crates/olympus-runner/",
         "crates/olympus-app/",
         "crates/olympus-domain/",
         "crates/olympus-integrations/",
-        "crates/olympus-orchestrator/",
-        "crates/olympus-api/",
-        "crates/olympus-postgres/",
         "crates/olympus-testkit/",
-        "images/",
-        "migrations/",
-        "tools/arch/rules.toml",
         "docs/features/agent-delivery/tasks/t15.md",
         "docs/features/agent-delivery/tasks/tracker.md",
         "docs/features/agent-delivery/tasks.json",
         "docs/task-inventory.md",
+        "tests/fixtures/cli-boundary/",
         "Cargo.toml",
         "Cargo.lock"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t15.md",
-      "dod": "Prove credential isolation and recovery with adversarial fixture tests and independent security review before removing the production dispatch gate; record evidence.",
+      "dod": "Adversarial and official-CLI fixture tests prove the container boundary, the production gate stays closed, and an independent security review approves; record evidence.",
       "agents": [
         {
           "role": "test_author",
@@ -957,6 +951,153 @@
         },
         {
           "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-29",
+        "ARCH-42"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T16",
+      "title": "Bound agent results, artifacts and secret scanning",
+      "layer": "infra",
+      "deps": [
+        "T15"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05"
+      ],
+      "files_hint": [
+        "crates/olympus-app/",
+        "crates/olympus-domain/",
+        "crates/olympus-integrations/",
+        "crates/olympus-orchestrator/",
+        "crates/olympus-postgres/",
+        "crates/olympus-runner/",
+        "migrations/",
+        "Cargo.toml",
+        "Cargo.lock",
+        "docs/features/agent-delivery/tasks/t16.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/task-inventory.md"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t16.md",
+      "dod": "Named positive, refusal and crash/retry tests for each limit and cleanup item pass; independent security review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-42"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T17",
+      "title": "Recover delivery operations and bind reviews and pushes",
+      "layer": "app",
+      "deps": [
+        "T16"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-08"
+      ],
+      "files_hint": [
+        "crates/olympus-app/",
+        "crates/olympus-domain/",
+        "crates/olympus-integrations/",
+        "crates/olympus-orchestrator/",
+        "crates/olympus-postgres/",
+        "crates/olympus-api/",
+        "migrations/",
+        "Cargo.toml",
+        "Cargo.lock",
+        "docs/features/agent-delivery/tasks/t17.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/task-inventory.md"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t17.md",
+      "dod": "Named positive, refusal and crash/retry tests for each recovery and binding item pass, including both refusal tests; independent security review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-42"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T18",
+      "title": "Prove the isolation boundary live and open the agent Job gate",
+      "layer": "infra",
+      "deps": [
+        "T17"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/",
+        "crates/olympus-domain/",
+        "deploy/tests/",
+        "docs/runbooks/",
+        "docs/features/agent-delivery/tasks/t18.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/task-inventory.md"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t18.md",
+      "dod": "The owner runs the probe, its secret-free evidence is recorded, the gate removal passes review and the owner merges it.",
+      "agents": [
+        {
+          "role": "operator",
           "tier": "balanced",
           "effort": "medium"
         },

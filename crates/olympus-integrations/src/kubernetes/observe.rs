@@ -5,6 +5,8 @@ use olympus_domain::agent_jobs::{JobCondition, JobObservation, PodObservation, T
 use serde_json::Value;
 
 const CONTAINER: &str = "agent";
+/// The sidecar of an agent Job: it is stopped with the pod, so its state says nothing.
+const SIDECAR: &str = "sandbox";
 
 /// `None` when a creation time or an exit code is missing.
 pub(super) fn job_observation(job: &Value, pods: &Value) -> Option<JobObservation> {
@@ -48,7 +50,8 @@ fn pod_observation(pod: &Value) -> Option<PodObservation> {
         all.iter().find(|container| {
             let state = &container["state"];
             let exit_code = state["terminated"]["exitCode"].as_i64();
-            !state["waiting"].is_null() || exit_code.is_some_and(|code| code != 0)
+            container["name"] != SIDECAR
+                && (!state["waiting"].is_null() || exit_code.is_some_and(|code| code != 0))
         })
     });
     let state = held_back
