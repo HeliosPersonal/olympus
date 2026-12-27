@@ -1,9 +1,14 @@
-//! Runs test commands, each in its own process group.
+//! Runs test commands, each in its own process group. Nothing a command started outlives it: as
+//! PID 1 of its container the sandbox kills every other process, which includes those that left
+//! the group. Anywhere else only the group is killed.
 
-use std::{collections::BTreeSet, io, path::Path, process::Stdio, time::Duration};
+use std::{io, path::Path, process::Stdio, time::Duration};
 
 use nix::{
-    sys::signal::{Signal, killpg},
+    sys::{
+        signal::{Signal, kill, killpg},
+        wait::{WaitPidFlag, WaitStatus, waitpid},
+    },
     unistd::Pid,
 };
 use olympus_domain::agent_contract::SandboxReply;
@@ -14,18 +19,29 @@ use tokio::{
 
 /// Per stream.
 const MAX_OUTPUT_BYTES: usize = 128 * 1024;
-/// How long output is still read after the command ended: a process left behind holds the pipes.
+/// How long output is still read after the command ended: off PID 1, a process that left the
+/// group still holds the pipes.
 const DRAIN_LIMIT: Duration = Duration::from_millis(200);
 
-/// The process groups that still run. They are killed on drop.
+/// The process group of the running command. It is killed on drop.
 #[derive(Default)]
-pub(super) struct Processes(BTreeSet<i32>);
+pub(super) struct Processes(Option<i32>);
+
+impl Drop for Processes {
+    fn drop(&mut self) {
+        self.kill_all();
+    }
+}
 
 impl Processes {
     pub(super) fn kill_all(&mut self) {
-        for group in std::mem::take(&mut self.0) {
-            // The only failures are a group that is gone and one that is not ours.
+        // The only failures are processes that are gone and ones that are not ours.
+        if let Some(group) = self.0.take() {
             killpg(Pid::from_raw(group), Signal::SIGKILL).ok();
+        }
+        // Never for any other PID: -1 would be every process of the user.
+        if std::process::id() == 1 {
+            kill(Pid::from_raw(-1), Signal::SIGKILL).ok();
         }
     }
 
@@ -44,8 +60,7 @@ impl Processes {
             .process_group(0)
             .kill_on_drop(true)
             .spawn()?;
-        let group = child.id().and_then(|id| i32::try_from(id).ok());
-        self.0.extend(group);
+        self.0 = child.id().and_then(|id| i32::try_from(id).ok());
         let stdout = child.stdout.take().expect("stdout is piped");
         let stderr = child.stderr.take().expect("stderr is piped");
         let (mut out, mut errors) = (Vec::new(), Vec::new());
@@ -73,19 +88,17 @@ impl Processes {
                 Ok(status) => status?,
                 Err(_) => {
                     timed_out = true;
-                    if let Some(group) = group {
-                        killpg(Pid::from_raw(group), Signal::SIGKILL).ok();
-                    }
+                    self.kill_all();
                     child.wait().await?
                 }
             };
+            self.kill_all();
+            reap_orphans();
             if !drained {
                 tokio::time::timeout(DRAIN_LIMIT, &mut reads).await.ok();
             }
             status
         };
-        self.0
-            .retain(|group| killpg(Pid::from_raw(*group), None::<Signal>).is_ok());
         let (stdout, long_out) = decoded(&out);
         let (stderr, long_errors) = decoded(&errors);
         Ok(SandboxReply::Exit {
@@ -95,6 +108,15 @@ impl Processes {
             timed_out,
             truncated: cut_out || cut_errors || long_out || long_errors,
         })
+    }
+}
+
+/// PID 1 adopts the orphans and has to collect them. Call it only when no `Child` is waited for.
+fn reap_orphans() {
+    if std::process::id() == 1 {
+        while waitpid(Pid::from_raw(-1), Some(WaitPidFlag::WNOHANG))
+            .is_ok_and(|status| status != WaitStatus::StillAlive)
+        {}
     }
 }
 
