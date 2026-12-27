@@ -3,7 +3,6 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 use olympus_domain::{
-    delivery::holds_attempt_token,
     evidence::VerdictRow,
     tools::{
         CI_ENVIRONMENT, Operation, OperationKind, OperationRole, ToolDenied, ToolGrant, ToolRequest,
@@ -15,6 +14,7 @@ use uuid::Uuid;
 use super::{
     DeliverySteps,
     ports::{CallStatus, RunFacts},
+    scan_for_tokens,
     step::{Halt, actor, ledger, permanent, transient},
 };
 use crate::{
@@ -63,10 +63,11 @@ impl DeliverySteps {
             }
             Err(cause) => return Err(transient("pushed history", &cause)),
         };
-        if holds_attempt_token(&content, &attempts) {
-            return Err(self.block(claim, "untrusted_result").await);
+        match scan_for_tokens(content, attempts).await {
+            Ok(false) => Ok(()),
+            Ok(true) => Err(self.block(claim, "untrusted_result").await),
+            Err(cause) => Err(transient("pushed history scan", &cause)),
         }
-        Ok(())
     }
 
     /// A call that failed, was denied or did not end in time is tried again, and blocks the
@@ -103,7 +104,13 @@ impl DeliverySteps {
         let pushed = self
             .ports
             .ci
-            .succeeded_call(claim.run_id, None, OperationKind::GitPush, head)
+            .succeeded_call(
+                claim.run_id,
+                None,
+                OperationKind::GitPush,
+                published.repository,
+                head,
+            )
             .await
             .map_err(ledger)?;
         if pushed.is_some() {
@@ -191,6 +198,7 @@ impl DeliverySteps {
                 claim.run_id,
                 Some(claim.step_id),
                 OperationKind::CiStart,
+                published.repository,
                 head,
             )
             .await

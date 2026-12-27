@@ -3,7 +3,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    process::Output,
+    process::{Output, Stdio},
     sync::Arc,
     time::Duration,
 };
@@ -17,12 +17,12 @@ use olympus_app::{
     worktrees::ports::WorktreeGitError,
 };
 use olympus_domain::project::is_valid_slug;
-use tokio::process::Command;
+use tokio::{io::AsyncReadExt, process::Command};
 use uuid::Uuid;
 
 use crate::{
     agent::parse_stream,
-    command::{git_in, stderr},
+    command::{GitGroup, git_in, stderr},
     git::GitRepoReader,
 };
 
@@ -31,11 +31,17 @@ const TIME_LIMIT: Duration = Duration::from_secs(600);
 const BUNDLE_REFS: &str = "refs/heads/olympus/bundle/";
 /// The most bytes of objects that are read to scan what a push sends.
 const MAX_PUSHED_BYTES: u64 = 256 * 1024 * 1024;
+/// The largest bundle of one commit that is handed to a Job.
+const MAX_BUNDLE_BYTES: u64 = 200 * 1024 * 1024;
+/// The most bytes of the object names and paths of a push.
+const MAX_LISTING_BYTES: u64 = 64 * 1024 * 1024;
 
 /// [`RunSources`] over the mirrors under `mirror_root`.
 pub struct GitRunSources {
     mirror_root: PathBuf,
     scratch_root: PathBuf,
+    max_bundle_bytes: u64,
+    max_listing_bytes: u64,
 }
 
 impl GitRunSources {
@@ -43,7 +49,17 @@ impl GitRunSources {
         Self {
             mirror_root,
             scratch_root,
+            max_bundle_bytes: MAX_BUNDLE_BYTES,
+            max_listing_bytes: MAX_LISTING_BYTES,
         }
+    }
+
+    /// Replaces the bundle and listing limits, for tests.
+    #[must_use]
+    pub fn with_limits(mut self, max_bundle_bytes: u64, max_listing_bytes: u64) -> Self {
+        self.max_bundle_bytes = max_bundle_bytes;
+        self.max_listing_bytes = max_listing_bytes;
+        self
     }
 
     fn mirror(&self, slug: &str) -> PathBuf {
@@ -59,6 +75,50 @@ async fn succeed(command: Command) -> Result<Output, WorktreeGitError> {
         return Err(WorktreeGitError::Git(stderr(&output)));
     }
     Ok(output)
+}
+
+/// The output of a command that succeeds, unless it is longer than `limit`.
+async fn bounded(mut command: Command, limit: u64) -> Result<Vec<u8>, WorktreeGitError> {
+    let read = async {
+        let mut child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let mut group = GitGroup::new(&child);
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| WorktreeGitError::Git("git has no output pipe".to_owned()))?;
+        let mut content = Vec::new();
+        // One byte more than the limit, so that going over it is visible.
+        stdout
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut content)
+            .await?;
+        let length = content.len() as u64;
+        if length > limit {
+            // The group is killed on drop.
+            return Err(WorktreeGitError::BundleTooLarge(length));
+        }
+        let status = child.wait().await?;
+        group.disarm();
+        if !status.success() {
+            return Err(WorktreeGitError::Git(format!("git ended with {status}")));
+        }
+        Ok(content)
+    };
+    tokio::time::timeout(TIME_LIMIT, read)
+        .await
+        .map_err(|_| WorktreeGitError::Timeout)?
+}
+
+/// The bytes of a file, after its size is known to be within the limit.
+async fn read_within(path: &Path, limit: u64) -> Result<Vec<u8>, WorktreeGitError> {
+    let size = tokio::fs::metadata(path).await?.len();
+    if size > limit {
+        return Err(WorktreeGitError::BundleTooLarge(size));
+    }
+    Ok(tokio::fs::read(path).await?)
 }
 
 /// The objects named in the file `asked`, after their sizes are known to be within the limit.
@@ -126,7 +186,7 @@ impl RunSources for GitRunSources {
             tracing::warn!(%cause, "a bundle ref was not removed");
         }
         let bytes = match bundled {
-            Ok(_) => tokio::fs::read(&out).await.map_err(WorktreeGitError::from),
+            Ok(_) => read_within(&out, self.max_bundle_bytes).await,
             Err(cause) => Err(cause),
         };
         self.remove_scratch(&out).await;
@@ -149,7 +209,7 @@ impl RunSources for GitRunSources {
         let mut list = git_in(&mirror);
         let range = format!("{base_sha}..{head_sha}");
         list.args(["rev-list", "--objects", &range, "--"]);
-        let mut content = succeed(list).await?.stdout;
+        let mut content = bounded(list, self.max_listing_bytes).await?;
         let ids: Vec<u8> = content
             .split(|byte| *byte == b'\n')
             .filter_map(|line| line.get(..40))

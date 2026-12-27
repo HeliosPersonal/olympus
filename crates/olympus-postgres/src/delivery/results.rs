@@ -14,7 +14,10 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::ledger::{PgDeliveryLedger, adapter};
+use super::{
+    gates::was_given,
+    ledger::{PgDeliveryLedger, adapter},
+};
 use crate::{
     ids::new_id,
     tasks::{Draft, audit_draft, insert_draft, lock_task_keys},
@@ -72,6 +75,13 @@ async fn insert_review(
     review: &NewQaReview,
     now: DateTime<Utc>,
 ) -> Result<(), DeliveryLedgerError> {
+    // A review of a verdict that the attempt did not see is dropped; the gate then lacks one.
+    if !was_given(conn, claim.attempt_id, review.verdict_id)
+        .await
+        .map_err(adapter)?
+    {
+        return Ok(());
+    }
     sqlx::query(
         "INSERT INTO olympus.qa_check_review (id,project_id,run_id,verdict_id,\
          reviewer_attempt_id,approved,rationale,recorded_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) \

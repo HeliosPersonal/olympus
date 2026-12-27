@@ -18,7 +18,7 @@ use std::time::Duration;
 use crate::{
     cluster::Act,
     flow::{GREEN, RED, blamed, gate_failed, oracle, transient},
-    support::{DEVELOPER_PATH, Delivery, QA_PATH, REPO, Run, actor, blocked, within},
+    support::{DEVELOPER_PATH, Delivery, OTHER_REPO, QA_PATH, REPO, Run, actor, blocked, within},
 };
 
 const WIDGET_WORKFLOW: &str = "candidate-build.yml";
@@ -800,4 +800,39 @@ async fn pr_open_denied_for_an_existing_pull_request_continues() {
     assert_eq!(delivery.dispatches(run).len(), 2);
     assert_eq!(delivery.pushes(), 2);
     assert_eq!(delivery.pull_requests().len(), 1);
+}
+
+#[tokio::test]
+async fn moved_repository_gets_its_own_push() {
+    let delivery = Delivery::new().await;
+    let run = delivery.start_run().await;
+    let claim = delivery.claim_step(run, "ci").await;
+    delivery.world.github.fail_next(Endpoint::Dispatch, 422);
+    let outcome = delivery.step_as_dispatched(&claim).await;
+    assert!(transient(&outcome.result), "{:?}", outcome.result);
+    assert_eq!(delivery.pushes(), 1);
+    let admin = PgDeliveryAdmin::new(delivery.world.db.app.clone(), delivery.world.clock.clone());
+    admin
+        .set_repository(
+            &actor(),
+            &delivery.world.slug,
+            OTHER_REPO,
+            "candidate-build.yml",
+            None,
+        )
+        .await
+        .expect("set the repository");
+
+    delivery.look(run).await;
+
+    assert_eq!(delivery.pushes(), 2);
+    let pushed: Vec<String> = sqlx::query_scalar(
+        "SELECT repository FROM olympus.tool_call \
+         WHERE run_id = $1 AND operation = 'git_push' ORDER BY created_at, id",
+    )
+    .bind(run.id.as_uuid())
+    .fetch_all(&delivery.world.db.admin)
+    .await
+    .expect("read the pushes");
+    assert_eq!(pushed, [REPO, OTHER_REPO]);
 }

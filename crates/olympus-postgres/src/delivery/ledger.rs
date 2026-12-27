@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use olympus_app::{
     artifacts::ArtifactView,
     delivery::ports::{
-        AgentLedger, CiReceipt, DeliveryLedgerError, NewQaReview, OutOfScope, ProjectRepository,
-        RunFacts, StoredFinding,
+        AgentLedger, CiReceipt, DeliveryLedgerError, MAX_ATTEMPT_ARTIFACTS, NewQaReview,
+        OutOfScope, ProjectRepository, RunFacts, StoredFinding,
     },
     execution::Claim,
 };
@@ -206,11 +206,12 @@ impl AgentLedger for PgDeliveryLedger {
     ) -> Result<Vec<ArtifactView>, DeliveryLedgerError> {
         let rows = sqlx::query(
             "SELECT * FROM olympus.artifact WHERE attempt_id=$1 AND run_id=$2 AND project_id=$3 \
-             ORDER BY created_at,id",
+             ORDER BY created_at,id LIMIT $4",
         )
         .bind(claim.attempt_id.as_uuid())
         .bind(claim.run_id.as_uuid())
         .bind(claim.project_id.as_uuid())
+        .bind(i64::try_from(MAX_ATTEMPT_ARTIFACTS + 1).unwrap_or(i64::MAX))
         .fetch_all(&self.pool)
         .await
         .map_err(adapter)?;

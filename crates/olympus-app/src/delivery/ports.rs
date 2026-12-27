@@ -137,6 +137,9 @@ pub enum DeliveryLedgerError {
     Adapter(AdapterError),
 }
 
+/// The most artifacts that an attempt may leave.
+pub const MAX_ATTEMPT_ARTIFACTS: usize = 64;
+
 /// What the agent steps read and write of a run.
 #[async_trait]
 pub trait AgentLedger: Send + Sync {
@@ -154,7 +157,8 @@ pub trait AgentLedger: Send + Sync {
         detail: Value,
     ) -> Result<(), DeliveryLedgerError>;
 
-    /// The artifacts that carry the attempt of the claim.
+    /// The artifacts that carry the attempt of the claim, at most one more than
+    /// [`MAX_ATTEMPT_ARTIFACTS`], so that going over the limit is visible.
     async fn attempt_artifacts(
         &self,
         claim: &Claim,
@@ -250,6 +254,8 @@ pub enum ReviewError {
     NotOracle,
     #[error("the run has no such verdict")]
     UnknownVerdict,
+    #[error("the review was not given this verdict")]
+    VerdictNotGiven,
     #[error("the rationale needs 10 to 1000 characters")]
     RationaleLength,
     #[error("delivery ledger: {0}")]
@@ -305,6 +311,7 @@ pub trait CiLedger: Send + Sync {
         run: RunId,
         step: Option<StepId>,
         operation: OperationKind,
+        repository: &str,
         head_sha: &str,
     ) -> Result<Option<CallStatus>, DeliveryLedgerError>;
 

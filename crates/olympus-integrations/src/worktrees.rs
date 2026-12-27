@@ -19,11 +19,13 @@ use olympus_domain::{
     project::is_valid_slug,
     workflow::{role_branch::run_of_worktree_dir, scope::ChangedPath},
 };
+use tokio::sync::Mutex;
 
 mod bundle;
 mod composition;
 mod diff;
 mod exec;
+mod incoming;
 mod registry;
 mod tree;
 
@@ -34,6 +36,9 @@ pub struct GitWorktrees {
     root: PathBuf,
     bundle_max_bytes: u64,
     exec: Exec,
+    /// Held while marked packs are written, kept or removed, so that no read removes a pack
+    /// that another one is writing or that is being accepted.
+    incoming: Mutex<()>,
 }
 
 impl GitWorktrees {
@@ -43,6 +48,7 @@ impl GitWorktrees {
             root: settings.worktree_root.clone(),
             bundle_max_bytes: settings.bundle_max_bytes,
             exec: Exec::default(),
+            incoming: Mutex::new(()),
         }
     }
 
@@ -293,7 +299,25 @@ impl WorktreeRepository for GitWorktrees {
     ) -> Result<String, WorktreeGitError> {
         let path = self.checkout(slug, dir).await?;
         let mirror = self.mirror_dir(slug);
-        bundle::read(&self.exec, &mirror, &path, bundle, self.bundle_max_bytes).await
+        let target = bundle::Target {
+            mirror: &mirror,
+            worktree: &path,
+            dir,
+        };
+        let _incoming = self.incoming.lock().await;
+        bundle::read(&self.exec, target, bundle, self.bundle_max_bytes).await
+    }
+
+    async fn settle_bundle(
+        &self,
+        slug: &str,
+        dir: &str,
+        accepted: bool,
+    ) -> Result<(), WorktreeGitError> {
+        self.entry(dir)?;
+        let mirror = self.mirror(slug).await?;
+        let _incoming = self.incoming.lock().await;
+        incoming::settle(&mirror, dir, accepted).await
     }
 
     async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError> {

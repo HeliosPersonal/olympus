@@ -94,6 +94,8 @@ pub enum CheckRunnerError {
     Unavailable(AdapterError),
     #[error("the checks did not finish in time")]
     TimedOut,
+    #[error("the commit is too large for a bundle")]
+    BundleTooLarge,
 }
 
 /// Runs the check commands on a commit, away from the Olympus host.

@@ -224,6 +224,14 @@ pub trait WorktreeRepository: Send + Sync {
         bundle: &Path,
     ) -> Result<String, WorktreeGitError>;
 
+    /// Keeps or removes the packs that `read_bundle` marked for `dir`.
+    async fn settle_bundle(
+        &self,
+        slug: &str,
+        dir: &str,
+        accepted: bool,
+    ) -> Result<(), WorktreeGitError>;
+
     async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError>;
 
     /// The runs that have a role worktree directory, sorted.

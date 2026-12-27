@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     time::Duration,
 };
@@ -85,7 +85,7 @@ use uuid::Uuid;
 #[allow(dead_code)]
 pub(crate) mod world;
 
-pub use world::{REPO, World, actor, git};
+pub use world::{OTHER_REPO, REPO, World, actor, git};
 
 pub use crate::faults::{Faults, Profile, stop_at};
 use crate::{
@@ -126,9 +126,15 @@ pub struct ScriptedRunner {
     failures: Mutex<Vec<ExitKind>>,
     errors: AtomicU32,
     runs: AtomicU32,
+    too_large: AtomicBool,
 }
 
 impl ScriptedRunner {
+    /// The next request finds the commit too large for a bundle.
+    pub fn too_large_next(&self) {
+        self.too_large.store(true, Ordering::SeqCst);
+    }
+
     pub fn fail_next(&self, exit: ExitKind) {
         self.failures.lock().expect("failures").push(exit);
     }
@@ -148,6 +154,9 @@ impl ScriptedRunner {
 impl CheckRunner for ScriptedRunner {
     async fn run(&self, request: &CheckRequest) -> Result<CheckReport, CheckRunnerError> {
         self.runs.fetch_add(1, Ordering::SeqCst);
+        if self.too_large.swap(false, Ordering::SeqCst) {
+            return Err(CheckRunnerError::BundleTooLarge);
+        }
         let gone = self
             .errors
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {

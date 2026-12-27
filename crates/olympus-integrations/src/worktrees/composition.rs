@@ -1,6 +1,6 @@
 //! Merges two commits in the bare mirror without a worktree, an index or a checkout.
 
-use std::process::Output;
+use std::{io::ErrorKind, path::Path, process::Output, time::Duration};
 
 use async_trait::async_trait;
 use olympus_app::{
@@ -14,6 +14,8 @@ use super::{GitWorktrees, check_sha, exec::Listing};
 use crate::command::{git_in, stderr, stdout};
 
 const VERIFY_REFS: &str = "refs/olympus/verify/";
+/// A lock of a ref that is older than this was left by a `git` that stopped.
+const STALE_LOCK: Duration = Duration::from_secs(600);
 /// The tree without entries, which every SHA-1 repository knows.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -24,6 +26,22 @@ impl GitWorktrees {
         command.env("GIT_ATTR_SOURCE", EMPTY_TREE);
         Ok(command)
     }
+}
+
+/// Removes a lock that no live `git` can still hold. A younger one makes `git` fail.
+async fn remove_stale_lock(lock: &Path) -> Result<(), WorktreeGitError> {
+    let modified = match tokio::fs::metadata(lock).await {
+        Ok(meta) => meta.modified()?,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    if modified.elapsed().is_ok_and(|age| age > STALE_LOCK) {
+        match tokio::fs::remove_file(lock).await {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// The first NUL-terminated field is the tree; after a conflict the others are paths.
@@ -125,6 +143,8 @@ impl CompositionRepository for GitWorktrees {
             )));
         }
         check_sha(commit_sha)?;
+        let lock = self.mirror(slug).await?.join(format!("{reference}.lock"));
+        remove_stale_lock(&lock).await?;
         let mut command = self.in_mirror(slug).await?;
         command.args(["update-ref", reference, commit_sha]);
         self.exec.succeed(command).await?;

@@ -832,3 +832,24 @@ async fn operation_row_rules() {
             .all(|row| row.kind == "other")
     );
 }
+
+#[tokio::test]
+async fn permanently_unreadable_operation_is_blocked_without_a_write() {
+    let world = World::new().await;
+    let case = case(&world, Kind::Push).await;
+    let since = world.github.calls().len();
+    let id = case.run_unapplied(&world, "r-1").await;
+    let attempted = writes(&world, Endpoint::Push, since);
+
+    world.advance(61);
+    world.github.fail_next(Endpoint::BranchHead, 500);
+    assert_eq!(recover(&world).await, report(1, 0, 0, 0, 1, 0));
+    assert_eq!(world.call(id).await.state, "performing");
+
+    world.advance(3600);
+    world.github.fail_next(Endpoint::BranchHead, 500);
+    assert_eq!(recover(&world).await, report(1, 0, 0, 1, 0, 0));
+    assert_blocked(&world, &case, id, "reconcile_unverifiable").await;
+    assert_eq!(writes(&world, Endpoint::Push, since), attempted);
+    assert_eq!(case.effects(&world, since), (0, 0));
+}

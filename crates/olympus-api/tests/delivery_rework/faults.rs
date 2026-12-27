@@ -135,6 +135,8 @@ pub struct Faults {
     /// The next question whether the run has a pull request is answered with no, as when the
     /// pull request appears right after it.
     pub miss_pull_request: Mutex<bool>,
+    /// The CI step finds the push receipt of this repository, whichever one it asks for.
+    pub receipt_of: Mutex<Option<String>>,
     /// The next write of usage fails as a lost database does.
     pub lose_usage: Mutex<bool>,
     /// The next look at the token budget fails the same way.
@@ -485,10 +487,16 @@ impl CiLedger for Ci {
         run: RunId,
         step: Option<StepId>,
         operation: OperationKind,
+        repository: &str,
         head_sha: &str,
     ) -> Result<Option<CallStatus>, DeliveryLedgerError> {
+        let stale = self.faults.receipt_of.lock().expect("fault").clone();
+        let repository = match (&stale, operation) {
+            (Some(old), OperationKind::GitPush) => old,
+            _ => repository,
+        };
         self.real
-            .succeeded_call(run, step, operation, head_sha)
+            .succeeded_call(run, step, operation, repository, head_sha)
             .await
     }
 

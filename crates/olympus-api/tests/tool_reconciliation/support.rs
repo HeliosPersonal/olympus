@@ -817,6 +817,15 @@ impl WorktreeRepository for Worktrees {
         self.inner.read_bundle(slug, dir, bundle).await
     }
 
+    async fn settle_bundle(
+        &self,
+        slug: &str,
+        dir: &str,
+        accepted: bool,
+    ) -> Result<(), WorktreeGitError> {
+        self.inner.settle_bundle(slug, dir, accepted).await
+    }
+
     async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError> {
         self.inner.fast_forward(slug, dir, sha).await
     }

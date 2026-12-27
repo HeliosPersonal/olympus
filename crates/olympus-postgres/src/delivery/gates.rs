@@ -55,6 +55,23 @@ async fn find_review(
     .transpose()
 }
 
+/// Whether the Job of the attempt got the evidence of the verdict as an input.
+pub(super) async fn was_given(
+    conn: &mut PgConnection,
+    attempt: AttemptId,
+    verdict: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM olympus.agent_job j \
+         JOIN olympus.verification_verdict v ON v.evidence_artifact_id = ANY(j.input_artifact_ids) \
+         WHERE j.attempt_id=$1 AND v.id=$2)",
+    )
+    .bind(attempt.as_uuid())
+    .bind(verdict)
+    .fetch_one(conn)
+    .await
+}
+
 async fn find_decision(
     conn: &mut PgConnection,
     step: StepId,
@@ -127,6 +144,12 @@ impl GateLedger for PgDeliveryLedger {
         .map_err(review_failure)?;
         if !known {
             return Err(ReviewError::UnknownVerdict);
+        }
+        if !was_given(&mut tx, reviewer_attempt, review.verdict_id)
+            .await
+            .map_err(review_failure)?
+        {
+            return Err(ReviewError::VerdictNotGiven);
         }
         if !RATIONALE_CHARS.contains(&review.rationale.chars().count()) {
             return Err(ReviewError::RationaleLength);
