@@ -65,9 +65,9 @@ Validate backup and restore, independent worker scaling and portable workflow ex
 
 Run an existing and a newly provisioned project through at least two policy routes. Demonstrate role-separated work, stable workflow revisions, accessible views, verified evidence, contextual incidents, exact manual production approvals and recovery. Preserve intentional holds and record remaining product gaps.
 
-### AC-11 — Serve the Olympus MCP server and project assistant
+### AC-11 — Serve the draft-scoped Olympus MCP server
 
-Expose an MCP server as a client of the Olympus API with its own machine identity. Tools list the backlog, read task and run state, create draft tasks and return the next ready task. Suggestions become drafts only, and Start and every approval stay explicit owner actions (ARCH-21).
+Expose an MCP server as a client of the Olympus API using dedicated, revocable and expiring Olympus API keys scoped to one project. Tools list the backlog, read task and run state, create draft tasks and return the next ready task. Deny missing, expired, revoked or cross-project keys. Suggestions become drafts only, and Start and every approval stay explicit owner actions (ARCH-21, ARCH-52).
 
 ### AC-12 — Publish role profiles and model settings
 
@@ -77,13 +77,13 @@ Edit role profiles in the portal and publish them as immutable revisions with in
 
 Show identity, role, language and current sessions. English is the default and the selected language persists. Expired or revoked sessions return to sign-in with a safe return route.
 
-### AC-14 — Archive and delete a project
+### AC-14 — Archive a project and remove its payloads
 
-Archive a project so it accepts no new runs, then delete it after revoking its GitHub, Infisical and cluster bindings. Deletion purges its rows, artifacts and transcripts by `project_id` and keeps the audit record of the deletion.
+Archive a project so it accepts no new runs. Revoke its GitHub, Infisical and cluster bindings before removing its artifact and transcript payloads by `project_id`. Retain the minimum execution history and audit record of the deletion, and reconcile completed removals after restore (ARCH-53).
 
 ### AC-15 — Onboard a second project end to end
 
-A second project gets its own candidate build contract, repository and App bindings, release target, restricted release identity, Helios deploy route, toolchain image and observation policy. One task of that project reaches an approved release without a change to the Olympus code. Bindings and grants of one project never work for the other.
+A newly provisioned small second project gets separate staging and production targets, its own candidate build contract, repository and App bindings, restricted release identities, Helios deploy routes, toolchain image and observation policy. One task reaches authorized staging verification and a separately approved production release without a change to the Olympus code. Bindings and grants of one project never work for the other (ARCH-51).
 
 ## 6. Verification
 

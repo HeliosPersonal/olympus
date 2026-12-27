@@ -51,7 +51,7 @@ Owner accepted archiving, revoking bindings and removing artifact and transcript
 
 Owner chose dedicated Olympus API keys for MCP. The eventual contract must define issuance, expiry, project binding, draft-only permissions and revocation. MCP receives no authority to start work or grant approvals.
 
-Outcome: needs-evidence.
+Outcome: needs-evidence. The accepted choices are recorded in [ARCH-48–53](architecture-decisions.md#accepted-on-2026-12-27).
 
 ## 8. Open questions
 

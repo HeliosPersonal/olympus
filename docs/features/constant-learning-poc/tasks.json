@@ -467,11 +467,50 @@
       "ready": true
     },
     {
+      "id": "T18",
+      "title": "Prove the first Olympus backup and migration gate",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-12"
+      ],
+      "files_hint": [
+        "deploy/docker/backup/backup.sh",
+        "deploy/docker/backup/restore.sh",
+        "crates/olympus-api/tests/backup_restore.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t18.md",
+      "dod": "Pass the named fixture checks, record the results and hand the reviewed evidence to T12.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-48"
+      ],
+      "ready": true
+    },
+    {
       "id": "T12",
       "title": "Enable the authorized production PoC control plane",
       "layer": "infra",
       "deps": [
-        "T11"
+        "T11",
+        "T18"
       ],
       "acs": [
         "AC-12"
@@ -540,11 +579,52 @@
       "ready": false
     },
     {
+      "id": "T19",
+      "title": "Render and test Constant Learning workload admission",
+      "layer": "infra",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-14"
+      ],
+      "files_hint": [
+        "terraform/constant-learning-admission.tf",
+        "tests/delivery/test_constant_learning_admission.py",
+        "tests/delivery/fixtures/constant-learning-admission/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t19.md",
+      "dod": "Pass the named fixture checks, record the results and hand the reviewed evidence to T14.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-49"
+      ],
+      "ready": false
+    },
+    {
       "id": "T14",
       "title": "Verify live production isolation and protected delivery readiness",
       "layer": "infra",
       "deps": [
-        "T13"
+        "T13",
+        "T19"
       ],
       "acs": [
         "AC-14"

@@ -14,8 +14,8 @@ All listed checks are planned. Record actual commands, results, denied cases and
 | AC-08 | [T8](tasks/t8.md) | Plan ingestion and display tests for duplicate and out-of-order receipts, wrong scope, absent coverage, grouped metrics and cost corrections. |
 | AC-09 | [T9](tasks/t9.md) | Plan an Azurite migration and round-trip fixture, integrity mismatch rejection, fallback, multi-worker recovery and private artifact authorization. |
 | AC-10 | [T10](tasks/t10.md) | Plan cross-browser, API, workflow, OpenObserve and negative authorization proofs with live approvals reported separately. |
-| AC-11 | [T11](tasks/t11.md) | Plan MCP contract tests for each tool, draft-only creation, a denied start and a cross-project request. |
+| AC-11 | [T11](tasks/t11.md) | Plan MCP contract tests for scoped API keys, expiry, revocation, draft-only creation, denied start and cross-project denial. |
 | AC-12 | [T12](tasks/t12.md) | Plan profile publication, export, rollback to an earlier revision and permission-invariance tests. |
 | AC-13 | [T13](tasks/t13.md) | Plan settings, language persistence, session revocation and safe return route checks. |
-| AC-14 | [T14](tasks/t14.md) | Plan archive, binding revocation and purge tests, including a running task that blocks deletion. |
-| AC-15 | [T15](tasks/t15.md) | Plan the per-project CI contract, bindings, release identity, deploy route, observation policy and the negative cross-project cases. Name the second project. |
+| AC-14 | [T14](tasks/t14.md) | Plan archive, binding revocation, payload removal, retained audit history and restore reconciliation tests. |
+| AC-15 | [T15](tasks/t15.md) | Plan the per-project CI contract, bindings, release identity, deploy route, observation policy and the negative cross-project cases. Use the approved T6 provisioning plan for the new small project and both environments. |

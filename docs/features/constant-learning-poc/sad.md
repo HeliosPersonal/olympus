@@ -26,6 +26,13 @@ Prove the first Olympus release end to end using the existing React UI, new Rust
 - **T16 Close the production-only proof with audit and monitoring evidence.** Record links from one owner-initiated run to the independent implementation and QA commits, exact image smoke, explicit production approval, rollout digest and complete post-deploy observation. Include synthetic restart and rollback evidence, live or skipped gates and absence of unauthorized operations. Confirm this release did not depend on a standing staging target.
 - **T17 Seed the live runtime and run the first live agent task.** With owner authorization, publish the role profiles, egress allowlist and delivery workflow, register the subscription account and prove one Job that calls Claude Code through the proxy. Then run one small, owner-chosen Constant Learning task with real Developer and QA agents to a candidate that waits for approval. The owner merges the pull request of the first run, and automatic merge is enabled for the project only after it. Record the commits, usage, duration and cost labels. Stop on an unexpected network path, a credential in an artifact or a merge that skips a condition. This card deploys nothing.
 
+## ADR index
+
+| Record | Decision | Status |
+|---|---|---|
+| [0001](adr/0001-bootstrap-backup.md) | Back up an empty database through a dedicated fixture card | Accepted |
+| [0002](adr/0002-scoped-workload-admission.md) | Prepare scoped admission in Helios before the live isolation check | Accepted |
+
 ## Recovery
 
 Reconcile external outcomes by stable identity before retry. Sleep, manual approval and blocked states retain their recorded reason. Old results cannot authorize newer revisions. Only an authorized card can change a live target.
