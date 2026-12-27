@@ -103,11 +103,19 @@ test("Drag persists layout and new blocks splice into an existing link", async (
   await login(page);
   await nav(page, "Workflow builder");
   const node = page.locator('.react-flow__node[data-id="build"]');
-  const r = await node.boundingBox();
-  await page.mouse.move(r.x + 18, r.y + 15);
-  await page.mouse.down();
-  await page.mouse.move(r.x + 42, r.y + 50, { steps: 10 });
-  await page.mouse.up();
+  // The canvas fits itself after the nodes are measured: a drag before that is lost.
+  await expect(async () => {
+    const r = await node.boundingBox();
+    await page.waitForTimeout(200);
+    expect(await node.boundingBox()).toEqual(r);
+    await page.mouse.move(r.x + 18, r.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(r.x + 42, r.y + 50, { steps: 10 });
+    await page.mouse.up();
+    await expect(page.getByText("Unpublished changes")).toBeVisible({
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 15000 });
   await page
     .getByLabel("Connection", { exact: true })
     .selectOption("build>review");
