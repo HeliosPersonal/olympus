@@ -48,6 +48,8 @@ const DATABASE_URL: &str = "OLYMPUS_DATABASE_URL";
 /// A full release configuration without the optional URLs, which accept `https` only.
 fn settings() -> Vec<(&'static str, String)> {
     vec![
+        // Release settings are checked here; the live required set has its own test.
+        ("OLYMPUS_ENV", "development".to_owned()),
         (MODE, "github".to_owned()),
         (APP_ID, "12345".to_owned()),
         (INSTALLATION_ID, "678".to_owned()),

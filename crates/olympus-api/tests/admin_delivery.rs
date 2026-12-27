@@ -278,7 +278,8 @@ async fn admin_commands() {
     }
     for args in [&PUBLISH[..], &SET[..]] {
         let output = admin(None, args);
-        assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
+        assert_eq!(output.status.code(), Some(78), "{args:?}: {output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("missing_config"));
     }
     assert_eq!(repositories(&db).await, row);
     assert_eq!(revisions(&db).await.len(), 1);

@@ -103,8 +103,9 @@ async fn register_project_rejects_bad_input() {
         "{usage}"
     );
     let output = admin(None, &REGISTER);
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(output.status.code(), Some(78), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("missing_config"));
     assert!(!output.stderr.is_empty(), "{output:?}");
     assert_eq!(state(&db).await, (0, 0));
 }
