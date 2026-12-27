@@ -109,7 +109,15 @@ async fn block_locked(
 ) -> Result<(), StorageError> {
     let failure = reason.as_str();
     fail_operation(conn, operation.id, Some(reason), failure, now).await?;
-    operations::finding(conn, call, &operation.key, reason, now).await?;
+    // An unreadable target has this finding already.
+    let reported: bool =
+        sqlx::query_scalar("SELECT unverifiable_reported FROM olympus.operation WHERE id=$1")
+            .bind(operation.id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if !(reported && reason == BlockReason::ReconcileUnverifiable) {
+        operations::finding(conn, call, &operation.key, reason, now).await?;
+    }
     fail_calls(conn, actor, operation.id, failure, now).await?;
     Ok(())
 }
