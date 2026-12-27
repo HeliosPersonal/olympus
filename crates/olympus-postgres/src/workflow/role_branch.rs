@@ -68,6 +68,17 @@ impl RoleBranches for PgRoleBranches {
             .map_err(adapter)
     }
 
+    async fn project_repository(
+        &self,
+        project: ProjectId,
+    ) -> Result<Option<String>, BranchLedgerError> {
+        sqlx::query_scalar("SELECT repository FROM olympus.project_repository WHERE project_id=$1")
+            .bind(project.as_uuid())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(adapter)
+    }
+
     async fn branch_run(
         &self,
         project: ProjectId,

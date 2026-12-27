@@ -29,11 +29,23 @@ pub(crate) use write::{Draft, audit_draft, insert_draft, lock_task_keys};
 pub struct PgTaskBoard {
     pool: PgPool,
     clock: SharedClock,
+    mirror: Option<std::sync::Arc<dyn olympus_app::worktrees::mirror::RepositoryMirror>>,
 }
 
 impl PgTaskBoard {
     pub fn new(pool: PgPool, clock: SharedClock) -> Self {
-        Self { pool, clock }
+        Self {
+            pool,
+            clock,
+            mirror: None,
+        }
+    }
+    pub fn with_mirror(
+        mut self,
+        mirror: std::sync::Arc<dyn olympus_app::worktrees::mirror::RepositoryMirror>,
+    ) -> Self {
+        self.mirror = Some(mirror);
+        self
     }
 }
 

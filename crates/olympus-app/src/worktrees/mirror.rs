@@ -42,6 +42,15 @@ pub trait RepositoryMirror: Send + Sync {
 
     /// Reads the mirror only. `None` when the mirror does not exist.
     async fn default_head(&self, slug: &str) -> Result<Option<MirrorHead>, MirrorError>;
+
+    /// Reads a head only when a completed fetch bound it to this repository.
+    async fn default_head_for_repository(
+        &self,
+        _slug: &str,
+        _repository: &str,
+    ) -> Result<Option<MirrorHead>, MirrorError> {
+        Ok(None)
+    }
 }
 
 #[async_trait]
@@ -70,6 +79,18 @@ impl SourceRevisionResolver for MirrorSourceRevision {
             .await
             .map_err(|error| MirrorError::Ledger(Box::new(error)))?;
         let Some(slug) = slug else { return Ok(None) };
-        Ok(self.mirror.default_head(&slug).await?.map(|head| head.sha))
+        let repository = self
+            .roles
+            .project_repository(project)
+            .await
+            .map_err(|error| MirrorError::Ledger(Box::new(error)))?;
+        let Some(repository) = repository else {
+            return Ok(None);
+        };
+        Ok(self
+            .mirror
+            .default_head_for_repository(&slug, &repository)
+            .await?
+            .map(|head| head.sha))
     }
 }

@@ -5,6 +5,10 @@ use std::{
     process::{Output, Stdio},
 };
 
+use nix::{
+    sys::signal::{Signal, killpg},
+    unistd::Pid,
+};
 use tokio::process::Command;
 
 /// Variables of the host that would redirect or reconfigure `git`.
@@ -39,8 +43,46 @@ pub(crate) fn git() -> Command {
         .args(["--no-pager", "-c", "core.hooksPath=/dev/null"])
         .args(["-c", "core.attributesFile=/dev/null"])
         .stdin(Stdio::null())
+        .process_group(0)
         .kill_on_drop(true);
     command
+}
+
+/// Owns the process group until the whole Git operation has completed.
+pub(crate) struct GitGroup(Option<Pid>);
+
+impl GitGroup {
+    pub(crate) fn new(child: &tokio::process::Child) -> Self {
+        Self(
+            child
+                .id()
+                .and_then(|id| i32::try_from(id).ok())
+                .map(Pid::from_raw),
+        )
+    }
+    pub(crate) fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for GitGroup {
+    fn drop(&mut self) {
+        if let Some(group) = self.0 {
+            let _ = killpg(group, Signal::SIGKILL);
+        }
+    }
+}
+
+/// Like `Command::output`, but also terminates Git's helpers if the future is dropped.
+pub(crate) async fn output(mut command: Command) -> std::io::Result<Output> {
+    let child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut group = GitGroup::new(&child);
+    let output = child.wait_with_output().await?;
+    group.disarm();
+    Ok(output)
 }
 
 /// [`git`] on a repository that is named explicitly, so that nothing is discovered.

@@ -50,6 +50,7 @@ impl AppState {
             redactor: redactor.clone(),
         });
         Self {
+            source_revision: None,
             owner_control,
             preferences,
             release: release(&pool, clock.clone()),

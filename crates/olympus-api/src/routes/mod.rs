@@ -8,6 +8,7 @@ pub mod decisions;
 mod health;
 pub(crate) mod machine;
 mod members;
+mod portal;
 mod reads;
 mod release;
 mod release_approval;
@@ -62,6 +63,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/provenance"
         | "/api/v1/projects"
         | "/api/v1/projects/{project_id}/tasks"
+        | "/api/v1/projects/{project_id}/source-revision"
         | "/api/v1/projects/{project_id}/tasks/next"
         | "/api/v1/projects/{project_id}/tasks/{task_id}"
         | "/api/v1/projects/{project_id}/tasks/{task_id}/edit"
@@ -116,6 +118,7 @@ pub fn request_class(request: &axum::extract::Request) -> RouteClass {
 /// Routes owned by this crate. Every path must stay under `/healthz`, `/readyz` or `/api/v1/`.
 pub fn router() -> Router<AppState> {
     Router::new()
+        .fallback(get(portal::serve))
         .merge(crate::agent::router())
         .merge(crate::artifacts::router())
         .merge(crate::inbox::router())
@@ -139,6 +142,10 @@ pub fn router() -> Router<AppState> {
             axum::routing::post(members::change_role),
         )
         .route("/api/v1/projects", get(reads::projects))
+        .route(
+            "/api/v1/projects/{project_id}/source-revision",
+            get(runs::source_revision),
+        )
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}/attempts",
             get(reads::attempts),

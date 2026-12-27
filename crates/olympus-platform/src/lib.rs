@@ -2,6 +2,7 @@
 
 pub mod clock;
 pub mod config;
+pub mod runtime_settings;
 pub mod shutdown;
 pub mod telemetry;
 pub mod volumes;

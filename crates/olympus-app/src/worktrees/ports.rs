@@ -56,6 +56,14 @@ pub enum BranchLedgerError {
 pub trait RoleBranches: Send + Sync {
     async fn project_slug(&self, project: ProjectId) -> Result<Option<String>, BranchLedgerError>;
 
+    /// The repository currently configured for the project, if any.
+    async fn project_repository(
+        &self,
+        _project: ProjectId,
+    ) -> Result<Option<String>, BranchLedgerError> {
+        Ok(None)
+    }
+
     /// The run that owns the branch name.
     async fn branch_run(
         &self,

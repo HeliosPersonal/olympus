@@ -21,7 +21,6 @@ use crate::worker::WorkerConfigError;
 const ARTIFACT_ROOT_VAR: &str = "OLYMPUS_ARTIFACT_ROOT";
 const CAPACITY_VAR: &str = "OLYMPUS_ARTIFACT_VOLUME_CAPACITY_BYTES";
 const BACKUP_ROOT_VAR: &str = "OLYMPUS_BACKUP_ROOT";
-const DEFAULT_CAPACITY_BYTES: u64 = 20 << 30;
 const COLLECT_EVERY: Duration = Duration::from_secs(30);
 const COLLECT_TIMEOUT: Duration = Duration::from_secs(10);
 const SWEEP_EVERY: Duration = Duration::from_secs(3600);
@@ -46,7 +45,12 @@ impl MaintenanceSettings {
                 .map(PathBuf::from)
         };
         let artifact_capacity_bytes = match lookup(CAPACITY_VAR) {
-            None => DEFAULT_CAPACITY_BYTES,
+            None => olympus_platform::runtime_settings::default_value(
+                olympus_platform::runtime_settings::Binary::Orchestrator,
+                CAPACITY_VAR,
+            )
+            .and_then(|value| value.parse().ok())
+            .expect("valid catalogued capacity default"),
             Some(value) => value
                 .parse()
                 .ok()

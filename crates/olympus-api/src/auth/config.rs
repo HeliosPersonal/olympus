@@ -58,7 +58,14 @@ impl AuthConfig {
     where
         F: Fn(&str) -> Option<String>,
     {
-        let env = lookup("OLYMPUS_ENV").unwrap_or_else(|| "production".to_owned());
+        let default = |name| {
+            olympus_platform::runtime_settings::default_value(
+                olympus_platform::runtime_settings::Binary::Api,
+                name,
+            )
+            .expect("catalogued API default")
+        };
+        let env = lookup("OLYMPUS_ENV").unwrap_or_else(|| default("OLYMPUS_ENV").to_owned());
         if env != "production" && env != "development" {
             return Err(AuthConfigError::Invalid("OLYMPUS_ENV"));
         }
@@ -113,14 +120,14 @@ impl AuthConfig {
             }
         }
         let allowed_hosts = lookup("OLYMPUS_ALLOWED_HOSTS")
-            .unwrap_or_default()
+            .unwrap_or_else(|| default("OLYMPUS_ALLOWED_HOSTS").into())
             .split(',')
             .map(str::trim)
             .filter(|host| !host.is_empty())
             .map(str::to_owned)
             .collect();
         let trusted_proxy_cidrs = lookup("OLYMPUS_TRUSTED_PROXY_CIDRS")
-            .unwrap_or_else(|| "127.0.0.1/32,::1/128".into())
+            .unwrap_or_else(|| default("OLYMPUS_TRUSTED_PROXY_CIDRS").into())
             .split(',')
             .map(|s| {
                 s.trim()
@@ -170,11 +177,12 @@ impl AuthConfig {
                 .filter(|secret| !secret.trim().is_empty()),
             agent_token_key,
             github_issuer: lookup("OLYMPUS_GITHUB_OIDC_ISSUER")
-                .unwrap_or_else(|| "https://token.actions.githubusercontent.com".into()),
+                .unwrap_or_else(|| default("OLYMPUS_GITHUB_OIDC_ISSUER").into()),
             github_audience: lookup("OLYMPUS_GITHUB_OIDC_AUDIENCE"),
             github_jwks_url: lookup("OLYMPUS_GITHUB_OIDC_JWKS_URL"),
             github_pins: serde_json::from_str(
-                &lookup("OLYMPUS_GITHUB_PINS").unwrap_or_else(|| "[]".into()),
+                &lookup("OLYMPUS_GITHUB_PINS")
+                    .unwrap_or_else(|| default("OLYMPUS_GITHUB_PINS").into()),
             )
             .map_err(|_| AuthConfigError::Invalid("GitHub pins"))?,
             trusted_proxy_cidrs,

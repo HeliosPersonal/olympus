@@ -1,0 +1,686 @@
+{
+  "binaries": {
+    "olympus-admin": {
+      "database_roles": [
+        "olympus_app"
+      ],
+      "environment": [
+        {
+          "default": null,
+          "name": "OLYMPUS_DATABASE_URL",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "5000",
+          "name": "OLYMPUS_DB_ACQUIRE_TIMEOUT_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "300000",
+          "name": "OLYMPUS_DB_IDLE_TIMEOUT_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "1800000",
+          "name": "OLYMPUS_DB_MAX_LIFETIME_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "8",
+          "name": "OLYMPUS_DB_POOL_MAX",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "0",
+          "name": "OLYMPUS_DB_POOL_MIN",
+          "owner": "application",
+          "required_in_live": false
+        }
+      ],
+      "projected_files": [],
+      "secret_keys": [
+        {
+          "name": "OLYMPUS_DATABASE_URL",
+          "source": "olympus-secrets/database-url"
+        }
+      ]
+    },
+    "olympus-api": {
+      "database_roles": [
+        "olympus_app"
+      ],
+      "environment": [
+        {
+          "default": null,
+          "name": "OLYMPUS_AGENT_TOKEN_KEY",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "",
+          "name": "OLYMPUS_ALLOWED_HOSTS",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "127.0.0.1:8080",
+          "name": "OLYMPUS_API_BIND",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "268435456",
+          "name": "OLYMPUS_ARTIFACT_MAX_BYTES",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_ARTIFACT_ROOT",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "209715200",
+          "name": "OLYMPUS_BUNDLE_MAX_BYTES",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_CF_ACCESS_AUD",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_CF_ACCESS_ISSUER",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_CF_ACCESS_JWKS_URL",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_DATABASE_URL",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "5000",
+          "name": "OLYMPUS_DB_ACQUIRE_TIMEOUT_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "300000",
+          "name": "OLYMPUS_DB_IDLE_TIMEOUT_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "1800000",
+          "name": "OLYMPUS_DB_MAX_LIFETIME_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "8",
+          "name": "OLYMPUS_DB_POOL_MAX",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "0",
+          "name": "OLYMPUS_DB_POOL_MIN",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "production",
+          "name": "OLYMPUS_ENV",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_FIXTURE_COST",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_GITHUB_OIDC_AUDIENCE",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "https://token.actions.githubusercontent.com",
+          "name": "OLYMPUS_GITHUB_OIDC_ISSUER",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_GITHUB_OIDC_JWKS_URL",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "[]",
+          "name": "OLYMPUS_GITHUB_PINS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_GITHUB_WEBHOOK_SECRET",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_GITHUB_WEBHOOK_SECRET_PREVIOUS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "json",
+          "name": "OLYMPUS_LOG_FORMAT",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OIDC_AUTHORIZE_URL",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OIDC_CLIENT_ID",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OIDC_CLIENT_SECRET",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OIDC_ISSUER",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OIDC_JWKS_URL",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OIDC_TOKEN_URL",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OWNER_CHANNEL_KEY",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OWNER_CLAIM_SUBJECT",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_PUBLIC_ORIGIN",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_REPO_CACHE",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_TELEGRAM_BOT_USERNAME",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "127.0.0.1/32,::1/128",
+          "name": "OLYMPUS_TRUSTED_PROXY_CIDRS",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_WORKTREE_ROOT",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "owner": "opentelemetry_sdk",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OTEL_RESOURCE_ATTRIBUTES",
+          "owner": "opentelemetry_sdk",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OTEL_SDK_DISABLED",
+          "owner": "opentelemetry_sdk",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OTEL_SERVICE_NAME",
+          "owner": "opentelemetry_sdk",
+          "required_in_live": false
+        },
+        {
+          "default": "info",
+          "name": "RUST_LOG",
+          "owner": "application",
+          "required_in_live": false
+        }
+      ],
+      "projected_files": [],
+      "secret_keys": [
+        {
+          "name": "OLYMPUS_AGENT_TOKEN_KEY",
+          "source": "olympus-secrets/agent-token-key"
+        },
+        {
+          "name": "OLYMPUS_CF_ACCESS_AUD",
+          "source": "olympus-secrets/cf-access-aud"
+        },
+        {
+          "name": "OLYMPUS_DATABASE_URL",
+          "source": "olympus-secrets/database-url"
+        },
+        {
+          "name": "OLYMPUS_GITHUB_PINS",
+          "source": "olympus-secrets/github-pins"
+        },
+        {
+          "name": "OLYMPUS_GITHUB_WEBHOOK_SECRET",
+          "source": "olympus-secrets/github-webhook-secret"
+        },
+        {
+          "name": "OLYMPUS_GITHUB_WEBHOOK_SECRET_PREVIOUS",
+          "source": "olympus-secrets/github-webhook-secret-previous"
+        },
+        {
+          "name": "OLYMPUS_OIDC_CLIENT_SECRET",
+          "source": "olympus-secrets/oidc-client-secret"
+        },
+        {
+          "name": "OLYMPUS_OWNER_CHANNEL_KEY",
+          "source": "olympus-secrets/owner-channel-key"
+        },
+        {
+          "name": "OLYMPUS_OWNER_CLAIM_SUBJECT",
+          "source": "olympus-secrets/owner-claim-subject"
+        }
+      ]
+    },
+    "olympus-orchestrator": {
+      "database_roles": [
+        "olympus_app"
+      ],
+      "environment": [
+        {
+          "default": null,
+          "name": "OLYMPUS_AGENT_API_IP",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "http://olympus-api.olympus.svc.cluster.local:8080",
+          "name": "OLYMPUS_AGENT_API_URL",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_AGENT_IMAGE",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "3600",
+          "name": "OLYMPUS_AGENT_JOB_TTL_SECONDS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "olympus-agents",
+          "name": "OLYMPUS_AGENT_NAMESPACE",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_AGENT_PROXY_IP",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "3128",
+          "name": "OLYMPUS_AGENT_PROXY_PORT",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_AGENT_TOKEN_KEY",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_ARTIFACT_ROOT",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "21474836480",
+          "name": "OLYMPUS_ARTIFACT_VOLUME_CAPACITY_BYTES",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_BACKUP_ROOT",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "209715200",
+          "name": "OLYMPUS_BUNDLE_MAX_BYTES",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "10000",
+          "name": "OLYMPUS_CLAIM_HEARTBEAT_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "30000",
+          "name": "OLYMPUS_CLAIM_LEASE_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_DATABASE_URL",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "5000",
+          "name": "OLYMPUS_DB_ACQUIRE_TIMEOUT_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "300000",
+          "name": "OLYMPUS_DB_IDLE_TIMEOUT_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "1800000",
+          "name": "OLYMPUS_DB_MAX_LIFETIME_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "8",
+          "name": "OLYMPUS_DB_POOL_MAX",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "0",
+          "name": "OLYMPUS_DB_POOL_MIN",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_DELIVERY_SCRATCH_ROOT",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "production",
+          "name": "OLYMPUS_ENV",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "0",
+          "name": "OLYMPUS_FIXTURE_EXECUTOR_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_FIXTURE_KUBE_TOKEN_FILE",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_FIXTURE_KUBE_URL",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "https://api.github.com",
+          "name": "OLYMPUS_GITHUB_API_URL",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_GITHUB_APP_ID",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_GITHUB_APP_INSTALLATION_ID",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_GITHUB_APP_PRIVATE_KEY",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "https://github.com",
+          "name": "OLYMPUS_GITHUB_GIT_URL",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_GITHUB_REPOSITORIES",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "json",
+          "name": "OLYMPUS_LOG_FORMAT",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OPENOBSERVE_AUTH",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "default",
+          "name": "OLYMPUS_OPENOBSERVE_ORG",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_OPENOBSERVE_URL",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_ORCH_EXECUTOR",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "4",
+          "name": "OLYMPUS_ORCH_SLOTS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "1000",
+          "name": "OLYMPUS_ORCH_TICK_MS",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_ORCH_WORKER_ID",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_RELEASE_DISPATCH",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_REPO_CACHE",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": "1",
+          "name": "OLYMPUS_SEMANTICS_CURRENT",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": "1",
+          "name": "OLYMPUS_SEMANTICS_SUPPORTED",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OLYMPUS_WORKTREE_ROOT",
+          "owner": "application",
+          "required_in_live": true
+        },
+        {
+          "default": null,
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "owner": "opentelemetry_sdk",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OTEL_RESOURCE_ATTRIBUTES",
+          "owner": "opentelemetry_sdk",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OTEL_SDK_DISABLED",
+          "owner": "opentelemetry_sdk",
+          "required_in_live": false
+        },
+        {
+          "default": null,
+          "name": "OTEL_SERVICE_NAME",
+          "owner": "opentelemetry_sdk",
+          "required_in_live": false
+        },
+        {
+          "default": "info",
+          "name": "RUST_LOG",
+          "owner": "application",
+          "required_in_live": false
+        }
+      ],
+      "projected_files": [
+        "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
+        "/var/run/secrets/kubernetes.io/serviceaccount/token"
+      ],
+      "secret_keys": [
+        {
+          "name": "OLYMPUS_AGENT_TOKEN_KEY",
+          "source": "olympus-secrets/agent-token-key"
+        },
+        {
+          "name": "OLYMPUS_DATABASE_URL",
+          "source": "olympus-secrets/database-url"
+        },
+        {
+          "name": "OLYMPUS_GITHUB_APP_ID",
+          "source": "olympus-secrets/github-app-id"
+        },
+        {
+          "name": "OLYMPUS_GITHUB_APP_PRIVATE_KEY",
+          "source": "olympus-secrets/github-app-private-key"
+        },
+        {
+          "name": "OLYMPUS_OPENOBSERVE_AUTH",
+          "source": "olympus-secrets/openobserve-auth"
+        }
+      ]
+    }
+  },
+  "schema_version": 1
+}

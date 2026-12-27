@@ -31,12 +31,34 @@ pub enum SetupError {
     Profile(#[from] ProfileError),
     #[error(transparent)]
     Job(#[from] JobAdminError),
+    #[error(transparent)]
+    Protect(#[from] olympus_app::tools::ProtectError),
+    #[error(transparent)]
+    Delivery(#[from] olympus_app::delivery::ports::AdminError),
+}
+
+impl SetupError {
+    pub fn is_usage(&self) -> bool {
+        matches!(
+            self,
+            Self::Invalid
+                | Self::File(_)
+                | Self::Json(_)
+                | Self::Profile(ProfileError::Invalid(_))
+                | Self::Job(JobAdminError::Invalid(_))
+                | Self::Protect(olympus_app::tools::ProtectError::InvalidPattern(_))
+                | Self::Delivery(olympus_app::delivery::ports::AdminError::UnknownProject)
+        )
+    }
 }
 
 pub enum SetupCommand {
     Profile(ProjectId, PathBuf),
     Allowlist(ProjectId, Role, PathBuf),
     Grant(NewGrant),
+    Revoke(ProjectId, uuid::Uuid),
+    Protect(ProjectId, String),
+    AutomaticMerge(ProjectId, bool),
 }
 
 pub fn parse(name: &str, flags: &[String]) -> Option<SetupCommand> {
@@ -72,6 +94,18 @@ pub fn parse(name: &str, flags: &[String]) -> Option<SetupCommand> {
                 .ok()?
                 .with_timezone(&Utc),
         })),
+        "revoke-execution-grant" if pairs.len() == 2 => Some(SetupCommand::Revoke(
+            project,
+            pairs.get("--grant-id")?.parse().ok()?,
+        )),
+        "protect-path" if pairs.len() == 2 => Some(SetupCommand::Protect(
+            project,
+            pairs.get("--pattern")?.to_string(),
+        )),
+        "set-automatic-merge" if pairs.len() == 2 => Some(SetupCommand::AutomaticMerge(
+            project,
+            pairs.get("--enabled")?.parse().ok()?,
+        )),
         _ => None,
     }
 }
@@ -126,7 +160,7 @@ pub async fn run(pool: PgPool, command: SetupCommand) -> Result<Value, SetupErro
             let published = PgRoleProfiles::new(pool, clock)
                 .publish(&actor, new)
                 .await?;
-            json!({"event":"role_profile_published","project_id":project,"revision":published.revision})
+            json!({"event":"role_profile_published","project_id":project,"profile_key":published.profile.profile_key,"revision":published.revision})
         }
         SetupCommand::Allowlist(project, role, file) => {
             let hosts = read_json(&file)?;
@@ -141,6 +175,27 @@ pub async fn run(pool: PgPool, command: SetupCommand) -> Result<Value, SetupErro
                 .issue_grant(&actor, grant)
                 .await?;
             json!({"event":"execution_grant_issued","project_id":project,"grant_id":id})
+        }
+        SetupCommand::Revoke(project, grant) => {
+            let was_active = PgJobAdmin::new(pool, clock)
+                .revoke_grant(&actor, project, grant)
+                .await?;
+            json!({"event":"execution_grant_revoked","project_id":project,"grant_id":grant,"was_active":was_active})
+        }
+        SetupCommand::Protect(project, pattern) => {
+            use olympus_app::tools::ToolLedger;
+            let created = olympus_postgres::tools::PgToolLedger::new(pool, clock)
+                .protect_path(&actor, project, &pattern)
+                .await
+                .map_err(SetupError::Protect)?;
+            json!({"event":"path_protected","project_id":project,"pattern":pattern,"created":created})
+        }
+        SetupCommand::AutomaticMerge(project, enabled) => {
+            olympus_postgres::delivery::PgDeliveryAdmin::new(pool, clock)
+                .set_automatic_merge(&actor, project, enabled)
+                .await
+                .map_err(SetupError::Delivery)?;
+            json!({"event":"automatic_merge_set","project_id":project,"enabled":enabled})
         }
     })
 }

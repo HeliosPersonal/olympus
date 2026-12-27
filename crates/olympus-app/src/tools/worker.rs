@@ -69,18 +69,25 @@ impl ToolWorker {
                 () = ready(()) => false,
             };
             if due {
-                self.maintain().await;
+                self.maintain(&stop).await;
                 if stopped(&stop) {
                     break;
                 }
             }
-            let idle = match self.executor.execute_next().await {
-                Ok(end) => end.is_none(),
-                Err(error) => {
-                    log(&error);
-                    true
-                }
-            };
+            let idle =
+                match tokio::time::timeout(Duration::from_secs(600), self.executor.execute_next())
+                    .await
+                {
+                    Ok(Ok(end)) => end.is_none(),
+                    Ok(Err(error)) => {
+                        log(&error);
+                        true
+                    }
+                    Err(_) => {
+                        tracing::error!("tool claim timed out");
+                        true
+                    }
+                };
             if idle {
                 tokio::select! {
                     () = sleep(self.settings.idle) => {}
@@ -91,13 +98,40 @@ impl ToolWorker {
         }
     }
 
-    async fn maintain(&self) {
-        if let Err(error) = self.executor.recover(self.settings.batch).await {
-            log(&error);
+    async fn maintain(&self, stop: &watch::Receiver<bool>) {
+        for _ in 0..self.settings.batch.min(50) {
+            if stopped(stop) {
+                return;
+            }
+            match tokio::time::timeout(Duration::from_secs(600), self.executor.recover(1)).await {
+                Ok(Ok(report)) if report.examined == 0 => break,
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) => {
+                    log(&error);
+                    break;
+                }
+                Err(_) => {
+                    tracing::error!("tool recovery timed out");
+                    break;
+                }
+            }
         }
-        let batch = i64::try_from(self.settings.batch).unwrap_or(i64::MAX);
-        if self.reconciler.pass(batch).await.is_err() {
-            tracing::error!(kind = "ledger", "the pull requests were not reconciled");
+        for _ in 0..self.settings.batch.min(50) {
+            if stopped(stop) {
+                return;
+            }
+            match tokio::time::timeout(Duration::from_secs(600), self.reconciler.pass(1)).await {
+                Ok(Ok(report)) if report.checked == 0 => break,
+                Ok(Ok(_)) => {}
+                Ok(Err(_)) => {
+                    tracing::error!(kind = "ledger", "the pull requests were not reconciled");
+                    break;
+                }
+                Err(_) => {
+                    tracing::error!("pull request reconciliation timed out");
+                    break;
+                }
+            }
         }
     }
 }

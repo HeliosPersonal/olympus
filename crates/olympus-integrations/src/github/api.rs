@@ -88,7 +88,7 @@ impl GithubApi for HttpGithub {
         let name = app
             .repositories
             .iter()
-            .any(|allowed| allowed == repository)
+            .any(|allowed| allowed.eq_ignore_ascii_case(repository))
             .then(|| repository.split_once('/'))
             .flatten()
             .map(|(_, name)| name)

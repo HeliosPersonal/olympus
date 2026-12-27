@@ -21,6 +21,32 @@ use olympus_domain::{
 use serde::Deserialize;
 use serde_json::json;
 
+pub async fn source_revision(
+    State(state): State<AppState>,
+    Path(project): Path<ProjectId>,
+    principal: Option<Extension<crate::auth::principal::Principal>>,
+) -> Response {
+    let Some(Extension(principal)) = principal else {
+        return error(StatusCode::UNAUTHORIZED, "unauthenticated");
+    };
+    if !principal.can_read_project(project) {
+        return error(StatusCode::NOT_FOUND, "project_not_found");
+    }
+    let Some(resolver) = state.source_revision else {
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "source_revision_unavailable",
+        );
+    };
+    match resolver.resolve(project).await {
+        Ok(Some(sha)) => Json(json!({"source_revision": sha})).into_response(),
+        Ok(None) | Err(_) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "source_revision_unavailable",
+        ),
+    }
+}
+
 #[derive(Deserialize)]
 struct Body {
     task_id: TaskId,
@@ -154,6 +180,13 @@ pub(crate) fn start_failure(error: StartRunError) -> Response {
             ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
                 .message("database unavailable")
                 .into_response()
+        }
+        StartRunError::SourceUnavailable => crate::error::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "source_revision_unavailable",
+        ),
+        StartRunError::SourceMismatch => {
+            crate::error::error(StatusCode::CONFLICT, "source_revision_mismatch")
         }
         _ => ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal")
             .message("internal error")

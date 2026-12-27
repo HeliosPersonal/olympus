@@ -16,9 +16,8 @@ use olympus_app::{
     capacity::{CapacityControl, CapacityError},
     delivery::ports::AdminError as DeliveryAdminError,
     projects::ProjectError,
-    tools::{ProtectError, ToolLedger},
 };
-use olympus_domain::{domain::actor::Actor, ids::ProjectId};
+use olympus_domain::domain::actor::Actor;
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::{
     PgCapacity, PgPool, PgProjectRegistry,
@@ -28,7 +27,6 @@ use olympus_postgres::{
         StorageError, pool,
         settings::{DbSettings, SettingsError},
     },
-    tools::PgToolLedger,
     usage::PgProviderAccounts,
 };
 use register_project::{RegisterError, Registration};
@@ -47,6 +45,8 @@ const USAGE: &str = "usage: olympus-admin set-job-cap <max_active, 0..=1000>
        olympus-admin publish-role-profile --project-id <uuid> --file <path>
        olympus-admin publish-egress-allowlist --project-id <uuid> --role <role> --hosts-file <path>
        olympus-admin issue-execution-grant --project-id <uuid> --namespace <namespace> --roles <roles> --expires-at <time>
+       olympus-admin revoke-execution-grant --project-id <uuid> --grant-id <uuid>
+       olympus-admin set-automatic-merge --project-id <uuid> --enabled <true|false>
        olympus-admin register-release-target --slug <slug> --file <path>";
 
 #[derive(Debug, thiserror::Error)]
@@ -66,8 +66,6 @@ enum AdminError {
     #[error(transparent)]
     Release(#[from] ReleaseError),
     #[error(transparent)]
-    Protect(#[from] ProtectError),
-    #[error(transparent)]
     Setup(#[from] agent_setup::SetupError),
     #[error("cannot write the result: {0}")]
     Output(#[from] std::io::Error),
@@ -85,7 +83,6 @@ enum Command {
     Delivery(DeliveryCommand),
     Account(AccountCommand),
     Release(ReleaseCommand),
-    ProtectPath(ProjectId, String),
     Setup(agent_setup::SetupCommand),
 }
 
@@ -98,13 +95,6 @@ fn parse(args: &[String]) -> Option<Command> {
             .map(Command::SetJobCap),
         [command, flags @ ..] if command == "register-project" => {
             register_project::parse(flags).map(Command::RegisterProject)
-        }
-        [command, project_flag, project, pattern_flag, pattern]
-            if command == "protect-path"
-                && project_flag == "--project-id"
-                && pattern_flag == "--pattern" =>
-        {
-            Some(Command::ProtectPath(project.parse().ok()?, pattern.clone()))
         }
         [command, flags @ ..] => delivery::parse(command, flags)
             .map(Command::Delivery)
@@ -155,18 +145,6 @@ async fn register_target(command: &ReleaseCommand) -> Result<(), AdminError> {
     Ok(())
 }
 
-async fn protect_path(project: ProjectId, pattern: &str) -> Result<(), AdminError> {
-    let ledger = PgToolLedger::new(connect().await?, Arc::new(SystemClock));
-    let actor = Actor::Machine("olympus-admin".into());
-    let added = ledger.protect_path(&actor, project, pattern).await?;
-    writeln!(
-        std::io::stdout(),
-        "{}",
-        json!({"event":"protected_path_added","project_id":project,"added":added})
-    )?;
-    Ok(())
-}
-
 fn fail(message: &str, code: u8) -> ExitCode {
     // Nothing is left to do when stderr itself cannot be written.
     let _ = writeln!(std::io::stderr(), "{message}");
@@ -186,7 +164,7 @@ fn exit_code(error: &AdminError) -> u8 {
         )) => 2,
         AdminError::Account(error) if error.is_usage() => 2,
         AdminError::Release(error) if error.is_usage() => 2,
-        AdminError::Protect(ProtectError::InvalidPattern(_)) => 2,
+        AdminError::Setup(error) if error.is_usage() => 2,
         _ => 1,
     }
 }
@@ -197,13 +175,21 @@ async fn main() -> ExitCode {
     let Some(command) = parse(&args) else {
         return fail(USAGE, 2);
     };
+    if let Some(name) = olympus_platform::runtime_settings::missing(
+        olympus_platform::runtime_settings::Binary::Admin,
+        &env_lookup,
+    ) {
+        return fail(
+            &json!({"event":"startup_failed","reason":"missing_config","name":name}).to_string(),
+            78,
+        );
+    }
     let done = match command {
         Command::SetJobCap(max_active) => set_job_cap(max_active).await,
         Command::RegisterProject(registration) => register(&registration).await,
         Command::Delivery(command) => administer(&command).await,
         Command::Account(command) => manage_accounts(command).await,
         Command::Release(command) => register_target(&command).await,
-        Command::ProtectPath(project, pattern) => protect_path(project, &pattern).await,
         Command::Setup(command) => match connect().await {
             Ok(pool) => match agent_setup::run(pool, command).await {
                 Ok(line) => writeln!(std::io::stdout(), "{line}").map_err(AdminError::from),
@@ -214,6 +200,23 @@ async fn main() -> ExitCode {
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
+        Err(AdminError::Settings(error)) => {
+            let (name, reason) = match error {
+                SettingsError::MissingUrl => ("OLYMPUS_DATABASE_URL", "missing_config"),
+                SettingsError::InvalidUrl => ("OLYMPUS_DATABASE_URL", "invalid_config"),
+                SettingsError::PoolMaxOutOfRange(_) => ("OLYMPUS_DB_POOL_MAX", "invalid_config"),
+                SettingsError::PoolMinAboveMax { .. } => ("OLYMPUS_DB_POOL_MIN", "invalid_config"),
+                SettingsError::AcquireTimeoutOutOfRange(_) => {
+                    ("OLYMPUS_DB_ACQUIRE_TIMEOUT_MS", "invalid_config")
+                }
+                SettingsError::Invalid { var, .. } => (var, "invalid_config"),
+            };
+            fail(
+                &json!({"event":"startup_failed","reason":reason,"name":name}).to_string(),
+                78,
+            )
+        }
+        Err(AdminError::Pool(_)) => fail("olympus-admin: database unavailable", 1),
         Err(error) => fail(&format!("olympus-admin: {error}"), exit_code(&error)),
     }
 }

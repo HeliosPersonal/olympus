@@ -6,6 +6,8 @@ use crate::{error::ApiError, routes};
 /// Shared state handed to every route. Later cards add fields here.
 #[derive(Clone)]
 pub struct AppState {
+    pub source_revision:
+        Option<std::sync::Arc<dyn olympus_app::worktrees::mirror::SourceRevisionResolver>>,
     pub clock: SharedClock,
     pub identity: std::sync::Arc<dyn olympus_app::identity::IdentityStore>,
     pub runs: std::sync::Arc<dyn olympus_app::runs::RunCommands>,

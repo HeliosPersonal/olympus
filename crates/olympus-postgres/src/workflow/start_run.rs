@@ -8,6 +8,7 @@ use crate::{
     ids::{RunId, StepId, TaskId, WorkflowRevisionId, new_id},
     tasks::live_run,
 };
+use olympus_app::worktrees::mirror::RepositoryMirror;
 use olympus_domain::tasks::TaskLifecycle;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool, Row};
@@ -35,6 +36,10 @@ pub enum StartRunError {
     /// Only an explicit task start refuses a state.
     #[error("invalid state: {0}")]
     InvalidState(&'static str),
+    #[error("source revision unavailable")]
+    SourceUnavailable,
+    #[error("source revision differs from the current mirror head")]
+    SourceMismatch,
     #[error("injected")]
     Injected,
     #[error("database: {0}")]
@@ -60,7 +65,23 @@ pub async fn start_run_with_policy(
     cmd: StartRunCommand,
     policy: &SemanticsPolicy,
 ) -> Result<StartRunOutput, StartRunError> {
-    execute(pool, clock, cmd, policy.current, None).await
+    execute(pool, clock, cmd, policy.current, None, None).await
+}
+pub(crate) async fn start_run_with_mirror(
+    pool: &PgPool,
+    clock: &dyn Clock,
+    cmd: StartRunCommand,
+    mirror: &dyn RepositoryMirror,
+) -> Result<StartRunOutput, StartRunError> {
+    execute(
+        pool,
+        clock,
+        cmd,
+        SemanticsPolicy::release().current,
+        None,
+        Some(mirror),
+    )
+    .await
 }
 #[cfg(any(test, feature = "testing"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +107,7 @@ pub async fn start_run_with_failpoint(
             Failpoint::AfterStepInsert => InternalFailpoint::AfterStepInsert,
             Failpoint::BeforeCommit => InternalFailpoint::BeforeCommit,
         }),
+        None,
     )
     .await
 }
@@ -103,10 +125,20 @@ async fn execute(
     c: StartRunCommand,
     version: SemanticsVersion,
     fail: Option<InternalFailpoint>,
+    mirror: Option<&dyn RepositoryMirror>,
 ) -> Result<StartRunOutput, StartRunError> {
     validate(&c)?;
     let mut tx = pool.begin().await?;
-    let out = insert_run(&mut tx, clock, c, version, LifecycleCheck::None, fail).await?;
+    let out = insert_run(
+        &mut tx,
+        clock,
+        c,
+        version,
+        LifecycleCheck::None,
+        fail,
+        mirror,
+    )
+    .await?;
     if !out.replayed {
         tx.commit().await?;
     }
@@ -181,6 +213,7 @@ pub(crate) async fn insert_run(
     version: SemanticsVersion,
     check: LifecycleCheck,
     fail: Option<InternalFailpoint>,
+    mirror: Option<&dyn RepositoryMirror>,
 ) -> Result<StartRunOutput, StartRunError> {
     let request = serde_json::json!({"project_id":c.project_id,"task_id":c.task_id,"expected_task_revision":c.expected_task_revision,"workflow_key":c.workflow_key,"expected_workflow_revision":c.expected_workflow_revision,"source_revision":c.source_revision,"role_policy":c.role_policy,"budget":c.budget,"route":c.route});
     let hash = Sha256::digest(
@@ -196,6 +229,22 @@ pub(crate) async fn insert_run(
         .execute(&mut *conn)
         .await?;
     if let Some(row)=sqlx::query("SELECT request_hash,response FROM olympus.request_key WHERE project_id=$1 AND scope='run.start' AND key=$2").bind(c.project_id.as_uuid()).bind(c.request_key.as_str()).fetch_optional(&mut *conn).await? { let old:Vec<u8>=row.try_get("request_hash")?; if old!=hash{return Err(StartRunError::KeyConflict)} let v:serde_json::Value=row.try_get("response")?; let mut out:StartRunOutput=serde_json::from_value(v).map_err(|e|sqlx::Error::Decode(Box::new(e)))?; out.replayed=true; return Ok(out) }
+    if let Some(mirror) = mirror {
+        let binding: Option<(String, String)> =
+            sqlx::query_as("SELECT p.slug,r.repository FROM olympus.project p JOIN olympus.project_repository r ON r.project_id=p.id WHERE p.id=$1 FOR SHARE OF r")
+                .bind(c.project_id.as_uuid())
+                .fetch_optional(&mut *conn)
+                .await?;
+        let (slug, repository) = binding.ok_or(StartRunError::SourceUnavailable)?;
+        let head = mirror
+            .default_head_for_repository(&slug, &repository)
+            .await
+            .map_err(|_| StartRunError::SourceUnavailable)?
+            .ok_or(StartRunError::SourceUnavailable)?;
+        if head.sha != c.source_revision {
+            return Err(StartRunError::SourceMismatch);
+        }
+    }
     let task=sqlx::query("SELECT revision, lifecycle::text AS lifecycle, to_jsonb(t) AS snapshot FROM olympus.task t WHERE id=$1 AND project_id=$2 FOR NO KEY UPDATE").bind(c.task_id.as_uuid()).bind(c.project_id.as_uuid()).fetch_optional(&mut *conn).await?.ok_or(StartRunError::TaskNotFound)?;
     let revision: i32 = task.try_get("revision")?;
     let lifecycle: TaskLifecycle = task

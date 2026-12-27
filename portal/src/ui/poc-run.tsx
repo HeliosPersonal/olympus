@@ -1,10 +1,9 @@
 import { Button } from "@heroui/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, createClient } from "../api/client.ts";
+import { ApiError, createClient, sourceRevision } from "../api/client.ts";
 import { classify, runBanner } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs, isStale, shouldPoll } from "../api/poll.ts";
 import {
-  FIXTURE_SOURCE_REVISION,
   TASK_LIST_LIMIT,
   type ArtifactView,
   type AttemptView,
@@ -47,7 +46,7 @@ export function PocRun() {
   const [staleRevision, setStaleRevision] = useState(false);
   const [startError, setStartError] = useState(false);
   const [starting, setStarting] = useState(false);
-  const key = useRef<string | null>(null);
+  const pendingStarts = useRef(new Map<string, { key: string; body: StartRunBody }>());
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -199,19 +198,27 @@ export function PocRun() {
     if (!task || !projectId || observer || starting) return;
     setStarting(true);
     setStartError(false);
-    key.current ??= crypto.randomUUID();
-    const body: StartRunBody = {
-      task_id: task.id,
-      expected_task_revision: task.revision,
-      workflow_key: "default",
-      source_revision: FIXTURE_SOURCE_REVISION,
-      role_policy: { schema_version: 1, roles: {} },
-      budget: { schema_version: 1, max_wall_clock_ms: 7200000, max_attempts_per_step: 3, max_cost_usd_micros: null },
-      route: { schema_version: 1, kind: "production_only", targets: ["production"] },
-    };
+    const attempt = `${projectId}:${task.id}:${task.revision}`;
     try {
-      const result = await client.startRun(projectId, body, key.current);
-      key.current = null;
+      let pending = pendingStarts.current.get(attempt);
+      if (!pending) {
+        const revision = await sourceRevision(client, projectId);
+        pending = {
+          key: crypto.randomUUID(),
+          body: {
+            task_id: task.id,
+            expected_task_revision: task.revision,
+            workflow_key: "default",
+            source_revision: revision,
+            role_policy: { schema_version: 1, roles: {} },
+            budget: { schema_version: 1, max_wall_clock_ms: 7200000, max_attempts_per_step: 3, max_cost_usd_micros: null },
+            route: { schema_version: 1, kind: "production_only", targets: ["production"] },
+          },
+        };
+      }
+      pendingStarts.current.set(attempt, pending);
+      const result = await client.startRun(projectId, pending.body, pending.key);
+      pendingStarts.current.delete(attempt);
       if (!alive.current) return;
       const fresh = await client.listTasks(projectId);
       if (!alive.current) return;
@@ -219,7 +226,7 @@ export function PocRun() {
       setRunId(result.run.id);
     } catch (err) {
       if (!alive.current) return;
-      if (err instanceof ApiError) key.current = null;
+      if (err instanceof ApiError) pendingStarts.current.delete(attempt);
       const outcome = classify(err);
       if (outcome === "stale") setStaleRevision(true);
       else if (outcome === "unauthenticated" || outcome === "denied") fail(err);

@@ -55,7 +55,15 @@ pub fn init_tracing(service: &'static str) -> TelemetryGuard {
         .get("service.name")
         .cloned()
         .unwrap_or_else(|| service.to_owned());
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        EnvFilter::new(
+            crate::runtime_settings::default_value(
+                crate::runtime_settings::Binary::Orchestrator,
+                "RUST_LOG",
+            )
+            .expect("catalogued log default"),
+        )
+    });
 
     let mut tracer = None;
     let mut meter = None;

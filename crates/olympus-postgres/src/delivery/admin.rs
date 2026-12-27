@@ -30,6 +30,44 @@ impl PgDeliveryAdmin {
     pub fn new(pool: PgPool, clock: SharedClock) -> Self {
         Self { pool, clock }
     }
+
+    /// Changes a configured repository's automatic merge policy and records the actor.
+    pub async fn set_automatic_merge(
+        &self,
+        actor: &Actor,
+        project: ProjectId,
+        enabled: bool,
+    ) -> Result<(), AdminError> {
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        let now = self.clock.now();
+        let updated = sqlx::query(
+            "UPDATE olympus.project_repository SET auto_merge=$2,updated_at=$3 WHERE project_id=$1",
+        )
+        .bind(project.as_uuid())
+        .bind(enabled)
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?
+        .rows_affected();
+        if updated == 0 {
+            return Err(AdminError::UnknownProject);
+        }
+        audit::append(
+            &mut tx,
+            &NewAudit {
+                project_id: Some(project),
+                actor: actor.clone(),
+                event_name: "delivery.automatic_merge.set",
+                payload: serde_json::json!({"schema_version":1,"enabled":enabled}),
+                occurred_at: now,
+            },
+        )
+        .await
+        .map_err(other)?;
+        tx.commit().await.map_err(other)?;
+        Ok(())
+    }
 }
 
 fn other<E: std::error::Error + Send + Sync + 'static>(error: E) -> AdminError {

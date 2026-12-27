@@ -78,6 +78,14 @@ export type OlympusClient = {
 const enc = encodeURIComponent;
 
 // The client's method set is closed, so the task cancel and the other reads are functions beside it.
+const sourceRevisions = new WeakMap<OlympusClient, (projectId: string) => Promise<string>>();
+
+export function sourceRevision(client: OlympusClient, projectId: string): Promise<string> {
+  const read = sourceRevisions.get(client);
+  if (!read) return Promise.reject(new Error("not a client of createClient"));
+  return read(projectId);
+}
+
 const taskCancels = new WeakMap<OlympusClient, (projectId: string, taskId: string) => Promise<TaskReadView>>();
 
 export function cancelTask(client: OlympusClient, projectId: string, taskId: string): Promise<TaskReadView> {
@@ -331,6 +339,9 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
       return `${project(projectId)}/artifacts/${enc(artifactId)}`;
     },
   };
+  sourceRevisions.set(client, async (projectId) =>
+    (await request<{ source_revision: string }>(`${project(projectId)}/source-revision`)).source_revision,
+  );
   taskCancels.set(client, async (projectId, taskId) => {
     return (await post<{ task: TaskReadView }>(`${task(projectId, taskId)}/cancel`, {})).task;
   });

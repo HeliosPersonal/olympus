@@ -68,6 +68,7 @@ impl PgTaskBoard {
             version,
             LifecycleCheck::Start,
             None,
+            self.mirror.as_deref(),
         )
         .await;
         let out = match inserted {

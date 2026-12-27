@@ -183,6 +183,7 @@ impl PgReleaseObservations {
             version,
             LifecycleCheck::None,
             None,
+            None,
         )
         .await
         .map_err(read_error)?

@@ -40,10 +40,12 @@ pub(super) enum Listing {
 
 impl Exec {
     /// Dropping the command kills the process, so a timeout leaves nothing running.
-    pub(super) async fn run(&self, mut command: Command) -> Result<Output, WorktreeGitError> {
-        Ok(tokio::time::timeout(self.timeout, command.output())
-            .await
-            .map_err(|_| WorktreeGitError::Timeout)??)
+    pub(super) async fn run(&self, command: Command) -> Result<Output, WorktreeGitError> {
+        Ok(
+            tokio::time::timeout(self.timeout, crate::command::output(command))
+                .await
+                .map_err(|_| WorktreeGitError::Timeout)??,
+        )
     }
 
     pub(super) async fn succeed(&self, command: Command) -> Result<Output, WorktreeGitError> {
@@ -84,6 +86,7 @@ async fn read_fields(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
+    let mut group = crate::command::GitGroup::new(&child);
     let stdout = child
         .stdout
         .take()
@@ -108,6 +111,7 @@ async fn read_fields(
         }
     }
     let status = child.wait().await?;
+    group.disarm();
     if !status.success() {
         return Err(WorktreeGitError::Git(format!("git ended with {status}")));
     }
