@@ -59,11 +59,18 @@ impl DeliverySteps {
     }
 
     async fn commit_bundle(&self, step: &AgentStep<'_>, commit: &str) -> Result<Vec<u8>, Halt> {
-        self.ports
+        let bundle = self
+            .ports
             .sources
             .commit_bundle(&step.facts.project_slug, commit)
-            .await
-            .map_err(|cause| transient("workspace bundle", &cause))
+            .await;
+        match bundle {
+            Ok(bundle) => Ok(bundle),
+            Err(WorktreeGitError::BundleTooLarge(_)) => {
+                Err(self.block(step.claim, "bundle_too_large").await)
+            }
+            Err(cause) => Err(transient("workspace bundle", &cause)),
+        }
     }
 
     /// The current verdict, passing or failing.

@@ -24,6 +24,7 @@ mod bundle;
 mod composition;
 mod diff;
 mod exec;
+mod incoming;
 mod registry;
 mod tree;
 
@@ -293,17 +294,23 @@ impl WorktreeRepository for GitWorktrees {
     ) -> Result<String, WorktreeGitError> {
         let path = self.checkout(slug, dir).await?;
         let mirror = self.mirror_dir(slug);
-        bundle::read(&self.exec, &mirror, &path, bundle, self.bundle_max_bytes).await
+        let target = bundle::Target {
+            mirror: &mirror,
+            worktree: &path,
+            dir,
+        };
+        bundle::read(&self.exec, target, bundle, self.bundle_max_bytes).await
     }
 
-    /// T16 compile stub.
     async fn settle_bundle(
         &self,
-        _slug: &str,
-        _dir: &str,
-        _accepted: bool,
+        slug: &str,
+        dir: &str,
+        accepted: bool,
     ) -> Result<(), WorktreeGitError> {
-        Ok(())
+        self.entry(dir)?;
+        let mirror = self.mirror(slug).await?;
+        incoming::settle(&mirror, dir, accepted).await
     }
 
     async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError> {

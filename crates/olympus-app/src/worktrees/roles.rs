@@ -267,9 +267,10 @@ impl RoleWorktrees {
             .git
             .read_bundle(&owned.slug, &owned.dir, bundle)
             .await?;
-        let changed = self
+        let checked = self
             .check_head(&owned.slug, &owned.row, &head_sha, rules)
-            .await?;
+            .await;
+        let changed = self.settle(&owned, checked).await?;
         self.git
             .fast_forward(&owned.slug, &owned.dir, &head_sha)
             .await?;
@@ -280,6 +281,40 @@ impl RoleWorktrees {
             changed,
             mirror_dir: self.git.mirror_dir(&owned.slug),
         })
+    }
+
+    /// Keeps the objects of a bundle that passed and removes those of a refused one. It runs
+    /// before the branch moves, so that no branch points into a pack that can still be removed.
+    async fn settle(
+        &self,
+        owned: &OwnedCheckout,
+        checked: Result<Vec<ChangedPath>, WorktreeError>,
+    ) -> Result<Vec<ChangedPath>, WorktreeError> {
+        let accepted = match &checked {
+            Ok(_) | Err(WorktreeError::NoCommits) => true,
+            Err(
+                WorktreeError::NotDescendant
+                | WorktreeError::Scope(_)
+                | WorktreeError::TooManyChanges(_)
+                | WorktreeError::TooManyTreeEntries(_)
+                | WorktreeError::InflatedTooLarge(_),
+            ) => false,
+            // The next read for the directory removes what stays marked.
+            Err(_) => return checked,
+        };
+        let settled = self
+            .git
+            .settle_bundle(&owned.slug, &owned.dir, accepted)
+            .await;
+        match (settled, checked) {
+            // A head whose pack is still marked must not be checked out.
+            (Err(cause), Ok(_)) => Err(cause.into()),
+            (Err(cause), refused) => {
+                tracing::warn!(%cause, "a bundle was not settled");
+                refused
+            }
+            (Ok(()), checked) => checked,
+        }
     }
 
     /// Removes the worktree directory. The branch stays in the mirror as evidence.
