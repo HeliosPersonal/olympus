@@ -104,7 +104,13 @@ impl DeliverySteps {
         let pushed = self
             .ports
             .ci
-            .succeeded_call(claim.run_id, None, OperationKind::GitPush, head)
+            .succeeded_call(
+                claim.run_id,
+                None,
+                OperationKind::GitPush,
+                published.repository,
+                head,
+            )
             .await
             .map_err(ledger)?;
         if pushed.is_some() {
@@ -192,6 +198,7 @@ impl DeliverySteps {
                 claim.run_id,
                 Some(claim.step_id),
                 OperationKind::CiStart,
+                published.repository,
                 head,
             )
             .await

@@ -126,15 +126,24 @@ impl VerificationService {
             .await
             .map_err(ledger)?;
         if let Some(row) = stored.filter(|row| row.outcome != VerdictOutcome::Environment) {
-            // Restores a ref that was moved or deleted.
-            self.pin(slug, claim, &row.composed_commit_sha).await?;
+            self.restore(slug, claim, brief, &heads, &row).await?;
             return Ok(row);
         }
 
         for row in [&heads.developer, &heads.qa] {
             self.check(slug, row).await?;
         }
-        let composed = self.compose(slug, claim, brief, &heads).await?;
+        let parent = self
+            .ports
+            .ledger
+            .by_run(claim.project_id, claim.run_id)
+            .await
+            .map_err(ledger)?
+            .into_iter()
+            .next()
+            .map(|row| row.composed_commit_sha);
+        let composed = self.compose(slug, claim, brief, &heads, parent).await?;
+        self.pin(slug, claim, &composed.commit).await?;
         let report = self.run_checks(slug, claim, brief, &composed).await?;
 
         let mut row = VerdictRow {
@@ -221,6 +230,36 @@ impl VerificationService {
         Ok(())
     }
 
+    /// Restores the ref of a stored verdict that was moved or deleted. A mirror that was made
+    /// again has lost the composed commit too, which is then composed again.
+    async fn restore(
+        &self,
+        slug: &str,
+        claim: &Claim,
+        brief: &CurrentBrief,
+        heads: &Heads,
+        row: &VerdictRow,
+    ) -> Result<(), VerifyError> {
+        let commit = &row.composed_commit_sha;
+        if !self.has_composed(slug, commit).await? {
+            let parent = row.parent_composed_sha.clone();
+            let composed = self.compose(slug, claim, brief, heads, parent).await?;
+            if composed.commit != *commit {
+                return Err(VerifyError::ComposedLost);
+            }
+        }
+        self.pin(slug, claim, commit).await
+    }
+
+    async fn has_composed(&self, slug: &str, commit: &str) -> Result<bool, VerifyError> {
+        self.ports
+            .composition
+            .resolve(slug, commit)
+            .await
+            .map(|found| found.is_some())
+            .map_err(VerifyError::Git)
+    }
+
     async fn pin(&self, slug: &str, claim: &Claim, commit: &str) -> Result<(), VerifyError> {
         self.ports
             .composition
@@ -235,6 +274,7 @@ impl VerificationService {
         claim: &Claim,
         brief: &CurrentBrief,
         heads: &Heads,
+        parent: Option<String>,
     ) -> Result<Composed, VerifyError> {
         let composition = &self.ports.composition;
         let (developer, qa) = (&heads.developer.head_sha, &heads.qa.head_sha);
@@ -256,17 +296,13 @@ impl VerificationService {
             .map_err(VerifyError::Git)?;
         check_qa_ownership(&manifest, &held).map_err(VerifyError::QaTampering)?;
 
-        let parent = self
-            .ports
-            .ledger
-            .by_run(claim.project_id, claim.run_id)
-            .await
-            .map_err(ledger)?
+        // A parent that the mirror lost stays in the record but not in the history.
+        let kept = match &parent {
+            Some(sha) if self.has_composed(slug, sha).await? => Some(sha),
+            _ => None,
+        };
+        let parents: Vec<String> = kept
             .into_iter()
-            .next()
-            .map(|row| row.composed_commit_sha);
-        let parents: Vec<String> = parent
-            .iter()
             .chain([developer, qa])
             .map(String::clone)
             .collect();
@@ -275,7 +311,6 @@ impl VerificationService {
             .commit_tree(slug, &tree, &parents, &message)
             .await
             .map_err(VerifyError::Git)?;
-        self.pin(slug, claim, &commit).await?;
         Ok(Composed {
             parent,
             commit,

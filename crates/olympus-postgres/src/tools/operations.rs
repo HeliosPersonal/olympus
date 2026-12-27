@@ -125,6 +125,21 @@ fn key_of(call: &ToolCall) -> String {
     operation_key(call.run_id, &call.node_key, call.iteration, &target)
 }
 
+/// The key of the write of the call. A confirmed write to another repository, which the project
+/// had before, keeps its row, and the write to this one gets a key of its own.
+async fn current_key(conn: &mut PgConnection, call: &ToolCall) -> Result<String, sqlx::Error> {
+    let key = key_of(call);
+    let repository = &call.request.repository;
+    let elsewhere = by_key(conn, call, &key).await?.is_some_and(|row| {
+        row.state == OperationState::Confirmed && row.request["repository"] != json!(repository)
+    });
+    Ok(if elsewhere {
+        format!("{key}:{repository}")
+    } else {
+        key
+    })
+}
+
 /// What the row stores of the request.
 fn stored_request(call: &ToolCall) -> Value {
     json!({"repository": call.request.repository, "target": write_target(&call.request)})
@@ -244,7 +259,8 @@ impl PgToolLedger {
     ) -> Result<Reservation, StorageError> {
         let mut tx = self.pool.begin().await?;
         lock_step(&mut tx, call.run_id.as_uuid(), call.step_id.as_uuid()).await?;
-        let row = by_key(&mut tx, call, &key_of(call)).await?;
+        let key = current_key(&mut tx, call).await?;
+        let row = by_key(&mut tx, call, &key).await?;
         if !is_performing(&mut tx, call.id).await? {
             return Ok(Reservation::Held);
         }
@@ -263,10 +279,10 @@ impl PgToolLedger {
         call: &ToolCall,
         expected_revision: &str,
     ) -> Result<Reservation, StorageError> {
-        let key = key_of(call);
         let kind = format!("tool_{}", call.request.operation.kind().as_str());
         let mut tx = self.pool.begin().await?;
         lock_step(&mut tx, call.run_id.as_uuid(), call.step_id.as_uuid()).await?;
+        let key = current_key(&mut tx, call).await?;
         let now = self.clock.now();
         let id = new_id();
         let inserted = sqlx::query(

@@ -1028,6 +1028,7 @@
       ],
       "acs": [
         "AC-05",
+        "AC-06",
         "AC-08"
       ],
       "files_hint": [
@@ -1045,7 +1046,7 @@
         "docs/features/agent-delivery/tasks.json",
         "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t17.md",
       "dod": "Named positive, refusal and crash/retry tests for each recovery and binding item pass, including both refusal tests; independent security review.",
       "agents": [
@@ -1069,7 +1070,7 @@
         "PR-06",
         "ARCH-42"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T18",

@@ -9,7 +9,10 @@ use super::{
     ports::RunFacts,
     step::{Halt, StepOutcome, actor, permanent, transient},
 };
-use crate::{execution::Claim, verification::VerifyError};
+use crate::{
+    execution::Claim,
+    verification::{VerifyError, ports::CheckRunnerError},
+};
 
 impl DeliverySteps {
     pub(super) async fn verify_step(
@@ -37,6 +40,11 @@ impl DeliverySteps {
             Ok(_) => Err(self
                 .environment(claim, facts, &"the checks did not run")
                 .await),
+            // Another attempt would make the same bundle or lack the same commit.
+            Err(VerifyError::Runner(CheckRunnerError::BundleTooLarge)) => {
+                Err(self.block(claim, "bundle_too_large").await)
+            }
+            Err(VerifyError::ComposedLost) => Err(self.block(claim, "composed_commit_lost").await),
             Err(cause @ VerifyError::Runner(_)) => {
                 Err(self.environment(claim, facts, &cause).await)
             }

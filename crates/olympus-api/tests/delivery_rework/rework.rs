@@ -1005,3 +1005,45 @@ async fn duplicate_gate_evaluation_is_idempotent() {
     assert_eq!(delivery.last_iteration(run).await, 1);
     assert_eq!(delivery.all_jobs(run), 5);
 }
+
+#[tokio::test]
+async fn review_of_a_verdict_the_attempt_did_not_get_is_refused() {
+    let delivery = Delivery::new().await;
+    let gates = PgDeliveryLedger::new(delivery.world.db.app.clone(), delivery.world.clock.clone());
+    let run = delivery.start_run().await;
+    delivery.runner.fail_next(ExitKind::TestFailed);
+    delivery.cluster.script(
+        Role::Oracle,
+        oracle(
+            vec![blamed("wrong_answer", "blocking", Some("developer"))],
+            None,
+        ),
+    );
+    let (_, outcome) = delivery.run_to(run, "gate_implementation").await;
+    assert_eq!(outcome.result, gate_failed("developer"));
+    let earlier = delivery.verdict(run).await.id;
+    let oracle_claim = delivery.claim_step(run, "oracle_review").await;
+    delivery.complete(&oracle_claim).await;
+    let given = delivery.verdict(run).await.id;
+    assert_ne!(earlier, given, "the rework gives a second verdict");
+    let owner = actor();
+    let record = |verdict_id| {
+        let review = NewQaReview {
+            verdict_id,
+            approved: true,
+            rationale: "The check asked for the wrong answer.".to_owned(),
+        };
+        gates.record_qa_review(&owner, run.id, oracle_claim.attempt_id, review)
+    };
+    let reviews = "SELECT count(*) FROM olympus.qa_check_review";
+
+    let refused = record(earlier).await;
+
+    assert!(
+        matches!(refused, Err(ReviewError::VerdictNotGiven)),
+        "{refused:?}"
+    );
+    assert_eq!(delivery.world.count(reviews).await, 0);
+    record(given).await.expect("review the given verdict");
+    assert_eq!(delivery.world.count(reviews).await, 1);
+}

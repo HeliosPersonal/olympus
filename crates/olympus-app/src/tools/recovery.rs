@@ -112,6 +112,10 @@ impl ToolExecutor {
             Err(error) => {
                 let reason = error.label();
                 tracing::warn!(call = %call.id, reason, "the target of a write is not readable");
+                // A target that was never readable can never confirm the write.
+                if due.expired {
+                    return self.end(due, record).await;
+                }
                 ledger.mark_unreadable(&self.actor, call, record).await?;
                 return Ok(Done::open(call, reason));
             }
@@ -169,8 +173,7 @@ impl ToolExecutor {
         Ok(Done::confirmed(call, result))
     }
 
-    /// An error of `prepare` is retried while the call is young. Then the key is released when
-    /// nothing was sent, else blocked.
+    /// An error of `prepare` is retried while the call is young. Then the operation ends.
     async fn give_up(
         &self,
         due: &Due,
@@ -180,9 +183,14 @@ impl ToolExecutor {
         if !due.expired {
             return Err(ToolError::Prepare(error));
         }
+        tracing::warn!(call = %due.call.id, "a call could not be prepared and is ended");
+        self.end(due, record).await
+    }
+
+    /// Releases the key when nothing was sent, else blocks it. Writes nothing to the target.
+    async fn end(&self, due: &Due, record: &OperationRecord) -> Result<Done, ToolError> {
         let call: &ToolCall = &due.call;
         let ledger = &self.ports.ledger;
-        tracing::warn!(call = %call.id, "a call could not be prepared and is ended");
         if record.dispatch_count == 0 {
             let held = ledger
                 .refused(&self.actor, call, record, PREPARE_FAILED)
