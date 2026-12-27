@@ -914,6 +914,64 @@
         "ARCH-42"
       ],
       "ready": true
+    },
+    {
+      "id": "T15",
+      "title": "Isolate provider credentials before live agent Jobs",
+      "layer": "infra",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-08"
+      ],
+      "files_hint": [
+        "crates/olympus-runner/",
+        "crates/olympus-app/",
+        "crates/olympus-domain/",
+        "crates/olympus-integrations/",
+        "crates/olympus-orchestrator/",
+        "crates/olympus-api/",
+        "crates/olympus-postgres/",
+        "crates/olympus-testkit/",
+        "images/",
+        "migrations/",
+        "tools/arch/rules.toml",
+        "docs/features/agent-delivery/tasks/t15.md",
+        "docs/features/agent-delivery/tasks/tracker.md",
+        "docs/features/agent-delivery/tasks.json",
+        "docs/task-inventory.md",
+        "Cargo.toml",
+        "Cargo.lock"
+      ],
+      "status": "todo",
+      "file": "docs/features/agent-delivery/tasks/t15.md",
+      "dod": "Prove credential isolation and recovery with adversarial fixture tests and independent security review before removing the production dispatch gate; record evidence.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-29",
+        "ARCH-42"
+      ],
+      "ready": false
     }
   ]
 }

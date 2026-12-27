@@ -296,6 +296,10 @@
         "T14": {
           "repository": "olympus",
           "execution": "fixture-only"
+        },
+        "T15": {
+          "repository": "olympus",
+          "execution": "fixture-only"
         }
       }
     },
