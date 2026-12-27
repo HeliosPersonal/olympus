@@ -36,6 +36,16 @@ mod workspace;
 
 pub use step::{StepHandler, StepOutcome};
 
+/// T16 compile stub: the implementer moves the scan into `spawn_blocking`.
+pub async fn scan_for_tokens(
+    content: Vec<u8>,
+    attempts: Vec<olympus_domain::ids::AttemptId>,
+) -> Result<bool, tokio::task::JoinError> {
+    Ok(olympus_domain::delivery::holds_attempt_token(
+        &content, &attempts,
+    ))
+}
+
 /// What the steps of the delivery act through.
 pub struct DeliveryPorts {
     pub agents: Arc<dyn ports::AgentLedger>,

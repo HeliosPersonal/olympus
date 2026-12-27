@@ -296,6 +296,16 @@ impl WorktreeRepository for GitWorktrees {
         bundle::read(&self.exec, &mirror, &path, bundle, self.bundle_max_bytes).await
     }
 
+    /// T16 compile stub.
+    async fn settle_bundle(
+        &self,
+        _slug: &str,
+        _dir: &str,
+        _accepted: bool,
+    ) -> Result<(), WorktreeGitError> {
+        Ok(())
+    }
+
     async fn fast_forward(&self, slug: &str, dir: &str, sha: &str) -> Result<(), WorktreeGitError> {
         check_sha(sha)?;
         let path = self.checkout(slug, dir).await?;

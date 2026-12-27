@@ -1233,3 +1233,44 @@ fn binary_commits_outside_the_workspace_with_a_cleared_environment() {
     }
     assert_eq!(commits, 1, "{log}");
 }
+
+/// `count` ignored files of `len` bytes each, all reported as produced.
+async fn produce(source: &Source, count: usize, len: usize) -> (Job, i32) {
+    let files: Vec<Value> = (0..count)
+        .map(|n| {
+            file(
+                &format!("f{n}.bin"),
+                &format!("out/f{n}.bin"),
+                "application/octet-stream",
+            )
+        })
+        .collect();
+    let job = Job::new(source, &source.envelope());
+    let code = job
+        .run(Value::Array(files), move |repo| {
+            std::fs::write(repo.join(".gitignore"), "*.bin\n").expect("ignore");
+            for n in 0..count {
+                std::fs::write(repo.join(format!("out/f{n}.bin")), vec![0_u8; len])
+                    .expect("a produced file");
+            }
+        })
+        .await;
+    (job, code)
+}
+
+#[tokio::test]
+async fn too_many_produced_files_fail_the_result() {
+    let source = Source::new();
+    let (job, code) = produce(&source, 33, 1).await;
+    job.assert_invalid_output(code, "33 files");
+    assert!(job.upload("agent-result.json").is_none());
+}
+
+#[tokio::test]
+async fn produced_files_over_total_fail_the_result() {
+    let source = Source::new();
+    // Each file is at the limit of one file, all of them are above the limit together.
+    let (job, code) = produce(&source, 7, 10 * 1024 * 1024).await;
+    job.assert_invalid_output(code, "70 MiB");
+    assert!(job.upload("agent-result.json").is_none());
+}

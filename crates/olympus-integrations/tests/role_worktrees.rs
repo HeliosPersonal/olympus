@@ -1955,3 +1955,144 @@ async fn concurrent_head_records_have_one_winner() {
         assert_eq!(f.heads(Role::Developer).await.len(), round + 1);
     }
 }
+
+// Refused bundles (T16): the objects of a bundle that is not accepted leave the mirror.
+
+impl Fixture {
+    /// The markers of packs that are not settled yet.
+    fn markers(&self) -> Vec<PathBuf> {
+        std::fs::read_dir(self.mirror_dir().join("objects/pack"))
+            .expect("list the packs")
+            .map(|entry| entry.expect("a directory entry").path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|ext| ext == "olympus-incoming")
+            })
+            .collect()
+    }
+
+    fn holds_commit(&self, sha: &str) -> bool {
+        Command::new("git")
+            .current_dir(self.mirror_dir())
+            .args(["cat-file", "-e", &format!("{sha}^{{commit}}")])
+            .stderr(Stdio::null())
+            .status()
+            .expect("run git")
+            .success()
+    }
+
+    /// An agent commit of `path` above the worktree head, with its bundle.
+    async fn agent_work(&self, wt: &RoleWorktree, path: &str, content: &str) -> (String, PathBuf) {
+        let clone = self.agent_clone(wt).await;
+        let start = head_of(&clone);
+        let head = commit_file(&clone, path, content);
+        let bundle = self.agent_bundle(&clone, &start);
+        assert!(!self.holds_commit(&head), "the mirror must not have it yet");
+        (head, bundle)
+    }
+}
+
+/// The name of the worktree directory, as the port takes it.
+fn dir_name(wt: &RoleWorktree) -> String {
+    wt.path
+        .file_name()
+        .expect("a directory name")
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[tokio::test]
+async fn refused_bundle_leaves_no_objects() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let (head, bundle) = f
+        .agent_work(&dev, "tests/acceptance/existing.rs", "// weaker\n")
+        .await;
+
+    let error = refused(
+        f.worktrees
+            .import_bundle(&actor(), &dev, &bundle, &ScopeRules::default_acceptance())
+            .await,
+    );
+
+    assert!(matches!(error, WorktreeError::Scope(_)), "{error:?}");
+    assert!(
+        !f.holds_commit(&head),
+        "the objects of a refused bundle remain"
+    );
+    assert_eq!(f.markers(), Vec::<PathBuf>::new());
+}
+
+#[tokio::test]
+async fn accepted_bundle_keeps_objects() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let (head, bundle) = f.agent_work(&dev, "src/feature.rs", "// work\n").await;
+
+    f.worktrees
+        .import_bundle(&actor(), &dev, &bundle, &ScopeRules::default_acceptance())
+        .await
+        .expect("import the bundle");
+
+    assert!(f.holds_commit(&head));
+    assert_eq!(f.markers(), Vec::<PathBuf>::new());
+}
+
+#[tokio::test]
+async fn unsettled_bundle_is_removed_by_the_next_read() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let (first, first_bundle) = f.agent_work(&dev, "src/first.rs", "// one\n").await;
+    let (second, second_bundle) = f.agent_work(&dev, "src/second.rs", "// two\n").await;
+    let trees = f.trees();
+    let dir = dir_name(&dev);
+
+    // The process stops before the bundle is settled.
+    trees
+        .read_bundle(&f.slug, &dir, &first_bundle)
+        .await
+        .expect("read the first bundle");
+    trees
+        .read_bundle(&f.slug, &dir, &second_bundle)
+        .await
+        .expect("read the second bundle");
+
+    assert!(!f.holds_commit(&first), "the unsettled objects remain");
+    assert!(f.holds_commit(&second));
+}
+
+#[tokio::test]
+async fn rereading_an_accepted_pack_never_marks_it() {
+    let f = Fixture::new().await;
+    let dev = f.create(Role::Developer).await;
+    let (head, bundle) = f.agent_work(&dev, "src/first.rs", "// one\n").await;
+    let (_, other) = f.agent_work(&dev, "src/second.rs", "// two\n").await;
+    let trees = f.trees();
+    let dir = dir_name(&dev);
+
+    trees
+        .read_bundle(&f.slug, &dir, &bundle)
+        .await
+        .expect("read the bundle");
+    assert_eq!(f.markers().len(), 1, "a new pack is marked until settled");
+    trees
+        .settle_bundle(&f.slug, &dir, true)
+        .await
+        .expect("accept the bundle");
+    assert_eq!(f.markers(), Vec::<PathBuf>::new());
+
+    trees
+        .read_bundle(&f.slug, &dir, &bundle)
+        .await
+        .expect("read the bundle again");
+    assert_eq!(f.markers(), Vec::<PathBuf>::new(), "an old pack was marked");
+    trees
+        .settle_bundle(&f.slug, &dir, false)
+        .await
+        .expect("refuse");
+    trees
+        .read_bundle(&f.slug, &dir, &other)
+        .await
+        .expect("read another bundle");
+    assert!(f.holds_commit(&head), "an accepted pack was removed");
+}

@@ -8,7 +8,9 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use olympus_app::{
-    agent::ports::JobWorkspace, delivery::ports::RunSources, worktrees::mirror::RepositoryMirror,
+    agent::ports::JobWorkspace,
+    delivery::ports::RunSources,
+    worktrees::{mirror::RepositoryMirror, ports::WorktreeGitError},
 };
 use olympus_domain::{
     agent_contract::{ModelSource, Usage},
@@ -271,4 +273,51 @@ async fn pushed_content_is_read_uncompressed_and_a_range_is_no_bundle() {
     let bundled = sources.commit_bundle(SLUG, &range).await;
     assert!(bundled.is_err(), "a range was answered as a bundle");
     assert_eq!(repo.refs(), refs);
+}
+
+/// The files left below the scratch directory of the sources.
+fn scratch_files(repo: &Repo) -> Vec<PathBuf> {
+    match std::fs::read_dir(repo.scratch.path().join("scratch")) {
+        Ok(entries) => entries
+            .map(|entry| entry.expect("a directory entry").path())
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn oversized_commit_bundle_is_refused() {
+    let repo = Repo::new().await;
+    let composed = repo.composed();
+    let refs = repo.refs();
+    let sources = repo.sources().with_limits(16, 1 << 20);
+
+    let bundled = sources.commit_bundle(SLUG, &composed).await;
+
+    assert!(
+        matches!(bundled, Err(WorktreeGitError::BundleTooLarge(_))),
+        "a bundle above the limit was answered: {:?}",
+        bundled.map(|bytes| bytes.len())
+    );
+    assert_eq!(repo.refs(), refs, "a bundle ref remains");
+    assert_eq!(scratch_files(&repo), Vec::<PathBuf>::new());
+}
+
+#[tokio::test]
+async fn oversized_push_listing_is_refused() {
+    let repo = Repo::new().await;
+    let composed = repo.composed();
+    let refs = repo.refs();
+    // The listing of one commit is longer than 16 bytes.
+    let sources = repo.sources().with_limits(1 << 20, 16);
+
+    let content = sources.pushed_content(SLUG, &repo.base, &composed).await;
+
+    assert!(
+        matches!(content, Err(WorktreeGitError::BundleTooLarge(_))),
+        "a listing above the limit was read: {:?}",
+        content.map(|bytes| bytes.len())
+    );
+    assert_eq!(repo.refs(), refs);
+    assert_eq!(scratch_files(&repo), Vec::<PathBuf>::new());
 }

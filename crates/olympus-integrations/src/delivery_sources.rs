@@ -46,6 +46,12 @@ impl GitRunSources {
         }
     }
 
+    /// Replaces the bundle and listing limits, for tests. T16 compile stub.
+    #[must_use]
+    pub fn with_limits(self, _max_bundle_bytes: u64, _max_listing_bytes: u64) -> Self {
+        self
+    }
+
     fn mirror(&self, slug: &str) -> PathBuf {
         self.mirror_root.join(format!("{slug}.git"))
     }

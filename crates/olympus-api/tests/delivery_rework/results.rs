@@ -1,7 +1,7 @@
 //! Job results are untrusted, and how each end of a Job becomes a step result. Each case counts
 //! the Jobs, because each Job is paid.
 
-use olympus_app::execution::Claim;
+use olympus_app::{execution::Claim, worktrees::roles::HeadLimits};
 use olympus_domain::workflow::{failure::FailureClass, roles::Role, step_result::StepResult};
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -747,4 +747,96 @@ async fn job_failures_map() {
     let outcome = delivery.step(&claim).await;
     assert_eq!(class_of(&outcome.result), Some(FailureClass::AuthExpired));
     assert_eq!(delivery.all_jobs(run), 0);
+}
+
+/// The developer step of a new run ends blocked as untrusted and moves no head.
+async fn assert_untrusted(delivery: &Delivery, limits: Limits, act: Act, label: &str) {
+    let run = delivery.start_run().await;
+    let (claim, _qa) = delivery.parallel(run).await;
+    delivery.cluster.script(Role::Developer, act);
+    let outcome = delivery.handle_with(limits, &claim).await;
+    assert_eq!(outcome.result, blocked("untrusted_result"), "{label}");
+    assert!(
+        delivery.heads(run, Role::Developer).await.is_empty(),
+        "{label}"
+    );
+    assert_eq!(
+        delivery.branch_tip(run, Role::Developer).await,
+        delivery.world.main,
+        "{label}"
+    );
+}
+
+/// The valid result bundle of a Job with a further commit that makes it longer than `bytes`.
+fn grown_bundle(mirror: &std::path::Path, bundle: &mut Vec<u8>, bytes: usize) {
+    let scratch = tempfile::TempDir::new().expect("a directory");
+    let dir = scratch.path().join("repo");
+    let mirror = mirror.to_str().expect("a UTF-8 path");
+    git(scratch.path(), &["clone", "--quiet", mirror, "repo"]);
+    std::fs::write(dir.join("in.bundle"), &*bundle).expect("write the bundle");
+    let header = String::from_utf8_lossy(bundle);
+    let base = header
+        .lines()
+        .find_map(|line| line.strip_prefix('-'))
+        .map(|line| line[..40].to_owned())
+        .expect("the bundle has a prerequisite");
+    git(&dir, &["fetch", "--quiet", "in.bundle", "HEAD"]);
+    git(&dir, &["checkout", "--quiet", "--detach", "FETCH_HEAD"]);
+    std::fs::write(dir.join("src/big.bin"), vec![0_u8; bytes]).expect("a big file");
+    git(&dir, &["add", "src/big.bin"]);
+    git(
+        &dir,
+        &["-c", "core.compression=0", "commit", "--quiet", "-m", "big"],
+    );
+    git(
+        &dir,
+        &[
+            "-c",
+            "core.compression=0",
+            "-c",
+            "pack.compression=0",
+            "bundle",
+            "create",
+            "--quiet",
+            "out.bundle",
+            "HEAD",
+            &format!("^{base}"),
+        ],
+    );
+    *bundle = std::fs::read(dir.join("out.bundle")).expect("read the bundle");
+    assert!(bundle.len() > bytes, "the bundle is compressed");
+}
+
+#[tokio::test]
+async fn oversized_result_bundle_blocks_without_import() {
+    const LIMIT: usize = 200 * 1024 * 1024;
+    let delivery = Delivery::new().await;
+    let mirror = delivery
+        .world
+        .settings
+        .repo_cache
+        .join(format!("{}.git", delivery.world.slug));
+    // Only the limit of the result read may refuse this bundle: the import accepts it.
+    let limits = Limits {
+        bundle_max_bytes: Some(1 << 30),
+        head: Some(HeadLimits {
+            max_inflated_bytes: 1 << 30,
+            ..HeadLimits::default()
+        }),
+    };
+    let act = Act::uploads(move |uploads| {
+        grown_bundle(&mirror, &mut named(uploads, BUNDLE_NAME).bytes, LIMIT + 1);
+    });
+    assert_untrusted(&delivery, limits, act, "bundle above 200 MiB").await;
+}
+
+#[tokio::test]
+async fn too_many_artifacts_block_the_step() {
+    let delivery = Delivery::new().await;
+    let act = Act::uploads(|uploads| {
+        for n in uploads.len()..65 {
+            uploads.push(Upload::new(&format!("note-{n}.md"), "text/markdown", "a"));
+        }
+    });
+    assert_untrusted(&delivery, Limits::default(), act, "65 artifacts").await;
 }
