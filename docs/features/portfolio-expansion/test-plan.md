@@ -19,3 +19,4 @@ All listed checks are planned. Record actual commands, results, denied cases and
 | AC-13 | [T13](tasks/t13.md) | Plan settings, language persistence, session revocation and safe return route checks. |
 | AC-14 | [T14](tasks/t14.md) | Plan archive, binding revocation, payload removal, retained audit history and restore reconciliation tests. |
 | AC-15 | [T15](tasks/t15.md) | Plan the per-project CI contract, bindings, release identity, deploy route, observation policy and the negative cross-project cases. Use the approved T6 provisioning plan for the new small project and both environments. |
+| AC-16 | [T16](tasks/t16.md) | Plan a browser fixture for free-text submission, agent question and mention, owner reply and a visible revision of the same draft. Cover a complete brief, duplicate deliveries, stale edits, unrelated comments, failed agent jobs, observer and cross-project denial, and explicit Start. |

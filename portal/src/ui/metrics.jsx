@@ -166,12 +166,17 @@ export function Metrics({ tasks, cards }) {
           </section>
           <section>
             <div className="panelhead">
-              <h2>{tr("Task execution costs", "Витрати на задачі")}</h2>
+              <h2 id="metric-table-title">{tr("Task execution costs", "Витрати на задачі")}</h2>
               <small>
                 {runs.length} {tr("runs", "запусків")}
               </small>
             </div>
-            <div className="metric-table-wrap">
+            <div
+              className="metric-table-wrap"
+              role="region"
+              aria-labelledby="metric-table-title"
+              tabIndex={0}
+            >
               <table className="metric-table">
                 <thead>
                   <tr>

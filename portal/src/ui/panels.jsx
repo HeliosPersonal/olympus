@@ -104,6 +104,7 @@ function Dialog({ children, close, label, wide = false }) {
   useEffect(() => {
     const el = ref.current;
     el.showModal();
+    el.querySelector("[data-dialog-focus]")?.focus();
     return () => el.close();
   }, []);
   return (
@@ -202,7 +203,7 @@ export function TaskForm({ close, create, project, busy }) {
         <label>
           {t("Назва")}
           <input
-            autoFocus
+            data-dialog-focus
             required
             maxLength={180}
             value={values.title || ""}
@@ -329,7 +330,7 @@ export function Switcher({ db, close, select }) {
         <label className="searchbox">
           <Search size={16} />
           <input
-            autoFocus
+            data-dialog-focus
             aria-label={tr("Find across projects", "Пошук у проєктах")}
             placeholder={tr(
               "Search by project, title or ID…",
@@ -403,19 +404,21 @@ export function Audit({ tasks, taskId, eventId, open, db, project }) {
   return (
     <>
       <div className="tools">
-        <Search size={16} />
-        <input
-          aria-label={tr("Filter events", "Фільтр подій")}
-          placeholder={tr(
-            "Filter by task, event or artifact…",
-            "Фільтр за задачею, подією чи артефактом…",
-          )}
-          value={q}
-          onChange={(e) => {
-            Q(e.target.value);
-            setLimit(40);
-          }}
-        />
+        <label className="searchbox">
+          <Search size={16} aria-hidden="true" />
+          <input
+            aria-label={tr("Filter events", "Фільтр подій")}
+            placeholder={tr(
+              "Filter by task, event or artifact…",
+              "Фільтр за задачею, подією чи артефактом…",
+            )}
+            value={q}
+            onChange={(e) => {
+              Q(e.target.value);
+              setLimit(40);
+            }}
+          />
+        </label>
         {taskId && <a href="#audit">{tr("All events", "Усі події")} ↗</a>}
       </div>
       {selected && (

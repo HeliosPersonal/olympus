@@ -123,6 +123,27 @@ test("Drag persists layout and new blocks splice into an existing link", async (
   expect(inserted.deps).toEqual(["build"]);
   expect(graph.find((x) => x.id === "review").deps).toContain(inserted.id);
 });
+test("Workflow builder opens a readable node and offers the full graph on a narrow screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.evaluate(() => { location.hash = "builder"; });
+  const canvas = page.locator(".flowcanvas");
+  const currentTitle = canvas.locator(".canvasblock.current b");
+  await expect(currentTitle).toBeInViewport({ ratio: 1 });
+  const renderedTitleSize = () => currentTitle.evaluate((title) => {
+    const viewport = title.closest(".react-flow__viewport");
+    const scale = new DOMMatrixReadOnly(getComputedStyle(viewport).transform).a;
+    return scale * parseFloat(getComputedStyle(title).fontSize);
+  });
+  await expect.poll(renderedTitleSize).toBeGreaterThanOrEqual(13);
+  await expect(page.getByRole("heading", { name: "Block inspector" })).toBeVisible();
+  const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(pageWidth).toBe(390);
+  await canvas.getByRole("button", { name: "Fit View" }).click();
+  await expect.poll(renderedTitleSize).toBeLessThan(13);
+});
 test("Observation is recorded server-side while monitoring page is closed", async ({
   page,
 }) => {

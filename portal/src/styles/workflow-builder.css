@@ -1,0 +1,71 @@
+.workflow-builder .panelhead small,
+.workflow-builder .tools small {
+  font: inherit;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.workflow-builder .react-flow__controls button {
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+}
+.workflow-builder .canvasblock {
+  min-height: 76px;
+}
+.workflow-builder .canvasblock b {
+  font-size: 14px;
+  line-height: 1.25;
+}
+.workflow-builder .canvasblock small {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.workflow-editor {
+  margin-top: 16px;
+}
+.workflow-editor > section {
+  min-width: 0;
+  align-self: start;
+}
+.workflow-editor .pad > h2 {
+  margin: 0 0 16px;
+}
+.workflow-editor .pad fieldset {
+  display: grid;
+  gap: 16px;
+}
+.workflow-editor .pad fieldset > :is(h3, .fields) {
+  margin: 0;
+}
+.workflow-editor .fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr));
+}
+.workflow-editor .modegrid > button {
+  min-height: 42px;
+}
+.workflow-editor :is(.modegrid button, .btn) > svg {
+  flex-shrink: 0;
+}
+.workflow-dependencies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workflow-editor .workflow-dependencies .check {
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
+  max-width: 100%;
+  font-size: 13px;
+}
+.workflow-dependencies input {
+  flex-shrink: 0;
+  margin: 0;
+}
+.workflow-dependencies .check > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workflow-editor fieldset > .btn {
+  justify-self: start;
+}

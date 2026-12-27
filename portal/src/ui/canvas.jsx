@@ -1,5 +1,5 @@
 import { runners, execution, displayRunner } from "../workflow/runners.js";
-import React, { useMemo, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -12,7 +12,6 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
-  Bot,
   Code2,
   FlaskConical,
   GripVertical,
@@ -22,6 +21,7 @@ import {
 } from "lucide-react";
 import { t, tr } from "./i18n.js";
 import { validate } from "../workflow/engine.js";
+import "../styles/workflow-builder.css";
 const palette = [
   ["dev", "Development", "Розробка", Code2],
   ["qa", "UI testing", "UI-тестування", FlaskConical],
@@ -34,8 +34,9 @@ function Block({ data }) {
       <Handle type="target" position={Position.Left} />
       <I size={18} />
       <span>
-        <b>{t(data.name)}</b>
-        <small>{t(data.model)}</small>
+        <b title={t(data.name)}>{t(data.name)}</b>
+        <small title={data.runtime}>{data.runtime}</small>
+        <small title={t(data.model)}>{t(data.model)}</small>
       </span>
       <GripVertical size={13} />
       <Handle type="source" position={Position.Right} />
@@ -44,6 +45,7 @@ function Block({ data }) {
 }
 const types = { block: Block };
 function Canvas({ p, save, admin, busy }) {
+  const canvas = useRef(null);
   const [g, G] = useState(structuredClone(p.graph)),
     [id, I] = useState(g[0].id),
     [edge, Edge] = useState(null),
@@ -78,10 +80,8 @@ function Canvas({ p, save, admin, busy }) {
             },
       data: {
         ...n,
-        model: [
-          displayRunner(execution(p.profiles[n.agent], n)),
-          t(n.model || p.profiles[n.agent].model),
-        ].join(" · "),
+        runtime: displayRunner(execution(p.profiles[n.agent], n)),
+        model: n.model || p.profiles[n.agent].model,
         current: n.id === id,
       },
     };
@@ -120,11 +120,19 @@ function Canvas({ p, save, admin, busy }) {
     ) {
       I(key);
       Edge(key + ">" + at.target);
-      requestAnimationFrame(() => flow.fitView({ duration: 250 }));
+      requestAnimationFrame(() => fitCanvas(flow, key, 250));
     }
   }
+  function fitCanvas(instance, key, duration = 0) {
+    const narrow = canvas.current?.clientWidth < 920;
+    return instance.fitView(
+      narrow
+        ? { nodes: [{ id: key }], minZoom: 1, maxZoom: 1, duration }
+        : { duration },
+    );
+  }
   return (
-    <>
+    <div className="workflow-builder">
       <div className="tools">
         <span className="mono">Workflow v{p.version}</span>
         <small role="status">{note}</small>
@@ -145,13 +153,14 @@ function Canvas({ p, save, admin, busy }) {
           <h2>{t("Конструктор потоку")}</h2>
           <small>
             {tr(
-              "Drag to arrange · select a link to insert",
-              "Перетягни блок · вибери зв’язок для вставки",
+              "Pan to explore · select a connection to insert a block",
+              "Переміщуй полотно · вибери зв’язок для вставки блоку",
             )}
           </small>
         </div>
         <div
           className="flowcanvas"
+          ref={canvas}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -182,8 +191,9 @@ function Canvas({ p, save, admin, busy }) {
               markerEnd: { type: MarkerType.ArrowClosed, color: "#ab99c4" },
             }))}
             nodeTypes={types}
-            fitView
+            onInit={(instance) => void fitCanvas(instance, id)}
             minZoom={0.25}
+            zoomOnScroll={false}
             nodesDraggable={admin}
             nodesConnectable={admin}
             deleteKeyCode={null}
@@ -222,13 +232,12 @@ function Canvas({ p, save, admin, busy }) {
             }}
           >
             <Background color="#544b65" gap={18} />
-            <Controls showInteractive={false} />
+            <Controls showInteractive={false} orientation="horizontal" />
           </ReactFlow>
         </div>
       </section>
-      <div className="twocol">
+      <div className="twocol workflow-editor">
         <section className="pad">
-          <small>{tr("BLOCK LIBRARY", "БІБЛІОТЕКА БЛОКІВ")}</small>
           <h2>{tr("Insert on a connection", "Вставити у зв’язок")}</h2>
           <label>
             {tr("Connection", "Зв’язок")}
@@ -271,7 +280,7 @@ function Canvas({ p, save, admin, busy }) {
           </button>
         </section>
         <section className="pad">
-          <small>{t("ІНСПЕКТОР БЛОКУ")}</small>
+          <h2>{tr("Block inspector", "Інспектор блоку")}</h2>
           <label>
             {t("Блок")}
             <select value={id} onChange={(e) => I(e.target.value)}>
@@ -444,24 +453,26 @@ function Canvas({ p, save, admin, busy }) {
               </label>
             )}
             <h3>{t("Запуск після завершення блоків")}</h3>
-            {g
-              .filter((x) => x.id !== id && x.id !== "prod")
-              .map((x) => (
-                <label className="check" key={x.id}>
-                  <input
-                    type="checkbox"
-                    checked={n.deps.includes(x.id)}
-                    onChange={(e) =>
-                      patch({
-                        deps: e.target.checked
-                          ? [...n.deps, x.id]
-                          : n.deps.filter((k) => k !== x.id),
-                      })
-                    }
-                  />
-                  {t(x.name)}
-                </label>
-              ))}
+            <div className="workflow-dependencies">
+              {g
+                .filter((x) => x.id !== id && x.id !== "prod")
+                .map((x) => (
+                  <label className="check" key={x.id}>
+                    <input
+                      type="checkbox"
+                      checked={n.deps.includes(x.id)}
+                      onChange={(e) =>
+                        patch({
+                          deps: e.target.checked
+                            ? [...n.deps, x.id]
+                            : n.deps.filter((k) => k !== x.id),
+                        })
+                      }
+                    />
+                    <span>{t(x.name)}</span>
+                  </label>
+                ))}
+            </div>
             {!n.environment && !["brief", "build", "test", "review", "stage", "prod"].includes(
               id,
             ) && (
@@ -491,7 +502,7 @@ function Canvas({ p, save, admin, busy }) {
           </fieldset>
         </section>
       </div>
-    </>
+    </div>
   );
 }
 export function Builder(props) {

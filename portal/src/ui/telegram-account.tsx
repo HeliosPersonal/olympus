@@ -128,23 +128,31 @@ function BotSettings({ client }: { client: OlympusClient }) {
       {failed && <div role="alert">{tr("The action failed", "Дію не виконано")}</div>}
       {form && (
         <>
-          <label className="telegram-row">
-            <span>{tr("Bot language", "Мова бота")}</span>
-            <select aria-label="Bot language" value={form.locale} onChange={(e) => set("locale", e.target.value)}>
-              <option value="en">English</option>
-              <option value="uk">Українська</option>
-            </select>
-          </label>
-          {TIME_FIELDS.map(([field, en, uk]) => (
-            <label className="telegram-row" key={field}>
-              <span>{tr(en, uk)}</span>
-              <input type="time" aria-label={en} value={form[field]} onChange={(e) => set(field, e.target.value)} />
+          <div className="telegram-fields">
+            <label>
+              <span>{tr("Bot language", "Мова бота")}</span>
+              <select
+                aria-label={tr("Bot language", "Мова бота")}
+                value={form.locale}
+                onChange={(e) => set("locale", e.target.value)}
+              >
+                <option value="en">English</option>
+                <option value="uk">Українська</option>
+              </select>
             </label>
-          ))}
-          <label className="telegram-row">
-            <span>{tr("Time zone", "Часовий пояс")}</span>
-            <input aria-label="Time zone" value={form.timezone} onChange={(e) => set("timezone", e.target.value)} />
-          </label>
+            <label>
+              <span>{tr("Time zone", "Часовий пояс")}</span>
+              <input value={form.timezone} onChange={(e) => set("timezone", e.target.value)} />
+            </label>
+          </div>
+          <div className="telegram-fields telegram-times">
+            {TIME_FIELDS.map(([field, en, uk]) => (
+              <label key={field}>
+                <span>{tr(en, uk)}</span>
+                <input type="time" value={form[field]} onChange={(e) => set(field, e.target.value)} />
+              </label>
+            ))}
+          </div>
           <div className="telegram-row">
             <Button
               className="btn"
@@ -283,7 +291,7 @@ export function TelegramAccount() {
 
   return (
     <section aria-labelledby="telegram-title" className="telegram-account">
-      <h2 id="telegram-title">Telegram</h2>
+      <h2 id="telegram-title">{tr("Telegram account", "Обліковий запис Telegram")}</h2>
       {view.state === "ready" && view.reconnecting && (
         <div role="status">{tr("Reconnecting to Olympus core…", "Перепідключення до Olympus core…")}</div>
       )}

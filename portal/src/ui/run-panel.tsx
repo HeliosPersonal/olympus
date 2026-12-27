@@ -47,7 +47,7 @@ export function RunPanel({
 }: Props) {
   const status = detail?.run.status ?? null;
   return (
-    <div className="poc-panel">
+    <div className="poc-panel poc-panel-stack">
       {projectId && (
         <div className="poc-row">
           <a className="btn" href={`#poc/${projectId}/run/${runId}`}>
@@ -81,7 +81,7 @@ export function RunPanel({
       {projectId && <DeliveryPanel key={runId} client={client} projectId={projectId} runId={runId} status={status} />}
       {detail && (
         <>
-          <div className="poc-scroll">
+          <div className="poc-scroll" role="region" aria-label={tr("Run steps", "Кроки запуску")} tabIndex={0}>
             <table>
               <thead>
                 <tr>
@@ -120,25 +120,29 @@ export function RunPanel({
               </tbody>
             </table>
           </div>
-          <h3>{tr("Attempts", "Спроби")}</h3>
-          <ul>
-            {attempts.map((a) => (
-              <li key={a.id}>
-                {a.node_key} #{a.attempt_no} {a.status}
-              </li>
-            ))}
-          </ul>
-          <h3>{tr("Artifacts", "Артефакти")}</h3>
-          <ul>
-            {artifacts.map((a) => (
-              <li key={a.id}>
-                <a href={client.artifactUrl(a.project_id, a.id)} download>
-                  {a.name}
-                </a>{" "}
-                {a.size_bytes} B · {a.sha256.slice(0, 12)}
-              </li>
-            ))}
-          </ul>
+          <section>
+            <h3>{tr("Attempts", "Спроби")}</h3>
+            <ul>
+              {attempts.map((a) => (
+                <li key={a.id}>
+                  {a.node_key} #{a.attempt_no} {a.status}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h3>{tr("Artifacts", "Артефакти")}</h3>
+            <ul>
+              {artifacts.map((a) => (
+                <li key={a.id}>
+                  <a href={client.artifactUrl(a.project_id, a.id)} download>
+                    {a.name}
+                  </a>{" "}
+                  {a.size_bytes} B · {a.sha256.slice(0, 12)}
+                </li>
+              ))}
+            </ul>
+          </section>
         </>
       )}
     </div>

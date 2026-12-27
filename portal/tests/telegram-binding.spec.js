@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("gf.locale", "en"));
 });
 
-const screen = (page) => page.getByRole("region", { name: "Telegram", exact: true });
+const screen = (page) => page.getByRole("region", { name: "Telegram account", exact: true });
 const button = (page, name) => screen(page).getByRole("button", { name, exact: true });
 
 // A fresh sign-in, then `#telegram` with the Telegram screen visible.

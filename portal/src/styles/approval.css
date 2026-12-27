@@ -1,15 +1,39 @@
+.approval-page {
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
 .approval-page .approval-state {
   display: inline-block;
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 4px 12px;
+  font-weight: 550;
 }
 .approval-page .approval-state--ready_for_approval {
   border-color: var(--purple);
 }
 .approval-page .approval-subject {
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  gap: 12px 16px;
   overflow-wrap: anywhere;
 }
 .approval-page .approval-subject dd {
-  margin: 0 0 8px;
+  margin: 0;
+}
+.approval-page .poc-row {
+  margin-top: 16px;
+}
+.approval-page .btn {
+  min-height: var(--field-h);
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .approval-page .approval-subject {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .approval-page .approval-subject dd:not(:last-child) {
+    margin-bottom: 10px;
+  }
 }

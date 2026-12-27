@@ -54,8 +54,8 @@ const MOVES: Record<string, Move> = {
 };
 
 // Node boxes and gaps in pixels; the lane above the first row carries the rework edges.
-const WIDTH = 176;
-const HEIGHT = 112;
+const WIDTH = 192;
+const HEIGHT = 148;
 const GAP_X = 48;
 const GAP_Y = 20;
 const LANE = 40;
@@ -171,13 +171,14 @@ function Tree({ data, onOpen }: TreeProps) {
         className="run-node"
         style={{ left: left(key), top: top(key), width: WIDTH, height: HEIGHT }}
         aria-label={accessibleName(state, def, tr)}
+        title={def.title}
         aria-current={state.is_active ? "step" : undefined}
         tabIndex={key === tabStop ? 0 : -1}
         onFocus={() => setFocused(key)}
         onKeyDown={(event) => onKeyDown(event, key)}
         onClick={() => onOpen(key)}
       >
-        <strong>{def.title}</strong>
+        <strong className="run-node-title">{def.title}</strong>
         <span className="run-node-state">
           <Icon aria-hidden="true" size={14} />
           {stateLabel(state.state, tr)}
@@ -245,22 +246,30 @@ function Cost({ cost }: { cost: RunGraph["cost"] }) {
     return <p className="poc-muted">{formatCost(null, tr)}</p>;
   }
   return (
-    <div className="poc-panel">
-      <p>{`${tr("Run cost", "Вартість запуску")} ${formatAmount(run, run_usage, tr)}`}</p>
-      <UsageLines usage={run_usage} />
-      <p>{`${tr("Task cost", "Вартість задачі")} ${formatAmount(task, task_usage, tr)}`}</p>
-      <h3>{tr("Pull requests", "Pull request-и")}</h3>
-      <ul aria-label={tr("Pull requests", "Pull request-и")}>
-        {pulls.map((pull) => (
-          <li key={pull.number}>
-            <a href={pull.url} target="_blank" rel="noreferrer">
-              #{pull.number}
-            </a>{" "}
-            {formatAmount(pull.usd_micros, pull.usage, tr)}
-            <UsageLines usage={pull.usage} />
-          </li>
-        ))}
-      </ul>
+    <div className="poc-panel poc-panel-stack">
+      <div>
+        <h3>{`${tr("Run cost", "Вартість запуску")} ${formatAmount(run, run_usage, tr)}`}</h3>
+        <UsageLines usage={run_usage} />
+      </div>
+      <div>
+        <h3>{`${tr("Task cost", "Вартість задачі")} ${formatAmount(task, task_usage, tr)}`}</h3>
+      </div>
+      {pulls.length > 0 && (
+        <div>
+          <h3>{tr("Pull requests", "Pull request-и")}</h3>
+          <ul aria-label={tr("Pull requests", "Pull request-и")}>
+            {pulls.map((pull) => (
+              <li key={pull.number}>
+                <a href={pull.url} target="_blank" rel="noreferrer">
+                  #{pull.number}
+                </a>{" "}
+                {formatAmount(pull.usd_micros, pull.usage, tr)}
+                <UsageLines usage={pull.usage} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

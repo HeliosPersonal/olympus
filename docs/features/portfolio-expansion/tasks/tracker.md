@@ -5,6 +5,7 @@
 | T1 | [Import existing repositories and review immutable target bindings](t1.md) | `olympus` | `planning-only` | todo | Promote after PoC T16; split preview and confirmed import. |
 | T15 | [Onboard a second project end to end](t15.md) | `olympus` | `planning-only` | todo | ARCH-51 selects a newly provisioned small project with separate staging and production. T6 pins concrete identifiers. |
 | T2 | [Add scoped portfolio task and evidence views](t2.md) | `olympus` | `planning-only` | todo | Plan remaining project-scoped views and the T13 handoff. |
+| T16 | [Create and refine task drafts from free text](t16.md) | `olympus` | `planning-only` | todo | Plan agent-created threads first, followed by owner-initiated questions anywhere in the task discussion. |
 | T3 | [Publish immutable workflow revisions from the visual builder](t3.md) | `olympus` | `planning-only` | todo | Plan draft editor, export and publication of a copy. |
 | T4 | [Edit independent branch, target and verification policies](t4.md) | `olympus` | `planning-only` | todo | Resolve actual second-project policy requirements. |
 | T5 | [Exercise isolated staging on a second project or synthetic target](t5.md) | `helios` | `planning-only` | todo | Use the staging target of the new project from ARCH-51. T6 pins the isolated resource and identity plan. |
