@@ -6,6 +6,10 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
+# A shell without the rustup profile would otherwise make the launcher exit without a word.
+command -v cargo >/dev/null || PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+command -v cargo >/dev/null || { echo "cargo is not installed. Install Rust from https://rustup.rs and run again." >&2; exit 1; }
+
 # The database container lives as long as the command that postgres-fixture.sh runs.
 if [[ "${1:-}" != "--inside" ]]; then
   command -v docker >/dev/null && docker info >/dev/null 2>&1 || { echo "Docker is not running." >&2; exit 1; }
