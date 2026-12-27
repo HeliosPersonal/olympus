@@ -135,6 +135,8 @@ impl FakeCluster {
             .expect("bind the fake cluster");
         let address = listener.local_addr().expect("local address");
         let router = Router::new().fallback(answer).with_state(shared.clone());
+        // reason: the server task is aborted when the FakeCluster drops
+        #[allow(clippy::disallowed_methods)]
         let server = tokio::spawn(async move {
             axum::serve(listener, router)
                 .await

@@ -54,10 +54,7 @@ pub enum JobDenied {
     #[error("the grant belongs to another project")]
     CrossProject,
     #[error("the grant is for the namespace {granted}, not {requested}")]
-    CrossNamespace {
-        granted: String,
-        requested: String,
-    },
+    CrossNamespace { granted: String, requested: String },
     #[error("the grant has expired")]
     GrantExpired,
     #[error("the grant is revoked")]

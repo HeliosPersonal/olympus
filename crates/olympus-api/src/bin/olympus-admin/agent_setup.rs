@@ -68,7 +68,7 @@ pub fn parse(name: &str, flags: &[String]) -> Option<SetupCommand> {
             return None;
         }
     }
-    if flags.len() % 2 != 0 {
+    if !flags.len().is_multiple_of(2) {
         return None;
     }
     let project = pairs.get("--project-id")?.parse().ok()?;

@@ -11,6 +11,8 @@ use olympus_integrations::{
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::storage::{pool, settings::DbSettings};
 
+// reason: the caller owns the returned handle and aborts it at shutdown
+#[allow(clippy::disallowed_methods)]
 pub fn start(
     get: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Option<tokio::task::JoinHandle<()>>, olympus_orchestrator::release::ReleaseConfigError>
