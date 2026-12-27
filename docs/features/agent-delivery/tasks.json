@@ -993,7 +993,7 @@
         "docs/features/agent-delivery/tasks.json",
         "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t16.md",
       "dod": "Named positive, refusal and crash/retry tests for each limit and cleanup item pass; independent security review.",
       "agents": [
