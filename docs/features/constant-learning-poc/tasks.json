@@ -442,7 +442,7 @@
       ],
       "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t11.md",
-      "dod": "Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. Assert that only agent Jobs tolerate the agent node taint and that agent egress goes through the proxy. Record actual evidence and close after independent review.",
+      "dod": "Validate manifests without provider writes and assert defaults and expected scope include no public database, artifact backend or worker. Assert that agent Jobs ask for no node placement, carry the agent priority class and that their egress goes through the proxy (amended 2026-12-28). Record actual evidence and close after independent review.",
       "agents": [
         {
           "role": "test_author",
@@ -505,12 +505,99 @@
       "ready": true
     },
     {
+      "id": "T20",
+      "title": "Run agent Jobs on the existing node",
+      "layer": "infra",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "files_hint": [
+        "terraform/olympus/",
+        "tests/delivery/",
+        "crates/olympus-integrations/",
+        "tests/fixtures/agent-jobs/"
+      ],
+      "status": "done",
+      "file": "docs/features/constant-learning-poc/tasks/t20.md",
+      "dod": "Pass the named fixture checks, record the results and hand the reviewed evidence to T12.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-29"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T21",
+      "title": "Give agents their own API listener",
+      "layer": "backend",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "files_hint": [
+        "crates/olympus-api/",
+        "crates/olympus-platform/",
+        "crates/olympus-integrations/tests/",
+        "tests/fixtures/agent-jobs/",
+        "docs/features/agent-delivery/runtime-settings.json",
+        "terraform/olympus/",
+        "tests/delivery/"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t21.md",
+      "dod": "Pass the named checks in both repositories, record the results and hand the reviewed revisions to T12.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-29",
+        "ARCH-30"
+      ],
+      "ready": false
+    },
+    {
       "id": "T12",
       "title": "Enable the authorized production PoC control plane",
       "layer": "infra",
       "deps": [
         "T11",
-        "T18"
+        "T18",
+        "T21"
       ],
       "acs": [
         "AC-12"

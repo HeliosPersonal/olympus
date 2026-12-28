@@ -408,6 +408,14 @@
           "repository": "olympus",
           "execution": "fixture-only"
         },
+        "T20": {
+          "repository": "helios",
+          "execution": "fixture-only"
+        },
+        "T21": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
         "T12": {
           "repository": "helios",
           "execution": "owner-gated-production"

@@ -22,6 +22,9 @@ flowchart LR
   T10 --> T11
   agent-delivery_T14["agent-delivery/T14"] --> T11
   rust-core_T14["rust-core/T14"] --> T11
+  T11 --> T20
+  T20 --> T21
+  T21 --> T12
   T11 --> T12
   T18 --> T12
   T11 --> T19

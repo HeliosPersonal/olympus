@@ -62,10 +62,6 @@ fn pod(spec: &JobSpec, settings: &AgentJobSettings) -> Value {
         "automountServiceAccountToken": false,
         "enableServiceLinks": false,
         "priorityClassName": "olympus-agent-job",
-        "nodeSelector": {"olympus/agents": "true"},
-        "tolerations": [
-            {"key": "olympus/agents", "operator": "Equal", "value": "true", "effect": "NoSchedule"},
-        ],
         // The pod resolves nothing, so DNS cannot carry data out.
         "dnsPolicy": "None",
         "dnsConfig": {"nameservers": ["127.0.0.1"]},
