@@ -59,6 +59,20 @@ age -d -i "$OLYMPUS_BACKUP_AGE_IDENTITY" "$set_dir/db.dump.age" |
 age -d -i "$OLYMPUS_BACKUP_AGE_IDENTITY" "$set_dir/artifacts.tar.age" |
     tar -C "$root" -xf -
 
-rows=$(psql -X -w -Atq -v ON_ERROR_STOP=1 -d "$url" -c 'select count(*) from olympus.artifact')
+version=$(echo "select :'manifest'::jsonb ->> 'schema_version_max'" |
+    psql -X -w -Atq -v ON_ERROR_STOP=1 -v manifest="$(cat "$set_dir/manifest.json")" -d "$url")
+if [ "$version" = 0 ]; then
+    # A first-install set: the schema exists with no objects, so no ledger and no artifact table.
+    empty=$(psql -X -w -Atq -v ON_ERROR_STOP=1 -d "$url" -c "select to_regnamespace('olympus') is not null
+        and not exists (select 1 from pg_depend
+            where refclassid = 'pg_namespace'::regclass and refobjid = to_regnamespace('olympus')
+                and classid <> 'pg_default_acl'::regclass)")
+    [ "$empty" = t ] || fail "a version 0 set must restore an empty olympus schema"
+    [ -d "$root/objects" ] && [ -z "$(ls -A "$root/objects")" ] ||
+        fail "a version 0 set must restore an empty objects directory"
+    rows=0
+else
+    rows=$(psql -X -w -Atq -v ON_ERROR_STOP=1 -d "$url" -c 'select count(*) from olympus.artifact')
+fi
 files=$(($(find "$root/objects" -type f | wc -l)))
 printf '{"event":"restored","rows":%s,"files":%s}\n' "$rows" "$files"
