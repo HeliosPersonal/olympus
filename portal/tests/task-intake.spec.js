@@ -30,8 +30,7 @@ test.beforeEach(async ({ page }) => {
 // while the page is open, so its errors are reported against the test that routed it.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 
-async function openPoc(page) {
-  const hash = `#poc/${seed.project_main}`;
+async function openPoc(page, hash = `#poc/${seed.project_main}`) {
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.locator("aside")).toBeVisible();
@@ -481,4 +480,184 @@ test("brief_editor_makes_a_new_task_queueable", async ({ page }) => {
   ]);
   await button(row, "Queue T-3").click();
   await expect(button(row, "Start T-3")).toBeVisible();
+});
+
+// Free-text intake (portfolio-expansion T20). Assumed UI, to be matched by the implementation:
+// - a radiogroup "Intake mode" with radios "Form" and "Free text";
+// - a textbox "Task description" in free-text mode, submitted by the button "Create draft";
+// - the intake region "Intake T-3" holding the source text, status, threads, changes and proposal;
+// - a thread textbox "Reply to the analyst" and the button "Reply";
+// - a link "Open question for T-3" whose href is #poc/<project>/task/<task>/thread/<thread>;
+// - the region "Proposed change" with the buttons "Apply" and "Dismiss";
+// - the button "Retry" on a failed analysis.
+// The analyst is the deterministic fixture: "[complete]" gives a full brief, "[fail-once]" fails
+// the first analysis, and a question is asked unless the owner reply names a scope.
+const intakeRegion = (page) => page.getByRole("region", { name: "Intake T-3" });
+const modeRadio = (page, name) => page.getByRole("radiogroup", { name: "Intake mode" }).getByRole("radio", { name, exact: true });
+const threadHash = (project, task, thread) => `#poc/${project}/task/${task}/thread/${thread}`;
+const replyPosted = (page) => posted(page, /\/intake\/threads\/[^/]+\/replies$/);
+const SMILE = String.fromCodePoint(0x1f600);
+
+async function submitFreeText(page, text) {
+  await modeRadio(page, "Free text").click();
+  await page.getByRole("textbox", { name: "Task description" }).fill(text);
+  const created = posted(page, /\/tasks\/free-text$/);
+  await button(page, "Create draft").click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  return response.json();
+}
+
+test("free text creates and refines the same task through a thread", async ({ page }) => {
+  await openPoc(page);
+  const runPosts = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/runs(\/|$)/.test(new URL(request.url()).pathname)) runPosts.push(request.url());
+  });
+  const { task, intake } = await submitFreeText(page, "Monthly export of the orders");
+  const threadId = intake.threads[0].id;
+  const question = "Should the export use the current filters or all data?";
+  await expect(intakeRegion(page).getByText(question, { exact: true })).toBeVisible();
+
+  const link = page.getByRole("link", { name: "Open question for T-3", exact: true });
+  await expect(link).toHaveAttribute("href", new RegExp(`${threadHash(seed.project_main, task.id, threadId)}$`));
+
+  // A fresh page load, from the notification's link.
+  await openPoc(page, threadHash(seed.project_main, task.id, threadId));
+  await expect(intakeRegion(page).getByText(question, { exact: true })).toBeVisible();
+  await expect(items(page)).toHaveCount(3);
+
+  const replied = replyPosted(page);
+  await intakeRegion(page).getByRole("textbox", { name: "Reply to the analyst" }).fill("all");
+  await intakeRegion(page).getByRole("button", { name: "Reply", exact: true }).click();
+  expect((await replied).status()).toBe(202);
+
+  const region = intakeRegion(page);
+  await expect(region.getByText("The export contains all data.", { exact: true })).toBeVisible();
+  await expect(region.getByText("The downloaded file opens as CSV.", { exact: true })).toBeVisible();
+  await expect(region).toContainText("The owner downloads a report with all data.");
+  await expect(region).toContainText("Revision 2");
+  await expect(region).toContainText("Brief ready");
+  await expect(items(page)).toHaveCount(3);
+
+  // The draft is refined but not launched: queueing and starting stay explicit.
+  const row = item(page, "T-3");
+  await expect(row).toContainText("Monthly export of the orders");
+  await expect(button(row, "Queue T-3")).toBeVisible();
+  await expect(button(row, "Start T-3")).toHaveCount(0);
+  await expect(row).not.toContainText("Running");
+  expect(runPosts).toEqual([]);
+});
+
+test("free text shows conflict and preserves the owner edit", async ({ page }) => {
+  await openPoc(page);
+  // The first analysis fails, so the owner can edit the draft before the retry. The retry reuses
+  // the captured input, whose expected result was empty, so the proposal conflicts with the edit.
+  const text = "Monthly export [complete] [fail-once]";
+  const { task, intake } = await submitFreeText(page, text);
+  const region = intakeRegion(page);
+  await expect(region).toContainText("Analysis failed");
+
+  const session = await (await page.request.get("/api/v1/auth/session")).json();
+  const edited = await page.request.post(`/api/v1/projects/${seed.project_main}/tasks/${task.id}/edit`, {
+    headers: { "X-CSRF-Token": session.csrf_token, Origin: ORIGIN },
+    data: {
+      expected_revision: 1,
+      title: text,
+      brief: { schema_version: 1, expected_result: "My own expected result", acceptance_criteria: [], notes: "" },
+    },
+  });
+  expect(edited.status()).toBe(200);
+
+  const retried = posted(page, /\/intake\/jobs\/[^/]+\/retry$/);
+  await button(region, "Retry").click();
+  expect((await retried).status()).toBe(202);
+
+  const proposal = region.getByRole("region", { name: "Proposed change" });
+  await expect(proposal).toContainText("The owner downloads a report with all data.");
+  await expect(region.getByText("My own expected result", { exact: true })).toBeVisible();
+
+  // The conflict stays visible after a fresh load until the owner acts.
+  await openPoc(page, threadHash(seed.project_main, task.id, intake.threads[0].id));
+  await expect(intakeRegion(page).getByRole("region", { name: "Proposed change" })).toBeVisible();
+  await expect(intakeRegion(page).getByText("My own expected result", { exact: true })).toBeVisible();
+
+  const resolved = posted(page, /\/intake\/proposals\/[^/]+\/resolve$/);
+  await intakeRegion(page).getByRole("region", { name: "Proposed change" }).getByRole("button", { name: "Dismiss", exact: true }).click();
+  expect((await resolved).request().postDataJSON().action).toBe("dismiss");
+  await expect(intakeRegion(page).getByRole("region", { name: "Proposed change" })).toHaveCount(0);
+  await expect(intakeRegion(page).getByRole("button", { name: "Apply", exact: true })).toHaveCount(0);
+  await expect(intakeRegion(page).getByText("My own expected result", { exact: true })).toBeVisible();
+});
+
+test("free text preserves input through a recoverable failure", async ({ page }) => {
+  await openPoc(page);
+  const text = "Monthly export [fail-once]";
+  const { task, intake } = await submitFreeText(page, text);
+  const region = intakeRegion(page);
+  await expect(region).toContainText("Analysis failed");
+  await expect(region).toContainText(text);
+
+  const retried = posted(page, /\/intake\/jobs\/[^/]+\/retry$/);
+  await button(region, "Retry").click();
+  expect((await retried).status()).toBe(202);
+  await expect(region.getByText("Should the export use the current filters or all data?", { exact: true })).toBeVisible();
+
+  // A busy thread refuses the reply; the typed reply stays in the box.
+  const reply = region.getByRole("textbox", { name: "Reply to the analyst" });
+  await reply.fill("all");
+  const busy = "**/intake/threads/*/replies";
+  await page.route(busy, (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "thread_busy", message: "thread busy" } }),
+    }),
+  );
+  await region.getByRole("button", { name: "Reply", exact: true }).click();
+  await expect(region.getByRole("alert").filter({ hasText: /busy/i })).toBeVisible();
+  await expect(reply).toHaveValue("all");
+  await page.unroute(busy);
+
+  const replied = replyPosted(page);
+  await region.getByRole("button", { name: "Reply", exact: true }).click();
+  expect((await replied).status()).toBe(202);
+  await expect(region.getByText("The export contains all data.", { exact: true })).toBeVisible();
+
+  // An observer of the same project cannot start or answer intake; the mode is disabled for them.
+  await setIdentity("observer-sub");
+  await openPoc(page, threadHash(seed.project_main, task.id, intake.threads[0].id));
+  await expect(modeRadio(page, "Free text")).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("textbox", { name: "Task description" })).toHaveCount(0);
+});
+
+test("switching modes preserves each unsent input", async ({ page }) => {
+  await openPoc(page);
+  const form = modeRadio(page, "Form");
+  const free = modeRadio(page, "Free text");
+  const sentence = page.getByRole("textbox", { name: "Task sentence" });
+  const description = page.getByRole("textbox", { name: "Task description" });
+
+  await expect(sentence).toBeVisible();
+  await sentence.fill("Form text kept");
+  await free.focus();
+  await page.keyboard.press("Space");
+  await expect(description).toBeVisible();
+  await description.fill("Free text kept");
+
+  // Two keyboard toggles: Free text, then Form. Each mode shows its own unsent input.
+  await form.focus();
+  await page.keyboard.press("Space");
+  await expect(sentence).toHaveValue("Form text kept");
+  await free.focus();
+  await page.keyboard.press("Space");
+  await expect(description).toHaveValue("Free text kept");
+
+  // Length counts Unicode scalar values: 8,000 emoji (16,000 UTF-16 units) pass, 8,001 are refused.
+  const create = button(page, "Create draft");
+  await description.fill(SMILE.repeat(8000));
+  await expect(create).toBeEnabled();
+  await description.fill(SMILE.repeat(8001));
+  await expect(create).toBeDisabled();
+  await expect(description).toHaveAttribute("aria-invalid", "true");
 });

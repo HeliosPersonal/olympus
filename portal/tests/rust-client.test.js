@@ -240,3 +240,94 @@ test("getDelivery reads the delivery route", async () => {
   assert.equal(calls[0].init.method ?? "GET", "GET");
   assert.equal(calls[0].init.credentials, "same-origin");
 });
+
+test("free_text_client_routes", async () => {
+  const { client } = await modules();
+  const calls = [];
+  let respond = () => jsonResponse(200, {});
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url).endsWith("/api/v1/auth/session")) return jsonResponse(200, SESSION);
+    return respond(String(url), init);
+  };
+  const api = client.createClient({ fetchImpl });
+  await api.session();
+  const last = () => calls.at(-1);
+  const KEY = "0192a3b4-0000-7000-8000-000000000001";
+  const KEY2 = "0192a3b4-0000-7000-8000-000000000002";
+  const task = { id: "t1", task_key: "T-3", revision: 1 };
+  const intake = {
+    source_text: "Monthly export",
+    status: "awaiting_reply",
+    active_job: null,
+    threads: [{ id: "th1", state: "open", messages: [] }],
+    changes: [],
+    proposal: null,
+  };
+
+  // Submit: typed route, idempotency header and CSRF, and the body carries only the text.
+  respond = () => jsonResponse(201, { task, intake });
+  assert.deepEqual(await client.submitFreeText(api, "p1", "Monthly export", KEY), { task, intake });
+  assert.equal(last().url, "/api/v1/projects/p1/tasks/free-text");
+  assert.equal(last().init.method, "POST");
+  assert.equal(new Headers(last().init.headers).get("Idempotency-Key"), KEY);
+  assert.equal(new Headers(last().init.headers).get("X-CSRF-Token"), "csrf-from-session");
+  assert.deepEqual(JSON.parse(last().init.body), { text: "Monthly export" });
+
+  // Read: a GET of the intake, with no idempotency header.
+  respond = () => jsonResponse(200, intake);
+  assert.deepEqual(await client.getIntake(api, "p1", "t1"), intake);
+  assert.equal(last().url, "/api/v1/projects/p1/tasks/t1/intake");
+  assert.equal(last().init.method ?? "GET", "GET");
+  assert.equal(new Headers(last().init.headers).get("Idempotency-Key"), null);
+
+  // Reply: a POST to the thread, idempotent on its key, answered with 202.
+  respond = () => jsonResponse(202, { message: { id: "m1", author_kind: "owner", author_id: "m1", text: "all", created_at: "2026-01-01T00:00:00Z" }, job_id: "j2" });
+  assert.deepEqual(await client.replyToThread(api, "p1", "t1", "th1", "all", KEY2), {
+    message: { id: "m1", author_kind: "owner", author_id: "m1", text: "all", created_at: "2026-01-01T00:00:00Z" },
+    job_id: "j2",
+  });
+  assert.equal(last().url, "/api/v1/projects/p1/tasks/t1/intake/threads/th1/replies");
+  assert.equal(last().init.method, "POST");
+  assert.equal(new Headers(last().init.headers).get("Idempotency-Key"), KEY2);
+  assert.deepEqual(JSON.parse(last().init.body), { text: "all" });
+
+  // Errors: a busy thread and a missing intake surface as ApiError with the server's code.
+  respond = () => apiError(409, "thread_busy");
+  await assert.rejects(client.replyToThread(api, "p1", "t1", "th1", "all", KEY2), (err) => {
+    assert.ok(err instanceof client.ApiError);
+    assert.equal(err.status, 409);
+    assert.equal(err.code, "thread_busy");
+    return true;
+  });
+  respond = () => apiError(404, "not_found");
+  await assert.rejects(client.getIntake(api, "p1", "t9"), (err) => err instanceof client.ApiError && err.status === 404);
+  respond = () => apiError(422, "invalid_input");
+  await assert.rejects(client.submitFreeText(api, "p1", "", KEY), (err) => err instanceof client.ApiError && err.status === 422);
+  respond = () => Promise.reject(new TypeError("fetch failed"));
+  await assert.rejects(client.submitFreeText(api, "p1", "Monthly export", KEY), (err) => err instanceof client.ApiUnreachable);
+
+  // Retry: the expected attempt goes in the body and the attempt comes back.
+  respond = () => jsonResponse(202, { job_id: "j2", attempt: 2 });
+  assert.deepEqual(await client.retryIntakeJob(api, "p1", "t1", "j2", 1), { job_id: "j2", attempt: 2 });
+  assert.equal(last().url, "/api/v1/projects/p1/tasks/t1/intake/jobs/j2/retry");
+  assert.equal(last().init.method, "POST");
+  assert.deepEqual(JSON.parse(last().init.body), { expected_attempt: 1 });
+
+  // Proposal: apply or dismiss against the revision the owner saw.
+  respond = () => jsonResponse(200, { task, intake });
+  await client.resolveProposal(api, "p1", "t1", "pr1", "apply", 2);
+  assert.equal(last().url, "/api/v1/projects/p1/tasks/t1/intake/proposals/pr1/resolve");
+  assert.equal(last().init.method, "POST");
+  assert.deepEqual(JSON.parse(last().init.body), { action: "apply", expected_revision: 2 });
+
+  // Mentions: the unread feed is a GET; marking read is an empty POST answered with 204.
+  respond = () => jsonResponse(200, { items: [] });
+  assert.deepEqual(await client.unreadMentions(api, "p1"), { items: [] });
+  assert.equal(last().url, "/api/v1/projects/p1/intake-mentions");
+  respond = () => new Response(null, { status: 204 });
+  assert.equal(await client.markMentionRead(api, "p1", "m1"), undefined);
+  assert.equal(last().url, "/api/v1/projects/p1/intake-mentions/m1/read");
+  assert.equal(last().init.method, "POST");
+  assert.ok(!last().init.body, "marking read sends an empty body");
+});
