@@ -564,7 +564,7 @@
         "terraform/olympus/",
         "tests/delivery/"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t21.md",
       "dod": "Pass the named checks in both repositories, record the results and hand the reviewed revisions to T12.",
       "agents": [
