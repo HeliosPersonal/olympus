@@ -616,7 +616,7 @@
       "traces": [
         "ARCH-49"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T14",
