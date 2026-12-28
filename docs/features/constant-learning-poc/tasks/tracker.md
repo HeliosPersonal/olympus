@@ -13,7 +13,7 @@
 | T9 | [Prepare owner-approved rollback and prove repeat-safe dispatch](t9.md) | `olympus` | `fixture-only` | done | [PR #157](https://github.com/HeliosPersonal/olympus/pull/157): owner-approved rollback proposals; gate passed; review approved. |
 | T10 | [Prove the browser-closed production-only lifecycle in a fixture](t10.md) | `olympus` | `fixture-only` | done | [PR #158](https://github.com/HeliosPersonal/olympus/pull/158): fixture lifecycle proof; 1634 passed, e2e 101 passed. |
 | T11 | [Render the PoC deployment and private service boundaries](t11.md) | `helios` | `fixture-only` | todo | Ready after independent DOR-01–11 audit. Render-only card; live values and enablement are T12 owner steps. |
-| T18 | [Prove the first Olympus backup and migration gate](t18.md) | `olympus` | `fixture-only` | todo | Ready after independent fixture-contract audit. |
+| T18 | [Prove the first Olympus backup and migration gate](t18.md) | `olympus` | `fixture-only` | in_progress | Ready after independent fixture-contract audit. |
 | T12 | [Enable the authorized production PoC control plane](t12.md) | `helios` | `owner-gated-production` | todo | First-install contract recorded. Waits for T18 fixture proof and live inputs. |
 | T13 | [Authorize and apply closure of the legacy production paths](t13.md) | `constant-learning` | `owner-gated-production` | todo | Phased rotation recorded. Confirm current consumers and review the release ruleset and recovery plan. |
 | T19 | [Render and test Constant Learning workload admission](t19.md) | `helios` | `fixture-only` | todo | Admission scope documented. Pin and prove the executable typed-object comparison in the disposable cluster before readiness approval. |
