@@ -180,7 +180,7 @@ pub fn build_agent_router(state: AppState, mut config: crate::auth::config::Auth
         .layer(axum::middleware::from_fn(crate::observe::observe))
 }
 
-/// Enforces the split at the outer edge, before authentication or portal fallback.
+/// Enforces the split before authentication or portal fallback.
 pub fn build_split_main_router(state: AppState, config: crate::auth::config::AuthConfig) -> Router {
     async fn boundary(
         request: axum::extract::Request,
@@ -206,5 +206,12 @@ pub fn build_split_main_router(state: AppState, config: crate::auth::config::Aut
         }
         next.run(request).await
     }
-    build_router_with_auth(state, config).layer(axum::middleware::from_fn(boundary))
+    let host_config = config.clone();
+    layered_router(routes::router(), state, config)
+        .layer(axum::middleware::from_fn(boundary))
+        .layer(axum::middleware::from_fn_with_state(
+            host_config,
+            host_check,
+        ))
+        .layer(axum::middleware::from_fn(crate::observe::observe))
 }
