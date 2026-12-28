@@ -32,6 +32,9 @@ pub enum TaskError {
     RunActive { run_id: RunId },
     #[error("step cannot be rerun")]
     NotRerunnable,
+    /// The free-text intake refuses the request in its current state, or a key was reused.
+    #[error("intake conflict")]
+    IntakeConflict,
     #[error("invalid reason")]
     InvalidReason,
     #[error(transparent)]

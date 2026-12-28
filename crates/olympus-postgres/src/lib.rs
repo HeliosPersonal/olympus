@@ -52,7 +52,7 @@ pub use reads::PgPortalReads;
 pub use runs::PgRunCommands;
 pub use sqlx::PgPool;
 use sqlx::{Row, postgres::PgRow};
-pub use tasks::PgTaskBoard;
+pub use tasks::{PgTaskBoard, PgTaskIntakeStore};
 pub use webhooks::PgWebhookLedger;
 
 fn encode_hex(bytes: impl AsRef<[u8]>) -> String {
