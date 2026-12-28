@@ -6,6 +6,7 @@ pub mod observe;
 pub mod queue;
 pub mod release;
 pub mod scheduler;
+pub mod task_intake;
 pub mod wiring;
 pub mod worker;
 

@@ -1,5 +1,6 @@
 //! Port of task intake, the backlog and the owner's control of runs.
 
+mod analyst;
 mod error;
 mod intake;
 
@@ -18,6 +19,7 @@ use serde::Serialize;
 
 use crate::runs::StartRunOutput;
 
+pub use analyst::TaskAnalyst;
 pub use error::TaskError;
 pub use intake::{
     ActiveJob, ChangeView, ClaimedAnalysis, IntakeReceipt, IntakeView, JobAttempt, MentionView,
