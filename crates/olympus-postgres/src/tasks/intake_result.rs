@@ -8,7 +8,8 @@ use olympus_domain::{
     domain::actor::Actor,
     ids::TaskId,
     tasks::{
-        AnalystOutput, Brief, Content, FieldChange, TaskState, invalid_output_fields, merge_patch,
+        AnalystOutput, Brief, BriefPatch, Content, FieldChange, TaskState, invalid_output_fields,
+        merge_patch,
     },
 };
 use sqlx::{PgConnection, types::Json};
@@ -152,6 +153,19 @@ pub(super) async fn close_intake(
     Ok(())
 }
 
+/// The patch reduced to the fields that `listed` names.
+fn only(patch: BriefPatch, listed: &[FieldChange]) -> BriefPatch {
+    let named = |name: &str| listed.iter().any(|change| change.field == name);
+    BriefPatch {
+        title: patch.title.filter(|_| named("title")),
+        notes: patch.notes.filter(|_| named("notes")),
+        expected_result: patch.expected_result.filter(|_| named("expected_result")),
+        acceptance_criteria: patch
+            .acceptance_criteria
+            .filter(|_| named("acceptance_criteria")),
+    }
+}
+
 impl PgTaskIntakeStore {
     pub(super) async fn complete_job(
         &self,
@@ -238,7 +252,13 @@ impl PgTaskIntakeStore {
         let scope = owner.scope;
         let mut tx = self.pool.begin().await.map_err(other)?;
         lock_owned(&mut tx, owner).await?;
-        let (review, job, Json(output)): (Option<String>, Uuid, Json<AnalystOutput>) = sqlx::query_as("SELECT c.review,c.job_id,j.result FROM olympus.task_intake_change c JOIN olympus.task_intake_job j ON j.id=c.job_id WHERE c.id=$1 AND c.task_id=$2 AND c.review IS NOT NULL")
+        type Held = (
+            Option<String>,
+            Uuid,
+            Json<AnalystOutput>,
+            Json<Vec<FieldChange>>,
+        );
+        let (review, job, Json(output), Json(mut fields)): Held = sqlx::query_as("SELECT c.review,c.job_id,j.result,c.fields FROM olympus.task_intake_change c JOIN olympus.task_intake_job j ON j.id=c.job_id WHERE c.id=$1 AND c.task_id=$2 AND c.review IS NOT NULL")
             .bind(proposal)
             .bind(scope.task.as_uuid())
             .fetch_optional(&mut *tx)
@@ -257,8 +277,11 @@ impl PgTaskIntakeStore {
                 if revision != expected_revision {
                     return Err(TaskError::StaleRevision { current: revision });
                 }
-                let merge = merge_patch(&current, &current, &output.patch);
-                let applied = if merge.changes.is_empty() {
+                // Only the fields the owner reviewed: the rest may have been edited since.
+                let patch = only(output.patch, &fields);
+                let merge = merge_patch(&current, &current, &patch);
+                fields = merge.changes;
+                let applied = if fields.is_empty() {
                     None
                 } else {
                     let actor = Actor::Owner(owner.member);
@@ -269,13 +292,16 @@ impl PgTaskIntakeStore {
                 ("applied", applied)
             }
         };
-        sqlx::query("UPDATE olympus.task_intake_change SET review=$2,revision=$3 WHERE id=$1")
-            .bind(proposal)
-            .bind(resolution)
-            .bind(revision)
-            .execute(&mut *tx)
-            .await
-            .map_err(other)?;
+        sqlx::query(
+            "UPDATE olympus.task_intake_change SET review=$2,revision=$3,fields=$4 WHERE id=$1",
+        )
+        .bind(proposal)
+        .bind(resolution)
+        .bind(revision)
+        .bind(Json(&fields))
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
         let receipt = receipt(&mut tx, scope).await?;
         tx.commit().await.map_err(other)?;
         Ok(receipt)
