@@ -157,11 +157,10 @@ fn job_matches_the_helios_boundary() {
         *at(&job, &pod("/priorityClassName")),
         boundary["priority_class"]
     );
-    assert_eq!(*at(&job, &pod("/nodeSelector")), boundary["node_selector"]);
-    assert_eq!(
-        *at(&job, &pod("/tolerations")),
-        json!([boundary["toleration"]])
-    );
+    // Agent Jobs run on the existing node: they ask for no placement of their own.
+    for key in ["nodeSelector", "tolerations"] {
+        assert!(at(&job, POD).get(key).is_none(), "{key}");
+    }
     let proxy_end = format!(":{}", boundary["proxy_port"]);
     for name in ["HTTPS_PROXY", "HTTP_PROXY"] {
         assert!(variable(&job, name).ends_with(&proxy_end), "{name}");

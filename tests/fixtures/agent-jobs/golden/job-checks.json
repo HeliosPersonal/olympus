@@ -42,17 +42,6 @@
         "automountServiceAccountToken": false,
         "enableServiceLinks": false,
         "priorityClassName": "olympus-agent-job",
-        "nodeSelector": {
-          "olympus/agents": "true"
-        },
-        "tolerations": [
-          {
-            "key": "olympus/agents",
-            "operator": "Equal",
-            "value": "true",
-            "effect": "NoSchedule"
-          }
-        ],
         "dnsPolicy": "None",
         "dnsConfig": {
           "nameservers": [
