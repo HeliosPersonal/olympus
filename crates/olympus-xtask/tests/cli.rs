@@ -49,10 +49,11 @@ fn arch_missing_root_exits_2() {
     );
 }
 #[test]
-fn arch_finishes_within_five_seconds() {
+fn arch_finishes_within_twenty_seconds() {
     let t = Instant::now();
     assert!(run(&["arch"]).status.success());
-    assert!(t.elapsed().as_secs_f64() < 5.0);
+    // About 2 s on a developer machine; a loaded CI runner took 5.3 s.
+    assert!(t.elapsed().as_secs_f64() < 20.0);
 }
 
 #[test]
