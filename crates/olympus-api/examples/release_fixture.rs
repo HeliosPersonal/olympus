@@ -221,6 +221,23 @@ async fn rollback(pools: &Pools, run: RunId) -> Result<(), Failure> {
     .bind(run.as_uuid())
     .fetch_one(&pools.admin)
     .await?;
+    // The digest that was live before this release: the seed one only for the first release.
+    let previous: Option<String> = sqlx::query_scalar(
+        "SELECT target_revision FROM olympus.release_approval WHERE run_id = $1",
+    )
+    .bind(run.as_uuid())
+    .fetch_one(&pools.admin)
+    .await?;
+    let previous = previous.unwrap_or_else(|| release_digest('2'));
+    // A digest that was built here is stated with the source that built it.
+    let previous_source: Option<String> = sqlx::query_scalar(
+        "SELECT source_sha FROM olympus.release_candidate \
+         WHERE project_id = $1 AND image_digest = $2 LIMIT 1",
+    )
+    .bind(project)
+    .bind(&previous)
+    .fetch_optional(&pools.admin)
+    .await?;
     let sample = |seconds, value| RawSample {
         kind: SampleKind::Restarts,
         observed_at: started + Duration::seconds(seconds),
@@ -242,8 +259,8 @@ async fn rollback(pools: &Pools, run: RunId) -> Result<(), Failure> {
     let clock: SharedClock = Arc::new(SystemClock);
     let statement = RollbackStatement {
         from_digest: image_digest.clone(),
-        to_digest: release_digest('2'),
-        to_source_sha: "b".repeat(40),
+        to_digest: previous,
+        to_source_sha: previous_source.unwrap_or_else(|| "b".repeat(40)),
         migrations_added: 0,
         infisical_compatible: true,
         evidence: "fixture restore drill".into(),
