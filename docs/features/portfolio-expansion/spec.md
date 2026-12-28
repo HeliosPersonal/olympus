@@ -85,6 +85,10 @@ Archive a project so it accepts no new runs. Revoke its GitHub, Infisical and cl
 
 A newly provisioned small second project gets separate staging and production targets, its own candidate build contract, repository and App bindings, restricted release identities, Helios deploy routes, toolchain image and observation policy. One task reaches authorized staging verification and a separately approved production release without a change to the Olympus code. Bindings and grants of one project never work for the other (ARCH-51).
 
+### AC-16 — Create and refine task drafts from free text
+
+In the portal task creation flow, the owner can switch between a structured form and free text. Submitting free text saves the original text in a single draft and invokes a project-scoped business analyst agent to fill in the title, context, expected result and acceptance criteria. When the agent needs a decision, it opens a question thread on the task and mentions the owner with a link to the thread. The owner's reply in that thread prompts the agent to revise the same draft, show the fields it changed and resolve or follow up on the question. If the owner edited an affected field while the agent was working, the agent presents the conflicting change for review. The owner retains control of queuing, starting and approvals.
+
 ## 6. Verification
 
 Use the [test plan](test-plan.md) and [tracker](tasks/tracker.md).

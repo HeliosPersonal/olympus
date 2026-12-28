@@ -114,6 +114,39 @@
       "ready": false
     },
     {
+      "id": "T16",
+      "title": "Create and refine task drafts from free text",
+      "layer": "app",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "docs/features/portfolio-expansion/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t16.md",
+      "dod": "Plan a fixture and browser proof of draft creation, agent mention, threaded reply and revision, with retry, concurrent edit and authorization cases.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": false
+    },
+    {
       "id": "T3",
       "title": "Publish immutable workflow revisions from the visual builder",
       "layer": "ui",

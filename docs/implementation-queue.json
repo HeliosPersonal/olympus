@@ -454,6 +454,10 @@
           "repository": "olympus",
           "execution": "planning-only"
         },
+        "T16": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
         "T3": {
           "repository": "olympus",
           "execution": "planning-only"
