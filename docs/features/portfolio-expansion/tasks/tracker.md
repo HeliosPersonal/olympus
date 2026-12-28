@@ -5,7 +5,7 @@
 | T1 | [Import existing repositories and review immutable target bindings](t1.md) | `olympus` | `planning-only` | todo | Promote after PoC T16; split preview and confirmed import. |
 | T15 | [Onboard a second project end to end](t15.md) | `olympus` | `planning-only` | todo | ARCH-51 selects a newly provisioned small project with separate staging and production. T6 pins concrete identifiers. |
 | T2 | [Add scoped portfolio task and evidence views](t2.md) | `olympus` | `planning-only` | todo | Plan remaining project-scoped views and the T13 handoff. |
-| T16 | [Create and refine task drafts from free text](t16.md) | `olympus` | `metadata-only` | done | Owner approved the T17–T22 plan. T17–T20 passed independent readiness review and retain their implementation dependencies. |
+| T16 | [Create and refine task drafts from free text](t16.md) | `olympus` | `metadata-only` | done | [PR #172](https://github.com/HeliosPersonal/olympus/pull/172) completes the owner-approved plan and records readiness for T17–T20. |
 | T17 | [Store scoped task intake and revision history](t17.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits implementation dependencies. |
 | T18 | [Expose free-text intake and thread routes](t18.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits implementation dependencies. |
 | T19 | [Process draft analysis in a scoped worker](t19.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits implementation dependencies. |
