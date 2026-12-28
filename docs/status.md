@@ -4,7 +4,7 @@
 
 ## Коротко
 
-- Зроблено 96 карток із 122. Без portfolio-expansion (release 2): 89 з 98.
+- Зроблено 97 карток із 122. Без portfolio-expansion (release 2): 90 з 98.
 - Локальний прототип клікається наскрізно: `tools/demo.sh`, сценарій у [demo.md](demo.md). Вільний ввід задач із тредом аналітика, кілька прогонів поспіль до «Deployed», відкат.
 - Агенти, CI, GitHub, OIDC і деплой у прототипі **фейкові**. Наживо Olympus **не розгорнуто**.
 - Черга `task-route.js next` порожня: усе, що лишилося з release 1, потребує власника.
@@ -19,12 +19,12 @@
 | rust-core | 16 / 16 | — |
 | agent-delivery | 17 / 18 | T18 (власник, staging) |
 | owner-channel | 7 / 8 | T8 (власник, production) |
-| constant-learning-poc | 12 / 19 | T19 blocked; T12–T17 (власник) |
+| constant-learning-poc | 13 / 19 | T12–T17 (власник) |
 | portfolio-expansion | 7 / 24 | release 2, переважно планування |
 
 ## Що лишилося, за порядком
 
-1. **constant-learning-poc/T19**: policy в `infrastructure-helios` вимкнена за замовчуванням, статичні тести проходять. Кластерні тести не запускалися: потрібні `kind` і образ `kindest/node:v1.30.0` (дозвіл на завантаження), далі `DELIVERY_REQUIRE_KIND=1`. **Policy не вмикати:** списки полів складені для v1.30, а кластер за документацією k3s 1.34, де `PodSpec.resources` лишиться незахищеним (блокує T14).
+1. **Admission policy (constant-learning-poc/T19, done)**: 9/9 тестів на kind v1.30.0. **Не вмикати** до прогону на живій версії: у k3s 1.34 поле `PodSpec.resources` лишиться незахищеним (перевіряє T14).
 2. **agent-delivery/T18**: довести ізоляцію агентів наживо.
 3. **constant-learning-poc/T12**: увімкнути control plane (секрети в Infisical, вузол агентів, Keycloak, Cloudflare Access, GitHub App, `claude setup-token`).
 4. **constant-learning-poc/T13, T14, T17, T15, T16** та **owner-channel/T8**.
