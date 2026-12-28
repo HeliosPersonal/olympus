@@ -1095,7 +1095,8 @@ async fn bootstrap_backup_rejects_nonempty_or_already_migrated_schema() {
     let latest_before = latest(work.path());
     let sets_before = set_names(work.path());
 
-    // A nonempty schema without a ledger: the migrator created a table in it.
+    // A nonempty schema without a ledger: the migrator created an enum type in it. pg_dump reads
+    // a type without any grant, so the dump succeeds and only the guard can refuse the run.
     let nonempty = provisioned_database(&cluster).await;
     let migrator = sqlx::PgPool::connect(&role_url(
         "olympus_migrator",
@@ -1104,30 +1105,50 @@ async fn bootstrap_backup_rejects_nonempty_or_already_migrated_schema() {
     ))
     .await
     .expect("connect as olympus_migrator");
-    sqlx::query("CREATE TABLE olympus.stray (id integer)")
+    sqlx::query("CREATE TYPE olympus.stray AS ENUM ('a')")
         .execute(&migrator)
         .await
-        .expect("create a stray table");
+        .expect("create a stray type");
     migrator.close().await;
 
     // A database whose olympus schema was never provisioned.
     let missing = scratch_database(&cluster).await;
 
-    for (what, url) in [
+    for (what, url, reason) in [
         (
             "nonempty",
             role_url("olympus_backup", TEST_BACKUP_PASSWORD, &nonempty),
+            Some("found: nonempty"),
         ),
         (
             "missing",
             role_url("olympus_backup", TEST_BACKUP_PASSWORD, &missing),
+            Some("found: missing"),
         ),
-        ("already migrated", backup_role_url(&migrated)),
+        ("already migrated", backup_role_url(&migrated), None),
     ] {
         let output = run_backup(work.path(), &url, &recipient, 7, &["--bootstrap"]);
         assert_failed(&output, &format!("a bootstrap backup of the {what} schema"));
+        if let Some(reason) = reason {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.contains(reason),
+                "the {what} schema is refused by the guard ({reason}): {stderr}"
+            );
+        }
         assert_no_partial_and_same_latest(work.path(), &latest_before, &sets_before);
     }
+
+    // An unknown argument fails before anything is published.
+    let output = run_backup(
+        work.path(),
+        &backup_role_url(&migrated),
+        &recipient,
+        7,
+        &["--bogus"],
+    );
+    assert_failed(&output, "a backup with an unknown argument");
+    assert_no_partial_and_same_latest(work.path(), &latest_before, &sets_before);
 }
 
 #[tokio::test]
