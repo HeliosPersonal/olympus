@@ -5,8 +5,8 @@
   },
   "priority_class": "olympus-agent-job",
   "proxy_port": 3128,
-  "api_port": 8080,
-  "api_host": "olympus-api.olympus.svc.cluster.local:8080",
+  "api_port": 8081,
+  "api_host": "olympus-api.olympus.svc.cluster.local:8081",
   "container_max": {
     "cpu": "2",
     "memory": "4Gi"

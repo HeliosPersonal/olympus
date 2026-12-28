@@ -87,31 +87,41 @@ pub fn build_router(state: AppState) -> Router {
 }
 
 pub fn build_router_with_auth(state: AppState, config: crate::auth::config::AuthConfig) -> Router {
-    use axum::{
-        extract::Request,
-        http::StatusCode,
-        middleware::{self, Next},
-        response::{IntoResponse, Response},
-    };
-    async fn host_check(
-        config: axum::extract::State<crate::auth::config::AuthConfig>,
-        request: Request,
-        next: Next,
-    ) -> Response {
-        let allowed = request
-            .headers()
-            .get(axum::http::header::HOST)
-            .and_then(|host| host.to_str().ok())
-            .is_some_and(|host| config.allowed_hosts.iter().any(|allowed| allowed == host));
-        if !allowed {
-            return ApiError::new(StatusCode::MISDIRECTED_REQUEST, "misdirected_request")
-                .message("Host is not allowed")
-                .into_response();
-        }
-        next.run(request).await
+    let host_config = config.clone();
+    layered_router(routes::router(), state, config)
+        .layer(axum::middleware::from_fn_with_state(
+            host_config,
+            host_check,
+        ))
+        .layer(axum::middleware::from_fn(crate::observe::observe))
+}
+
+async fn host_check(
+    config: axum::extract::State<crate::auth::config::AuthConfig>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::{http::StatusCode, response::IntoResponse};
+    let allowed = request
+        .headers()
+        .get(axum::http::header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .is_some_and(|host| config.allowed_hosts.iter().any(|allowed| allowed == host));
+    if !allowed {
+        return ApiError::new(StatusCode::MISDIRECTED_REQUEST, "misdirected_request")
+            .message("Host is not allowed")
+            .into_response();
     }
+    next.run(request).await
+}
+fn layered_router(
+    router: Router<AppState>,
+    state: AppState,
+    config: crate::auth::config::AuthConfig,
+) -> Router {
+    use axum::middleware;
     let middleware_state = (state.clone(), config.clone());
-    routes::router()
+    router
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             middleware_state,
@@ -127,6 +137,81 @@ pub fn build_router_with_auth(state: AppState, config: crate::auth::config::Auth
             config.clone(),
             crate::routes::machine::ingress_limit,
         ))
-        .layer(middleware::from_fn_with_state(config, host_check))
-        .layer(middleware::from_fn(crate::observe::observe))
+}
+
+/// Router exposed only to agent Jobs. Forwarded addresses are never trusted here.
+pub fn build_agent_router(state: AppState, mut config: crate::auth::config::AuthConfig) -> Router {
+    config.trusted_proxy_cidrs.clear();
+    async fn boundary(
+        request: axum::extract::Request,
+        next: axum::middleware::Next,
+    ) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        if request
+            .extensions()
+            .get::<axum::extract::MatchedPath>()
+            .is_none()
+        {
+            return axum::http::StatusCode::NOT_FOUND.into_response();
+        }
+        if request.method() == axum::http::Method::POST
+            && request
+                .extensions()
+                .get::<axum::extract::MatchedPath>()
+                .is_some_and(|p| p.as_str() == "/api/v1/projects/{project_id}/artifacts")
+            && !request
+                .headers()
+                .get(axum::http::header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v.starts_with("Bearer v1."))
+        {
+            return axum::http::StatusCode::UNAUTHORIZED.into_response();
+        }
+        next.run(request).await
+    }
+    // Reject absent routes before the production human authentication boundary.
+    let host_config = config.clone();
+    layered_router(routes::agent_router(), state, config)
+        .layer(axum::middleware::from_fn(boundary))
+        .layer(axum::middleware::from_fn_with_state(
+            host_config,
+            host_check,
+        ))
+        .layer(axum::middleware::from_fn(crate::observe::observe))
+}
+
+/// Enforces the split before authentication or portal fallback.
+pub fn build_split_main_router(state: AppState, config: crate::auth::config::AuthConfig) -> Router {
+    async fn boundary(
+        request: axum::extract::Request,
+        next: axum::middleware::Next,
+    ) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        let path = request.uri().path();
+        if path.starts_with("/api/v1/agent/") {
+            return axum::http::StatusCode::NOT_FOUND.into_response();
+        }
+        if request.method() == axum::http::Method::POST
+            && request
+                .extensions()
+                .get::<axum::extract::MatchedPath>()
+                .is_some_and(|p| p.as_str() == "/api/v1/projects/{project_id}/artifacts")
+            && request
+                .headers()
+                .get(axum::http::header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v.starts_with("Bearer v1."))
+        {
+            return axum::http::StatusCode::UNAUTHORIZED.into_response();
+        }
+        next.run(request).await
+    }
+    let host_config = config.clone();
+    layered_router(routes::router(), state, config)
+        .layer(axum::middleware::from_fn(boundary))
+        .layer(axum::middleware::from_fn_with_state(
+            host_config,
+            host_check,
+        ))
+        .layer(axum::middleware::from_fn(crate::observe::observe))
 }

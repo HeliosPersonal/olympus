@@ -109,3 +109,37 @@ fn orchestrator_tick_rejects_non_numeric_values() {
         other => panic!("expected Invalid, got {other:?}"),
     }
 }
+
+#[test]
+fn agent_bind_is_unset_by_default() {
+    assert_eq!(
+        ApiSettings::from_lookup(&env_of(&[])).unwrap().agent_bind,
+        None
+    );
+    assert_eq!(
+        ApiSettings::from_lookup(&env_of(&[("OLYMPUS_AGENT_API_BIND", "")]))
+            .unwrap()
+            .agent_bind,
+        None
+    );
+}
+
+#[test]
+fn agent_bind_is_read_from_olympus_agent_api_bind() {
+    let settings =
+        ApiSettings::from_lookup(&env_of(&[("OLYMPUS_AGENT_API_BIND", "127.0.0.1:8081")])).unwrap();
+    assert_eq!(settings.agent_bind, Some("127.0.0.1:8081".parse().unwrap()));
+}
+
+#[test]
+fn agent_bind_rejects_an_unparsable_address() {
+    let err =
+        ApiSettings::from_lookup(&env_of(&[("OLYMPUS_AGENT_API_BIND", "invalid")])).unwrap_err();
+    match err {
+        ConfigError::Invalid { var, value, .. } => {
+            assert_eq!(var, "OLYMPUS_AGENT_API_BIND");
+            assert_eq!(value, "invalid");
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+}

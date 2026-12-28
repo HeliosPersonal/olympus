@@ -75,7 +75,7 @@
               "--envelope",
               "/var/run/olympus/envelope.json",
               "--api-url",
-              "http://olympus-api.olympus.svc.cluster.local:8080",
+              "http://olympus-api.olympus.svc.cluster.local:8081",
               "--token-file",
               "/var/run/olympus/token"
             ],
@@ -234,7 +234,7 @@
               "--envelope",
               "/var/run/olympus/envelope.json",
               "--api-url",
-              "http://olympus-api.olympus.svc.cluster.local:8080",
+              "http://olympus-api.olympus.svc.cluster.local:8081",
               "--token-file",
               "/var/run/olympus/token"
             ],
@@ -370,7 +370,7 @@
               "--envelope",
               "/var/run/olympus/envelope.json",
               "--api-url",
-              "http://olympus-api.olympus.svc.cluster.local:8080",
+              "http://olympus-api.olympus.svc.cluster.local:8081",
               "--token-file",
               "/var/run/olympus/token"
             ],

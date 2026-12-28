@@ -204,7 +204,7 @@ fn pod_knows_only_the_proxy_and_the_api() {
             "10.43.0.50",
             "127.0.0.1",
             "http://10.43.0.51:3128",
-            "http://olympus-api.olympus.svc.cluster.local:8080",
+            "http://olympus-api.olympus.svc.cluster.local:8081",
             "olympus-api.olympus.svc.cluster.local",
         ])
     );

@@ -20,6 +20,13 @@ mod upload;
 
 pub(crate) use read::send_artifact;
 
+pub(crate) fn upload_router() -> Router<AppState> {
+    Router::new().route(
+        "/api/v1/projects/{project_id}/artifacts",
+        post(upload::upload),
+    )
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
