@@ -38,8 +38,6 @@ fn start() -> DateTime<Utc> {
     "2026-12-14T10:00:00Z".parse().expect("test instant")
 }
 
-/// A body that does not repeat in the size of a chunk.
-
 /// Two projects with one claimed step each and a sealed artifact store.
 struct World {
     db: TestDb,
@@ -76,15 +74,14 @@ impl World {
 
     /// The agent router for requests to `host`.
     fn config(&self, host: &str) -> AuthConfig {
-        let config = AuthConfig::from_lookup(|name| match name {
+        AuthConfig::from_lookup(|name| match name {
             "OLYMPUS_ENV" => Some("development".to_owned()),
             "OLYMPUS_ALLOWED_HOSTS" => Some(host.to_owned()),
             "OLYMPUS_AGENT_TOKEN_KEY" => Some(STANDARD.encode(KEY)),
             "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.0/8".to_owned()),
             _ => None,
         })
-        .expect("a valid configuration");
-        config
+        .expect("a valid configuration")
     }
 
     fn state(&self) -> AppState {
@@ -210,9 +207,10 @@ async fn send(
         request = request.header("cookie", "olympus_session=test");
     }
     let mut request = request.body(Body::from("test")).expect("request");
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(peer.parse::<SocketAddr>().unwrap()));
+    request.extensions_mut().insert(ConnectInfo(
+        peer.parse::<SocketAddr>()
+            .expect("test operation must succeed"),
+    ));
     let response = router.clone().oneshot(request).await.expect("response");
     let status = response.status();
     let _ = to_bytes(response.into_body(), usize::MAX)
@@ -284,9 +282,13 @@ async fn agent_listener_serves_heartbeat_inputs_and_upload() {
         .header("x-olympus-attempt-id", claim.attempt_id.to_string())
         .header("x-olympus-artifact-name", "output.txt")
         .body(Body::from("output"))
-        .unwrap();
+        .expect("test operation must succeed");
     assert_eq!(
-        router.oneshot(request).await.unwrap().status(),
+        router
+            .oneshot(request)
+            .await
+            .expect("test operation must succeed")
+            .status(),
         StatusCode::CREATED
     );
 }
@@ -445,7 +447,7 @@ mod process {
         }
     }
     fn spawn(agent: &str) -> Server {
-        let root = tempfile::TempDir::new().unwrap();
+        let root = tempfile::TempDir::new().expect("test operation must succeed");
         let child = Command::new(env!("CARGO_BIN_EXE_olympus-api"))
             .env("OLYMPUS_API_BIND", "127.0.0.1:0")
             .env("OLYMPUS_AGENT_API_BIND", agent)
@@ -455,11 +457,11 @@ mod process {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .unwrap();
+            .expect("test operation must succeed");
         Server { child, _root: root }
     }
     fn started(child: &mut Child) -> Value {
-        let stdout = child.stdout.take().unwrap();
+        let stdout = child.stdout.take().expect("test operation must succeed");
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
@@ -476,17 +478,26 @@ mod process {
         rx.recv_timeout(TIMEOUT).expect("started line")
     }
     fn request(addr: SocketAddr, method: &str, path: &str, authorization: &str) -> u16 {
-        let mut stream = TcpStream::connect(addr).unwrap();
-        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
-        write!(stream, "{method} {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: {authorization}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+        let mut stream = TcpStream::connect(addr).expect("test operation must succeed");
+        stream
+            .set_read_timeout(Some(TIMEOUT))
+            .expect("test operation must succeed");
+        write!(stream, "{method} {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: {authorization}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").expect("test operation must succeed");
         let mut response = String::new();
-        stream.read_to_string(&mut response).unwrap();
-        response.split_whitespace().nth(1).unwrap().parse().unwrap()
+        stream
+            .read_to_string(&mut response)
+            .expect("test operation must succeed");
+        response
+            .split_whitespace()
+            .nth(1)
+            .expect("test operation must succeed")
+            .parse()
+            .expect("test operation must succeed")
     }
     fn wait(child: &mut Child) -> std::process::ExitStatus {
         let deadline = Instant::now() + TIMEOUT;
         loop {
-            if let Some(status) = child.try_wait().unwrap() {
+            if let Some(status) = child.try_wait().expect("test operation must succeed") {
                 return status;
             }
             assert!(Instant::now() < deadline, "process did not exit");
@@ -498,14 +509,23 @@ mod process {
     fn process_opens_the_agent_listener() {
         let mut server = spawn("127.0.0.1:0");
         let line = started(&mut server.child);
-        let main: SocketAddr = line["addr"].as_str().unwrap().parse().unwrap();
-        let agent: SocketAddr = line["agent_addr"].as_str().unwrap().parse().unwrap();
+        let main: SocketAddr = line["addr"]
+            .as_str()
+            .expect("test operation must succeed")
+            .parse()
+            .expect("test operation must succeed");
+        let agent: SocketAddr = line["agent_addr"]
+            .as_str()
+            .expect("test operation must succeed")
+            .parse()
+            .expect("test operation must succeed");
         assert_ne!(main, agent);
         assert_ne!(agent.port(), 0);
         assert_eq!(request(main, "GET", "/healthz", ""), 200);
         assert_eq!(request(agent, "GET", "/healthz", ""), 200);
         assert_eq!(request(agent, "GET", "/api/v1/projects", ""), 404);
-        kill(Pid::from_raw(server.child.id() as i32), Signal::SIGTERM).unwrap();
+        kill(Pid::from_raw(server.child.id() as i32), Signal::SIGTERM)
+            .expect("test operation must succeed");
         assert!(wait(&mut server.child).success());
         assert!(TcpStream::connect(main).is_err());
         assert!(TcpStream::connect(agent).is_err());
@@ -515,7 +535,11 @@ mod process {
     fn main_listener_refuses_agent_routes_when_split() {
         let mut server = spawn("127.0.0.1:0");
         let line = started(&mut server.child);
-        let main: SocketAddr = line["addr"].as_str().unwrap().parse().unwrap();
+        let main: SocketAddr = line["addr"]
+            .as_str()
+            .expect("test operation must succeed")
+            .parse()
+            .expect("test operation must succeed");
         for path in [
             "/api/v1/agent/attempts/x/heartbeat",
             "/api/v1/agent/attempts/x/inputs/y",
@@ -536,7 +560,8 @@ mod process {
             ),
             401
         );
-        kill(Pid::from_raw(server.child.id() as i32), Signal::SIGTERM).unwrap();
+        kill(Pid::from_raw(server.child.id() as i32), Signal::SIGTERM)
+            .expect("test operation must succeed");
         assert!(wait(&mut server.child).success());
     }
 
@@ -550,16 +575,16 @@ mod process {
             .child
             .stderr
             .take()
-            .unwrap()
+            .expect("test operation must succeed")
             .read_to_string(&mut output)
-            .unwrap();
+            .expect("test operation must succeed");
         server
             .child
             .stdout
             .take()
-            .unwrap()
+            .expect("test operation must succeed")
             .read_to_string(&mut output)
-            .unwrap();
+            .expect("test operation must succeed");
         assert!(
             output.contains("OLYMPUS_AGENT_API_BIND") && output.contains("invalid_config"),
             "{output}"
