@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use olympus_api::{
-    app::{AppState, build_router_with_auth},
+    app::{AppState, build_agent_router, build_router_with_auth, build_split_main_router},
     auth::config::AuthConfig,
 };
 use olympus_blobstore::PvcStore;
@@ -131,6 +131,18 @@ async fn main() -> ExitCode {
         }
     };
 
+    let agent_listener = if let Some(bind) = settings.agent_bind {
+        match tokio::net::TcpListener::bind(bind).await {
+            Ok(listener) => Some(listener),
+            Err(err) => {
+                tracing::error!(error = %err, %bind, "cannot bind the agent API port");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
+
     let db_settings = match olympus_postgres::storage::settings::DbSettings::from_lookup(&|key| {
         env_lookup(key).or_else(|| {
             if key == "OLYMPUS_DATABASE_URL" {
@@ -217,20 +229,54 @@ async fn main() -> ExitCode {
     } else {
         state
     };
-    let app = build_router_with_auth(state, auth);
+    let agent_app = agent_listener
+        .as_ref()
+        .map(|_| build_agent_router(state.clone(), auth.clone()));
+    let app = if agent_listener.is_some() {
+        build_split_main_router(state, auth)
+    } else {
+        build_router_with_auth(state, auth)
+    };
     let _telemetry = telemetry::init_tracing(SERVICE);
+    let mut started = json!({"event": "started", "service": SERVICE, "addr": addr.to_string()});
+    if let Some(listener) = &agent_listener {
+        match listener.local_addr() {
+            Ok(addr) => started["agent_addr"] = json!(addr.to_string()),
+            Err(err) => {
+                tracing::error!(error = %err, "cannot read agent address");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     let stop = shutdown::signal();
-    println!(
-        "{}",
-        json!({"event": "started", "service": SERVICE, "addr": addr.to_string()})
-    );
-    match axum::serve(
+    println!("{}", started);
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let shutdown_task = tokio::spawn(async move {
+        stop.await;
+        let _ = shutdown_tx.send(true);
+    });
+    let wait = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
+        if !*rx.borrow() {
+            let _ = rx.changed().await;
+        }
+    };
+    let main_server = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(stop)
-    .await
-    {
+    .with_graceful_shutdown(wait(shutdown_rx.clone()));
+    let result = if let (Some(listener), Some(app)) = (agent_listener, agent_app) {
+        let agent_server = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .with_graceful_shutdown(wait(shutdown_rx));
+        tokio::try_join!(main_server, agent_server).map(|_| ())
+    } else {
+        main_server.await
+    };
+    shutdown_task.abort();
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             tracing::error!(error = %err, "server failed");

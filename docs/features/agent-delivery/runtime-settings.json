@@ -57,6 +57,12 @@
       "environment": [
         {
           "default": null,
+          "name": "OLYMPUS_AGENT_API_BIND",
+          "owner": "application",
+          "required_in_live": false
+        },
+        {
+          "default": null,
           "name": "OLYMPUS_AGENT_TOKEN_KEY",
           "owner": "application",
           "required_in_live": true

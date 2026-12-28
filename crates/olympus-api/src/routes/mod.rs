@@ -115,6 +115,17 @@ pub fn request_class(request: &axum::extract::Request) -> RouteClass {
     class
 }
 
+pub(crate) fn agent_router() -> Router<AppState> {
+    Router::new()
+        .merge(crate::agent::router())
+        .merge(crate::artifacts::upload_router())
+        .route(
+            "/api/v1/agent/attempts/{attempt_id}/heartbeat",
+            axum::routing::post(machine::heartbeat),
+        )
+        .route("/healthz", get(health::healthz))
+}
+
 /// Routes owned by this crate. Every path must stay under `/healthz`, `/readyz` or `/api/v1/`.
 pub fn router() -> Router<AppState> {
     Router::new()

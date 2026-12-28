@@ -28,6 +28,7 @@ pub enum ConfigError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiSettings {
     pub bind: SocketAddr,
+    pub agent_bind: Option<SocketAddr>,
 }
 
 impl ApiSettings {
@@ -46,7 +47,17 @@ impl ApiSettings {
             value: raw.clone(),
             reason: "expected an ip:port socket address".to_owned(),
         })?;
-        Ok(Self { bind })
+        let agent_bind = lookup("OLYMPUS_AGENT_API_BIND")
+            .filter(|value| !value.is_empty())
+            .map(|raw| {
+                raw.parse().map_err(|_| ConfigError::Invalid {
+                    var: "OLYMPUS_AGENT_API_BIND",
+                    value: raw,
+                    reason: "expected an ip:port socket address".to_owned(),
+                })
+            })
+            .transpose()?;
+        Ok(Self { bind, agent_bind })
     }
 }
 
