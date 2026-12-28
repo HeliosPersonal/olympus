@@ -11,7 +11,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use bytes::Bytes;
 use chrono::{DateTime, TimeDelta, Utc};
 use olympus_api::{
-    app::{AppState, build_agent_router, build_router_with_auth},
+    app::{AppState, build_agent_router, build_router_with_auth, build_split_main_router},
     auth::config::AuthConfig,
 };
 use olympus_app::{
@@ -26,6 +26,7 @@ use olympus_postgres::PgExecution;
 use olympus_testkit::{
     ManualClock, PvcStore, TestDb, artifact_service::upload, fixtures::insert_ready_steps, new_id,
 };
+use sha2::{Digest, Sha256};
 use std::{net::SocketAddr, sync::Arc};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -77,11 +78,46 @@ impl World {
         AuthConfig::from_lookup(|name| match name {
             "OLYMPUS_ENV" => Some("development".to_owned()),
             "OLYMPUS_ALLOWED_HOSTS" => Some(host.to_owned()),
+            "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
             "OLYMPUS_AGENT_TOKEN_KEY" => Some(STANDARD.encode(KEY)),
             "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.0/8".to_owned()),
             _ => None,
         })
         .expect("a valid configuration")
+    }
+
+    fn production_config(&self) -> AuthConfig {
+        AuthConfig::from_lookup(|name| match name {
+            "OLYMPUS_ENV" => Some("production".into()),
+            "OLYMPUS_ALLOWED_HOSTS" => Some(HOST.into()),
+            "OLYMPUS_PUBLIC_ORIGIN" => Some("https://olympus.example.com".into()),
+            "OLYMPUS_AGENT_TOKEN_KEY" => Some(STANDARD.encode(KEY)),
+            "OLYMPUS_WEBHOOK_INGRESS_ATTESTATION" => {
+                Some("authenticated-source-and-protected-headers".into())
+            }
+            "OLYMPUS_TRUSTED_PROXY_CIDRS" => Some("127.0.0.1/32".into()),
+            "OLYMPUS_OIDC_CLIENT_ID" => Some("olympus".into()),
+            "OLYMPUS_OIDC_CLIENT_SECRET" => Some("fake-secret".into()),
+            "OLYMPUS_CF_ACCESS_AUD" => Some("fake-audience".into()),
+            "OLYMPUS_OIDC_ISSUER"
+            | "OLYMPUS_OIDC_AUTHORIZE_URL"
+            | "OLYMPUS_OIDC_TOKEN_URL"
+            | "OLYMPUS_OIDC_JWKS_URL"
+            | "OLYMPUS_CF_ACCESS_ISSUER"
+            | "OLYMPUS_CF_ACCESS_JWKS_URL" => Some("https://identity.example/test".into()),
+            _ => None,
+        })
+        .expect("production fixture configuration")
+    }
+
+    async fn owner_session(&self) {
+        let member = new_id();
+        sqlx::query("INSERT INTO member (id, issuer, subject, display_name, role) VALUES ($1, 'https://issuer.example', 'owner', 'owner', 'owner'::member_role)")
+            .bind(member).execute(&self.db.app).await.expect("owner");
+        sqlx::query("INSERT INTO session (id, token_hash, member_id, csrf_token, auth_time, expires_at) VALUES ($1, $2, $3, 'csrf-fixture', $4, $5)")
+            .bind(new_id()).bind(Sha256::digest(b"owner-session-token").to_vec())
+            .bind(member).bind(start()).bind(start() + TimeDelta::hours(1))
+            .execute(&self.db.app).await.expect("session");
     }
 
     fn state(&self) -> AppState {
@@ -232,13 +268,27 @@ fn upload_path(claim: &Claim) -> String {
     format!("/api/v1/projects/{}/artifacts", claim.project_id)
 }
 
+fn agent_upload(claim: &Claim, token: &str) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri(upload_path(claim))
+        .header("host", HOST)
+        .header("authorization", format!("Bearer {token}"))
+        .header("x-olympus-run-id", claim.run_id.to_string())
+        .header("x-olympus-step-id", claim.step_id.to_string())
+        .header("x-olympus-attempt-id", claim.attempt_id.to_string())
+        .header("x-olympus-artifact-name", "output.txt")
+        .body(Body::from("output"))
+        .expect("upload request")
+}
+
 #[tokio::test]
 async fn agent_listener_serves_heartbeat_inputs_and_upload() {
     let world = World::new().await;
     let claim = &world.claim;
     let artifact = world.seal(claim, "input.txt", b"input").await;
     world.declare(claim, &[artifact.artifact_id]).await;
-    let router = world.router();
+    let router = build_agent_router(world.state(), world.production_config());
     let token = world.token(claim);
     let peer = "127.0.0.1:1234";
     let forwarded = "192.0.2.1";
@@ -272,22 +322,11 @@ async fn agent_listener_serves_heartbeat_inputs_and_upload() {
         .await,
         StatusCode::OK
     );
-    let request = Request::builder()
-        .method("POST")
-        .uri(upload_path(claim))
-        .header("host", HOST)
-        .header("authorization", format!("Bearer {token}"))
-        .header("x-olympus-run-id", claim.run_id.to_string())
-        .header("x-olympus-step-id", claim.step_id.to_string())
-        .header("x-olympus-attempt-id", claim.attempt_id.to_string())
-        .header("x-olympus-artifact-name", "output.txt")
-        .body(Body::from("output"))
-        .expect("test operation must succeed");
     assert_eq!(
         router
-            .oneshot(request)
+            .oneshot(agent_upload(claim, &token))
             .await
-            .expect("test operation must succeed")
+            .expect("response")
             .status(),
         StatusCode::CREATED
     );
@@ -341,6 +380,17 @@ async fn agent_listener_ignores_forwarded_headers() {
     let world = World::new().await;
     let router = world.router();
     let path = "/api/v1/agent/attempts/invalid/heartbeat";
+    let first = send(
+        &router,
+        "POST",
+        path,
+        None,
+        false,
+        "127.0.0.1:1234",
+        "192.0.2.1",
+    )
+    .await;
+    assert_ne!(first, StatusCode::TOO_MANY_REQUESTS);
     let mut limited = false;
     for index in 0..110 {
         let forwarded = format!("192.0.2.{}", index + 1);
@@ -362,6 +412,20 @@ async fn agent_listener_ignores_forwarded_headers() {
     assert!(
         limited,
         "changing forwarded addresses must share the TCP peer limit"
+    );
+    assert_eq!(
+        send(
+            &router,
+            "POST",
+            path,
+            None,
+            false,
+            "127.0.0.2:1234",
+            "192.0.2.1"
+        )
+        .await,
+        first,
+        "a different TCP peer has its own limit"
     );
 }
 
@@ -400,19 +464,76 @@ async fn unset_agent_bind_keeps_agent_routes_on_the_main_listener() {
         .await,
         StatusCode::OK
     );
-    // A valid agent token reaches upload validation on the unsplit listener.
-    assert_ne!(
+    assert_eq!(
+        router
+            .oneshot(agent_upload(claim, &token))
+            .await
+            .expect("response")
+            .status(),
+        StatusCode::CREATED
+    );
+}
+
+#[tokio::test]
+async fn production_main_boundary_precedes_authentication() {
+    let world = World::new().await;
+    let router = build_split_main_router(world.state(), world.production_config());
+    for path in [
+        "/api/v1/agent/attempts/x/heartbeat",
+        "/api/v1/agent/attempts/x/inputs/y",
+        "/api/v1/agent/unknown",
+    ] {
+        for token in [None, Some("v1.invalid")] {
+            assert_eq!(
+                send(
+                    &router,
+                    "POST",
+                    path,
+                    token,
+                    false,
+                    "127.0.0.1:1234",
+                    "192.0.2.1"
+                )
+                .await,
+                StatusCode::NOT_FOUND,
+                "{path}"
+            );
+        }
+    }
+    assert_eq!(
         send(
             &router,
             "POST",
-            &upload_path(claim),
-            Some(&token),
+            &upload_path(&world.claim),
+            Some(&world.token(&world.claim)),
             false,
-            peer,
+            "127.0.0.1:1234",
             "192.0.2.1"
         )
         .await,
-        StatusCode::NOT_FOUND
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn split_main_listener_accepts_eligible_human_upload() {
+    let world = World::new().await;
+    world.owner_session().await;
+    let router = build_split_main_router(world.state(), world.config(HOST));
+    let request = Request::builder()
+        .method("POST")
+        .uri(upload_path(&world.claim))
+        .header("host", HOST)
+        .header("cookie", "olympus_session=owner-session-token")
+        .header("origin", "https://olympus.example.com")
+        .header("x-csrf-token", "csrf-fixture")
+        .header("x-olympus-run-id", world.claim.run_id.to_string())
+        .header("x-olympus-artifact-name", "human.txt")
+        .body(Body::from("human upload"))
+        .expect("upload request");
+    assert_eq!(
+        router.oneshot(request).await.expect("response").status(),
+        StatusCode::CREATED
     );
 }
 
