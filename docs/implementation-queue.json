@@ -529,6 +529,10 @@
         "T10": {
           "repository": "olympus",
           "execution": "planning-only"
+        },
+        "T23": {
+          "repository": "olympus",
+          "execution": "fixture-only"
         }
       }
     }

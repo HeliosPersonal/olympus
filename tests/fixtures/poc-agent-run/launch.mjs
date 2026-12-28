@@ -24,6 +24,7 @@ const apiBinary = join(targetDir, "debug", "olympus-api");
 const seedBinary = join(targetDir, "debug", "examples", "poc_fixture");
 const sliceBinary = join(targetDir, "debug", "examples", "agent_slice_fixture");
 const adminBinary = join(targetDir, "debug", "olympus-admin");
+const intakeBinary = join(targetDir, "debug", "examples", "task_intake_fixture");
 const baseDir = join(tmpdir(), "olympus-agent-fixture");
 const workDir = join(baseDir, "work");
 const artifactRoot = join(baseDir, "artifacts");
@@ -34,7 +35,8 @@ const PROJECT = "constant-learning";
 const REPOSITORY = "fixture-owner/constant-learning";
 const API = "http://127.0.0.1:4180";
 const DATABASE = "olympus_poc_fixture";
-// OLYMPUS_DEMO=1 (tools/demo.sh) adds the control page and the manual release actions.
+// OLYMPUS_DEMO=1 (tools/demo.sh) adds the control page, the manual release actions and the
+// free-text analyst.
 const DEMO = process.env.OLYMPUS_DEMO === "1";
 const releaseBinary = join(targetDir, "debug", "examples", "release_fixture");
 const CONTROL = "http://127.0.0.1:4181";
@@ -47,7 +49,12 @@ const env = { ...process.env, RUST_LOG: process.env.RUST_LOG ?? "warn" };
 for (const args of [
   ["-p", "olympus-api", "--features", "fixture", "--bin", "olympus-api", "--bin", "olympus-admin", "--example", "poc_fixture"],
   ["-p", "olympus-orchestrator", "--example", "agent_slice_fixture"],
-  ...(DEMO ? [["-p", "olympus-api", "--features", "fixture", "--example", "release_fixture"]] : []),
+  ...(DEMO
+    ? [
+        ["-p", "olympus-api", "--features", "fixture", "--example", "release_fixture"],
+        ["-p", "olympus-orchestrator", "--example", "task_intake_fixture"],
+      ]
+    : []),
 ]) {
   const build = spawnSync("cargo", ["build", "-q", ...args], { cwd: root, stdio: "inherit" });
   if (build.status !== 0) process.exit(build.status ?? 1);
@@ -92,19 +99,15 @@ async function stop(proc) {
   if (late) throw new Error(`${proc.name} did not stop within ${PROCESS_DEADLINE} ms`);
 }
 
-// A process of agent_slice_fixture, which prints one `ready` line.
-async function startSlice(name) {
-  const proc = start(name, sliceBinary, [name, ...sliceFlags], env, "pipe");
+// Waits for the line that `ready` accepts; a process that is not ready in time is stopped.
+async function startReady(name, binary, args, childEnv, ready) {
+  const proc = start(name, binary, args, childEnv, "pipe");
   let timer;
   try {
     proc.line = await new Promise((done, failed) => {
       createInterface({ input: proc.child.stdout }).on("line", (line) => {
-        try {
-          const value = JSON.parse(line);
-          if (value.event === "ready") return done(value);
-        } catch {
-          // Not the ready line.
-        }
+        const value = ready(line);
+        if (value) return done(value);
         console.log(`${name}: ${line}`);
       });
       proc.child.once("exit", () => failed(new Error(`${name} exited during start`)));
@@ -119,6 +122,27 @@ async function startSlice(name) {
   }
   return proc;
 }
+
+// A process of agent_slice_fixture prints one JSON `ready` line.
+const startSlice = (name) =>
+  startReady(name, sliceBinary, [name, ...sliceFlags], env, (line) => {
+    try {
+      const value = JSON.parse(line);
+      return value.event === "ready" && value;
+    } catch {
+      return false;
+    }
+  });
+
+// The free-text analysis worker with its deterministic analyst; it prints a plain `ready`.
+const startIntake = () =>
+  startReady(
+    "task_intake_fixture",
+    intakeBinary,
+    [],
+    { ...env, OLYMPUS_DATABASE_URL: seed.database_url_app },
+    (line) => line === "ready",
+  );
 
 // Runs a command of a fixture binary to its end without blocking the fake OIDC.
 function run(binary, args, extraEnv = {}) {
@@ -152,6 +176,7 @@ let oidc = null;
 let world = null;
 let api = null;
 let orchestrator = null;
+let intake = null;
 let closing = false;
 
 const healthy = async () => {
@@ -220,7 +245,7 @@ async function shutdown(code = 0) {
   if (closing) return;
   closing = true;
   control.close();
-  for (const proc of [orchestrator, api, world]) {
+  for (const proc of [orchestrator, intake, api, world]) {
     await stop(proc).catch((error) => {
       console.error(error.message);
       code = 1;
@@ -367,6 +392,7 @@ try {
   oidc = await startFakeOidc({ port: 4182, audience: "olympus-portal" });
   await startApi();
   await startOrchestrator();
+  if (DEMO) intake = await startIntake();
   await new Promise((done, failed) => {
     control.once("error", failed);
     control.listen(4181, "127.0.0.1", done);

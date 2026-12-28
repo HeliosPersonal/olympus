@@ -855,6 +855,54 @@
         "PR-13"
       ],
       "ready": false
+    },
+    {
+      "id": "T23",
+      "title": "Run the fixture analyst in the local demo",
+      "layer": "ops",
+      "deps": [
+        "T19",
+        "T20"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "tests/fixtures/poc-agent-run/launch.mjs",
+        "tools/demo.sh",
+        "docs/demo.md",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md",
+        "docs/features/portfolio-expansion/tasks.json",
+        "docs/features/portfolio-expansion/tasks/tracker.md",
+        "docs/features/portfolio-expansion/tasks/t19.md",
+        "docs/features/portfolio-expansion/tasks/t20.md",
+        "docs/features/portfolio-expansion/tasks/t23.md"
+      ],
+      "status": "done",
+      "file": "docs/features/portfolio-expansion/tasks/t23.md",
+      "dod": "Drive the free-text flow and one Start run in the running local demo, run the resolver checks, then record results and independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Local clickable prototype: portal, olympus-api, orchestrator with fake agents, CI, GitHub and
-# OIDC, and a disposable PostgreSQL. Ctrl+C stops everything. See docs/demo.md.
+# Local clickable prototype: portal, olympus-api, orchestrator with fake agents, analyst, CI,
+# GitHub and OIDC, and a disposable PostgreSQL. Ctrl+C stops everything. See docs/demo.md.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -65,6 +65,8 @@ Walk-through:  docs/demo.md
 1. Sign in to the portal, open the address bar hash #poc (Rust run), press "Sign in" for Olympus core.
 2. Press "Start run" on task T-1, open "Open graph", wait for the approval step.
 3. Open the approval page, approve, then confirm the release on the control page.
+4. Free text: under Quick intake pick "Free text", describe a task, press "Create draft", answer
+   the analyst's question ("all data" or "current filters"), then Queue and Start the draft.
 
 Ctrl+C stops everything and removes the database.
 TEXT
