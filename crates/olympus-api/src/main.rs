@@ -2,6 +2,8 @@ use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use futures::FutureExt;
+
 use olympus_api::{
     app::{AppState, build_agent_router, build_router_with_auth, build_split_main_router},
     auth::config::AuthConfig,
@@ -248,34 +250,23 @@ async fn main() -> ExitCode {
             }
         }
     }
-    let stop = shutdown::signal();
+    let stop = shutdown::signal().shared();
     println!("{}", started);
-    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
-    let shutdown_task = tokio::spawn(async move {
-        stop.await;
-        let _ = shutdown_tx.send(true);
-    });
-    let wait = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
-        if !*rx.borrow() {
-            let _ = rx.changed().await;
-        }
-    };
     let main_server = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(wait(shutdown_rx.clone()));
+    .with_graceful_shutdown(stop.clone());
     let result = if let (Some(listener), Some(app)) = (agent_listener, agent_app) {
         let agent_server = axum::serve(
             listener,
             app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
         )
-        .with_graceful_shutdown(wait(shutdown_rx));
+        .with_graceful_shutdown(stop);
         tokio::try_join!(main_server, agent_server).map(|_| ())
     } else {
         main_server.await
     };
-    shutdown_task.abort();
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
