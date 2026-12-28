@@ -10,9 +10,14 @@ import type {
   InboxItem,
   InboxKind,
   InboxPage,
+  IntakeMention,
+  IntakeReceipt,
+  IntakeView,
+  JobAttempt,
   LinkCode,
   PauseStatus,
   ProjectSummary,
+  ReplyReceipt,
   ResumeAllResult,
   ResumeRunResult,
   RerunResult,
@@ -192,6 +197,61 @@ export const approveRelease = async (
   nodeKey: string,
   subject: ApprovalSubject,
 ) => approvals(client).approve(projectId, runId, nodeKey, subject);
+
+type IntakeCalls = {
+  submit(projectId: string, text: string, key: string): Promise<IntakeReceipt>;
+  read(projectId: string, taskId: string): Promise<IntakeView>;
+  reply(projectId: string, taskId: string, threadId: string, text: string, key: string): Promise<ReplyReceipt>;
+  retry(projectId: string, taskId: string, jobId: string, expectedAttempt: number): Promise<JobAttempt>;
+  resolve(
+    projectId: string,
+    taskId: string,
+    proposalId: string,
+    action: "apply" | "dismiss",
+    expectedRevision: number,
+  ): Promise<IntakeReceipt>;
+  mentions(projectId: string): Promise<{ items: IntakeMention[] }>;
+  markRead(projectId: string, mentionId: string): Promise<void>;
+};
+
+const intakeCalls = new WeakMap<OlympusClient, IntakeCalls>();
+
+function intake(client: OlympusClient): IntakeCalls {
+  const calls = intakeCalls.get(client);
+  if (!calls) throw new Error("not a client of createClient");
+  return calls;
+}
+
+export const submitFreeText = async (client: OlympusClient, projectId: string, text: string, key: string) =>
+  intake(client).submit(projectId, text, key);
+export const getIntake = async (client: OlympusClient, projectId: string, taskId: string) =>
+  intake(client).read(projectId, taskId);
+export const replyToThread = async (
+  client: OlympusClient,
+  projectId: string,
+  taskId: string,
+  threadId: string,
+  text: string,
+  key: string,
+) => intake(client).reply(projectId, taskId, threadId, text, key);
+export const retryIntakeJob = async (
+  client: OlympusClient,
+  projectId: string,
+  taskId: string,
+  jobId: string,
+  expectedAttempt: number,
+) => intake(client).retry(projectId, taskId, jobId, expectedAttempt);
+export const resolveProposal = async (
+  client: OlympusClient,
+  projectId: string,
+  taskId: string,
+  proposalId: string,
+  action: "apply" | "dismiss",
+  expectedRevision: number,
+) => intake(client).resolve(projectId, taskId, proposalId, action, expectedRevision);
+export const unreadMentions = async (client: OlympusClient, projectId: string) => intake(client).mentions(projectId);
+export const markMentionRead = async (client: OlympusClient, projectId: string, mentionId: string) =>
+  intake(client).markRead(projectId, mentionId);
 
 export function createClient(opts: ClientOptions = {}): OlympusClient {
   const fetchImpl: typeof fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
@@ -379,6 +439,29 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
     resumeRun: (projectId, runId) =>
       post<ResumeRunResult>(`${project(projectId)}/runs/${enc(runId)}/resume`, {}),
     provenance: (projectId, runId) => request<Provenance>(`${project(projectId)}/runs/${enc(runId)}/provenance`),
+  });
+  intakeCalls.set(client, {
+    submit: (projectId, text, key) =>
+      post<IntakeReceipt>(`${project(projectId)}/tasks/free-text`, { text }, { "Idempotency-Key": key }),
+    read: (projectId, taskId) => request<IntakeView>(`${task(projectId, taskId)}/intake`),
+    reply: (projectId, taskId, threadId, text, key) =>
+      post<ReplyReceipt>(
+        `${task(projectId, taskId)}/intake/threads/${enc(threadId)}/replies`,
+        { text },
+        { "Idempotency-Key": key },
+      ),
+    retry: (projectId, taskId, jobId, expectedAttempt) =>
+      post<JobAttempt>(`${task(projectId, taskId)}/intake/jobs/${enc(jobId)}/retry`, {
+        expected_attempt: expectedAttempt,
+      }),
+    resolve: (projectId, taskId, proposalId, action, expectedRevision) =>
+      post<IntakeReceipt>(`${task(projectId, taskId)}/intake/proposals/${enc(proposalId)}/resolve`, {
+        action,
+        expected_revision: expectedRevision,
+      }),
+    mentions: (projectId) => request<{ items: IntakeMention[] }>(`${project(projectId)}/tasks/intake-mentions`),
+    markRead: (projectId, mentionId) =>
+      post<void>(`${project(projectId)}/tasks/intake-mentions/${enc(mentionId)}/read`, undefined),
   });
   return client;
 }

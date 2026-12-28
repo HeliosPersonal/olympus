@@ -333,3 +333,47 @@ export type BotPreferences = {
 export type PauseStatus = { paused: boolean; paused_at: string | null; cap: number };
 export type ResumeAllResult = { outcome: "resumed" | "not_paused"; cap: number };
 export type ResumeRunResult = { outcome: "resumed" | "held_again"; run_status: string; reason: string | null };
+
+export type IntakeStatus =
+  | "processing"
+  | "awaiting_reply"
+  | "brief_ready"
+  | "review_required"
+  | "manual_edit"
+  | "failed"
+  | "closed";
+
+export type IntakeMessage = {
+  id: string;
+  author_kind: "owner" | "analyst";
+  author_id: string | null;
+  text: string;
+  created_at: string;
+};
+
+export type IntakeThread = { id: string; state: "open" | "resolved"; messages: IntakeMessage[] };
+export type IntakeField = { field: string; before: unknown; after: unknown };
+export type IntakeChange = { job_id: string; reply_id: string | null; revision: number; fields: IntakeField[] };
+export type IntakeProposal = { id: string; expected_revision: number; fields: IntakeField[] };
+export type IntakeJob = { id: string; attempt: number; failure_code: string | null };
+
+export type IntakeView = {
+  source_text: string;
+  status: IntakeStatus;
+  active_job: IntakeJob | null;
+  threads: IntakeThread[];
+  changes: IntakeChange[];
+  proposal: IntakeProposal | null;
+};
+
+export type IntakeReceipt = { task: TaskReadView; intake: IntakeView };
+export type ReplyReceipt = { message: IntakeMessage; job_id: string };
+export type JobAttempt = { job_id: string; attempt: number };
+
+export type IntakeMention = {
+  id: string;
+  task_id: string;
+  thread_id: string;
+  message_id: string;
+  created_at: string;
+};

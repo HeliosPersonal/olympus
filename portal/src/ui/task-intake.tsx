@@ -1,9 +1,10 @@
 import { Button } from "@heroui/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, sourceRevision, cancelTask, type OlympusClient } from "../api/client.ts";
+import { ApiError, sourceRevision, cancelTask, submitFreeText, type OlympusClient } from "../api/client.ts";
 import { formatAmount } from "../api/graph.ts";
 import { TASK_LIST_LIMIT, type TaskBrief, type TaskReadView, type TaskState } from "../api/types.ts";
 import { tr } from "./i18n.js";
+import { SOURCE_LIMIT, scalarLength } from "./task-free-text.tsx";
 import "../styles/task-intake.css";
 
 const STATES: [TaskState, string, string][] = [
@@ -154,11 +155,16 @@ type Props = {
   changes: [unknown, unknown];
   /** Something was written; the screen reloads its tasks and selects the named one. */
   onChanged: (taskId?: string) => void;
+  /** A free-text draft was created. */
+  onSubmitted: (taskId: string) => void;
 };
 
-export function TaskIntake({ client, projectId, observer, changes, onChanged }: Props) {
+export function TaskIntake({ client, projectId, observer, changes, onChanged, onSubmitted }: Props) {
   const [tasks, setTasks] = useState<TaskReadView[]>([]);
   const [sentence, setSentence] = useState("");
+  const [mode, setMode] = useState<"form" | "free">("form");
+  const [description, setDescription] = useState("");
+  const submission = useRef<{ text: string; key: string } | null>(null);
   const [state, setState] = useState<TaskState | "">("");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
@@ -232,6 +238,27 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
     });
   }
 
+  const length = scalarLength(description);
+  const invalid = length > SOURCE_LIMIT || description.includes("\u0000");
+
+  function createFromText(event: FormEvent) {
+    event.preventDefault();
+    if (!length || invalid) return;
+    void write(async () => {
+      // A retry after a lost answer repeats the key, so it cannot create a second draft.
+      let pending = submission.current;
+      if (!pending || pending.text !== description) {
+        pending = { text: description, key: crypto.randomUUID() };
+        submission.current = pending;
+      }
+      const { task } = await submitFreeText(client, projectId, pending.text, pending.key);
+      submission.current = null;
+      setDescription("");
+      onSubmitted(task.id);
+      return task.id;
+    });
+  }
+
   // A retry after a lost answer repeats the key, so it cannot start a second run.
   async function start(task: TaskReadView) {
     const attempt = `${task.id}:${task.revision}`;
@@ -254,21 +281,73 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
   return (
     <div className="poc-panel poc-intake">
       <h3>{tr("Quick intake", "Швидке додавання")}</h3>
-      <form className="poc-intake-fields" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={create}>
-        <label className="poc-intake-fill">
-          {tr("Task sentence", "Задача одним реченням")}
-          <input
-            placeholder={tr("Describe the task in one sentence", "Опишіть задачу одним реченням")}
-            maxLength={200}
-            value={sentence}
-            disabled={observer}
-            onChange={(e) => setSentence(e.target.value)}
-          />
-        </label>
-        <Button type="submit" className="btn primary" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
-          {tr("Create draft", "Створити чернетку")}
-        </Button>
-      </form>
+      <div className="poc-intake-modes" role="radiogroup" aria-label={tr("Intake mode", "Спосіб додавання")}>
+        {(
+          [
+            ["form", tr("Form", "Форма")],
+            ["free", tr("Free text", "Вільний текст")],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="intake-mode"
+              checked={mode === value}
+              aria-disabled={observer && value === "free" ? "true" : undefined}
+              onChange={() => {
+                if (!(observer && value === "free")) setMode(value);
+              }}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {mode === "form" ? (
+        <form className="poc-intake-fields" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={create}>
+          <label className="poc-intake-fill">
+            {tr("Task sentence", "Задача одним реченням")}
+            <input
+              placeholder={tr("Describe the task in one sentence", "Опишіть задачу одним реченням")}
+              maxLength={200}
+              value={sentence}
+              disabled={observer}
+              onChange={(e) => setSentence(e.target.value)}
+            />
+          </label>
+          <Button type="submit" className="btn primary" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
+            {tr("Create draft", "Створити чернетку")}
+          </Button>
+        </form>
+      ) : (
+        <form className="poc-compose" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={createFromText}>
+          <label>
+            <span>{tr("Task description", "Опис задачі")}</span>
+            <textarea
+              rows={5}
+              placeholder={tr(
+                "Describe what you need in your own words. The analyst will ask if something is unclear.",
+                "Опишіть своїми словами, що потрібно. Аналітик запитає, якщо щось незрозуміло.",
+              )}
+              value={description}
+              aria-invalid={invalid ? "true" : undefined}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </label>
+          <div className="poc-row">
+            <Button
+              type="submit"
+              className="btn primary"
+              isDisabled={!length || invalid}
+              aria-disabled={busy ? "true" : undefined}
+            >
+              {tr("Create draft", "Створити чернетку")}
+            </Button>
+            <span className="poc-muted">
+              {length} / {SOURCE_LIMIT}
+            </span>
+          </div>
+        </form>
+      )}
       <div className="poc-intake-fields">
         <label>
           {tr("State filter", "Фільтр стану")}
