@@ -24,7 +24,7 @@
 
 ## Що лишилося, за порядком
 
-1. **constant-learning-poc/T19**: policy в `infrastructure-helios` вимкнена за замовчуванням, статичні тести проходять. Кластерні тести не запускалися: потрібні `kind` і образ `kindest/node:v1.30.0` (дозвіл на завантаження), далі `DELIVERY_REQUIRE_KIND=1`.
+1. **constant-learning-poc/T19**: policy в `infrastructure-helios` вимкнена за замовчуванням, статичні тести проходять. Кластерні тести не запускалися: потрібні `kind` і образ `kindest/node:v1.30.0` (дозвіл на завантаження), далі `DELIVERY_REQUIRE_KIND=1`. **Policy не вмикати:** списки полів складені для v1.30, а кластер за документацією k3s 1.34, де `PodSpec.resources` лишиться незахищеним (блокує T14).
 2. **agent-delivery/T18**: довести ізоляцію агентів наживо.
 3. **constant-learning-poc/T12**: увімкнути control plane (секрети в Infisical, вузол агентів, Keycloak, Cloudflare Access, GitHub App, `claude setup-token`).
 4. **constant-learning-poc/T13, T14, T17, T15, T16** та **owner-channel/T8**.
