@@ -29,12 +29,13 @@
 3. **constant-learning-poc/T12**: увімкнути control plane (секрети в Infisical, вузол агентів, Keycloak, Cloudflare Access, GitHub App, `claude setup-token`).
 4. **constant-learning-poc/T13, T14, T17, T15, T16** та **owner-channel/T8**.
 
-## Перед увімкненням (з рев'ю T11)
+## Перед увімкненням (T12)
 
-- Політику агентського вузла обходить toleration `operator: Exists` без ключа або `spec.nodeName`.
-- `10.42.0.0/16` як довірений проксі охоплює і pod-и агентів.
-- `orchestrator-egress` дозволяє `olympus-api:8080`, а `api-ingress` оркестратор не пускає.
-- Перевірити, що обидва фіксовані ClusterIP вільні; потрібен Kubernetes 1.30+.
+Зауваження рев'ю T11 виправлені в [infrastructure-helios#63](https://github.com/HeliosPersonal/infrastructure-helios/pull/63). Лишилося зробити наживо:
+
+- задати `olympus_trusted_proxy_cidrs` (/24 вузла з ingress-nginx, не агентського) і закріпити ingress-nginx на цьому вузлі;
+- перевірити живі pod-и поза `kube-system` і `monitoring` на toleration `Exists` без ключа та `nodeName`: політика їх відхилить (зокрема `kubectl debug node`);
+- перевірити, що обидва фіксовані ClusterIP вільні; потрібен Kubernetes 1.30+.
 
 ## Ніколи не перевірялося наживо
 
