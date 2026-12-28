@@ -24,7 +24,7 @@
 
 ## Що лишилося, за порядком
 
-1. **Admission policy (constant-learning-poc/T19, done)**: 9/9 тестів на kind v1.30.0. **Не вмикати** до прогону на живій версії: у k3s 1.34 поле `PodSpec.resources` лишиться незахищеним (перевіряє T14).
+1. **Admission policy (constant-learning-poc/T19, done)**: проходить на kind v1.30.0 і v1.34.0, вимкнена за замовчуванням. T14 повторює прогін для кожної нової мінорної версії кластера.
 2. **agent-delivery/T18**: довести ізоляцію агентів наживо.
 3. **constant-learning-poc/T12**: увімкнути control plane (секрети в Infisical, вузол агентів, Keycloak, Cloudflare Access, GitHub App, `claude setup-token`).
 4. **constant-learning-poc/T13, T14, T17, T15, T16** та **owner-channel/T8**.
