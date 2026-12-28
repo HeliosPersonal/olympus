@@ -10,6 +10,7 @@ import {
   unreadMentions,
   type OlympusClient,
 } from "../api/client.ts";
+import { backoffMs } from "../api/poll.ts";
 import type {
   IntakeField,
   IntakeMention,
@@ -31,6 +32,9 @@ export const scalarLength = (text: string) => [...text.trim()].length;
 
 /** The task and thread a `#poc/{project}/task/{task}/thread/{thread}` address names. */
 export type IntakeTarget = { project: string; task: string; thread: string | null };
+
+/** The idempotency key of a reply whose answer is not known yet. */
+export type PendingReply = { text: string; key: string };
 
 export function hashTarget(): IntakeTarget | null {
   const [page, project, kind, task, sub, thread] = location.hash.slice(1).split("/");
@@ -129,22 +133,27 @@ type DetailProps = {
   task: TaskReadView;
   /** The thread a link asked for. */
   thread: string | null;
-  /** Bumped each time the owner asks to see this intake. */
-  focus: number;
+  /** The owner asked to see this intake and it has not been shown yet. */
+  focus: boolean;
+  onFocused: () => void;
+  /** Unsent replies and their keys by thread; the parent keeps them while other tasks are shown. */
+  replies: Record<string, string>;
+  onReply: (thread: string, update: (current: string) => string) => void;
+  replyKeys: Map<string, PendingReply>;
   /** The analysis moved; the task and the mentions may have changed. */
   onChanged: () => void;
 };
 
 /** The free-text conversation of one task. A task without one shows nothing. */
-export function IntakeDetail({ client, projectId, task, thread, focus, onChanged }: DetailProps) {
+export function IntakeDetail(props: DetailProps) {
+  const { client, projectId, task, thread, focus, onFocused, replies, onReply, replyKeys, onChanged } = props;
   const [intake, setIntake] = useState<IntakeView | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadFailure, setLoadFailure] = useState<"expired" | "unavailable" | null>(null);
+  const [absent, setAbsent] = useState(false);
   const [reload, setReload] = useState(0);
-  const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const replyKey = useRef<{ thread: string; text: string; key: string } | null>(null);
   const region = useRef<HTMLElement>(null);
   const notified = useRef<string | null>(null);
   const changed = useRef(onChanged);
@@ -153,14 +162,17 @@ export function IntakeDetail({ client, projectId, task, thread, focus, onChanged
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let misses = 0;
     const read = async () => {
-      let again = false;
+      let wait: number | null = null;
       try {
         const found = await getIntake(client, projectId, task.id);
         if (stopped) return;
         setIntake(found);
-        setLoadFailed(false);
-        again = found.status === "processing";
+        setAbsent(false);
+        setLoadFailure(null);
+        misses = 0;
+        if (found.status === "processing") wait = PROCESSING_POLL_MS;
         const signature = `${found.status}:${found.changes.length}`;
         if (notified.current !== signature) {
           notified.current = signature;
@@ -171,13 +183,19 @@ export function IntakeDetail({ client, projectId, task, thread, focus, onChanged
         // A task created through the form has no intake, and only its submitter may read one.
         if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
           setIntake(null);
-          setLoadFailed(false);
+          setAbsent(true);
+          setLoadFailure(null);
           return;
         }
-        setLoadFailed(true);
-        again = true;
+        if (err instanceof ApiError && err.status === 401) {
+          setLoadFailure("expired");
+          return;
+        }
+        setLoadFailure("unavailable");
+        misses += 1;
+        wait = backoffMs(misses);
       }
-      if (again) timer = setTimeout(read, PROCESSING_POLL_MS);
+      if (wait !== null) timer = setTimeout(read, wait);
     };
     void read();
     return () => {
@@ -188,12 +206,17 @@ export function IntakeDetail({ client, projectId, task, thread, focus, onChanged
 
   const shown = intake !== null;
   useEffect(() => {
-    if (!shown || focus === 0) return;
+    if (!focus) return;
+    if (!shown) {
+      if (absent) onFocused();
+      return;
+    }
     const element = thread ? region.current?.querySelector<HTMLElement>(`[data-thread="${CSS.escape(thread)}"]`) : null;
     const target = element ?? region.current;
     target?.scrollIntoView({ block: "nearest" });
     target?.focus({ preventScroll: true });
-  }, [shown, thread, focus]);
+    onFocused();
+  }, [shown, absent, thread, focus]);
 
   async function act(call: () => Promise<unknown>, refusal: () => string) {
     if (inFlight.current) return;
@@ -215,17 +238,18 @@ export function IntakeDetail({ client, projectId, task, thread, focus, onChanged
 
   function send(event: FormEvent, threadId: string) {
     event.preventDefault();
+    const reply = replies[threadId] ?? "";
     if (!reply.trim() || scalarLength(reply) > REPLY_LIMIT) return;
     void act(
       async () => {
-        let pending = replyKey.current;
-        if (!pending || pending.thread !== threadId || pending.text !== reply) {
-          pending = { thread: threadId, text: reply, key: crypto.randomUUID() };
-          replyKey.current = pending;
+        let pending = replyKeys.get(threadId);
+        if (!pending || pending.text !== reply) {
+          pending = { text: reply, key: crypto.randomUUID() };
+          replyKeys.set(threadId, pending);
         }
         await replyToThread(client, projectId, task.id, threadId, pending.text, pending.key);
-        replyKey.current = null;
-        setReply("");
+        replyKeys.delete(threadId);
+        onReply(threadId, (current) => (current === reply ? "" : current));
       },
       () =>
         tr(
@@ -236,11 +260,20 @@ export function IntakeDetail({ client, projectId, task, thread, focus, onChanged
   }
 
   const label = `${tr("Intake", "Прийом")} ${task.task_key}`;
-  if (!intake) {
-    return loadFailed ? (
-      <div role="alert">{tr("The intake conversation could not be loaded.", "Не вдалося завантажити обговорення.")}</div>
-    ) : null;
-  }
+  const failureAlert = loadFailure && (
+    <div role="alert">
+      {loadFailure === "expired"
+        ? tr(
+            "Your session expired. Sign in again to see the conversation.",
+            "Сесія завершилась. Увійдіть знову, щоб побачити обговорення.",
+          )
+        : tr(
+            "The intake conversation could not be loaded. Trying again.",
+            "Не вдалося завантажити обговорення. Пробуємо ще раз.",
+          )}
+    </div>
+  );
+  if (!intake) return failureAlert || null;
   const { active_job: job, proposal } = intake;
   const decide = (action: "apply" | "dismiss") =>
     void act(
@@ -268,6 +301,7 @@ export function IntakeDetail({ client, projectId, task, thread, focus, onChanged
           {statusLabel(intake.status)}
         </span>
       </div>
+      {failureAlert}
       {intake.status === "processing" && <div className="poc-skeleton" />}
       {intake.status === "failed" && job && (
         <div className="poc-row">
@@ -343,15 +377,18 @@ export function IntakeDetail({ client, projectId, task, thread, focus, onChanged
                 <span>{tr("Reply to the analyst", "Відповідь аналітику")}</span>
                 <textarea
                   rows={2}
-                  value={reply}
-                  aria-invalid={scalarLength(reply) > REPLY_LIMIT ? "true" : undefined}
-                  onChange={(e) => setReply(e.target.value)}
+                  value={replies[item.id] ?? ""}
+                  aria-invalid={scalarLength(replies[item.id] ?? "") > REPLY_LIMIT ? "true" : undefined}
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    onReply(item.id, () => text);
+                  }}
                 />
               </label>
               <Button
                 type="submit"
                 className="btn primary"
-                isDisabled={!reply.trim() || scalarLength(reply) > REPLY_LIMIT}
+                isDisabled={!replies[item.id]?.trim() || scalarLength(replies[item.id] ?? "") > REPLY_LIMIT}
                 aria-disabled={busy ? "true" : undefined}
               >
                 {tr("Reply", "Відповісти")}
@@ -395,7 +432,7 @@ type MentionsProps = {
   openThread: string | null;
   /** The mentions are read again when this changes. */
   changes: number;
-  onOpen: () => void;
+  onOpen: (target: IntakeTarget) => void;
 };
 
 /** Unread analyst questions of the signed-in owner, each a link to its thread. */
@@ -447,7 +484,8 @@ export function IntakeMentions({ client, projectId, tasks, openThread, changes, 
           href={threadHref(projectId, mention.task_id, mention.thread_id)}
           onClick={() => {
             read(mention.thread_id);
-            onOpen();
+            // The address changes only after this handler, so the target comes from the mention.
+            onOpen({ project: projectId, task: mention.task_id, thread: mention.thread_id });
           }}
         >
           {tr("Open question for", "Відкрите запитання щодо")}{" "}

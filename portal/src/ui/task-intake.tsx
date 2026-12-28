@@ -33,14 +33,28 @@ type RowProps = {
   onQueue: (priority: number) => void;
   onStart: () => void;
   onCancel: () => void;
-  onSaveBrief: (brief: TaskBrief) => void;
+  onSaveBrief: (brief: TaskBrief, revision: number) => void;
 };
 
 /** The two fields a task needs before it can be queued. Notes stay as they are. */
 function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; observer: boolean; busy: boolean; onSave: RowProps["onSaveBrief"] }) {
   const brief = (task.brief ?? {}) as Partial<TaskBrief>;
-  const [result, setResult] = useState(brief.expected_result ?? "");
-  const [criteria, setCriteria] = useState((brief.acceptance_criteria ?? []).join("\n"));
+  const saved = {
+    result: brief.expected_result ?? "",
+    criteria: (brief.acceptance_criteria ?? []).join("\n"),
+  };
+  // Unsaved input and the revision it started from; it survives a newer revision of the task.
+  const [draft, setDraft] = useState<(typeof saved & { revision: number }) | null>(null);
+  const { result, criteria } = draft ?? saved;
+  const criteriaLines = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+  const stale = draft !== null && draft.revision !== task.revision;
+  const landed =
+    stale && draft.result.trim() === saved.result && criteriaLines(draft.criteria).join("\n") === saved.criteria;
+  useEffect(() => {
+    if (landed) setDraft(null);
+  }, [landed]);
+  const edit = (change: Partial<typeof saved>) =>
+    setDraft((current) => ({ ...(current ?? { ...saved, revision: task.revision }), ...change }));
   return (
     <details>
       <summary>
@@ -51,12 +65,15 @@ function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; obser
         aria-label={`${tr("Brief", "Опис")} ${task.task_key}`}
         onSubmit={(event) => {
           event.preventDefault();
-          onSave({
-            schema_version: brief.schema_version ?? 1,
-            expected_result: result.trim(),
-            acceptance_criteria: criteria.split("\n").map((line) => line.trim()).filter(Boolean),
-            notes: brief.notes ?? "",
-          });
+          onSave(
+            {
+              schema_version: brief.schema_version ?? 1,
+              expected_result: result.trim(),
+              acceptance_criteria: criteriaLines(criteria),
+              notes: brief.notes ?? "",
+            },
+            draft?.revision ?? task.revision,
+          );
         }}
       >
         <label>
@@ -65,7 +82,7 @@ function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; obser
             aria-label={`${tr("Expected result", "Очікуваний результат")} ${task.task_key}`}
             value={result}
             disabled={observer}
-            onChange={(e) => setResult(e.target.value)}
+            onChange={(e) => edit({ result: e.target.value })}
           />
         </label>
         <label>
@@ -75,9 +92,19 @@ function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; obser
             rows={3}
             value={criteria}
             disabled={observer}
-            onChange={(e) => setCriteria(e.target.value)}
+            onChange={(e) => edit({ criteria: e.target.value })}
           />
         </label>
+        {stale && !landed && (
+          <div className="poc-row">
+            <span className="poc-muted">
+              {tr("The task changed since you started editing.", "Задачу змінено після початку редагування.")}
+            </span>
+            <Button className="btn" onPress={() => setDraft(null)}>
+              {tr("Discard my edits", "Відкинути мої зміни")}
+            </Button>
+          </div>
+        )}
         <Button type="submit" className="btn" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
           {tr("Save brief", "Зберегти опис")} {task.task_key}
         </Button>
@@ -141,7 +168,7 @@ function TaskRow({ task, observer, busy, onQueue, onStart, onCancel, onSaveBrief
         )}
       </div>
       {queueable && (
-        <BriefForm key={task.revision} task={task} observer={observer} busy={busy} onSave={onSaveBrief} />
+        <BriefForm task={task} observer={observer} busy={busy} onSave={onSaveBrief} />
       )}
     </li>
   );
@@ -382,9 +409,9 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged, on
               void write(async () => (await client.queueTask(projectId, task.id, { priority })).id)
             }
             onStart={() => void write(() => start(task))}
-            onSaveBrief={(brief) =>
+            onSaveBrief={(brief, revision) =>
               void write(async () => {
-                const body = { expected_revision: task.revision, title: task.title, brief };
+                const body = { expected_revision: revision, title: task.title, brief };
                 return (await client.editTask(projectId, task.id, body)).id;
               })
             }

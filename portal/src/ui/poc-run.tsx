@@ -17,7 +17,13 @@ import { tr } from "./i18n.js";
 import { ProvenanceBanner } from "./provenance-banner.tsx";
 import { useRunActions } from "./run-actions.tsx";
 import { RunPanel } from "./run-panel.tsx";
-import { IntakeDetail, IntakeMentions, hashTarget } from "./task-free-text.tsx";
+import {
+  IntakeDetail,
+  IntakeMentions,
+  hashTarget,
+  type IntakeTarget,
+  type PendingReply,
+} from "./task-free-text.tsx";
 import { TaskIntake } from "./task-intake.tsx";
 import "../styles/poc-run.css";
 
@@ -50,14 +56,15 @@ export function PocRun() {
   const pendingStarts = useRef(new Map<string, { key: string; body: StartRunBody }>());
   // The task and thread an address or a new free-text draft asks to show.
   const [target, setTarget] = useState(hashTarget);
-  const [focus, setFocus] = useState(() => (hashTarget() ? 1 : 0));
+  const [focusTask, setFocusTask] = useState(() => hashTarget()?.task ?? null);
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const replyKeys = useRef(new Map<string, PendingReply>());
   const [analysis, setAnalysis] = useState(0);
-  const openTarget = useCallback(() => {
-    const wanted = hashTarget();
+  const openTarget = useCallback((wanted: IntakeTarget | null = hashTarget()) => {
     setTarget(wanted);
     if (!wanted) return;
     setTaskId(wanted.task);
-    setFocus((count) => count + 1);
+    setFocusTask(wanted.task);
   }, []);
   const alive = useRef(true);
   useEffect(() => {
@@ -325,7 +332,11 @@ export function PocRun() {
         {tasks.length > 1 && (
           <div className="poc-tasks">
             {tasks.map((t) => (
-              <Button key={t.id} className="btn" aria-pressed={t.id === taskId} onPress={() => setTaskId(t.id)}>
+              <Button key={t.id} className="btn" aria-pressed={t.id === taskId} onPress={() => {
+                  setTaskId(t.id);
+                  setFocusTask(null);
+                }}
+              >
                 {t.task_key} {t.title}
               </Button>
             ))}
@@ -388,7 +399,13 @@ export function PocRun() {
             projectId={projectId}
             task={task}
             thread={linkedThread}
-            focus={focus}
+            focus={focusTask === task.id}
+            onFocused={() => setFocusTask(null)}
+            replies={replies}
+            onReply={(thread, update) =>
+              setReplies((all) => ({ ...all, [thread]: update(all[thread] ?? "") }))
+            }
+            replyKeys={replyKeys.current}
             onChanged={() => {
               setAnalysis((count) => count + 1);
               void refreshTasks(projectId);
@@ -424,7 +441,7 @@ export function PocRun() {
             observer={observer}
             changes={[tasks, status]}
             onChanged={(selected) => void refreshTasks(projectId, selected)}
-            onSubmitted={() => setFocus((count) => count + 1)}
+            onSubmitted={setFocusTask}
           />
         )}
       </>
