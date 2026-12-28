@@ -458,6 +458,30 @@
           "repository": "olympus",
           "execution": "planning-only"
         },
+        "T17": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T18": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T19": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T20": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
+        "T21": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
+        "T22": {
+          "repository": "olympus",
+          "execution": "planning-only"
+        },
         "T3": {
           "repository": "olympus",
           "execution": "planning-only"
