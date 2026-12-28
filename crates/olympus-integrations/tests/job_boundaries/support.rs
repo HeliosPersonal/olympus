@@ -75,7 +75,7 @@ pub fn settings() -> AgentJobSettings {
         namespace: NAMESPACE.to_owned(),
         image: IMAGE.to_owned(),
         job_ttl_seconds: 3_600,
-        api_url: "http://olympus-api.olympus.svc.cluster.local:8080".to_owned(),
+        api_url: "http://olympus-api.olympus.svc.cluster.local:8081".to_owned(),
         api_ip: "10.43.0.50".parse().expect("IPv4"),
         proxy_ip: "10.43.0.51".parse().expect("IPv4"),
         proxy_port: 3_128,
