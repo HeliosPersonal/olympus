@@ -15,7 +15,7 @@ use olympus_app::release::ReleaseEvidence;
 use olympus_app::release::approval::ReleaseApproval;
 use olympus_app::release::observe::ReleaseObservations;
 use olympus_app::runs::RunCommands;
-use olympus_app::tasks::TaskBoard;
+use olympus_app::tasks::{TaskBoard, TaskIntakeStore};
 use olympus_app::webhooks::WebhookLedger;
 use olympus_domain::clock::SharedClock;
 use olympus_domain::redact::Redactor;
@@ -31,7 +31,7 @@ use olympus_postgres::release::{PgReleaseApproval, PgReleaseEvidence};
 use olympus_postgres::usage::PgCostSource;
 use olympus_postgres::{
     PgArtifactCatalog, PgAttemptDirectory, PgCapacity, PgExecution, PgIdentity, PgMemberAdmin,
-    PgPortalReads, PgRunCommands, PgRunDirectory, PgTaskBoard, PgWebhookLedger,
+    PgPortalReads, PgRunCommands, PgRunDirectory, PgTaskBoard, PgTaskIntakeStore, PgWebhookLedger,
 };
 use std::sync::Arc;
 
@@ -62,6 +62,7 @@ impl AppState {
             reads: reads(&pool),
             runs: runs(&pool, clock.clone()),
             tasks: tasks(&pool, clock.clone()),
+            intake: intake(&pool, clock.clone()),
             webhooks: webhooks(&pool, clock.clone()),
             work_queue: work_queue(&pool, clock.clone()),
             artifact_catalog: artifact_catalog(&pool),
@@ -142,6 +143,9 @@ pub fn runs(pool: &PgPool, clock: SharedClock) -> Arc<dyn RunCommands> {
 }
 pub fn tasks(pool: &PgPool, clock: SharedClock) -> Arc<dyn TaskBoard> {
     Arc::new(PgTaskBoard::new(pool.clone(), clock))
+}
+pub fn intake(pool: &PgPool, clock: SharedClock) -> Arc<dyn TaskIntakeStore> {
+    Arc::new(PgTaskIntakeStore::new(pool.clone(), clock))
 }
 pub fn work_queue(pool: &PgPool, clock: SharedClock) -> Arc<dyn WorkQueue> {
     Arc::new(PgExecution::new(pool.clone(), clock))

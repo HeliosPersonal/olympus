@@ -2,6 +2,7 @@
 
 mod control;
 mod error;
+mod intake;
 mod read;
 mod request;
 mod write;
@@ -21,6 +22,34 @@ pub fn router() -> Router<AppState> {
             get(read::list).post(write::create),
         )
         .route("/api/v1/projects/{project_id}/tasks/next", get(read::next))
+        .route(
+            "/api/v1/projects/{project_id}/tasks/free-text",
+            post(intake::submit),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/intake-mentions",
+            get(intake::mentions),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/intake-mentions/{mention_id}/read",
+            post(intake::read_mention),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/intake",
+            get(intake::read),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/intake/threads/{thread_id}/replies",
+            post(intake::reply),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/intake/jobs/{job_id}/retry",
+            post(intake::retry),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/intake/proposals/{proposal_id}/resolve",
+            post(intake::resolve),
+        )
         .route(
             "/api/v1/projects/{project_id}/tasks/{task_id}",
             get(read::get),
