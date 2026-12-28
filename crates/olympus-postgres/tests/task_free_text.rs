@@ -306,14 +306,31 @@ async fn free_text_reply_and_conflict_preserve_owner_edits() {
         .expect("first result");
 
     let thread = fx.intake(task).await.threads[0].id;
+    let reply_key = new_id();
     let reply = fx
         .store
-        .reply(fx.owner(task), thread, new_id(), "Use email".into())
+        .reply(fx.owner(task), thread, reply_key, "Use email".into())
         .await
         .expect("owner replies in the open thread");
     assert_eq!(reply.message.author_kind, AuthorKind::Owner);
     assert_eq!(reply.message.author_id, Some(fx.member.0));
     assert_eq!(reply.message.text, "Use email");
+
+    // Replaying the same key returns the original message and job; a changed body is refused.
+    let replay = fx
+        .store
+        .reply(fx.owner(task), thread, reply_key, "Use email".into())
+        .await
+        .expect("replaying the reply returns the original");
+    assert_eq!(replay.message.id, reply.message.id);
+    assert_eq!(replay.job_id, reply.job_id);
+    let changed = fx
+        .store
+        .reply(fx.owner(task), thread, reply_key, "Use SMS".into())
+        .await;
+    assert!(matches!(changed, Err(TaskError::IntakeConflict)));
+    assert_eq!(fx.count("task_intake_message").await, 2);
+    assert_eq!(fx.count("task_intake_job").await, 2);
 
     // An unrelated owner edit lands while the reply is being analysed.
     let edited = fx
@@ -402,6 +419,25 @@ async fn free_text_reply_and_conflict_preserve_owner_edits() {
         stale,
         Err(TaskError::StaleRevision { current: revision }) if revision == current + 1
     ));
+    assert_eq!(
+        fx.view(task).await.revision,
+        current + 1,
+        "a refused stale Apply leaves the task revision unchanged"
+    );
+
+    // The owner edits acceptance criteria, which the held proposal does not list.
+    fx.edit(
+        task,
+        current + 1,
+        "Reset password page",
+        Brief {
+            expected_result: "Owner wants SMS".into(),
+            acceptance_criteria: vec!["Reset email arrives".into(), "SMS arrives".into()],
+            notes: "Owner note".into(),
+            ..Brief::default()
+        },
+    )
+    .await;
 
     let applied = fx
         .store
@@ -409,14 +445,32 @@ async fn free_text_reply_and_conflict_preserve_owner_edits() {
             fx.owner(task),
             proposal.id,
             ProposalAction::Apply,
-            current + 1,
+            current + 2,
         )
         .await
-        .expect("apply at the current revision");
+        .expect("apply at the fresh revision");
     assert!(applied.intake.proposal.is_none());
     let after = fx.view(task).await;
+    assert_eq!(after.revision, current + 3);
     assert_eq!(after.brief["expected_result"], "Reset via email");
-    assert_eq!(after.revision, current + 2);
+    assert_eq!(
+        after.brief["acceptance_criteria"],
+        json!(["Reset email arrives", "SMS arrives"])
+    );
+    assert_eq!(after.brief["notes"], "Owner note");
+
+    let applied_change = fx
+        .intake(task)
+        .await
+        .changes
+        .into_iter()
+        .find(|change| change.revision == current + 3)
+        .expect("apply records its change at the new revision");
+    assert_eq!(applied_change.fields.len(), 1);
+    let field = &applied_change.fields[0];
+    assert_eq!(field.field, "expected_result");
+    assert_eq!(field.before, json!("Owner wants SMS"));
+    assert_eq!(field.after, json!("Reset via email"));
 }
 
 #[tokio::test]
