@@ -32,7 +32,10 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 
 async function openPoc(page, hash = `#poc/${seed.project_main}`) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const demo = page.getByRole("button", { name: "Sign in", exact: true });
+  // Wait for either the demo sign-in or the signed-in shell, so the guard does not race the render.
+  await expect(demo.or(page.locator("aside"))).toBeVisible();
+  if (await demo.isVisible()) await demo.click();
   await expect(page.locator("aside")).toBeVisible();
   await page.evaluate((h) => {
     window.location.hash = h;
@@ -494,7 +497,8 @@ test("brief_editor_makes_a_new_task_queueable", async ({ page }) => {
 // the first analysis, and a question is asked unless the owner reply names a scope.
 const intakeRegion = (page) => page.getByRole("region", { name: "Intake T-3" });
 const modeRadio = (page, name) => page.getByRole("radiogroup", { name: "Intake mode" }).getByRole("radio", { name, exact: true });
-const threadHash = (project, task, thread) => `#poc/${project}/task/${task}/thread/${thread}`;
+const threadHash = (project, task, thread) =>
+  thread ? `#poc/${project}/task/${task}/thread/${thread}` : `#poc/${project}/task/${task}`;
 const replyPosted = (page) => posted(page, /\/intake\/threads\/[^/]+\/replies$/);
 const SMILE = String.fromCodePoint(0x1f600);
 
@@ -508,16 +512,26 @@ async function submitFreeText(page, text) {
   return response.json();
 }
 
+// The 201 answer of a submission carries no threads yet; the thread exists once the analyst asks.
+// Null when the task has no thread (a complete brief asks nothing).
+async function intakeThreadId(page, task) {
+  const response = await page.request.get(`/api/v1/projects/${seed.project_main}/tasks/${task.id}/intake`);
+  expect(response.status()).toBe(200);
+  const { threads } = await response.json();
+  return threads[0]?.id ?? null;
+}
+
 test("free text creates and refines the same task through a thread", async ({ page }) => {
   await openPoc(page);
   const runPosts = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && /\/runs(\/|$)/.test(new URL(request.url()).pathname)) runPosts.push(request.url());
   });
-  const { task, intake } = await submitFreeText(page, "Monthly export of the orders");
-  const threadId = intake.threads[0].id;
+  const { task } = await submitFreeText(page, "Monthly export of the orders");
   const question = "Should the export use the current filters or all data?";
   await expect(intakeRegion(page).getByText(question, { exact: true })).toBeVisible();
+  const threadId = await intakeThreadId(page, task);
+  expect(threadId).not.toBeNull();
 
   const link = page.getByRole("link", { name: "Open question for T-3", exact: true });
   await expect(link).toHaveAttribute("href", new RegExp(`${threadHash(seed.project_main, task.id, threadId)}$`));
@@ -554,7 +568,7 @@ test("free text shows conflict and preserves the owner edit", async ({ page }) =
   // The first analysis fails, so the owner can edit the draft before the retry. The retry reuses
   // the captured input, whose expected result was empty, so the proposal conflicts with the edit.
   const text = "Monthly export [complete] [fail-once]";
-  const { task, intake } = await submitFreeText(page, text);
+  const { task } = await submitFreeText(page, text);
   const region = intakeRegion(page);
   await expect(region).toContainText("Analysis failed");
 
@@ -578,7 +592,8 @@ test("free text shows conflict and preserves the owner edit", async ({ page }) =
   await expect(region.getByText("My own expected result", { exact: true })).toBeVisible();
 
   // The conflict stays visible after a fresh load until the owner acts.
-  await openPoc(page, threadHash(seed.project_main, task.id, intake.threads[0].id));
+  const thread = await intakeThreadId(page, task);
+  await openPoc(page, threadHash(seed.project_main, task.id, thread));
   await expect(intakeRegion(page).getByRole("region", { name: "Proposed change" })).toBeVisible();
   await expect(intakeRegion(page).getByText("My own expected result", { exact: true })).toBeVisible();
 
@@ -593,7 +608,7 @@ test("free text shows conflict and preserves the owner edit", async ({ page }) =
 test("free text preserves input through a recoverable failure", async ({ page }) => {
   await openPoc(page);
   const text = "Monthly export [fail-once]";
-  const { task, intake } = await submitFreeText(page, text);
+  const { task } = await submitFreeText(page, text);
   const region = intakeRegion(page);
   await expect(region).toContainText("Analysis failed");
   await expect(region).toContainText(text);
@@ -625,8 +640,10 @@ test("free text preserves input through a recoverable failure", async ({ page })
   await expect(region.getByText("The export contains all data.", { exact: true })).toBeVisible();
 
   // An observer of the same project cannot start or answer intake; the mode is disabled for them.
+  const thread = await intakeThreadId(page, task);
   await setIdentity("observer-sub");
-  await openPoc(page, threadHash(seed.project_main, task.id, intake.threads[0].id));
+  await page.context().clearCookies();
+  await openPoc(page, threadHash(seed.project_main, task.id, thread));
   await expect(modeRadio(page, "Free text")).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByRole("textbox", { name: "Task description" })).toHaveCount(0);
 });

@@ -324,10 +324,10 @@ test("free_text_client_routes", async () => {
   // Mentions: the unread feed is a GET; marking read is an empty POST answered with 204.
   respond = () => jsonResponse(200, { items: [] });
   assert.deepEqual(await client.unreadMentions(api, "p1"), { items: [] });
-  assert.equal(last().url, "/api/v1/projects/p1/intake-mentions");
+  assert.equal(last().url, "/api/v1/projects/p1/tasks/intake-mentions");
   respond = () => new Response(null, { status: 204 });
   assert.equal(await client.markMentionRead(api, "p1", "m1"), undefined);
-  assert.equal(last().url, "/api/v1/projects/p1/intake-mentions/m1/read");
+  assert.equal(last().url, "/api/v1/projects/p1/tasks/intake-mentions/m1/read");
   assert.equal(last().init.method, "POST");
   assert.ok(!last().init.body, "marking read sends an empty body");
 });
