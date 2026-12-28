@@ -84,7 +84,7 @@ Rework відбувається сам: `gate_implementation` 0 отримує `
 - з `[complete]`: одразу **Brief ready**, без запитання;
 - з `[fail-once]`: спершу **Analysis failed**, натисніть **Retry**, далі як зазвичай (один раз на текст, доки демо не перезапущено).
 
-Огляд конфлікту: поки статус **Preparing brief** або **Waiting for your reply**, розгорніть **Brief T-N**, заповніть **Expected result**, натисніть **Save brief T-N**, а потім дайте відповідь. З'явиться **Proposed change** зі статусом **Review the proposed change**: **Apply** бере версію аналітика, **Dismiss** залишає вашу.
+Огляд конфлікту: створіть нову чернетку, у тексті якої є `[complete] [fail-once]`. На статусі **Analysis failed** розгорніть **Brief T-N**, заповніть **Expected result**, натисніть **Save brief T-N**, а потім **Retry**. З'явиться **Proposed change** зі статусом **Review the proposed change**: **Apply** бере версію аналітика, **Dismiss** залишає вашу.
 
 ### 8. Ролі
 
