@@ -20,3 +20,14 @@ All listed checks are planned. Record actual commands, results, denied cases and
 | AC-14 | [T14](tasks/t14.md) | Plan archive, binding revocation, payload removal, retained audit history and restore reconciliation tests. |
 | AC-15 | [T15](tasks/t15.md) | Plan the per-project CI contract, bindings, release identity, deploy route, observation policy and the negative cross-project cases. Use the approved T6 provisioning plan for the new small project and both environments. |
 | AC-16 | [T16](tasks/t16.md) | Plan a browser fixture for free-text submission, agent question and mention, owner reply and a visible revision of the same draft. Cover a complete brief, duplicate deliveries, stale edits, unrelated comments, failed agent jobs, observer and cross-project denial, and explicit Start. |
+
+## AC-16 verification matrix
+
+| Proof | Card and command |
+|---|---|
+| Atomic draft, job and thread writes, replay, stale lease and revision conflicts | [T17](tasks/t17.md) · `tools/sdd/postgres-fixture.sh cargo test -p olympus-postgres --test task_free_text --test postgres_schema` |
+| Session, observer, project, thread and mention scope, replay and normal intake regression | [T18](tasks/t18.md) · `tools/sdd/postgres-fixture.sh cargo test -p olympus-api --test task_free_text --test task_intake` |
+| Complete brief, clarification, reply, invalid result and job timeout with synthetic analyst | [T19](tasks/t19.md) · `tools/sdd/postgres-fixture.sh cargo test -p olympus-orchestrator --test task_free_text_worker` |
+| Free text to draft, mention and reply, conflict review, retry and explicit Start | [T20](tasks/t20.md) · `tools/sdd/postgres-fixture.sh npm --prefix portal run e2e -- tests/task-intake.spec.js` |
+
+[T21](tasks/t21.md) plans the live provider and enablement proof. [T22](tasks/t22.md) plans the separate owner-initiated comment flow.

@@ -55,7 +55,7 @@
       ],
       "status": "todo",
       "file": "docs/features/portfolio-expansion/tasks/t15.md",
-      "dod": "Plan the new small project’s separate staging and production routes and bind them to the T6 provisioning plan.",
+      "dod": "Plan the new small project\u2019s separate staging and production routes and bind them to the T6 provisioning plan.",
       "agents": [
         {
           "role": "planner",
@@ -116,9 +116,236 @@
     {
       "id": "T16",
       "title": "Create and refine task drafts from free text",
+      "layer": "docs",
+      "deps": [],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "docs/features/portfolio-expansion/",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md"
+      ],
+      "status": "done",
+      "file": "docs/features/portfolio-expansion/tasks/t16.md",
+      "dod": "Plan a fixture and browser proof of draft creation, agent mention, threaded reply and revision, with retry, concurrent edit and authorization cases.",
+      "agents": [
+        {
+          "role": "explorer",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T17",
+      "title": "Store scoped task intake and revision history",
       "layer": "app",
       "deps": [
-        "T2"
+        "T16"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "crates/olympus-domain/src/tasks/",
+        "crates/olympus-app/src/tasks/",
+        "crates/olympus-postgres/src/tasks/",
+        "crates/olympus-postgres/src/storage/schema.rs",
+        "crates/olympus-postgres/tests/task_free_text.rs",
+        "migrations/4000_free_text_intake.sql",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md",
+        "docs/features/portfolio-expansion/tasks.json",
+        "docs/features/portfolio-expansion/tasks/tracker.md",
+        "docs/features/portfolio-expansion/tasks/t17.md"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t17.md",
+      "dod": "Run the named acceptance tests and the resolver checks, then record results and independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T18",
+      "title": "Expose free-text intake and thread routes",
+      "layer": "app",
+      "deps": [
+        "T17"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "crates/olympus-api/src/tasks/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/tests/task_free_text.rs",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md",
+        "docs/features/portfolio-expansion/tasks.json",
+        "docs/features/portfolio-expansion/tasks/tracker.md",
+        "docs/features/portfolio-expansion/tasks/t18.md"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t18.md",
+      "dod": "Run the named acceptance tests and the resolver checks, then record results and independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T19",
+      "title": "Process draft analysis in a scoped worker",
+      "layer": "app",
+      "deps": [
+        "T17"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "crates/olympus-app/src/tasks/",
+        "crates/olympus-orchestrator/src/",
+        "crates/olympus-orchestrator/tests/task_free_text_worker.rs",
+        "crates/olympus-orchestrator/examples/task_intake_fixture.rs",
+        "tests/fixtures/rust-api/",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md",
+        "docs/features/portfolio-expansion/tasks.json",
+        "docs/features/portfolio-expansion/tasks/tracker.md",
+        "docs/features/portfolio-expansion/tasks/t19.md"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t19.md",
+      "dod": "Run the named acceptance tests and the resolver checks, then record results and independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T20",
+      "title": "Add portal free-text intake and threaded refinement",
+      "layer": "ui",
+      "deps": [
+        "T2",
+        "T18",
+        "T19"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "portal/src/ui/task-intake.tsx",
+        "portal/src/ui/task-free-text.tsx",
+        "portal/src/ui/poc-run.tsx",
+        "portal/src/api/client.ts",
+        "portal/src/api/types.ts",
+        "portal/src/styles/poc-run.css",
+        "portal/tests/task-intake.spec.js",
+        "portal/tests/rust-client.test.js",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md",
+        "docs/features/portfolio-expansion/tasks.json",
+        "docs/features/portfolio-expansion/tasks/tracker.md",
+        "docs/features/portfolio-expansion/tasks/t20.md"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t20.md",
+      "dod": "Run the named acceptance tests and the resolver checks, then record results and independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": true
+    },
+    {
+      "id": "T21",
+      "title": "Prepare live text-only analyst enablement",
+      "layer": "app",
+      "deps": [
+        "T19",
+        "T20"
       ],
       "acs": [
         "AC-16"
@@ -127,8 +354,42 @@
         "docs/features/portfolio-expansion/"
       ],
       "status": "todo",
-      "file": "docs/features/portfolio-expansion/tasks/t16.md",
-      "dod": "Plan a fixture and browser proof of draft creation, agent mention, threaded reply and revision, with retry, concurrent edit and authorization cases.",
+      "file": "docs/features/portfolio-expansion/tasks/t21.md",
+      "dod": "Record planning evidence and remaining owner decisions.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "fast",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": false
+    },
+    {
+      "id": "T22",
+      "title": "Plan owner-initiated analyst questions in task comments",
+      "layer": "app",
+      "deps": [
+        "T20",
+        "T21"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "docs/features/portfolio-expansion/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portfolio-expansion/tasks/t22.md",
+      "dod": "Record planning evidence and remaining owner decisions.",
       "agents": [
         {
           "role": "planner",
