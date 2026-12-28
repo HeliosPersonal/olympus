@@ -1,6 +1,6 @@
 # Локальний прототип: ручне e2e
 
-Піднімає портал, справжні `olympus-api` і оркестратор та одноразову PostgreSQL. Агенти, CI, GitHub, OIDC і деплой фейкові: нічого зовнішнього не змінюється.
+Піднімає портал, справжні `olympus-api` і оркестратор та одноразову PostgreSQL. Агенти, аналітик вільного тексту, CI, GitHub, OIDC і деплой фейкові: нічого зовнішнього не змінюється.
 
 ## Запуск
 
@@ -67,13 +67,32 @@ Rework відбувається сам: `gate_implementation` 0 отримує `
 2. Під новою задачею розгорніть **Brief T-N**, заповніть **Expected result** і **Acceptance criteria** (по одному в рядку), натисніть **Save brief**.
 3. Натисніть **Queue**, потім **Start**. Далі все як у кроках 2-4. Фейкові агенти завжди роблять ту саму зміну, незалежно від тексту задачі.
 
-### 7. Ролі
+### 7. Задача вільним текстом
+
+Аналітик тут фейковий і завжди готує «експорт звіту», про що б не був ваш текст.
+
+1. На **Rust run** у **Quick intake** виберіть **Free text**, у **Task description** впишіть, наприклад, `I need a report export for the monthly review`, натисніть **Create draft**.
+2. З'явиться панель **Intake T-N** зі статусом **Preparing brief**, за кілька секунд **Waiting for your reply**. Аналітик питає: `Should the export use the current filters or all data?`.
+3. Над задачами з'явиться посилання **Open question for T-N**. Натисніть його: відкриється ця гілка (адреса `#poc/.../task/.../thread/...`).
+4. У **Reply to the analyst** впишіть `all data` або `current filters`, натисніть **Reply**. Статус стане **Brief ready**, а в **Current brief** з'являться **Expected result** і **Acceptance criteria**. Нижче **Changes by the analyst** показує різницю. Іншу відповідь аналітик не зрозуміє й запитає ще раз.
+5. Натисніть **Queue T-N**, потім **Start T-N**. Далі все як у кроках 2-4.
+
+Ведіть по одному запуску: фейкові агенти в усіх запусках змінюють те саме, тому з двох одночасних другий може зупинитися на `merge` з `step_rejected`.
+
+Варіанти тексту опису:
+
+- з `[complete]`: одразу **Brief ready**, без запитання;
+- з `[fail-once]`: спершу **Analysis failed**, натисніть **Retry**, далі як зазвичай (один раз на текст, доки демо не перезапущено).
+
+Огляд конфлікту: створіть нову чернетку, у тексті якої є `[complete] [fail-once]`. На статусі **Analysis failed** розгорніть **Brief T-N**, заповніть **Expected result**, натисніть **Save brief T-N**, а потім **Retry**. З'явиться **Proposed change** зі статусом **Review the proposed change**: **Apply** бере версію аналітика, **Dismiss** залишає вашу.
+
+### 8. Ролі
 
 1. У пульті натисніть **Observer**.
 2. Відкрийте портал у новому приватному вікні й увійдіть, як у кроці 1: буде `Read-only access`.
 3. Поверніть **Owner** для наступних входів.
 
-### 8. Telegram
+### 9. Telegram
 
 1. У порталі **Telegram** натисніть **Create link code**.
 2. У пульті впишіть `/start КОД` і натисніть **Send to bot**.
@@ -83,6 +102,6 @@ Rework відбувається сам: `gate_implementation` 0 отримує `
 
 ## Що перевірено
 
-Кроки 1-6 і 8 пройдено на запущеному стеку через Chrome (Playwright), разом із кнопками пульта. У кроці 6 новий запуск доведено до `approval` і `Ready for approval`, повний цикл відкату пройдено на `T-1`. У кроці 7 перевірено `Read-only access`.
+Кроки 1-7 і 9 пройдено на запущеному стеку через Chrome (Playwright), разом із кнопками пульта. У кроці 6 новий запуск доведено до `approval` і `Ready for approval`, повний цикл відкату пройдено на `T-1`. У кроці 8 перевірено `Read-only access`. У кроці 7 запуск з вільного тексту доведено до `approval` `waiting`; кроки **Apply** / **Dismiss** вручну не проходились.
 
 Не перевірено вручну: кнопки **Stop/Start orchestrator** і **Restart API** на пульті (ті самі дії перевіряє `npm run e2e:agent`), **Rerun step** і **Cancel run** в Inbox.
