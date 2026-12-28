@@ -24,10 +24,10 @@ use olympus_domain::domain::actor::Actor;
 use olympus_domain::ids::{ArtifactId, AttemptId, ProjectId, RunId, StepId};
 use olympus_postgres::storage::{audit, audit::AuditVerification, roles};
 use olympus_testkit::{
-    ManualClock, TestDb,
+    ManualClock, TEST_APP_PASSWORD, TEST_BACKUP_PASSWORD, TEST_MIGRATOR_PASSWORD, TestDb,
     artifact_service::{upload, verify},
     fixtures::insert_ready_steps,
-    new_id,
+    new_id, require_database_url,
 };
 use sha2::{Digest, Sha256};
 use sqlx::Row;
@@ -134,6 +134,17 @@ fn keygen(work: &Path) -> String {
 }
 
 fn backup(work: &Path, database_url: &str, recipient: &str, keep: u32) -> Output {
+    run_backup(work, database_url, recipient, keep, &[])
+}
+
+/// Runs `backup.sh` with `args` after the image name; `backup` passes none.
+fn run_backup(
+    work: &Path,
+    database_url: &str,
+    recipient: &str,
+    keep: u32,
+    args: &[&str],
+) -> Output {
     docker(
         work,
         "/usr/local/bin/backup.sh",
@@ -144,7 +155,7 @@ fn backup(work: &Path, database_url: &str, recipient: &str, keep: u32) -> Output
             ("OLYMPUS_BACKUP_ROOT", "/work/backup".to_owned()),
             ("OLYMPUS_BACKUP_KEEP", keep.to_string()),
         ],
-        &[],
+        args,
     )
 }
 
@@ -866,4 +877,301 @@ async fn restore_does_not_print_the_database_url() {
         !printed.contains(url.as_str()),
         "the URL is never printed: {printed}"
     );
+}
+
+/// The fixture cluster, reached as its superuser, with the synthetic roles of the drill created.
+async fn fixture_cluster() -> sqlx::PgPool {
+    let cluster = sqlx::PgPool::connect(&cluster_url("postgres"))
+        .await
+        .expect("connect fixture cluster");
+    let token = std::env::var("OLYMPUS_TEST_FIXTURE_TOKEN")
+        .expect("OLYMPUS_TEST_FIXTURE_TOKEN is required for a disposable database fixture");
+    roles::ensure_fixture_roles(
+        &cluster,
+        &roles::RolePasswords {
+            migrator: TEST_MIGRATOR_PASSWORD.into(),
+            app: TEST_APP_PASSWORD.into(),
+            backup: TEST_BACKUP_PASSWORD.into(),
+        },
+        &token,
+    )
+    .await
+    .expect("create test roles");
+    cluster
+}
+
+/// The URL of `database` on the fixture cluster, as its superuser.
+fn cluster_url(database: &str) -> String {
+    let mut url = url::Url::parse(&require_database_url()).expect("valid URL");
+    url.set_path(database);
+    url.into()
+}
+
+/// The URL of `role` on `database`, with the synthetic password of the fixture roles.
+fn role_url(role: &str, password: &str, database: &str) -> String {
+    let mut url = url::Url::parse(&cluster_url(database)).expect("valid URL");
+    url.set_username(role).expect("set user");
+    url.set_password(Some(password)).expect("set password");
+    url.into()
+}
+
+/// A new database on the fixture cluster that has no schema.
+async fn scratch_database(cluster: &sqlx::PgPool) -> String {
+    let name = format!("olympus_test_{}", uuid::Uuid::now_v7().simple());
+    sqlx::query(&format!("CREATE DATABASE \"{name}\""))
+        .execute(cluster)
+        .await
+        .expect("create database");
+    name
+}
+
+/// A new database whose `olympus` schema is provisioned and empty, as a first install has it.
+async fn provisioned_database(cluster: &sqlx::PgPool) -> String {
+    let name = scratch_database(cluster).await;
+    let admin = sqlx::PgPool::connect(&cluster_url(&name))
+        .await
+        .expect("connect provisioning");
+    roles::bootstrap_database(&admin, &name)
+        .await
+        .expect("provision the empty schema");
+    admin.close().await;
+    name
+}
+
+/// The version of the highest successful migration in the ledger; the ledger must exist.
+async fn ledger_version(pool: &sqlx::PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT coalesce(max(version), 0)::bigint FROM olympus._sqlx_migrations WHERE success",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("migration ledger")
+}
+
+/// The manifest of one set directory, as JSON.
+fn manifest_of(set: &Path) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(set.join("manifest.json")).expect("manifest"))
+        .expect("manifest JSON")
+}
+
+/// The last non-empty stdout line of `output`, parsed as the JSON event a command prints.
+fn last_event(output: &Output) -> serde_json::Value {
+    let line = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .expect("the command prints its event")
+        .to_owned();
+    serde_json::from_str(&line).expect("event JSON")
+}
+
+#[tokio::test]
+async fn bootstrap_backup_restores_and_opens_first_migration_gate() {
+    image();
+    let cluster = fixture_cluster().await;
+    let source = provisioned_database(&cluster).await;
+    let work = TempDir::new().expect("work dir");
+    std::fs::create_dir_all(work.path().join("artifacts").join(OBJECTS_DIR))
+        .expect("artifact objects");
+    let recipient = keygen(work.path());
+    let backup_url = role_url("olympus_backup", TEST_BACKUP_PASSWORD, &source);
+
+    // The first backup of the empty schema, before any migration ledger exists.
+    assert_success(
+        &run_backup(work.path(), &backup_url, &recipient, 7, &["--bootstrap"]),
+        "backup.sh --bootstrap",
+    );
+    let bootstrap_set = newest_set(work.path());
+    let bootstrap_manifest = manifest_of(&bootstrap_set);
+    assert_eq!(
+        bootstrap_manifest["schema_version_max"], 0,
+        "the bootstrap set holds schema version 0"
+    );
+
+    // Restore the encrypted set into a pristine database and an empty volume.
+    let target = scratch_database(&cluster).await;
+    let volume = work.path().join("restored-volume");
+    std::fs::create_dir_all(&volume).expect("fresh volume");
+    let output = restore_into(
+        work.path(),
+        &bootstrap_set,
+        &in_container(&cluster_url(&target)),
+        &volume,
+    );
+    assert_success(&output, "restore.sh of the version-0 set");
+    let event = last_event(&output);
+    assert_eq!(event["event"], "restored");
+    assert_eq!(event["rows"], 0, "zero artifact rows");
+    assert_eq!(event["files"], 0, "zero restored files");
+    assert!(
+        volume.join(OBJECTS_DIR).is_dir(),
+        "the restored objects directory exists"
+    );
+    assert_eq!(files_under(&volume.join(OBJECTS_DIR)), 0, "and is empty");
+    let restored = sqlx::PgPool::connect(&cluster_url(&target))
+        .await
+        .expect("connect restored");
+    let tables: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM pg_tables WHERE schemaname = 'olympus'")
+            .fetch_one(&restored)
+            .await
+            .expect("restored tables");
+    assert_eq!(tables, 0, "the restored schema has no tables and no ledger");
+
+    // The ordinary migration gate accepts the verified set, then migrates the fresh source.
+    let backup_root = work.path().join("backup");
+    let check = Command::new("cargo")
+        .current_dir(repo_root())
+        .args([
+            "run",
+            "--quiet",
+            "-p",
+            "olympus-migrate",
+            "--",
+            "check-backup",
+        ])
+        .env("OLYMPUS_BACKUP_ROOT", &backup_root)
+        .output()
+        .expect("cargo run olympus-migrate");
+    assert_success(&check, "olympus-migrate check-backup");
+    let migrator_url = role_url("olympus_migrator", TEST_MIGRATOR_PASSWORD, &source);
+    let up = Command::new("cargo")
+        .current_dir(repo_root())
+        .args(["run", "--quiet", "-p", "olympus-migrate", "--", "up"])
+        .env("OLYMPUS_BACKUP_ROOT", &backup_root)
+        .env("OLYMPUS_MIGRATOR_DATABASE_URL", &migrator_url)
+        .output()
+        .expect("cargo run olympus-migrate");
+    assert_success(&up, "olympus-migrate up");
+    let migrated = last_event(&up);
+    assert_eq!(migrated["event"], "migrated");
+    assert!(
+        migrated["applied"].as_u64().is_some_and(|n| n >= 1),
+        "at least one migration is applied: {migrated}"
+    );
+    let source_admin = sqlx::PgPool::connect(&cluster_url(&source))
+        .await
+        .expect("connect source");
+    assert!(
+        ledger_version(&source_admin).await >= 1,
+        "the source ledger advanced past version 0"
+    );
+
+    // A regular backup after the migration succeeds and records a positive schema version.
+    let bootstrap_name = bootstrap_set
+        .file_name()
+        .expect("set name")
+        .to_string_lossy()
+        .into_owned();
+    wait_for_new_set_id(&bootstrap_name);
+    assert_success(
+        &backup(work.path(), &backup_url, &recipient, 7),
+        "the regular backup after the migration",
+    );
+    let regular = manifest_of(&newest_set(work.path()));
+    assert!(
+        regular["schema_version_max"]
+            .as_i64()
+            .is_some_and(|version| version > 0),
+        "the regular set records a positive schema version: {regular}"
+    );
+}
+
+#[tokio::test]
+async fn bootstrap_backup_rejects_nonempty_or_already_migrated_schema() {
+    image();
+    let cluster = fixture_cluster().await;
+    let work = TempDir::new().expect("work dir");
+    std::fs::create_dir_all(work.path().join("artifacts").join(OBJECTS_DIR))
+        .expect("artifact objects");
+    let recipient = keygen(work.path());
+
+    // A published marker from a migrated database, which the invalid inputs must leave alone.
+    let migrated = TestDb::fresh().await;
+    assert_success(
+        &backup(work.path(), &backup_role_url(&migrated), &recipient, 7),
+        "the first backup",
+    );
+    let latest_before = latest(work.path());
+    let sets_before = set_names(work.path());
+
+    // A nonempty schema without a ledger: the migrator created an enum type in it. pg_dump reads
+    // a type without any grant, so the dump succeeds and only the guard can refuse the run.
+    let nonempty = provisioned_database(&cluster).await;
+    let migrator = sqlx::PgPool::connect(&role_url(
+        "olympus_migrator",
+        TEST_MIGRATOR_PASSWORD,
+        &nonempty,
+    ))
+    .await
+    .expect("connect as olympus_migrator");
+    sqlx::query("CREATE TYPE olympus.stray AS ENUM ('a')")
+        .execute(&migrator)
+        .await
+        .expect("create a stray type");
+    migrator.close().await;
+
+    // A database whose olympus schema was never provisioned.
+    let missing = scratch_database(&cluster).await;
+
+    for (what, url, reason) in [
+        (
+            "nonempty",
+            role_url("olympus_backup", TEST_BACKUP_PASSWORD, &nonempty),
+            Some("found: nonempty"),
+        ),
+        (
+            "missing",
+            role_url("olympus_backup", TEST_BACKUP_PASSWORD, &missing),
+            Some("found: missing"),
+        ),
+        ("already migrated", backup_role_url(&migrated), None),
+    ] {
+        let output = run_backup(work.path(), &url, &recipient, 7, &["--bootstrap"]);
+        assert_failed(&output, &format!("a bootstrap backup of the {what} schema"));
+        if let Some(reason) = reason {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.contains(reason),
+                "the {what} schema is refused by the guard ({reason}): {stderr}"
+            );
+        }
+        assert_no_partial_and_same_latest(work.path(), &latest_before, &sets_before);
+    }
+
+    // An unknown argument fails before anything is published.
+    let output = run_backup(
+        work.path(),
+        &backup_role_url(&migrated),
+        &recipient,
+        7,
+        &["--bogus"],
+    );
+    assert_failed(&output, "a backup with an unknown argument");
+    assert_no_partial_and_same_latest(work.path(), &latest_before, &sets_before);
+}
+
+#[tokio::test]
+async fn regular_backup_requires_the_migration_ledger() {
+    image();
+    let cluster = fixture_cluster().await;
+    let work = TempDir::new().expect("work dir");
+    std::fs::create_dir_all(work.path().join("artifacts").join(OBJECTS_DIR))
+        .expect("artifact objects");
+    let recipient = keygen(work.path());
+
+    // An empty olympus schema with no migration ledger.
+    let ledgerless = provisioned_database(&cluster).await;
+    let output = backup(
+        work.path(),
+        &role_url("olympus_backup", TEST_BACKUP_PASSWORD, &ledgerless),
+        &recipient,
+        7,
+    );
+    assert_failed(&output, "an ordinary backup without the migration ledger");
+    assert!(
+        !work.path().join("backup").join("LATEST.json").exists(),
+        "no marker is published"
+    );
+    assert!(set_names(work.path()).is_empty(), "no set is published");
 }

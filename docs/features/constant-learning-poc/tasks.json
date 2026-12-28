@@ -479,7 +479,7 @@
         "deploy/docker/backup/restore.sh",
         "crates/olympus-api/tests/backup_restore.rs"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t18.md",
       "dod": "Pass the named fixture checks, record the results and hand the reviewed evidence to T12.",
       "agents": [

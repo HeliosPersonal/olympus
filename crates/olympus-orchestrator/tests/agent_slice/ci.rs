@@ -10,12 +10,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use olympus_app::release::{NewEvidence, ProducerIdentity, ReleaseEvidence};
+use olympus_app::{
+    release::{NewEvidence, ProducerIdentity, ReleaseEvidence},
+    worktrees::mirror::RepositoryMirror,
+};
 use olympus_domain::{
     clock::Clock,
     ids::{ProjectId, RunId},
     release::EvidenceKind,
 };
+use olympus_integrations::mirror::GitMirror;
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::release::PgReleaseEvidence;
 use olympus_testkit::github::{Dispatch, FakeGithub};
@@ -23,7 +27,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::{BUILD_WORKFLOW, Dirs, GITHUB_FILE, IMAGE, REPOSITORY, TARGET};
+use super::{
+    BUILD_WORKFLOW, Dirs, GITHUB_FILE, IMAGE, PROJECT_SLUG, REPOSITORY, TARGET,
+    world::worktree_settings,
+};
 
 const POLL: Duration = Duration::from_millis(200);
 /// How long a dispatched run may go without the deferral of its `ci` step.
@@ -103,13 +110,27 @@ async fn record_build(admin: &PgPool, run: Uuid, source_sha: &str) {
         .fetch_one(admin)
         .await
         .expect("read the run");
+    // The first candidate of a world keeps the fixed digest of the tests; a later run builds
+    // another image, so that its release is not the one already live.
+    let later: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM olympus.release_candidate WHERE run_id <> $1)",
+    )
+    .bind(run)
+    .fetch_one(admin)
+    .await
+    .expect("read the candidates");
+    let digest = if later {
+        format!("{0}{0}", run.simple())
+    } else {
+        "1".repeat(64)
+    };
     let evidence = NewEvidence {
         project: ProjectId(project),
         run: RunId(run),
         target: TARGET.to_owned(),
         kind: EvidenceKind::Build,
         source_sha: source_sha.to_owned(),
-        image_digest: format!("sha256:{}", "1".repeat(64)),
+        image_digest: format!("sha256:{digest}"),
         producer: ProducerIdentity {
             repository: REPOSITORY.to_owned(),
             workflow: BUILD_WORKFLOW.to_owned(),
@@ -158,7 +179,19 @@ pub(super) fn complete_ci(
 async fn conclude(github: &FakeGithub, admin: &PgPool, dirs: &Dirs) {
     let mut seen = BTreeMap::new();
     let mut done = BTreeSet::new();
+    let mirror = GitMirror::new(&worktree_settings(dirs));
+    let remote = github.repo_dir(REPOSITORY);
+    let mut main = github.branch_tip(REPOSITORY, "main");
     loop {
+        // A merge moves `main`; without the refresh the next run starts from the old head and
+        // its merge is refused with `base_moved`.
+        let tip = github.branch_tip(REPOSITORY, "main");
+        if tip != main {
+            if let Err(error) = mirror.fetch(PROJECT_SLUG, &remote.to_string_lossy()).await {
+                panic!("cannot refresh the mirror: {error}");
+            }
+            main = tip;
+        }
         for dispatch in github.dispatches() {
             if done.contains(&dispatch.run_id) {
                 continue;

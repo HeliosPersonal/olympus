@@ -23,6 +23,7 @@ use olympus_domain::{
     agent_jobs::{JobCondition, JobObservation, job_name},
     clock::Clock,
     domain::actor::Actor,
+    ids::RunId,
     redact::SecretRegistry,
     workflow::{roles::Role, step_result::ArtifactRef},
 };
@@ -88,8 +89,10 @@ fn transcript() -> Vec<u8> {
     .into_bytes()
 }
 
-/// Writes the files of the fixture into the clone.
-fn edit(repo: &Path, name: &str) -> Result<(), Failure> {
+/// Writes the files of the fixture into the clone. A file that already holds the fixture
+/// content, as after the merge of an earlier run, gets a line that names this run instead, so
+/// that every run contributes.
+fn edit(repo: &Path, name: &str, run: RunId) -> Result<(), Failure> {
     let work = fixture(name, &[])?;
     for file in work["files"].as_array().ok_or("no files")? {
         let (Some(path), Some(content)) = (file["path"].as_str(), file["content"].as_str()) else {
@@ -97,6 +100,12 @@ fn edit(repo: &Path, name: &str) -> Result<(), Failure> {
         };
         let target = repo.join(path);
         std::fs::create_dir_all(target.parent().ok_or("no parent")?)?;
+        let content = match std::fs::read_to_string(&target) {
+            Ok(old) if old.starts_with(content) => {
+                format!("{old}Changed again by run {}.\n", run.as_uuid())
+            }
+            _ => content.to_owned(),
+        };
         std::fs::write(target, content)?;
     }
     Ok(())
@@ -164,7 +173,13 @@ impl FixtureCluster {
                 return Ok((Some(brief), none, None));
             }
             Role::Oracle => {
-                let review = if repo.join(FIX_PATH).exists() {
+                // An earlier run may have merged its fix: only a change of this run counts.
+                let base = scratch.path().join("base");
+                workspace
+                    .clone_bundle(&bundle, &base, &env.source_revision)
+                    .await?;
+                let fix = |tree: &Path| std::fs::read(tree.join(FIX_PATH)).ok();
+                let review = if fix(&repo) != fix(&base) {
                     "oracle-1.json"
                 } else {
                     "oracle-0.json"
@@ -176,7 +191,7 @@ impl FixtureCluster {
             Role::Developer => "developer-0.json",
             Role::Qa => "qa-0.json",
         };
-        edit(&repo, file)?;
+        edit(&repo, file, env.run_id)?;
         let out = scratch.path().join("result.bundle");
         let registry = SecretRegistry::new();
         let commit = workspace

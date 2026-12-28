@@ -1,6 +1,7 @@
 #!/bin/sh
 # Writes one encrypted backup set: the database dump first, the artifact files second (ARCH-31).
 # Never prints the database URL or the password.
+# --bootstrap backs up the empty olympus schema of a first install, before the migration ledger.
 set -euo pipefail
 
 : "${OLYMPUS_BACKUP_DATABASE_URL:?is required}"
@@ -14,6 +15,13 @@ fail() {
     echo "backup: $1" >&2
     exit 1
 }
+
+bootstrap=no
+case "$#:${1:-}" in
+    0:) ;;
+    1:--bootstrap) bootstrap=yes ;;
+    *) fail "the only argument is --bootstrap" ;;
+esac
 
 case "$keep" in
     '' | *[!0-9]*) fail "OLYMPUS_BACKUP_KEEP must be a positive integer" ;;
@@ -39,6 +47,20 @@ with_slot() {
 # libpq can echo parts of a malformed URL, so its message is not shown here.
 role=$(with_slot query 'select current_user') || fail "cannot connect to the database"
 [ "$role" = olympus_backup ] || fail "the database role must be olympus_backup"
+
+# Every object of a schema depends on it in pg_depend; default privileges are settings, not objects.
+schema_state() {
+    query "select case
+        when to_regnamespace('olympus') is null then 'missing'
+        when exists (select 1 from pg_depend
+            where refclassid = 'pg_namespace'::regclass and refobjid = to_regnamespace('olympus')
+                and classid <> 'pg_default_acl'::regclass) then 'nonempty'
+        else 'empty' end"
+}
+if [ "$bootstrap" = yes ]; then
+    state=$(with_slot schema_state) || { cat "$errors" >&2; fail "cannot inspect the schema"; }
+    [ "$state" = empty ] || fail "--bootstrap needs an empty olympus schema, found: $state"
+fi
 
 epoch=$(date -u +%s)
 set_id=$(date -u -d "@$epoch" +%Y%m%dT%H%M%SZ)
@@ -90,7 +112,10 @@ schema_version() {
 # The URL connected above, so the messages below carry no part of it.
 with_slot dump || { cat "$errors" >&2; fail "the database dump failed"; }
 tar -C "$OLYMPUS_ARTIFACT_ROOT" -cf - objects | encrypt artifacts.tar.age
-schema=$(with_slot schema_version) || { cat "$errors" >&2; fail "cannot read the schema version"; }
+schema=0
+if [ "$bootstrap" = no ]; then
+    schema=$(with_slot schema_version) || { cat "$errors" >&2; fail "cannot read the schema version"; }
+fi
 
 db_dump=$(verified db.dump.age)
 artifacts=$(verified artifacts.tar.age)

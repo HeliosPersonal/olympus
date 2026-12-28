@@ -903,6 +903,52 @@
         "PR-04"
       ],
       "ready": true
+    },
+    {
+      "id": "T24",
+      "title": "Let the local demo complete several runs",
+      "layer": "ops",
+      "deps": [
+        "T23"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "crates/olympus-orchestrator/tests/agent_slice/ci.rs",
+        "crates/olympus-orchestrator/tests/agent_slice/cluster.rs",
+        "crates/olympus-api/examples/release_fixture.rs",
+        "docs/demo.md",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md",
+        "docs/features/portfolio-expansion/tasks.json",
+        "docs/features/portfolio-expansion/tasks/tracker.md",
+        "docs/features/portfolio-expansion/tasks/t24.md"
+      ],
+      "status": "done",
+      "file": "docs/features/portfolio-expansion/tasks/t24.md",
+      "dod": "Complete three runs and one rollback in the running local demo, run the verification commands, then record results and independent review.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "PR-04"
+      ],
+      "ready": true
     }
   ]
 }
