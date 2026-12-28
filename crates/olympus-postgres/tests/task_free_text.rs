@@ -8,8 +8,8 @@ use std::sync::Arc;
 use chrono::{DateTime, Duration, Utc};
 use futures::future::join_all;
 use olympus_app::tasks::{
-    ClaimedAnalysis, IntakeReceipt, IntakeView, JobAttempt, OwnerScope, ProposalAction, TaskBoard,
-    TaskError, TaskIntakeStore, TaskScope,
+    ClaimedAnalysis, IntakeReceipt, IntakeView, OwnerScope, ProposalAction, TaskBoard, TaskError,
+    TaskIntakeStore, TaskScope,
 };
 use olympus_domain::{
     domain::actor::Actor,
@@ -44,10 +44,15 @@ impl Fx {
         let clock = Arc::new(ManualClock::new(now));
         let member = MemberId(new_id());
         let actor = Actor::Owner(member);
-        let project =
-            create_project_with_default_workflow(&db.app, clock.as_ref(), "intake", "Intake", &actor)
-                .await
-                .expect("seed the project");
+        let project = create_project_with_default_workflow(
+            &db.app,
+            clock.as_ref(),
+            "intake",
+            "Intake",
+            &actor,
+        )
+        .await
+        .expect("seed the project");
         let board = PgTaskBoard::new(db.app.clone(), clock.clone());
         let store = PgTaskIntakeStore::new(db.app.clone(), clock.clone());
         Self {
@@ -77,7 +82,13 @@ impl Fx {
 
     async fn submit(&self, text: &str) -> IntakeReceipt {
         self.store
-            .submit(self.project, self.member, new_id(), text.into(), "en".into())
+            .submit(
+                self.project,
+                self.member,
+                new_id(),
+                text.into(),
+                "en".into(),
+            )
             .await
             .expect("submit free text")
     }
@@ -97,7 +108,13 @@ impl Fx {
             .expect("the task exists")
     }
 
-    async fn edit(&self, task: TaskId, revision: i32, title: &str, brief: Brief) -> olympus_app::tasks::TaskView {
+    async fn edit(
+        &self,
+        task: TaskId,
+        revision: i32,
+        title: &str,
+        brief: Brief,
+    ) -> olympus_app::tasks::TaskView {
         self.board
             .edit(self.project, task, revision, title, brief, &self.actor)
             .await
@@ -172,7 +189,13 @@ async fn free_text_submission_is_idempotent() {
 
     let changed = fx
         .store
-        .submit(fx.project, fx.member, key, "Something else".into(), "en".into())
+        .submit(
+            fx.project,
+            fx.member,
+            key,
+            "Something else".into(),
+            "en".into(),
+        )
         .await;
     assert!(matches!(changed, Err(TaskError::IntakeConflict)));
 
@@ -233,7 +256,12 @@ async fn free_text_result_and_mention_are_atomic() {
         .await
         .expect("replay the result");
     fx.store
-        .fail(claim.scope, claim.attempt, claim.lease, FailureCode::Timeout)
+        .fail(
+            claim.scope,
+            claim.attempt,
+            claim.lease,
+            FailureCode::Timeout,
+        )
         .await
         .expect("late failure on a finished lease");
     assert_eq!(fx.view(task).await.revision, 2);
@@ -268,7 +296,11 @@ async fn free_text_reply_and_conflict_preserve_owner_edits() {
             first.scope,
             first.attempt,
             first.lease,
-            analyst_output("Reset works", &["Reset email arrives"], Some("Which channel?")),
+            analyst_output(
+                "Reset works",
+                &["Reset email arrives"],
+                Some("Which channel?"),
+            ),
         )
         .await
         .expect("first result");
@@ -357,10 +389,9 @@ async fn free_text_reply_and_conflict_preserve_owner_edits() {
     let proposal = intake.proposal.expect("the conflict has one proposal");
     assert_eq!(proposal.expected_revision, current + 1);
     assert!(
-        proposal
-            .fields
-            .iter()
-            .any(|field| field.field == "expected_result" && field.after == json!("Reset via email"))
+        proposal.fields.iter().any(
+            |field| field.field == "expected_result" && field.after == json!("Reset via email")
+        )
     );
 
     let stale = fx
@@ -449,7 +480,12 @@ async fn free_text_leaving_draft_supersedes_intake() {
     let closed = fx.intake(task).await;
     assert_eq!(closed.status, IntakeStatus::Closed);
     assert!(closed.proposal.is_none());
-    assert!(closed.threads.iter().all(|thread| thread.state == ThreadState::Resolved));
+    assert!(
+        closed
+            .threads
+            .iter()
+            .all(|thread| thread.state == ThreadState::Resolved)
+    );
     assert!(
         fx.store
             .claim_next()
@@ -490,8 +526,7 @@ async fn free_text_job_claim_and_retry_are_fenced() {
     let claims = join_all((0..8).map(|_| fx.store.claim_next())).await;
     let won: Vec<ClaimedAnalysis> = claims
         .into_iter()
-        .map(|claim| claim.expect("claim the queued analysis"))
-        .flatten()
+        .filter_map(|claim| claim.expect("claim the queued analysis"))
         .collect();
     assert_eq!(won.len(), 1);
     let first = &won[0];
@@ -499,10 +534,7 @@ async fn free_text_job_claim_and_retry_are_fenced() {
 
     // The lease expires after 90 seconds, and the late result cannot publish.
     fx.clock.advance(Duration::seconds(91));
-    assert_eq!(
-        fx.store.expire_leases().await.expect("expire leases"),
-        1
-    );
+    assert_eq!(fx.store.expire_leases().await.expect("expire leases"), 1);
     fx.store
         .complete(
             first.scope,
@@ -527,7 +559,13 @@ async fn free_text_job_claim_and_retry_are_fenced() {
         assert_eq!(attempt.attempt, 2);
     }
     assert_eq!(fx.count("task_intake_job").await, 1);
-    assert_eq!(fx.intake(task).await.active_job.map(|active| active.attempt), Some(2));
+    assert_eq!(
+        fx.intake(task)
+            .await
+            .active_job
+            .map(|active| active.attempt),
+        Some(2)
+    );
 
     // An attempt two behind the current one is refused.
     let stale_retry = fx.store.retry(fx.owner(task), job, 0).await;
@@ -537,8 +575,7 @@ async fn free_text_job_claim_and_retry_are_fenced() {
     let second_claims = join_all((0..4).map(|_| fx.store.claim_next())).await;
     let second_won: Vec<ClaimedAnalysis> = second_claims
         .into_iter()
-        .map(|claim| claim.expect("claim the retried analysis"))
-        .flatten()
+        .filter_map(|claim| claim.expect("claim the retried analysis"))
         .collect();
     assert_eq!(second_won.len(), 1);
     let second = &second_won[0];
