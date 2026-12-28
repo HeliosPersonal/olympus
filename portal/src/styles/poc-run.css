@@ -168,3 +168,105 @@ body:has(.poc-run) {
   animation: none !important;
   transition: none !important;
 }
+.poc-intake-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.poc-intake .poc-intake-modes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.poc-intake-modes input {
+  accent-color: var(--purple);
+}
+.poc-compose {
+  display: grid;
+  gap: 8px;
+  max-width: 48rem;
+}
+.poc-compose label {
+  display: grid;
+  gap: var(--field-gap);
+  font-size: 13px;
+  font-weight: 550;
+}
+.poc-compose > .btn {
+  justify-self: start;
+}
+.poc-compose [aria-invalid="true"] {
+  border-color: var(--purple);
+}
+.poc-run textarea:focus-visible,
+.poc-free-text:focus-visible,
+.poc-free-text [tabindex]:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+.poc-run h4,
+.poc-run h5 {
+  margin: 0;
+}
+.poc-run h4 {
+  font-size: 14px;
+}
+.poc-run h5 {
+  font-size: 13px;
+}
+.poc-intake-block {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.poc-run .poc-plain {
+  white-space: pre-wrap;
+}
+.poc-run .poc-proposal {
+  padding: 12px;
+  border: 1px solid var(--purple);
+  border-radius: 8px;
+}
+.poc-thread ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.poc-thread li {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.poc-thread li[data-author="owner"] {
+  margin-left: clamp(0px, 8%, 4rem);
+}
+.poc-diff {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.poc-diff dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.poc-diff dd {
+  display: grid;
+  margin: 0;
+}
+.poc-diff :is(del, ins) {
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+.poc-diff del {
+  color: var(--muted);
+}
+.poc-mentions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

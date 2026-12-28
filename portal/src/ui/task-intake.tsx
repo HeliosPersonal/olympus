@@ -1,9 +1,10 @@
 import { Button } from "@heroui/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, sourceRevision, cancelTask, type OlympusClient } from "../api/client.ts";
+import { ApiError, sourceRevision, cancelTask, submitFreeText, type OlympusClient } from "../api/client.ts";
 import { formatAmount } from "../api/graph.ts";
 import { TASK_LIST_LIMIT, type TaskBrief, type TaskReadView, type TaskState } from "../api/types.ts";
 import { tr } from "./i18n.js";
+import { SOURCE_LIMIT, scalarLength } from "./task-free-text.tsx";
 import "../styles/task-intake.css";
 
 const STATES: [TaskState, string, string][] = [
@@ -32,14 +33,28 @@ type RowProps = {
   onQueue: (priority: number) => void;
   onStart: () => void;
   onCancel: () => void;
-  onSaveBrief: (brief: TaskBrief) => void;
+  onSaveBrief: (brief: TaskBrief, revision: number) => void;
 };
 
 /** The two fields a task needs before it can be queued. Notes stay as they are. */
 function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; observer: boolean; busy: boolean; onSave: RowProps["onSaveBrief"] }) {
   const brief = (task.brief ?? {}) as Partial<TaskBrief>;
-  const [result, setResult] = useState(brief.expected_result ?? "");
-  const [criteria, setCriteria] = useState((brief.acceptance_criteria ?? []).join("\n"));
+  const saved = {
+    result: brief.expected_result ?? "",
+    criteria: (brief.acceptance_criteria ?? []).join("\n"),
+  };
+  // Unsaved input and the revision it started from; it survives a newer revision of the task.
+  const [draft, setDraft] = useState<(typeof saved & { revision: number }) | null>(null);
+  const { result, criteria } = draft ?? saved;
+  const criteriaLines = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+  const stale = draft !== null && draft.revision !== task.revision;
+  const landed =
+    stale && draft.result.trim() === saved.result && criteriaLines(draft.criteria).join("\n") === saved.criteria;
+  useEffect(() => {
+    if (landed) setDraft(null);
+  }, [landed]);
+  const edit = (change: Partial<typeof saved>) =>
+    setDraft((current) => ({ ...(current ?? { ...saved, revision: task.revision }), ...change }));
   return (
     <details>
       <summary>
@@ -50,12 +65,15 @@ function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; obser
         aria-label={`${tr("Brief", "Опис")} ${task.task_key}`}
         onSubmit={(event) => {
           event.preventDefault();
-          onSave({
-            schema_version: brief.schema_version ?? 1,
-            expected_result: result.trim(),
-            acceptance_criteria: criteria.split("\n").map((line) => line.trim()).filter(Boolean),
-            notes: brief.notes ?? "",
-          });
+          onSave(
+            {
+              schema_version: brief.schema_version ?? 1,
+              expected_result: result.trim(),
+              acceptance_criteria: criteriaLines(criteria),
+              notes: brief.notes ?? "",
+            },
+            draft?.revision ?? task.revision,
+          );
         }}
       >
         <label>
@@ -64,7 +82,7 @@ function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; obser
             aria-label={`${tr("Expected result", "Очікуваний результат")} ${task.task_key}`}
             value={result}
             disabled={observer}
-            onChange={(e) => setResult(e.target.value)}
+            onChange={(e) => edit({ result: e.target.value })}
           />
         </label>
         <label>
@@ -74,9 +92,19 @@ function BriefForm({ task, observer, busy, onSave }: { task: TaskReadView; obser
             rows={3}
             value={criteria}
             disabled={observer}
-            onChange={(e) => setCriteria(e.target.value)}
+            onChange={(e) => edit({ criteria: e.target.value })}
           />
         </label>
+        {stale && !landed && (
+          <div className="poc-row">
+            <span className="poc-muted">
+              {tr("The task changed since you started editing.", "Задачу змінено після початку редагування.")}
+            </span>
+            <Button className="btn" onPress={() => setDraft(null)}>
+              {tr("Discard my edits", "Відкинути мої зміни")}
+            </Button>
+          </div>
+        )}
         <Button type="submit" className="btn" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
           {tr("Save brief", "Зберегти опис")} {task.task_key}
         </Button>
@@ -140,7 +168,7 @@ function TaskRow({ task, observer, busy, onQueue, onStart, onCancel, onSaveBrief
         )}
       </div>
       {queueable && (
-        <BriefForm key={task.revision} task={task} observer={observer} busy={busy} onSave={onSaveBrief} />
+        <BriefForm task={task} observer={observer} busy={busy} onSave={onSaveBrief} />
       )}
     </li>
   );
@@ -154,11 +182,16 @@ type Props = {
   changes: [unknown, unknown];
   /** Something was written; the screen reloads its tasks and selects the named one. */
   onChanged: (taskId?: string) => void;
+  /** A free-text draft was created. */
+  onSubmitted: (taskId: string) => void;
 };
 
-export function TaskIntake({ client, projectId, observer, changes, onChanged }: Props) {
+export function TaskIntake({ client, projectId, observer, changes, onChanged, onSubmitted }: Props) {
   const [tasks, setTasks] = useState<TaskReadView[]>([]);
   const [sentence, setSentence] = useState("");
+  const [mode, setMode] = useState<"form" | "free">("form");
+  const [description, setDescription] = useState("");
+  const submission = useRef<{ text: string; key: string } | null>(null);
   const [state, setState] = useState<TaskState | "">("");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
@@ -232,6 +265,27 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
     });
   }
 
+  const length = scalarLength(description);
+  const invalid = length > SOURCE_LIMIT || description.includes("\u0000");
+
+  function createFromText(event: FormEvent) {
+    event.preventDefault();
+    if (!length || invalid) return;
+    void write(async () => {
+      // A retry after a lost answer repeats the key, so it cannot create a second draft.
+      let pending = submission.current;
+      if (!pending || pending.text !== description) {
+        pending = { text: description, key: crypto.randomUUID() };
+        submission.current = pending;
+      }
+      const { task } = await submitFreeText(client, projectId, pending.text, pending.key);
+      submission.current = null;
+      setDescription("");
+      onSubmitted(task.id);
+      return task.id;
+    });
+  }
+
   // A retry after a lost answer repeats the key, so it cannot start a second run.
   async function start(task: TaskReadView) {
     const attempt = `${task.id}:${task.revision}`;
@@ -254,21 +308,73 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
   return (
     <div className="poc-panel poc-intake">
       <h3>{tr("Quick intake", "Швидке додавання")}</h3>
-      <form className="poc-intake-fields" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={create}>
-        <label className="poc-intake-fill">
-          {tr("Task sentence", "Задача одним реченням")}
-          <input
-            placeholder={tr("Describe the task in one sentence", "Опишіть задачу одним реченням")}
-            maxLength={200}
-            value={sentence}
-            disabled={observer}
-            onChange={(e) => setSentence(e.target.value)}
-          />
-        </label>
-        <Button type="submit" className="btn primary" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
-          {tr("Create draft", "Створити чернетку")}
-        </Button>
-      </form>
+      <div className="poc-intake-modes" role="radiogroup" aria-label={tr("Intake mode", "Спосіб додавання")}>
+        {(
+          [
+            ["form", tr("Form", "Форма")],
+            ["free", tr("Free text", "Вільний текст")],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="intake-mode"
+              checked={mode === value}
+              aria-disabled={observer && value === "free" ? "true" : undefined}
+              onChange={() => {
+                if (!(observer && value === "free")) setMode(value);
+              }}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {mode === "form" ? (
+        <form className="poc-intake-fields" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={create}>
+          <label className="poc-intake-fill">
+            {tr("Task sentence", "Задача одним реченням")}
+            <input
+              placeholder={tr("Describe the task in one sentence", "Опишіть задачу одним реченням")}
+              maxLength={200}
+              value={sentence}
+              disabled={observer}
+              onChange={(e) => setSentence(e.target.value)}
+            />
+          </label>
+          <Button type="submit" className="btn primary" isDisabled={observer} aria-disabled={busy ? "true" : undefined}>
+            {tr("Create draft", "Створити чернетку")}
+          </Button>
+        </form>
+      ) : (
+        <form className="poc-compose" aria-label={tr("Quick intake", "Швидке додавання")} onSubmit={createFromText}>
+          <label>
+            <span>{tr("Task description", "Опис задачі")}</span>
+            <textarea
+              rows={5}
+              placeholder={tr(
+                "Describe what you need in your own words. The analyst will ask if something is unclear.",
+                "Опишіть своїми словами, що потрібно. Аналітик запитає, якщо щось незрозуміло.",
+              )}
+              value={description}
+              aria-invalid={invalid ? "true" : undefined}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </label>
+          <div className="poc-row">
+            <Button
+              type="submit"
+              className="btn primary"
+              isDisabled={!length || invalid}
+              aria-disabled={busy ? "true" : undefined}
+            >
+              {tr("Create draft", "Створити чернетку")}
+            </Button>
+            <span className="poc-muted">
+              {length} / {SOURCE_LIMIT}
+            </span>
+          </div>
+        </form>
+      )}
       <div className="poc-intake-fields">
         <label>
           {tr("State filter", "Фільтр стану")}
@@ -303,9 +409,9 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged }: 
               void write(async () => (await client.queueTask(projectId, task.id, { priority })).id)
             }
             onStart={() => void write(() => start(task))}
-            onSaveBrief={(brief) =>
+            onSaveBrief={(brief, revision) =>
               void write(async () => {
-                const body = { expected_revision: task.revision, title: task.title, brief };
+                const body = { expected_revision: revision, title: task.title, brief };
                 return (await client.editTask(projectId, task.id, body)).id;
               })
             }

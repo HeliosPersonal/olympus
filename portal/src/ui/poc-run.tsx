@@ -17,6 +17,13 @@ import { tr } from "./i18n.js";
 import { ProvenanceBanner } from "./provenance-banner.tsx";
 import { useRunActions } from "./run-actions.tsx";
 import { RunPanel } from "./run-panel.tsx";
+import {
+  IntakeDetail,
+  IntakeMentions,
+  hashTarget,
+  type IntakeTarget,
+  type PendingReply,
+} from "./task-free-text.tsx";
 import { TaskIntake } from "./task-intake.tsx";
 import "../styles/poc-run.css";
 
@@ -47,6 +54,18 @@ export function PocRun() {
   const [startError, setStartError] = useState(false);
   const [starting, setStarting] = useState(false);
   const pendingStarts = useRef(new Map<string, { key: string; body: StartRunBody }>());
+  // The task and thread an address or a new free-text draft asks to show.
+  const [target, setTarget] = useState(hashTarget);
+  const [focusTask, setFocusTask] = useState(() => hashTarget()?.task ?? null);
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const replyKeys = useRef(new Map<string, PendingReply>());
+  const [analysis, setAnalysis] = useState(0);
+  const openTarget = useCallback((wanted: IntakeTarget | null = hashTarget()) => {
+    setTarget(wanted);
+    if (!wanted) return;
+    setTaskId(wanted.task);
+    setFocusTask(wanted.task);
+  }, []);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -84,7 +103,11 @@ export function PocRun() {
         setProjects(list);
         setProjectId(project);
         setTasks(found);
-        setTaskId((current) => (found.some((t) => t.id === current) ? current : (found[0]?.id ?? null)));
+        setTaskId((current) => {
+          const linked = hashTarget();
+          const wanted = linked?.project === project ? linked.task : current;
+          return found.some((t) => t.id === wanted) ? wanted : (found[0]?.id ?? null);
+        });
         setPhase("ready");
       } catch (err) {
         if (alive.current) fail(err);
@@ -102,11 +125,13 @@ export function PocRun() {
   useEffect(() => {
     const onHash = () => {
       const wanted = hashProject();
-      if (wanted && wanted !== currentProject.current) void load(wanted);
+      if (!wanted) return;
+      openTarget();
+      if (wanted !== currentProject.current) void load(wanted);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [load]);
+  }, [load, openTarget]);
 
   const refreshTasks = useCallback(
     async (project: string, selected?: string) => {
@@ -185,6 +210,7 @@ export function PocRun() {
   }, [lastOkAt === null]);
 
   const observer = session?.state === "member" && session.member.role === "observer";
+  const linkedThread = target && target.project === projectId && target.task === taskId ? target.thread : null;
 
   async function reloadRun() {
     setPollEpoch((epoch) => epoch + 1);
@@ -291,11 +317,26 @@ export function PocRun() {
             </select>
           </label>
         )}
+        {projectId && !observer && (
+          <IntakeMentions
+            key={`mentions-${projectId}`}
+            client={client}
+            projectId={projectId}
+            tasks={tasks}
+            openThread={linkedThread}
+            changes={analysis}
+            onOpen={openTarget}
+          />
+        )}
         {tasks.length === 0 && <p>{tr("No tasks in this project", "У проєкті немає задач")}</p>}
         {tasks.length > 1 && (
           <div className="poc-tasks">
             {tasks.map((t) => (
-              <Button key={t.id} className="btn" aria-pressed={t.id === taskId} onPress={() => setTaskId(t.id)}>
+              <Button key={t.id} className="btn" aria-pressed={t.id === taskId} onPress={() => {
+                  setTaskId(t.id);
+                  setFocusTask(null);
+                }}
+              >
                 {t.task_key} {t.title}
               </Button>
             ))}
@@ -351,6 +392,26 @@ export function PocRun() {
             {startError && <div role="alert">{tr("Olympus core error", "Помилка Olympus core")}</div>}
           </div>
         )}
+        {task && projectId && !observer && (
+          <IntakeDetail
+            key={`intake-${task.id}`}
+            client={client}
+            projectId={projectId}
+            task={task}
+            thread={linkedThread}
+            focus={focusTask === task.id}
+            onFocused={() => setFocusTask(null)}
+            replies={replies}
+            onReply={(thread, update) =>
+              setReplies((all) => ({ ...all, [thread]: update(all[thread] ?? "") }))
+            }
+            replyKeys={replyKeys.current}
+            onChanged={() => {
+              setAnalysis((count) => count + 1);
+              void refreshTasks(projectId);
+            }}
+          />
+        )}
         {task && projectId && runId && (
           <ProvenanceBanner client={client} projectId={projectId} runId={runId} changes={detail} />
         )}
@@ -380,6 +441,7 @@ export function PocRun() {
             observer={observer}
             changes={[tasks, status]}
             onChanged={(selected) => void refreshTasks(projectId, selected)}
+            onSubmitted={setFocusTask}
           />
         )}
       </>
