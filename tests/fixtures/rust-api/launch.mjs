@@ -28,6 +28,7 @@ const apiBinary = join(targetDir, "debug", "olympus-api");
 const fixtureBinary = join(targetDir, "debug", "examples", "poc_fixture");
 const releaseBinary = join(targetDir, "debug", "examples", "release_fixture");
 const adminBinary = join(targetDir, "debug", "olympus-admin");
+const intakeBinary = join(targetDir, "debug", "examples", "task_intake_fixture");
 const workDir = join(tmpdir(), "olympus-poc-fixture");
 const artifactRoot = join(workDir, "artifacts");
 const repoCache = join(workDir, "cache");
@@ -40,6 +41,11 @@ const build = spawnSync("cargo", ["build", "-q", "-p", "olympus-api", "--feature
   stdio: "inherit",
 });
 if (build.status !== 0) process.exit(build.status ?? 1);
+const intakeBuild = spawnSync("cargo", ["build", "-q", "-p", "olympus-orchestrator", "--example", "task_intake_fixture"], {
+  cwd: root,
+  stdio: "inherit",
+});
+if (intakeBuild.status !== 0) process.exit(intakeBuild.status ?? 1);
 
 const secrets = {
   OLYMPUS_OIDC_CLIENT_SECRET: randomBytes(24).toString("hex"),
@@ -156,8 +162,50 @@ async function stopApi() {
   api = null;
 }
 
+// The free-text analysis worker with its deterministic analyst.
+let intake = null;
+async function startIntake() {
+  if (intake) return;
+  const child = spawn(intakeBinary, [], {
+    cwd: root,
+    env: { ...process.env, OLYMPUS_DATABASE_URL: seed.database_url_app },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  intake = child;
+  child.once("exit", () => {
+    if (intake === child) intake = null;
+  });
+  await new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error("task_intake_fixture was not ready within 15 s")), 15000);
+    let out = "";
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
+      if (/^ready$/m.test(out)) {
+        clearTimeout(timer);
+        done();
+      }
+    });
+    child.once("exit", () => {
+      clearTimeout(timer);
+      fail(new Error("task_intake_fixture exited during start"));
+    });
+  });
+}
+
+async function stopIntake() {
+  const child = intake;
+  if (!child) return;
+  const exited = new Promise((done) => child.once("exit", done));
+  child.kill("SIGTERM");
+  const timer = setTimeout(() => child.kill("SIGKILL"), 10000);
+  await exited;
+  clearTimeout(timer);
+  intake = null;
+}
+
 const oidc = await startFakeOidc({ port: 4182, audience: "olympus-portal" });
 seedDatabase();
+await startIntake();
 await startApi();
 
 // Stands in for the gateway: signs a 60-second `oc1` token and forwards one update to the API.
@@ -221,8 +269,10 @@ const control = createServer(async (req, res) => {
     }
     if (path === "/reset") {
       await stopApi();
+      await stopIntake();
       costMode = input.cost === "fake" ? "fake" : undefined;
       seedDatabase();
+      await startIntake();
       await startApi();
       return send(200, seed);
     }
@@ -250,6 +300,7 @@ async function shutdown() {
   closing = true;
   control.close();
   await stopApi().catch(() => {});
+  await stopIntake().catch(() => {});
   await oidc.close();
   process.exit(0);
 }
