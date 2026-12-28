@@ -5,11 +5,11 @@
 | T1 | [Import existing repositories and review immutable target bindings](t1.md) | `olympus` | `planning-only` | todo | Promote after PoC T16; split preview and confirmed import. |
 | T15 | [Onboard a second project end to end](t15.md) | `olympus` | `planning-only` | todo | ARCH-51 selects a newly provisioned small project with separate staging and production. T6 pins concrete identifiers. |
 | T2 | [Add scoped portfolio task and evidence views](t2.md) | `olympus` | `planning-only` | todo | Plan remaining project-scoped views and the T13 handoff. |
-| T16 | [Create and refine task drafts from free text](t16.md) | `olympus` | `planning-only` | todo | Plan recorded in T17–T22. A fresh fast-tier audit passed T17–T20 after interface, fixture startup and test coverage amendments. Owner promotion is pending. |
-| T17 | [Store scoped task intake and revision history](t17.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits dependencies and T16 owner promotion. |
-| T18 | [Expose free-text intake and thread routes](t18.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits dependencies and T16 owner promotion. |
-| T19 | [Process draft analysis in a scoped worker](t19.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits dependencies and T16 owner promotion. |
-| T20 | [Add portal free-text intake and threaded refinement](t20.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits dependencies and T16 owner promotion. |
+| T16 | [Create and refine task drafts from free text](t16.md) | `olympus` | `metadata-only` | done | Owner approved the T17–T22 plan. T17–T20 passed independent readiness review and retain their implementation dependencies. |
+| T17 | [Store scoped task intake and revision history](t17.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits implementation dependencies. |
+| T18 | [Expose free-text intake and thread routes](t18.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits implementation dependencies. |
+| T19 | [Process draft analysis in a scoped worker](t19.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits implementation dependencies. |
+| T20 | [Add portal free-text intake and threaded refinement](t20.md) | `olympus` | `fixture-only` | todo | Readiness audit passed. Awaits implementation dependencies. |
 | T21 | [Prepare live text-only analyst enablement](t21.md) | `olympus` | `planning-only` | todo | Owner promotion required. |
 | T22 | [Plan owner-initiated analyst questions in task comments](t22.md) | `olympus` | `planning-only` | todo | Owner promotion required. |
 | T3 | [Publish immutable workflow revisions from the visual builder](t3.md) | `olympus` | `planning-only` | todo | Plan draft editor, export and publication of a copy. |

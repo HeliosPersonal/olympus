@@ -116,23 +116,23 @@
     {
       "id": "T16",
       "title": "Create and refine task drafts from free text",
-      "layer": "app",
-      "deps": [
-        "T2"
-      ],
+      "layer": "docs",
+      "deps": [],
       "acs": [
         "AC-16"
       ],
       "files_hint": [
-        "docs/features/portfolio-expansion/"
+        "docs/features/portfolio-expansion/",
+        "docs/implementation-queue.json",
+        "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portfolio-expansion/tasks/t16.md",
       "dod": "Plan a fixture and browser proof of draft creation, agent mention, threaded reply and revision, with retry, concurrent edit and authorization cases.",
       "agents": [
         {
-          "role": "planner",
-          "tier": "balanced",
+          "role": "explorer",
+          "tier": "fast",
           "effort": "medium"
         },
         {
@@ -144,7 +144,7 @@
       "traces": [
         "PR-04"
       ],
-      "ready": false
+      "ready": true
     },
     {
       "id": "T17",
@@ -292,6 +292,7 @@
       "title": "Add portal free-text intake and threaded refinement",
       "layer": "ui",
       "deps": [
+        "T2",
         "T18",
         "T19"
       ],

@@ -456,7 +456,7 @@
         },
         "T16": {
           "repository": "olympus",
-          "execution": "planning-only"
+          "execution": "metadata-only"
         },
         "T17": {
           "repository": "olympus",
