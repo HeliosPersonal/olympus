@@ -239,7 +239,7 @@ async fn free_text_api_thread_reply_and_mention_scope() {
     assert_eq!(question["text"], "Which email provider should send it?");
     let question_id = question["id"].clone();
 
-    let (status, feed) = owner(&w, "GET", "/intake-mentions", None, json!({})).await;
+    let (status, feed) = owner(&w, "GET", "/tasks/intake-mentions", None, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{feed}");
     let items = feed["items"].as_array().expect("mention items");
     assert_eq!(items.len(), 1, "{feed}");
@@ -323,12 +323,12 @@ async fn free_text_api_thread_reply_and_mention_scope() {
     );
     assert_eq!(read["threads"][0]["messages"][1]["author_kind"], "owner");
 
-    let read_tail = format!("/intake-mentions/{mention}/read");
+    let read_tail = format!("/tasks/intake-mentions/{mention}/read");
     for _ in 0..2 {
         let response = owner(&w, "POST", &read_tail, None, json!({})).await;
         assert_eq!(response.0, StatusCode::NO_CONTENT, "{:?}", response.1);
     }
-    let (status, feed) = owner(&w, "GET", "/intake-mentions", None, json!({})).await;
+    let (status, feed) = owner(&w, "GET", "/tasks/intake-mentions", None, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{feed}");
     assert_eq!(feed["items"], json!([]), "a read mention leaves the feed");
 
@@ -377,7 +377,7 @@ async fn free_text_api_thread_reply_and_mention_scope() {
     let response = owner(
         &w,
         "POST",
-        &format!("/intake-mentions/{}/read", new_id()),
+        &format!("/tasks/intake-mentions/{}/read", new_id()),
         None,
         json!({}),
     )
@@ -411,7 +411,7 @@ async fn free_text_api_thread_reply_and_mention_scope() {
     )
     .await;
     assert_eq!(refusal(&response), (403, "forbidden"), "observer intake");
-    let response = observer(&w, "GET", "/intake-mentions", None, json!({})).await;
+    let response = observer(&w, "GET", "/tasks/intake-mentions", None, json!({})).await;
     assert_eq!(
         refusal(&response),
         (403, "forbidden"),
