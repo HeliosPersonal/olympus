@@ -12,6 +12,7 @@ pub struct AppState {
     pub identity: std::sync::Arc<dyn olympus_app::identity::IdentityStore>,
     pub runs: std::sync::Arc<dyn olympus_app::runs::RunCommands>,
     pub tasks: std::sync::Arc<dyn olympus_app::tasks::TaskBoard>,
+    pub intake: std::sync::Arc<dyn olympus_app::tasks::TaskIntakeStore>,
     pub work_queue: std::sync::Arc<dyn olympus_app::execution::WorkQueue>,
     pub members: std::sync::Arc<dyn olympus_app::members::MemberAdmin>,
     pub reads: std::sync::Arc<dyn olympus_app::reads::PortalReads>,
