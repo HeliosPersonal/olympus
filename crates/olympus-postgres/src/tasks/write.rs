@@ -1,11 +1,11 @@
-//! Creating a draft and editing a task into a later revision.
+//! Creating a draft and writing a task's later revisions.
 
 use chrono::{DateTime, Utc};
-use olympus_app::tasks::{TaskError, TaskView};
+use olympus_app::tasks::{TaskError, TaskScope, TaskView};
 use olympus_domain::{
     domain::actor::Actor,
     ids::{ProjectId, TaskId},
-    tasks::{Brief, TaskLifecycle, invalid_brief_fields, is_valid_title},
+    tasks::{Brief, Content, TaskLifecycle, invalid_brief_fields, is_valid_title},
 };
 use sqlx::PgConnection;
 
@@ -99,6 +99,30 @@ pub(crate) async fn audit_draft(
     audit_lifecycle(conn, change).await
 }
 
+/// Writes `content` as the next revision of the task. The caller holds the lock of its row and
+/// has validated the content.
+pub(super) async fn revise(
+    conn: &mut PgConnection,
+    scope: TaskScope,
+    content: &Content,
+    actor: &Actor,
+    at: DateTime<Utc>,
+) -> Result<TaskView, TaskError> {
+    sqlx::query(
+        "UPDATE olympus.task SET revision=revision+1,title=$2,brief=$3,updated_at=$4 WHERE id=$1",
+    )
+    .bind(scope.task.as_uuid())
+    .bind(&content.title)
+    .bind(sqlx::types::Json(&content.brief))
+    .bind(at)
+    .execute(&mut *conn)
+    .await
+    .map_err(other)?;
+    let view = read::view(conn, scope.project, scope.task).await?;
+    insert_revision(conn, &view, actor, at).await?;
+    Ok(view)
+}
+
 impl PgTaskBoard {
     pub(super) async fn create_task(
         &self,
@@ -153,16 +177,12 @@ impl PgTaskBoard {
             });
         }
         let now = self.clock.now();
-        sqlx::query("UPDATE olympus.task SET revision=revision+1,title=$2,brief=$3,updated_at=$4 WHERE id=$1")
-            .bind(task.as_uuid())
-            .bind(title.trim())
-            .bind(sqlx::types::Json(&brief))
-            .bind(now)
-            .execute(&mut *tx)
-            .await
-            .map_err(other)?;
-        let view = read::view(&mut tx, project, task).await?;
-        insert_revision(&mut tx, &view, actor, now).await?;
+        let scope = TaskScope { project, task };
+        let content = Content {
+            title: title.trim().to_owned(),
+            brief,
+        };
+        let view = revise(&mut tx, scope, &content, actor, now).await?;
         tx.commit().await.map_err(other)?;
         Ok(view)
     }

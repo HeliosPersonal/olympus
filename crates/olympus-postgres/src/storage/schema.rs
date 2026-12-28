@@ -35,6 +35,8 @@ pub const APPEND_ONLY_TABLES: &[&str] = &[
     "release_signal_sample",
     "release_rollback_statement",
     "release_rollback",
+    "task_intake",
+    "task_intake_message",
 ];
 pub const MUTABLE_TABLES: &[&str] = &[
     "project",
@@ -72,4 +74,8 @@ pub const MUTABLE_TABLES: &[&str] = &[
     "release_observation",
     "release_incident",
     "candidate_merge",
+    "task_intake_thread",
+    "task_intake_job",
+    "task_intake_change",
+    "task_intake_mention",
 ];

@@ -48,6 +48,7 @@ pub(super) fn response(error: TaskError) -> Response {
             conflict("run_already_active", "a run of the task is live")
                 .with("run_id", json!(run_id))
         }
+        TaskError::IntakeConflict => conflict("intake_conflict", "the intake refuses the request"),
         TaskError::AlreadyTerminal => conflict("already_terminal", "the run has already ended"),
         TaskError::NotRerunnable => conflict("not_rerunnable", "the step cannot be rerun"),
         TaskError::Start(error) => return start_failure(error),

@@ -1,6 +1,10 @@
 //! PostgreSQL adapter of the task board.
 
 mod cancel;
+mod intake;
+mod intake_jobs;
+mod intake_result;
+mod intake_view;
 mod queue;
 mod read;
 mod recovery;
@@ -22,6 +26,7 @@ use olympus_domain::{
 };
 use sqlx::PgPool;
 
+pub use intake::PgTaskIntakeStore;
 pub(crate) use shared::live_run;
 pub(crate) use write::{Draft, audit_draft, insert_draft, lock_task_keys};
 

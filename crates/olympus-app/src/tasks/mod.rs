@@ -1,6 +1,7 @@
 //! Port of task intake, the backlog and the owner's control of runs.
 
 mod error;
+mod intake;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -18,6 +19,11 @@ use serde::Serialize;
 use crate::runs::StartRunOutput;
 
 pub use error::TaskError;
+pub use intake::{
+    ActiveJob, ChangeView, ClaimedAnalysis, IntakeReceipt, IntakeView, JobAttempt, MentionView,
+    MessageView, OwnerScope, ProposalAction, ProposalView, ReplyReceipt, TaskIntakeStore,
+    TaskScope, ThreadView,
+};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TaskView {

@@ -8,7 +8,9 @@ use olympus_domain::{
 };
 
 use super::{
-    PgTaskBoard, read,
+    PgTaskBoard,
+    intake_result::close_intake,
+    read,
     shared::{LifecycleChange, audit_lifecycle, live_run, lock_task, other},
 };
 
@@ -34,6 +36,9 @@ impl PgTaskBoard {
             .execute(&mut *tx)
             .await
             .map_err(other)?;
+        if from == TaskLifecycle::Draft {
+            close_intake(&mut tx, task, now).await?;
+        }
         let view = read::view(&mut tx, project, task).await?;
         let change = LifecycleChange {
             project,
