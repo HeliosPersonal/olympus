@@ -313,7 +313,7 @@
         "docs/features/portfolio-expansion/tasks/tracker.md",
         "docs/features/portfolio-expansion/tasks/t20.md"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/portfolio-expansion/tasks/t20.md",
       "dod": "Run the named acceptance tests and the resolver checks, then record results and independent review.",
       "agents": [

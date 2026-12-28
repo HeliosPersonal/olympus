@@ -9,7 +9,7 @@
 | T17 | [Store scoped task intake and revision history](t17.md) | `olympus` | `fixture-only` | done | [PR #173](https://github.com/HeliosPersonal/olympus/pull/173) stores intake, threads, jobs and mentions. |
 | T18 | [Expose free-text intake and thread routes](t18.md) | `olympus` | `fixture-only` | done | Seven owner-scoped intake routes over the T17 store; pull request follows. |
 | T19 | [Process draft analysis in a scoped worker](t19.md) | `olympus` | `fixture-only` | done | Scoped analyst worker with a deterministic fixture analyst; disabled in production. |
-| T20 | [Add portal free-text intake and threaded refinement](t20.md) | `olympus` | `fixture-only` | in_progress | Started on the T19 branch; the T2 dependency was dropped. |
+| T20 | [Add portal free-text intake and threaded refinement](t20.md) | `olympus` | `fixture-only` | done | Free-text mode, threads, conflict review and mentions in the Rust portal; T2 dependency dropped. |
 | T21 | [Prepare live text-only analyst enablement](t21.md) | `olympus` | `planning-only` | todo | Owner promotion required. |
 | T22 | [Plan owner-initiated analyst questions in task comments](t22.md) | `olympus` | `planning-only` | todo | Owner promotion required. |
 | T3 | [Publish immutable workflow revisions from the visual builder](t3.md) | `olympus` | `planning-only` | todo | Plan draft editor, export and publication of a copy. |
