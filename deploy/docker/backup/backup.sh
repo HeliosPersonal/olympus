@@ -1,7 +1,9 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Writes one encrypted backup set: the database dump first, the artifact files second (ARCH-31).
 # Never prints the database URL or the password.
 # --bootstrap backs up the empty olympus schema of a first install, before the migration ledger.
+# OLYMPUS_BACKUP_AZURE_SAS_URL, when set, also copies the set to one of three Azure Blob slots.
 set -euo pipefail
 
 : "${OLYMPUS_BACKUP_DATABASE_URL:?is required}"
@@ -27,6 +29,37 @@ case "$keep" in
     '' | *[!0-9]*) fail "OLYMPUS_BACKUP_KEEP must be a positive integer" ;;
 esac
 [ "$keep" -ge 1 ] || fail "OLYMPUS_BACKUP_KEEP must be a positive integer"
+
+# The value is a credential: no message carries any part of it.
+sas_url=${OLYMPUS_BACKUP_AZURE_SAS_URL:-}
+invalid_sas_url() {
+    fail "OLYMPUS_BACKUP_AZURE_SAS_URL is not a valid container SAS URL"
+}
+if [ -n "$sas_url" ]; then
+    # These characters could end or escape the quoted value in the curl config.
+    case "$sas_url" in
+        *[[:space:][:cntrl:]]* | *'"'* | *\\* | *'#'*) invalid_sas_url ;;
+        *\?*) ;;
+        *) invalid_sas_url ;;
+    esac
+    case "$sas_url" in
+        https://*) ;;
+        http://*)
+            # Plain HTTP is for a local endpoint only, so the whole authority must be one.
+            authority=${sas_url#http://}
+            authority=${authority%%[/?]*}
+            case "${authority#*:}" in
+                "$authority") ;;
+                '' | *[!0-9]*) invalid_sas_url ;;
+            esac
+            case "${authority%%:*}" in
+                host.docker.internal | 127.0.0.1 | localhost) ;;
+                *) invalid_sas_url ;;
+            esac
+            ;;
+        *) invalid_sas_url ;;
+    esac
+fi
 
 query() {
     psql -X -w -Atq -v ON_ERROR_STOP=1 -d "$OLYMPUS_BACKUP_DATABASE_URL" -c "$1"
@@ -135,8 +168,47 @@ published=yes
 sync "$OLYMPUS_BACKUP_ROOT"
 
 # Keeps this set and the newest KEEP-1 others; set identifiers sort by time.
+# shellcheck disable=SC2010 # the names are filtered to set identifiers
 ls -1 "$sets" | grep -E '^[0-9]{8}T[0-9]{6}Z$' | grep -v -x "$set_id" | sort -r | tail -n "+$keep" |
     while read -r old; do
         rm -rf "${sets:?}/$old"
     done || true
 echo "backup: wrote set $set_id"
+
+[ -n "$sas_url" ] || exit 0
+
+# blob_request <blob> <curl option...>: prints the HTTP status, 000 without one. The URL goes to
+# curl on stdin and the messages of curl are dropped, because both can carry the SAS.
+blob_request() {
+    blob=$1
+    shift
+    printf 'url = "%s/%s?%s"\n' "${sas_url%%\?*}" "$blob" "${sas_url#*\?}" |
+        curl -q --config - --globoff --silent --connect-timeout 10 --write-out '%{http_code}' "$@" 2>/dev/null ||
+        true
+}
+
+# Every slot is read before any write: an unidentified copy is never overwritten.
+body=$(mktemp)
+slots=
+for slot in 0 1 2; do
+    : >"$body"
+    code=$(blob_request "slot-$slot/manifest.json" --output "$body")
+    held=
+    case "$code" in
+        200) held=$(sed -n 's/.*"set_id":"\([0-9]\{8\}T[0-9]\{6\}Z\)".*/\1/p' "$body") ;;
+        404) held=0 ;;
+    esac
+    [ -n "$held" ] || fail "cannot read slot-$slot: HTTP $code"
+    slots="$slots$held $slot
+"
+done
+# An empty slot counts as 0, so it sorts before every set_id; equal entries sort by slot number.
+target=$(printf '%s' "$slots" | sort | sed -n '1s/.* /slot-/p')
+
+# The manifest is last, so a failed copy leaves the slot to be picked again.
+for file in db.dump.age artifacts.tar.age manifest.json; do
+    code=$(blob_request "$target/$file" --output /dev/null \
+        --header 'x-ms-blob-type: BlockBlob' --upload-file "$final/$file")
+    [ "$code" = 201 ] || fail "upload of $file to $target failed: HTTP $code"
+done
+echo "backup: copied set $set_id to $target"

@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Restores one backup set into an empty database and an empty artifact root.
 set -euo pipefail
 
@@ -9,7 +10,9 @@ OLYMPUS_BACKUP_AGE_IDENTITY names the age identity file.
 
 Recovery order:
  1. Stop writes.
- 2. Take the set named by LATEST.json.
+ 2. Take the set named by LATEST.json. Without the local sets, download manifest.json,
+    db.dump.age and artifacts.tar.age of one Azure Blob slot (slot-0, slot-1 or slot-2) into a
+    directory; pick the slot whose manifest.json has the newest set_id.
  3. Run ensure_roles on a fresh PostgreSQL and create an empty database.
  4. Run restore.sh into that database and an empty artifact root.
  5. Run bootstrap_database.
@@ -52,6 +55,7 @@ done
 
 mkdir -p "$root"
 # A freshly formatted volume carries lost+found.
+# shellcheck disable=SC2010,SC2143 # only an exact lost+found entry is ignored
 [ -z "$(ls -A "$root" | grep -v -x 'lost+found')" ] || fail "the artifact root is not empty"
 
 age -d -i "$OLYMPUS_BACKUP_AGE_IDENTITY" "$set_dir/db.dump.age" |
