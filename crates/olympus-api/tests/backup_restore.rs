@@ -1384,19 +1384,28 @@ fn run_backup_to_azure(
     args: &[&str],
     sas_url: &str,
 ) -> Output {
-    docker(
-        work,
-        "/usr/local/bin/backup.sh",
-        &[
-            ("OLYMPUS_BACKUP_DATABASE_URL", in_container(database_url)),
-            ("OLYMPUS_BACKUP_AGE_RECIPIENT", recipient.to_owned()),
-            ("OLYMPUS_ARTIFACT_ROOT", "/work/artifacts".to_owned()),
-            ("OLYMPUS_BACKUP_ROOT", "/work/backup".to_owned()),
-            ("OLYMPUS_BACKUP_KEEP", "7".to_owned()),
-            ("OLYMPUS_BACKUP_AZURE_SAS_URL", in_container(sas_url)),
-        ],
-        args,
-    )
+    run_backup_to_azure_with(work, database_url, recipient, args, sas_url, &[])
+}
+
+/// As `run_backup_to_azure`, with the variables of `extra` added to the container.
+fn run_backup_to_azure_with(
+    work: &Path,
+    database_url: &str,
+    recipient: &str,
+    args: &[&str],
+    sas_url: &str,
+    extra: &[(&str, String)],
+) -> Output {
+    let mut env = vec![
+        ("OLYMPUS_BACKUP_DATABASE_URL", in_container(database_url)),
+        ("OLYMPUS_BACKUP_AGE_RECIPIENT", recipient.to_owned()),
+        ("OLYMPUS_ARTIFACT_ROOT", "/work/artifacts".to_owned()),
+        ("OLYMPUS_BACKUP_ROOT", "/work/backup".to_owned()),
+        ("OLYMPUS_BACKUP_KEEP", "7".to_owned()),
+        ("OLYMPUS_BACKUP_AZURE_SAS_URL", in_container(sas_url)),
+    ];
+    env.extend(extra.iter().map(|(key, value)| (*key, value.clone())));
+    docker(work, "/usr/local/bin/backup.sh", &env, args)
 }
 
 /// Stdout and stderr of a command, as one text.
@@ -1537,7 +1546,7 @@ async fn azure_copy_rotates_over_the_oldest_slot() {
     let azure = FakeBlob::start();
 
     let mut made: Vec<String> = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         if let Some(previous) = made.last() {
             wait_for_new_set_id(previous);
         }
@@ -1552,16 +1561,35 @@ async fn azure_copy_rotates_over_the_oldest_slot() {
             "backup.sh",
         );
         made.push(newest_set_name(work.path()));
+        if made.len() == 4 {
+            assert_eq!(
+                azure.set_id("slot-0").as_deref(),
+                Some(made[3].as_str()),
+                "run 4 replaces the oldest copy, in slot-0"
+            );
+            assert_eq!(
+                azure.set_id("slot-1").as_deref(),
+                Some(made[1].as_str()),
+                "run 2 is kept in slot-1"
+            );
+            assert_eq!(
+                azure.set_id("slot-2").as_deref(),
+                Some(made[2].as_str()),
+                "run 3 is kept in slot-2"
+            );
+        }
     }
+    // Slot-0 now holds the newest copy, so the lowest slot number is not the oldest: run 5 must
+    // replace the oldest set_id, which is run 2 in slot-1.
     assert_eq!(
         azure.set_id("slot-0").as_deref(),
         Some(made[3].as_str()),
-        "run 4 replaces the oldest copy, in slot-0"
+        "run 5 does not go to the lowest slot number"
     );
     assert_eq!(
         azure.set_id("slot-1").as_deref(),
-        Some(made[1].as_str()),
-        "run 2 is kept in slot-1"
+        Some(made[4].as_str()),
+        "run 5 replaces the oldest copy, in slot-1"
     );
     assert_eq!(
         azure.set_id("slot-2").as_deref(),
@@ -1779,5 +1807,132 @@ async fn azure_copy_runs_for_bootstrap() {
         &azure.sas_url(),
     );
     assert_success(&output, "backup.sh --bootstrap");
+    assert_copied_to(&azure, &output, "slot-0", &newest_set(work.path()));
+}
+
+/// The default search path of the backup image, after which the curl shim is not needed.
+const DEFAULT_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+/// A `curl` for the container: it logs each argument on its own line into the work directory,
+/// then runs the real curl with the same arguments.
+const CURL_SHIM: &str = r#"#!/bin/sh
+for arg in "$@"; do printf '%s\n' "$arg"; done >> /work/curl-argv.log
+echo '----' >> /work/curl-argv.log
+exec /usr/bin/curl "$@"
+"#;
+
+#[tokio::test]
+async fn azure_failed_copy_keeps_the_target_manifest_when_all_slots_are_full() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+    let url = backup_role_url(&db);
+
+    let mut made: Vec<String> = Vec::new();
+    for _ in 0..3 {
+        if let Some(previous) = made.last() {
+            wait_for_new_set_id(previous);
+        }
+        assert_success(
+            &run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url()),
+            "a copy filling a slot",
+        );
+        made.push(newest_set_name(work.path()));
+    }
+    // All three slots are occupied; slot-0 holds the oldest copy and is the target of run 4.
+    assert_eq!(
+        azure.set_id("slot-0").as_deref(),
+        Some(made[0].as_str()),
+        "slot-0 holds the oldest copy"
+    );
+    let manifest_before = azure.blob("slot-0/manifest.json");
+    let slot1_before = azure.slot("slot-1");
+    let slot2_before = azure.slot("slot-2");
+
+    wait_for_new_set_id(&made[2]);
+    azure.reply("PUT", "slot-0/artifacts.tar.age", 500, b"");
+    let output = run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url());
+    assert_failed(&output, "a copy whose artifact upload fails");
+    let text = output_text(&output);
+    assert!(
+        text.contains("backup: upload of artifacts.tar.age to slot-0 failed: HTTP 500"),
+        "the failed upload is named: {text}"
+    );
+    assert_eq!(
+        azure.blob("slot-0/manifest.json"),
+        manifest_before,
+        "the old manifest of the target survives"
+    );
+    assert_eq!(
+        azure.set_id("slot-0").as_deref(),
+        Some(made[0].as_str()),
+        "slot-0 still names the old set"
+    );
+    assert_eq!(
+        azure.slot("slot-1"),
+        slot1_before,
+        "slot-1 is byte-identical"
+    );
+    assert_eq!(
+        azure.slot("slot-2"),
+        slot2_before,
+        "slot-2 is byte-identical"
+    );
+
+    azure.clear_replies();
+    wait_for_new_set_id(&newest_set_name(work.path()));
+    let output = run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url());
+    assert_success(&output, "the next copy");
+    assert_copied_to(&azure, &output, "slot-0", &newest_set(work.path()));
+    assert_eq!(
+        azure.slot("slot-1"),
+        slot1_before,
+        "slot-1 is still byte-identical"
+    );
+    assert_eq!(
+        azure.slot("slot-2"),
+        slot2_before,
+        "slot-2 is still byte-identical"
+    );
+}
+
+#[tokio::test]
+async fn azure_sas_never_in_curl_arguments() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+
+    let shim_dir = work.path().join("shim");
+    std::fs::create_dir_all(&shim_dir).expect("shim dir");
+    let shim = shim_dir.join("curl");
+    std::fs::write(&shim, CURL_SHIM).expect("write the curl shim");
+    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755))
+        .expect("make the shim executable");
+
+    let output = run_backup_to_azure_with(
+        work.path(),
+        &backup_role_url(&db),
+        &recipient,
+        &[],
+        &azure.sas_url(),
+        &[("PATH", format!("/work/shim:{DEFAULT_PATH}"))],
+    );
+    assert_success(&output, "backup.sh through the curl shim");
+    let argv = std::fs::read_to_string(work.path().join("curl-argv.log"))
+        .expect("the shim logged curl's arguments, so the copy called curl");
+    assert!(
+        argv.contains("--config"),
+        "curl reads its request from --config: {argv}"
+    );
+    assert!(
+        !argv.contains(SAS_CANARY),
+        "the SAS never appears in a curl argument list"
+    );
+    assert!(
+        !argv.contains("sig="),
+        "no SAS query in a curl argument list"
+    );
     assert_copied_to(&azure, &output, "slot-0", &newest_set(work.path()));
 }
