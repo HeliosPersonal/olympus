@@ -605,7 +605,7 @@
         "deploy/docker/backup/",
         "crates/olympus-api/tests/backup_restore.rs"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/constant-learning-poc/tasks/t22.md",
       "dod": "Pass the named fixture checks, record the results and hand the image and variable contract to T12.",
       "agents": [
