@@ -591,13 +591,54 @@
       "ready": true
     },
     {
+      "id": "T22",
+      "title": "Copy backup sets to three Azure Blob slots",
+      "layer": "infra",
+      "deps": [
+        "T18"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "files_hint": [
+        "deploy/docker/backup.Dockerfile",
+        "deploy/docker/backup/",
+        "crates/olympus-api/tests/backup_restore.rs"
+      ],
+      "status": "todo",
+      "file": "docs/features/constant-learning-poc/tasks/t22.md",
+      "dod": "Pass the named fixture checks, record the results and hand the image and variable contract to T12.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-31"
+      ],
+      "ready": true
+    },
+    {
       "id": "T12",
       "title": "Enable the authorized production PoC control plane",
       "layer": "infra",
       "deps": [
         "T11",
         "T18",
-        "T21"
+        "T21",
+        "T22"
       ],
       "acs": [
         "AC-12"
