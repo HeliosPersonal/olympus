@@ -182,8 +182,10 @@ echo "backup: wrote set $set_id"
 blob_request() {
     blob=$1
     shift
-    printf 'url = "%s/%s?%s"\n' "${sas_url%%\?*}" "$blob" "${sas_url#*\?}" |
-        curl -q --config - --globoff --silent --connect-timeout 10 --write-out '%{http_code}' "$@" 2>/dev/null ||
+    base=${sas_url%%\?*}
+    printf 'url = "%s/%s?%s"\n' "${base%/}" "$blob" "${sas_url#*\?}" |
+        curl -q --config - --globoff --silent --connect-timeout 10 \
+            --speed-limit 1 --speed-time 300 --write-out '%{http_code}' "$@" 2>/dev/null ||
         true
 }
 
@@ -204,6 +206,12 @@ for slot in 0 1 2; do
 done
 # An empty slot counts as 0, so it sorts before every set_id; equal entries sort by slot number.
 target=$(printf '%s' "$slots" | sort | sed -n '1s/.* /slot-/p')
+
+# One Put Blob takes at most 5000 MiB. Checked before the first write, so a set that cannot be
+# copied completely does not damage a slot.
+for file in db.dump.age artifacts.tar.age; do
+    [ "$(($(wc -c <"$final/$file")))" -le 5242880000 ] || fail "$file is too large for one upload"
+done
 
 # The manifest is last, so a failed copy leaves the slot to be picked again.
 for file in db.dump.age artifacts.tar.age manifest.json; do

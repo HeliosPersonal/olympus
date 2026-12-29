@@ -13,6 +13,8 @@ Recovery order:
  2. Take the set named by LATEST.json. Without the local sets, download manifest.json,
     db.dump.age and artifacts.tar.age of one Azure Blob slot (slot-0, slot-1 or slot-2) into a
     directory; pick the slot whose manifest.json has the newest set_id.
+    Keep the backup job suspended until the restore is verified, and download all three slots
+    first: a run against an empty database would overwrite the oldest real copy.
  3. Run ensure_roles on a fresh PostgreSQL and create an empty database.
  4. Run restore.sh into that database and an empty artifact root.
  5. Run bootstrap_database.
