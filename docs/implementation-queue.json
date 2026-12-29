@@ -416,6 +416,10 @@
           "repository": "olympus",
           "execution": "fixture-only"
         },
+        "T22": {
+          "repository": "olympus",
+          "execution": "fixture-only"
+        },
         "T12": {
           "repository": "helios",
           "execution": "owner-gated-production"
