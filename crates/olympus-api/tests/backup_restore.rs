@@ -6,11 +6,13 @@
 //! `deploy/docker/backup.Dockerfile`, against the disposable PostgreSQL of `TestDb`. Docker or the
 //! fixture being unavailable fails the test; nothing here is skipped.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -1174,4 +1176,608 @@ async fn regular_backup_requires_the_migration_ledger() {
         "no marker is published"
     );
     assert!(set_names(work.path()).is_empty(), "no set is published");
+}
+
+/// The container of the fake Blob endpoint, the canary that stands for the SAS signature, and the
+/// three files of a set that the copy writes to a slot.
+const BLOB_CONTAINER: &str = "backups";
+const SAS_CANARY: &str = "canary-sas-5c1e8d";
+const SLOT_FILES: [&str; 3] = ["db.dump.age", "artifacts.tar.age", "manifest.json"];
+
+/// What the fake endpoint holds and records. A reply overrides the normal answer for one method
+/// and blob name, and nothing is stored for it.
+#[derive(Default)]
+struct BlobState {
+    blobs: BTreeMap<String, Vec<u8>>,
+    requests: Vec<(String, String)>,
+    replies: BTreeMap<(String, String), (u16, Vec<u8>)>,
+}
+
+/// A loopback stand-in for the Azure Blob container the copy writes to. It answers the Get Blob
+/// and Put Blob operations of the script, refuses a request without a SAS signature, requires the
+/// `x-ms-blob-type` header on a Put, and keeps every request in arrival order.
+struct FakeBlob {
+    port: u16,
+    state: Arc<Mutex<BlobState>>,
+}
+
+impl FakeBlob {
+    fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind the fake Blob endpoint");
+        let port = listener.local_addr().expect("local address").port();
+        let state = Arc::new(Mutex::new(BlobState::default()));
+        let shared = Arc::clone(&state);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let shared = Arc::clone(&shared);
+                std::thread::spawn(move || serve(stream, &shared));
+            }
+        });
+        Self { port, state }
+    }
+
+    /// The container URL on the host. `in_container` maps it for the script's container.
+    fn base_url(&self) -> String {
+        format!("http://127.0.0.1:{}/{BLOB_CONTAINER}", self.port)
+    }
+
+    /// A container SAS URL whose signature is the canary.
+    fn sas_url(&self) -> String {
+        format!("{}?sv=2026-06-01&sp=rcw&sig={SAS_CANARY}", self.base_url())
+    }
+
+    fn locked<T>(&self, read: impl FnOnce(&mut BlobState) -> T) -> T {
+        read(&mut self.state.lock().expect("fake Blob state"))
+    }
+
+    fn blob(&self, name: &str) -> Option<Vec<u8>> {
+        self.locked(|s| s.blobs.get(name).cloned())
+    }
+
+    /// Every blob of the container, keyed by its name.
+    fn snapshot(&self) -> BTreeMap<String, Vec<u8>> {
+        self.locked(|s| s.blobs.clone())
+    }
+
+    /// The blobs of one slot, keyed by their names.
+    fn slot(&self, slot: &str) -> BTreeMap<String, Vec<u8>> {
+        let prefix = format!("{slot}/");
+        self.locked(|s| {
+            s.blobs
+                .iter()
+                .filter(|(name, _)| name.starts_with(prefix.as_str()))
+                .map(|(name, body)| (name.clone(), body.clone()))
+                .collect()
+        })
+    }
+
+    /// The names of every Put Blob request, successful or not, in arrival order.
+    fn writes(&self) -> Vec<String> {
+        self.locked(|s| {
+            s.requests
+                .iter()
+                .filter(|(method, _)| method == "PUT")
+                .map(|(_, name)| name.clone())
+                .collect()
+        })
+    }
+
+    /// The `set_id` of the manifest in `slot`, when the slot holds a readable one.
+    fn set_id(&self, slot: &str) -> Option<String> {
+        let body = self.blob(&format!("{slot}/manifest.json"))?;
+        let manifest: serde_json::Value = serde_json::from_slice(&body).ok()?;
+        manifest["set_id"].as_str().map(str::to_owned)
+    }
+
+    /// Makes `method` on the blob `name` answer `status` with `body`.
+    fn reply(&self, method: &str, name: &str, status: u16, body: &[u8]) {
+        self.locked(|s| {
+            s.replies.insert(
+                (method.to_owned(), name.to_owned()),
+                (status, body.to_vec()),
+            );
+        });
+    }
+
+    fn clear_replies(&self) {
+        self.locked(|s| s.replies.clear());
+    }
+}
+
+/// Answers one HTTP request of the script. The endpoint needs the request line, the headers and
+/// the body, so they are read by hand.
+fn serve(stream: TcpStream, shared: &Mutex<BlobState>) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let Ok(mut writer) = stream.try_clone() else {
+        return;
+    };
+    let mut reader = BufReader::new(stream);
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+        return;
+    }
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or_default().to_owned();
+    let target = parts.next().unwrap_or_default().to_owned();
+    let mut headers: Vec<(String, String)> = Vec::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            return;
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            headers.push((name.trim().to_ascii_lowercase(), value.trim().to_owned()));
+        }
+    }
+    if headers
+        .iter()
+        .any(|(name, value)| name == "expect" && value.eq_ignore_ascii_case("100-continue"))
+    {
+        let _ = writer.write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
+    }
+    let length: usize = headers
+        .iter()
+        .find(|(name, _)| name == "content-length")
+        .and_then(|(_, value)| value.parse().ok())
+        .unwrap_or(0);
+    let mut body = vec![0_u8; length];
+    if reader.read_exact(&mut body).is_err() {
+        return;
+    }
+    let (status, reply) = answer(shared, &method, &target, &headers, body);
+    let head = format!(
+        "HTTP/1.1 {status} Status\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        reply.len()
+    );
+    let _ = writer.write_all(head.as_bytes());
+    let _ = writer.write_all(&reply);
+}
+
+/// The status and body for one request. Every request on the container is recorded.
+fn answer(
+    shared: &Mutex<BlobState>,
+    method: &str,
+    target: &str,
+    headers: &[(String, String)],
+    body: Vec<u8>,
+) -> (u16, Vec<u8>) {
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let Some(name) = path.strip_prefix(format!("/{BLOB_CONTAINER}/").as_str()) else {
+        return (404, Vec::new());
+    };
+    let mut state = shared.lock().expect("fake Blob state");
+    state.requests.push((method.to_owned(), name.to_owned()));
+    if !query.contains("sig=") {
+        return (403, b"AuthenticationFailed".to_vec());
+    }
+    if let Some(forced) = state.replies.get(&(method.to_owned(), name.to_owned())) {
+        return forced.clone();
+    }
+    match method {
+        "GET" => state
+            .blobs
+            .get(name)
+            .map_or((404, Vec::new()), |blob| (200, blob.clone())),
+        "PUT" => {
+            let block_blob = headers
+                .iter()
+                .any(|(key, value)| key == "x-ms-blob-type" && value == "BlockBlob");
+            if !block_blob {
+                return (400, b"MissingRequiredHeader".to_vec());
+            }
+            state.blobs.insert(name.to_owned(), body);
+            (201, Vec::new())
+        }
+        _ => (405, Vec::new()),
+    }
+}
+
+/// Runs `backup.sh` with the Azure copy set to `sas_url`, passed as the container reads it.
+fn run_backup_to_azure(
+    work: &Path,
+    database_url: &str,
+    recipient: &str,
+    args: &[&str],
+    sas_url: &str,
+) -> Output {
+    docker(
+        work,
+        "/usr/local/bin/backup.sh",
+        &[
+            ("OLYMPUS_BACKUP_DATABASE_URL", in_container(database_url)),
+            ("OLYMPUS_BACKUP_AGE_RECIPIENT", recipient.to_owned()),
+            ("OLYMPUS_ARTIFACT_ROOT", "/work/artifacts".to_owned()),
+            ("OLYMPUS_BACKUP_ROOT", "/work/backup".to_owned()),
+            ("OLYMPUS_BACKUP_KEEP", "7".to_owned()),
+            ("OLYMPUS_BACKUP_AZURE_SAS_URL", in_container(sas_url)),
+        ],
+        args,
+    )
+}
+
+/// Stdout and stderr of a command, as one text.
+fn output_text(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+/// The name of the newest complete set, as `LATEST.json` names it.
+fn newest_set_name(work: &Path) -> String {
+    newest_set(work)
+        .file_name()
+        .expect("set name")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// A work directory with the five drill artifacts and an age identity, for the Azure tests.
+async fn azure_work(db: &TestDb) -> (TempDir, String) {
+    let clock = ManualClock::new(Utc.with_ymd_and_hms(2026, 12, 25, 10, 0, 0).unwrap());
+    let work = TempDir::new().expect("work dir");
+    std::fs::create_dir_all(work.path().join("artifacts")).expect("artifact root");
+    seed_artifacts(db, &store_in(&work.path().join("artifacts")).await, &clock).await;
+    let recipient = keygen(work.path());
+    (work, recipient)
+}
+
+/// Asserts that `slot` holds exactly the three files of `set` with equal bytes, that its manifest
+/// names the set, and that the run printed the success line.
+fn assert_copied_to(azure: &FakeBlob, output: &Output, slot: &str, set: &Path) {
+    let name = set
+        .file_name()
+        .expect("set name")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(azure.slot(slot).len(), 3, "{slot} holds three blobs");
+    for file in SLOT_FILES {
+        let local = std::fs::read(set.join(file)).expect("local file");
+        assert_eq!(
+            azure.blob(&format!("{slot}/{file}")),
+            Some(local),
+            "{slot}/{file} equals the local {file}"
+        );
+    }
+    assert_eq!(
+        azure.set_id(slot).as_deref(),
+        Some(name.as_str()),
+        "{slot} names the copied set"
+    );
+    let text = output_text(output);
+    assert!(
+        text.contains(&format!("backup: copied set {name} to {slot}")),
+        "the success line is printed: {text}"
+    );
+}
+
+/// Asserts that no output of a run contains the SAS signature or a query string.
+fn assert_no_sas(output: &Output, what: &str) {
+    let text = output_text(output);
+    assert!(
+        !text.contains(SAS_CANARY),
+        "the SAS never appears in the output of {what}"
+    );
+    assert!(
+        !text.contains("sig="),
+        "no SAS query appears in the output of {what}"
+    );
+}
+
+/// Writes the three files of `slot` into `dir`, as a reader downloads a copy to restore it.
+fn download_slot(azure: &FakeBlob, slot: &str, dir: &Path) {
+    std::fs::create_dir_all(dir).expect("copy dir");
+    for file in SLOT_FILES {
+        let body = azure
+            .blob(&format!("{slot}/{file}"))
+            .expect("slot blob to download");
+        std::fs::write(dir.join(file), body).expect("write the copied file");
+    }
+}
+
+/// Every regular file under `dir`, keyed by its path relative to `dir`.
+fn read_objects(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).expect("read dir").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                let key = path
+                    .strip_prefix(root)
+                    .expect("under the root")
+                    .display()
+                    .to_string();
+                out.insert(key, std::fs::read(&path).expect("read object"));
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+#[tokio::test]
+async fn azure_copy_uploads_the_published_set() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+
+    let output = run_backup_to_azure(
+        work.path(),
+        &backup_role_url(&db),
+        &recipient,
+        &[],
+        &azure.sas_url(),
+    );
+    assert_success(&output, "backup.sh");
+    assert_copied_to(&azure, &output, "slot-0", &newest_set(work.path()));
+    assert_eq!(
+        azure.writes(),
+        [
+            "slot-0/db.dump.age",
+            "slot-0/artifacts.tar.age",
+            "slot-0/manifest.json"
+        ],
+        "the manifest is the last write"
+    );
+}
+
+#[tokio::test]
+async fn azure_copy_rotates_over_the_oldest_slot() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+
+    let mut made: Vec<String> = Vec::new();
+    for _ in 0..4 {
+        if let Some(previous) = made.last() {
+            wait_for_new_set_id(previous);
+        }
+        assert_success(
+            &run_backup_to_azure(
+                work.path(),
+                &backup_role_url(&db),
+                &recipient,
+                &[],
+                &azure.sas_url(),
+            ),
+            "backup.sh",
+        );
+        made.push(newest_set_name(work.path()));
+    }
+    assert_eq!(
+        azure.set_id("slot-0").as_deref(),
+        Some(made[3].as_str()),
+        "run 4 replaces the oldest copy, in slot-0"
+    );
+    assert_eq!(
+        azure.set_id("slot-1").as_deref(),
+        Some(made[1].as_str()),
+        "run 2 is kept in slot-1"
+    );
+    assert_eq!(
+        azure.set_id("slot-2").as_deref(),
+        Some(made[2].as_str()),
+        "run 3 is kept in slot-2"
+    );
+}
+
+#[tokio::test]
+async fn azure_copy_restores() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+    assert_success(
+        &run_backup_to_azure(
+            work.path(),
+            &backup_role_url(&db),
+            &recipient,
+            &[],
+            &azure.sas_url(),
+        ),
+        "backup.sh",
+    );
+    assert!(
+        azure.blob("slot-0/manifest.json").is_some(),
+        "the copy wrote slot-0 before it can be restored"
+    );
+    let copy = work.path().join("slot-copy");
+    download_slot(&azure, "slot-0", &copy);
+
+    let cluster = sqlx::PgPool::connect(&db.url_for("postgres", "postgres"))
+        .await
+        .expect("connect cluster database");
+    let target = format!("azure_{}", db.name);
+    sqlx::query(&format!("CREATE DATABASE {target}"))
+        .execute(&cluster)
+        .await
+        .expect("create restore database");
+    let volume = work.path().join("restored-volume");
+    std::fs::create_dir_all(&volume).expect("fresh volume");
+    let output = restore_into(
+        work.path(),
+        &copy,
+        &in_container(&db.url_for("postgres", &target)),
+        &volume,
+    );
+    assert_success(&output, "restore.sh of the copy");
+    let event = last_event(&output);
+    assert_eq!(event["event"], "restored");
+
+    let originals = read_objects(&work.path().join("artifacts").join(OBJECTS_DIR));
+    assert_eq!(originals.len(), 5, "five artifact files were backed up");
+    assert_eq!(
+        read_objects(&volume.join(OBJECTS_DIR)),
+        originals,
+        "the restored artifact files equal the originals"
+    );
+}
+
+#[tokio::test]
+async fn azure_upload_failure_keeps_local_set_and_old_slot() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+    let url = backup_role_url(&db);
+    assert_success(
+        &run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url()),
+        "the first copy",
+    );
+    let first = newest_set_name(work.path());
+    let slot0_before = azure.slot("slot-0");
+
+    wait_for_new_set_id(&first);
+    azure.reply("PUT", "slot-1/artifacts.tar.age", 500, b"");
+    let output = run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url());
+    assert_failed(&output, "a copy whose artifact upload fails");
+    let text = output_text(&output);
+    assert!(
+        text.contains("backup: upload of artifacts.tar.age to slot-1 failed: HTTP 500"),
+        "the failed upload is named: {text}"
+    );
+    let second = newest_set_name(work.path());
+    assert_ne!(second, first, "LATEST.json names the new set");
+    assert!(
+        set_names(work.path()).contains(&second),
+        "the new local set is kept"
+    );
+    assert_eq!(
+        azure.slot("slot-0"),
+        slot0_before,
+        "slot-0 is byte-identical to before"
+    );
+    assert!(azure.slot("slot-2").is_empty(), "slot-2 is not written");
+    assert_eq!(
+        azure.blob("slot-1/manifest.json"),
+        None,
+        "slot-1 has no manifest from the failed copy"
+    );
+
+    azure.clear_replies();
+    wait_for_new_set_id(&second);
+    let output = run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url());
+    assert_success(&output, "the next copy");
+    assert_copied_to(&azure, &output, "slot-1", &newest_set(work.path()));
+}
+
+#[tokio::test]
+async fn azure_unreadable_slot_uploads_nothing() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+    let url = backup_role_url(&db);
+    assert_success(
+        &run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url()),
+        "the first copy",
+    );
+    let first = newest_set_name(work.path());
+    let before = azure.snapshot();
+    let writes_before = azure.writes().len();
+
+    // A refused read of slot-0.
+    azure.reply(
+        "GET",
+        "slot-0/manifest.json",
+        403,
+        b"AuthorizationPermissionMismatch",
+    );
+    wait_for_new_set_id(&first);
+    let output = run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url());
+    assert_failed(&output, "a copy with a refused slot read");
+    let text = output_text(&output);
+    assert!(
+        text.contains("backup: cannot read slot-0: HTTP 403"),
+        "the refused read is named: {text}"
+    );
+    assert_eq!(azure.writes().len(), writes_before, "nothing is uploaded");
+    assert_eq!(azure.snapshot(), before, "all slots are unchanged");
+    let second = newest_set_name(work.path());
+    assert_ne!(second, first, "LATEST.json names the new set");
+
+    // A readable manifest without a set_id does not identify the slot either.
+    azure.clear_replies();
+    azure.reply(
+        "GET",
+        "slot-0/manifest.json",
+        200,
+        br#"{"schema_version":1}"#,
+    );
+    wait_for_new_set_id(&second);
+    let output = run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url());
+    assert_failed(&output, "a copy with a manifest without set_id");
+    let text = output_text(&output);
+    assert!(
+        text.contains("backup: cannot read slot-0: HTTP 200"),
+        "the unidentified slot is named: {text}"
+    );
+    assert_eq!(azure.writes().len(), writes_before, "nothing is uploaded");
+    assert_eq!(azure.snapshot(), before, "all slots are unchanged");
+    assert_ne!(
+        newest_set_name(work.path()),
+        second,
+        "LATEST.json names the new set"
+    );
+}
+
+#[tokio::test]
+async fn azure_sas_never_printed() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+    let url = backup_role_url(&db);
+
+    let copied = run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url());
+    assert_success(&copied, "a copy");
+    assert_no_sas(&copied, "a successful copy");
+
+    wait_for_new_set_id(&newest_set_name(work.path()));
+    azure.reply("PUT", "slot-1/db.dump.age", 500, b"");
+    let failed = run_backup_to_azure(work.path(), &url, &recipient, &[], &azure.sas_url());
+    assert_failed(&failed, "a copy whose upload fails");
+    assert_no_sas(&failed, "a failed copy");
+    azure.clear_replies();
+
+    let invalid = format!("http://10.0.0.1/{BLOB_CONTAINER}?sig={SAS_CANARY}");
+    let refused = run_backup_to_azure(work.path(), &url, &recipient, &[], &invalid);
+    assert_failed(&refused, "a copy with an invalid SAS URL");
+    assert!(
+        output_text(&refused)
+            .contains("backup: OLYMPUS_BACKUP_AZURE_SAS_URL is not a valid container SAS URL"),
+        "the invalid SAS URL is refused by name"
+    );
+    assert_no_sas(&refused, "an invalid SAS URL");
+}
+
+#[tokio::test]
+async fn azure_copy_runs_for_bootstrap() {
+    image();
+    let cluster = fixture_cluster().await;
+    let source = provisioned_database(&cluster).await;
+    let work = TempDir::new().expect("work dir");
+    std::fs::create_dir_all(work.path().join("artifacts").join(OBJECTS_DIR))
+        .expect("artifact objects");
+    let recipient = keygen(work.path());
+    let azure = FakeBlob::start();
+
+    let output = run_backup_to_azure(
+        work.path(),
+        &role_url("olympus_backup", TEST_BACKUP_PASSWORD, &source),
+        &recipient,
+        &["--bootstrap"],
+        &azure.sas_url(),
+    );
+    assert_success(&output, "backup.sh --bootstrap");
+    assert_copied_to(&azure, &output, "slot-0", &newest_set(work.path()));
 }
