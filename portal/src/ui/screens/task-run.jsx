@@ -231,7 +231,16 @@ function CoreUsage({ attempts, truncated }) {
   return (
     <div>
       {truncated && <p>{truncatedNote()}</p>}
-      {!roles.length && <p>{tx("Ще немає виконаних спроб.")}</p>}
+      {!roles.length && (
+        <p>
+          {truncated
+            ? tr(
+                "None of the newest 1000 attempts belong to this task.",
+                "Серед 1000 найновіших спроб немає спроб цієї задачі.",
+              )
+            : tx("Ще немає виконаних спроб.")}
+        </p>
+      )}
       {roles.map((r) => (
         <div className="usage" key={r.key}>
           <b>{roleName(r)}</b>

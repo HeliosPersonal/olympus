@@ -114,7 +114,7 @@ export function Audit({ source, actions, tasks, taskId, eventId, open, db, proje
         <div className="panelhead">
           <h2>{tr("Event timeline", "Хронологія подій")}</h2>
           <small>
-            {filtered.length} {tr("events", "подій")}
+            {filtered.length} {core && older ? tr("loaded", "завантажено") : tr("events", "подій")}
           </small>
         </div>
         {shown.map((e, i) => (
@@ -156,7 +156,9 @@ export function Audit({ source, actions, tasks, taskId, eventId, open, db, proje
         )}
         {!filtered.length && (!core || list) && (
           <p className="empty">
-            {tr("No matching events", "Подій не знайдено")}
+            {core && older
+              ? tr("No match in the loaded events", "Серед завантажених подій збігів немає")
+              : tr("No matching events", "Подій не знайдено")}
           </p>
         )}
         {older && (

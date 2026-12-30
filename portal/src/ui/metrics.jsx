@@ -185,7 +185,7 @@ function Report({ note, days, range, cards, roles, rows }) {
     </>
   );
 }
-const stats = (cost, costNote, tokens, tokenNote, total) => [
+const stats = (cost, costNote, tokens, tokenNote, total, repeatNote) => [
   [tr("Execution cost", "Вартість виконання"), cost, Coins, "mint", costNote],
   [tr("Tokens", "Токени"), tokens, Braces, "purple", tokenNote],
   [
@@ -200,7 +200,7 @@ const stats = (cost, costNote, tokens, tokenNote, total) => [
     total.retries,
     RotateCcw,
     "amber",
-    tr("retries and rework", "повтори та доопрацювання"),
+    repeatNote,
   ],
 ];
 export function Metrics({ tasks, cards }) {
@@ -222,6 +222,7 @@ export function Metrics({ tasks, cards }) {
           quantity(total.tokens),
           tr("all recorded models", "усі задіяні моделі"),
           total,
+          tr("retries and rework", "повтори та доопрацювання"),
         ),
       )}
       roles={roles.map((r) => ({
@@ -294,6 +295,8 @@ export function CoreMetrics({ usage, tasks, setPeriod, cards }) {
             ? tr(total.unknownTokens + " with unknown tokens", "Без даних про токени: " + total.unknownTokens)
             : tr("input and output", "вхідні та вихідні"),
           total,
+          // Rework starts a new step, so its first attempt is not counted here.
+          tr("retries of a step", "повтори кроку"),
         ),
       )}
       roles={roles.map((r) => ({

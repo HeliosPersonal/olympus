@@ -1,10 +1,10 @@
 import React from "react";
 import { Activity, ArrowUpRight, Coins, Layers3, ScanEye, TriangleAlert, Waypoints } from "lucide-react";
-import { t as tx } from "../i18n.js";
+import { t as tx, tr } from "../i18n.js";
 import { B, Stats, Tag, TaskRows, money, taskKey } from "../common.jsx";
 import { Graph } from "../graph.jsx";
 import { totals } from "../../workflow/engine.js";
-import { unknownCostNote, truncatedNote } from "../metrics.jsx";
+import { unknownCostNote } from "../metrics.jsx";
 import { summarize } from "../../data/core/metrics.js";
 
 /** What the project spent: the core knows it per task, and knows nothing of some. */
@@ -16,9 +16,9 @@ function spend(source, tasks) {
 
 /** The figure and its note: the core's recorded attempts say how many have no cost. */
 function spendCard(source, tasks, usage) {
-  if (source.kind === "demo" || !usage || usage.truncated) {
-    return [spend(source, tasks), usage?.truncated ? truncatedNote() : "за всі спроби"];
-  }
+  // A truncated usage cannot be summed, so the figure is the sum of the tasks instead.
+  if (usage?.truncated) return [spend(source, tasks), tr("tasks on the board", "задачі на дошці")];
+  if (source.kind === "demo" || !usage) return [spend(source, tasks), "за всі спроби"];
   const { total } = summarize(usage.attempts);
   if (!total.attempts) return [spend(source, tasks), "за всі спроби"];
   return [
