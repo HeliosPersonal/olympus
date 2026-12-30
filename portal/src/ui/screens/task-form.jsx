@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { t, tr } from "../i18n.js";
 import { Dialog, fields, modes } from "../panels.jsx";
 export function TaskForm({ close, create, project, busy, source }) {
-  // The core has no place for the budget yet (T15).
+  // The demo proposes a limit; a core task has none until the owner enters one.
   const core = source.kind === "core";
   const [mode, S] = useState("feature"),
     [values, V] = useState({}),
@@ -43,7 +43,7 @@ export function TaskForm({ close, create, project, busy, source }) {
               brief: values[mode + 0].trim(),
               criteria: values[mode + 1].trim(),
               priority: values.priority || "normal",
-              budget: core ? null : Number(values.budget || 2),
+              budget: core ? Number(values.budget) || null : Number(values.budget || 2),
             });
           } catch (e) {
             if (e.draft) Draft(e.draft);
@@ -122,10 +122,9 @@ export function TaskForm({ close, create, project, busy, source }) {
               type="number"
               step=".001"
               min=".001"
-              required
-              disabled={core}
+              required={!core}
               placeholder={core ? "—" : undefined}
-              value={core ? "" : (values.budget ?? 2)}
+              value={values.budget ?? (core ? "" : 2)}
               onChange={(e) => set("budget", e.target.value)}
             />
           </label>
@@ -133,8 +132,8 @@ export function TaskForm({ close, create, project, busy, source }) {
         {core && (
           <small>
             {tr(
-              "The budget is not saved yet. Priority applies when you queue the task.",
-              "Бюджет поки не зберігається. Пріоритет застосовується, коли ставите задачу в чергу.",
+              "The budget is optional. Priority applies when you queue the task.",
+              "Бюджет необов’язковий. Пріоритет застосовується, коли ставите задачу в чергу.",
             )}
           </small>
         )}

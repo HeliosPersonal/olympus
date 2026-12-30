@@ -42,6 +42,8 @@ pub struct TaskView {
     pub priority: i16,
     pub queue_position: Option<i64>,
     pub latest_run: Option<LatestRun>,
+    /// The cost limit that the next start receives.
+    pub budget_usd_micros: Option<i64>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -122,6 +124,13 @@ pub trait TaskBoard: Send + Sync {
         priority: i16,
         before: Option<TaskId>,
         actor: &Actor,
+    ) -> Result<TaskView, TaskError>;
+    /// Sets or clears the task's cost limit. A run that exists keeps its own.
+    async fn set_budget(
+        &self,
+        project: ProjectId,
+        task: TaskId,
+        budget_usd_micros: Option<i64>,
     ) -> Result<TaskView, TaskError>;
     async fn cancel(
         &self,

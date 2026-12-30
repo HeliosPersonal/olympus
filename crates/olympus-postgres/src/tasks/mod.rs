@@ -1,5 +1,6 @@
 //! PostgreSQL adapter of the task board.
 
+mod budget;
 mod cancel;
 mod intake;
 mod intake_jobs;
@@ -88,6 +89,15 @@ impl TaskBoard for PgTaskBoard {
     ) -> Result<TaskView, TaskError> {
         self.queue_task(project, task, priority, before, actor)
             .await
+    }
+
+    async fn set_budget(
+        &self,
+        project: ProjectId,
+        task: TaskId,
+        budget_usd_micros: Option<i64>,
+    ) -> Result<TaskView, TaskError> {
+        self.set_task_budget(project, task, budget_usd_micros).await
     }
 
     async fn cancel(

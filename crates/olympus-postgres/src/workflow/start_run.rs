@@ -209,7 +209,7 @@ async fn refuse_live_run(conn: &mut PgConnection, task: TaskId) -> Result<(), St
 pub(crate) async fn insert_run(
     conn: &mut PgConnection,
     clock: &dyn Clock,
-    c: StartRunCommand,
+    mut c: StartRunCommand,
     version: SemanticsVersion,
     check: LifecycleCheck,
     fail: Option<InternalFailpoint>,
@@ -271,9 +271,15 @@ pub(crate) async fn insert_run(
     let wid: WorkflowRevisionId = WorkflowRevisionId::from_uuid(wf.try_get::<uuid::Uuid, _>("id")?);
     let graph: WorkflowGraph = serde_json::from_value(wf.try_get("graph")?)
         .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
+    let snapshot: serde_json::Value = task.try_get("snapshot")?;
+    // An explicit task start without a limit gets the task's saved one. This follows the request
+    // hash, so a repeat of the start stays the same request after the saved limit changes.
+    if check == LifecycleCheck::Start && c.budget.max_cost_usd_micros.is_none() {
+        c.budget.max_cost_usd_micros = snapshot["budget_usd_micros"].as_u64();
+    }
     let now = clock.now();
     let id = RunId(new_id());
-    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',$12,$13,$13)").bind(id.as_uuid()).bind(c.project_id.as_uuid()).bind(c.task_id.as_uuid()).bind(revision).bind(task.try_get::<serde_json::Value,_>("snapshot")?).bind(wid.as_uuid()).bind(&c.source_revision).bind(serde_json::to_value(&c.role_policy).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.budget).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.route).expect("serializing a known JSON value succeeds")).bind(version.0).bind(c.actor.as_history_string()).bind(now).execute(&mut *conn).await?;
+    sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',$12,$13,$13)").bind(id.as_uuid()).bind(c.project_id.as_uuid()).bind(c.task_id.as_uuid()).bind(revision).bind(snapshot).bind(wid.as_uuid()).bind(&c.source_revision).bind(serde_json::to_value(&c.role_policy).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.budget).expect("serializing a known JSON value succeeds")).bind(serde_json::to_value(&c.route).expect("serializing a known JSON value succeeds")).bind(version.0).bind(c.actor.as_history_string()).bind(now).execute(&mut *conn).await?;
     if fail == Some(InternalFailpoint::AfterRunInsert) {
         return Err(StartRunError::Injected);
     }

@@ -13,10 +13,10 @@ use olympus_domain::{
     tasks::Brief,
 };
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
-    error::response,
+    error::{invalid, response},
     request::{body, id, owner},
 };
 use crate::{app::AppState, error::ApiError};
@@ -37,6 +37,12 @@ struct Edit {
 struct Queue {
     priority: i16,
     before_task_id: Option<TaskId>,
+}
+
+/// The field is required: `null` clears the limit, a body without it does not.
+#[derive(Deserialize)]
+struct Budget {
+    budget_usd_micros: Value,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +136,31 @@ pub(super) async fn queue(
         .queue(project, task, input.priority, input.before_task_id, &actor)
         .await;
     answer(StatusCode::OK, queued)
+}
+
+pub(super) async fn budget(
+    State(state): State<AppState>,
+    Path((project, task)): Path<(String, String)>,
+    actor: Option<Extension<Actor>>,
+    request: Request,
+) -> Response {
+    let (_, project, task) = match target(actor, &project, &task) {
+        Ok(target) => target,
+        Err(refusal) => return refusal,
+    };
+    let input: Budget = match body(request).await {
+        Ok(input) => input,
+        Err(refusal) => return refusal,
+    };
+    let limit = match input.budget_usd_micros {
+        Value::Null => None,
+        value => match value.as_i64().filter(|micros| *micros > 0) {
+            Some(micros) => Some(micros),
+            None => return invalid("budget_usd_micros", "invalid value").into_response(),
+        },
+    };
+    let saved = state.tasks.set_budget(project, task, limit).await;
+    answer(StatusCode::OK, saved)
 }
 
 pub(super) async fn cancel(

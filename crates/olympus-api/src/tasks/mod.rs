@@ -63,6 +63,10 @@ pub fn router() -> Router<AppState> {
             post(write::queue),
         )
         .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/budget",
+            post(write::budget),
+        )
+        .route(
             "/api/v1/projects/{project_id}/tasks/{task_id}/start",
             post(control::start),
         )

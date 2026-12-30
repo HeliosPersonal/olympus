@@ -60,6 +60,7 @@ export type TaskReadView = {
   queueable: boolean;
   priority: number;
   queue_position: number | null;
+  budget_usd_micros?: number | null;
   created_at: string;
   updated_at: string;
   cost_usd_micros?: number | null;
