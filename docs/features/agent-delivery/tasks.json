@@ -1133,7 +1133,7 @@
         "docs/features/agent-delivery/",
         "docs/task-inventory.md"
       ],
-      "status": "in_progress",
+      "status": "done",
       "file": "docs/features/agent-delivery/tasks/t19.md",
       "dod": "The listed tests pass and an independent security review approves.",
       "agents": [

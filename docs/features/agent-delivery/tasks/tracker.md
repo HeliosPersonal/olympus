@@ -20,4 +20,4 @@
 | T16 | [Bound agent results, artifacts and secret scanning](t16.md) | `olympus` | `fixture-only` | done | Bounded results, artifacts and scans, refused bundle objects removed; `cargo xtask check` 1731 passed, 0 failed, arch 0. |
 | T17 | [Recover delivery operations and bind reviews and pushes](t17.md) | `olympus` | `fixture-only` | done | Recovery, review and push bindings; 1742 tests passed. |
 | T18 | [Prove the isolation boundary live and open the agent Job gate](t18.md) | `olympus` | `owner-gated-staging` | todo | Split from T15; not ready. |
-| T19 | [Close the T15 review findings before the agent gate opens](t19.md) | `olympus` | `fixture-only` | in_progress | Blocks T18. |
+| T19 | [Close the T15 review findings before the agent gate opens](t19.md) | `olympus` | `fixture-only` | done | Four T15 review findings closed; 210 tests and 5 Docker boundary tests passed, review approved. |
