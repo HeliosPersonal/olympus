@@ -198,8 +198,9 @@ test("browser_closed_agent_run_keeps_its_evidence", async ({ browser }, testInfo
     // The graph counts iterations from 1.
     await page.getByRole("link", { name: "Open graph", exact: true }).click();
     const tree = page.getByRole("tree", { name: "Workflow graph" });
-    await expect(tree.getByRole("treeitem", { name: /^developer, / })).toContainText("iteration 2 of");
-    await expect(tree.getByRole("treeitem", { name: /^qa, / })).toContainText("iteration 1 of");
+    const treeStep = (node) => tree.getByRole("treeitem", { name: new RegExp(`^${stepName(node)}, `) });
+    await expect(treeStep("developer")).toContainText("iteration 2 of");
+    await expect(treeStep("qa")).toContainText("iteration 1 of");
 
     // The evidence of the pull request and the tracker.
     console.log(
