@@ -5,6 +5,7 @@ import { t as tx, tr } from "../i18n.js";
 import { B } from "../common.jsx";
 import { canRerun } from "../run-actions.tsx";
 import { priorityName } from "../../data/core/task-actions.js";
+import { stepName } from "../names.ts";
 
 export function TaskActions({ part, ...props }) {
   if (part === "budget") return <Budget {...props} />;
@@ -35,7 +36,7 @@ function Controls({ actions, task }) {
   const live = LIVE_RUNS.has(view.latest_run?.status);
   const detail = task.runDetail;
   const rerunnable = detail ? detail.steps.filter((step) => canRerun(detail.run, step, detail.steps)) : [];
-  const name = (key) => task.graph?.find((node) => node.id === key)?.name ?? key;
+  const name = (key) => stepName(key, task.graph?.find((node) => node.id === key)?.name);
   return (
     <>
       {queueable && (

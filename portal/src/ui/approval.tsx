@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, approveRelease, createClient, getApproval } from "../api/client.ts";
 import { classify } from "../api/outcome.ts";
 import type { ApprovalState, ApprovalView } from "../api/types.ts";
-import { tr } from "./i18n.js";
+import { language, tr } from "./i18n.js";
+import { reasonText } from "./names.ts";
 import { ProvenanceBanner } from "./provenance-banner.tsx";
 import "../styles/poc-run.css";
 import "../styles/approval.css";
@@ -119,7 +120,7 @@ export function ApprovalPage({ projectId, runId, nodeKey }: { projectId: string;
               {view.expires_at && (
                 <>
                   <dt>{tr("Approval expires", "Погодження діє до")}</dt>
-                  <dd>{view.expires_at}</dd>
+                  <dd>{new Date(view.expires_at).toLocaleString(language())}</dd>
                 </>
               )}
             </dl>
@@ -127,7 +128,7 @@ export function ApprovalPage({ projectId, runId, nodeKey }: { projectId: string;
           {view.verdict && view.verdict.reasons.length > 0 && (
             <ul>
               {view.verdict.reasons.map((reason) => (
-                <li key={reason}>{reason}</li>
+                <li key={reason}>{reasonText(reason)}</li>
               ))}
             </ul>
           )}

@@ -39,3 +39,32 @@ Task budget editing and agent question and answer have no card; they are written
 Slices 2, 7 and 8 need no agent gate and run one after another from now. Slices 3 and 4 need
 the owner's live steps and run alongside them. Cards that share `portal/src` or a migration
 never run in parallel.
+
+## Parity walk (portal-parity T16)
+
+Every navigation entry and dialog was compared at 1600x950 between the demo and the built portal
+on the fixture core behind the production ingress rules. "Works" means real core data and
+actions. A disabled control says why on the screen.
+
+| Screen | Demo control | Production state | Enabled by |
+|---|---|---|---|
+| Sign in | user and password | Works through the identity provider; no password field | - |
+| Overview | tiles, execution flow, task lists | Works; spend is a dash until attempts report cost | - |
+| Task board | search, status filter, New task | Works; a `draft` task shows under Backlog | - |
+| Task | budget, start, brief, graph, inspector, artifacts, history | Works: budget, edit brief, queue, start, rerun, cancel. Start needs a queued task | - |
+| Task | finish step, fail step, ask, auto run | Demo only | never (AC-02) |
+| New task | type, brief, priority, budget | Works | - |
+| Switch task | search across projects | Works | - |
+| Workflow builder | canvas, insert, move, publish | Works; no runtime or model per block, layout is not stored. A long workflow opens on its first six columns | - |
+| Agents | runtime, model, instructions | Edits published role profiles. The first revision is published on the server; no release, incident or assistant roles | portfolio T12 |
+| Metrics | cost, tokens, time, retries, tables | Works on recorded attempts; unknown stays unknown | - |
+| Environments | target tabs, release history, settings | Works: release targets, candidates, observation, rollback link. The deployment order and approval are fixed | - |
+| Environments | cluster assistant | Disabled: needs cluster access | T21 |
+| Monitoring | incident groups, filters, detail | Lists release incidents with the stored sample counts; only the newest 200, and the screen says so | - |
+| Monitoring | auto-triage, triage agent, stack trace | Disabled: needs OpenObserve access | T21 |
+| Audit trail | filter, event record | Works; the record has no artifact or initiator | - |
+| Projects | cards, New project | Works with name and slug. No description, repository paths or provisioning | portfolio T7 |
+| Cluster settings | edit and check connections | Shows configured state only; connections are set on the server | T21 |
+| Account | profile, preferences, permissions | Works, plus member management | - |
+| Inbox, Tasks, Telegram | same screens in both modes | Works; agent steps and the Telegram bot wait for their owner steps | T18 to T21 |
+| Run graph, approval page | same screens in both modes | Works | - |

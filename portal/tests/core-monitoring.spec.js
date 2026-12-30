@@ -38,7 +38,7 @@ test("incidents are listed and filtered by environment", async ({ page }) => {
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).first()).toContainText("generation 2");
   await expect(rows(page).first()).toContainText("apps-production/constant-learning");
-  await expect(content(page)).toContainText("Needs OpenObserve access (T21)");
+  await expect(content(page)).toContainText("Needs OpenObserve access");
   await expect(page.getByRole("checkbox", { name: /Auto-triage/ })).toBeDisabled();
   await page.getByRole("combobox", { name: "Environment" }).selectOption("staging");
   await expect(rows(page)).toHaveCount(1);
@@ -53,11 +53,11 @@ test("an incident opens its detail with the run and the task", async ({ page }) 
   await rows(page).nth(1).click();
   const detail = page.locator(".incident-detail");
   await expect(detail).toContainText("generation 1");
-  await expect(detail).toContainText("error_ratio");
+  await expect(detail).toContainText("error ratio");
   await expect(detail).toContainText("sha256:" + "1".repeat(64));
   await expect(detail.getByRole("link", { name: /Release run/ })).toHaveAttribute("href", "#poc/p1/run/run-1");
   await expect(detail.getByRole("link", { name: /CL-9/ })).toHaveAttribute("href", "#task/task-9");
-  await expect(detail).toContainText("Needs OpenObserve access (T21)");
+  await expect(detail).toContainText("Needs OpenObserve access");
   await expect(detail.getByRole("button")).toHaveCount(0);
 });
 

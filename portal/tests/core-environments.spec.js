@@ -94,7 +94,7 @@ test("the observation and rollback of the newest candidate of a target are shown
   await expect(summary).toContainText("sha256:222222222222");
   await expect(summary).toContainText("12 passed · 0 failed · 1 skipped");
   await expect(summary).toContainText("Finding");
-  await expect(summary).toContainText("error_ratio");
+  await expect(summary).toContainText("error ratio");
   await expect(summary).toContainText("Rollback proposed");
   await expect(summary.getByRole("link", { name: "Review rollback" })).toHaveAttribute(
     "href",
@@ -108,7 +108,7 @@ test("a project without releases says so and explains what is not available", as
   await mockCore(page, { routes: routes([]) });
   await page.goto("/#env");
   await expect(content(page)).toContainText("No release has reached an environment yet");
-  await expect(content(page)).toContainText("Needs cluster access (T21)");
+  await expect(content(page)).toContainText("Needs cluster access");
   await expect(page.getByRole("button", { name: "Run inspection" })).toBeDisabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

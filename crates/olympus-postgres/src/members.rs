@@ -124,6 +124,14 @@ impl MemberAdmin for PgMemberAdmin {
             .execute(&mut *tx)
             .await
             .map_err(other)?;
+        sqlx::query(
+            "UPDATE project_grant SET revoked_at=$2 WHERE member_id=$1 AND revoked_at IS NULL",
+        )
+        .bind(member.as_uuid())
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
         sqlx::query("UPDATE session SET revoked_at=$2 WHERE member_id=$1 AND revoked_at IS NULL")
             .bind(member.as_uuid())
             .bind(now)
@@ -150,6 +158,16 @@ impl MemberAdmin for PgMemberAdmin {
     ) -> Result<(), MemberError> {
         let mut tx = self.pool.begin().await.map_err(other)?;
         lock_observer(&mut tx, member).await?;
+        // The row is locked above, so a revoke cannot commit between this read and the grants.
+        let revoked: bool =
+            sqlx::query_scalar("SELECT status::text = 'revoked' FROM member WHERE id=$1")
+                .bind(member.as_uuid())
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(other)?;
+        if revoked {
+            return Err(MemberError::Revoked);
+        }
         let old: Vec<ProjectId> = sqlx::query_scalar("SELECT project_id FROM project_grant WHERE member_id=$1 AND revoked_at IS NULL ORDER BY project_id")
             .bind(member.as_uuid())
             .fetch_all(&mut *tx)

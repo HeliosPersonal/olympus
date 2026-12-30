@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { stepName } from "./step-names.js";
 
 const CONTROL = "http://127.0.0.1:4181";
 
@@ -73,7 +74,7 @@ const table = (page) => page.getByRole("table");
 const stepRow = (page, node) =>
   table(page)
     .getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: node, exact: true }) });
+    .filter({ has: page.getByRole("cell", { name: stepName(node), exact: true }) });
 
 async function startRun(page) {
   const created = page.waitForResponse(
@@ -161,7 +162,7 @@ test("blocked_run_shows_reason", async ({ page }) => {
   await openPoc(page, `#poc/${seed.project_main}`);
   await selectTask(page, "T-2");
   await expect(
-    page.getByRole("alert").filter({ hasText: "Run blocked: rework_limit_reached" }),
+    page.getByRole("alert").filter({ hasText: "Run blocked: rework limit reached" }),
   ).toBeVisible();
 });
 

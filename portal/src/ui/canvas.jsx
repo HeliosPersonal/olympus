@@ -20,6 +20,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { t, tr } from "./i18n.js";
+import { roleLabel, stepName } from "./names.ts";
 import { validate } from "../workflow/engine.js";
 import { addBlock, blockProblem, paletteId } from "../data/core/workflow.js";
 import "../styles/workflow-builder.css";
@@ -35,7 +36,7 @@ function Block({ data }) {
       <Handle type="target" position={Position.Left} />
       <I size={18} />
       <span>
-        <b title={t(data.name)}>{t(data.name)}</b>
+        <b title={stepName(data.id, t(data.name))}>{stepName(data.id, t(data.name))}</b>
         <small title={data.runtime}>{data.runtime}</small>
         <small title={t(data.model)}>{t(data.model)}</small>
       </span>
@@ -61,11 +62,11 @@ function coreBinding(n, roles) {
   if (n.core.kind !== "agent") {
     return {
       runtime: kindName(n.core.kind),
-      model: n.core.config.operation || n.core.config.approval_scope || "",
+      model: (n.core.config.operation || n.core.config.approval_scope || "").replace(/_/g, " "),
     };
   }
   const profile = roles?.find((r) => r.role === n.core.role)?.profile;
-  return { runtime: "Claude Code", model: profile?.model || n.core.role };
+  return { runtime: "Claude Code", model: profile?.model || roleLabel(n.core.role) };
 }
 const checkCore = (draft) => {
   const problem = blockProblem(draft);
@@ -186,7 +187,10 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
     return instance.fitView(
       narrow
         ? { nodes: [{ id: key }], minZoom: 1, maxZoom: 1, duration }
-        : { duration },
+        : core && !duration
+          ? // A long workflow opens on its first blocks at a readable size; the rest is a pan away.
+            { nodes: g.filter((x) => rank(x.id) < 6).map((x) => ({ id: x.id })), maxZoom: 1, duration }
+          : { duration },
     );
   }
   return (
@@ -312,8 +316,8 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
             >
               {edges.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {t(g.find((x) => x.id === e.source).name)} →{" "}
-                  {t(g.find((x) => x.id === e.target).name)}
+                  {stepName(e.source, t(g.find((x) => x.id === e.source).name))} →{" "}
+                  {stepName(e.target, t(g.find((x) => x.id === e.target).name))}
                 </option>
               ))}
             </select>
@@ -350,7 +354,7 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
             <select value={id} onChange={(e) => I(e.target.value)}>
               {g.map((x) => (
                 <option key={x.id} value={x.id}>
-                  {t(x.name)}
+                  {stepName(x.id, t(x.name))}
                 </option>
               ))}
             </select>
@@ -359,9 +363,9 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
             <label>
               {t("Назва")}
               <input
-                defaultValue={t(n.name)}
+                defaultValue={stepName(n.id, t(n.name))}
                 onBlur={(e) => {
-                  if (e.target.value !== t(n.name))
+                  if (e.target.value !== stepName(n.id, t(n.name)))
                     patch({ name: e.target.value });
                 }}
               />
@@ -514,8 +518,8 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
                     .filter((e) => e.source !== id && e.target !== id)
                     .map((e) => (
                       <option key={e.id} value={e.id}>
-                        {t(g.find((x) => x.id === e.source).name)} →{" "}
-                        {t(g.find((x) => x.id === e.target).name)}
+                        {stepName(e.source, t(g.find((x) => x.id === e.source).name))} →{" "}
+                        {stepName(e.target, t(g.find((x) => x.id === e.target).name))}
                       </option>
                     ))}
                 </select>
@@ -538,7 +542,7 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
                         })
                       }
                     />
-                    <span>{t(x.name)}</span>
+                    <span>{stepName(x.id, t(x.name))}</span>
                   </label>
                 ))}
             </div>
@@ -591,7 +595,7 @@ function CoreFields({ n, patch, locked }) {
       >
         {ROLES.map((role) => (
           <option key={role} value={role}>
-            {role}
+            {roleLabel(role)}
           </option>
         ))}
       </select>

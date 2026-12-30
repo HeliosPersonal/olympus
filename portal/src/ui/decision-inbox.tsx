@@ -5,6 +5,7 @@ import { classify } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs } from "../api/poll.ts";
 import type { InboxAction, InboxItem, InboxKind } from "../api/types.ts";
 import { language, tr } from "./i18n.js";
+import { reasonText, stepName } from "./names.ts";
 import "../styles/decision-inbox.css";
 
 const LOGIN = "/api/v1/auth/login?return_to=%2F%23inbox";
@@ -85,7 +86,7 @@ function useInbox(itemId: string | null, kind: InboxKind | "") {
 }
 
 const when = (value: string | null) => (value ? new Date(value).toLocaleString(language()) : "—");
-const reasonOf = (item: InboxItem) => (item.redacted ? tr("Hidden", "Приховано") : (item.reason ?? "—"));
+const reasonOf = (item: InboxItem) => (item.redacted ? tr("Hidden", "Приховано") : (item.reason ? (item.reason === item.node_key ? stepName(item.reason) : reasonText(item.reason)) : "—"));
 const taskOf = (item: InboxItem) => [item.task_key, item.task_title].filter(Boolean).join(" ");
 type Resume = (item: InboxItem) => Promise<void>;
 
@@ -114,15 +115,20 @@ function ApprovalLink({ item }: { item: InboxItem }) {
   );
 }
 
-function ItemView({ item, onResume }: { item: InboxItem; onResume: Resume }) {
+type ProjectName = (item: InboxItem) => string;
+type ViewProps = { item: InboxItem; onResume: Resume; projectName: ProjectName };
+
+function ItemView({ item, onResume, projectName }: ViewProps) {
   const fields: [string, React.ReactNode][] = [
-    ["Id", item.id],
     [tr("Kind", "Тип"), KINDS[item.kind]()],
-    [tr("Project", "Проєкт"), item.project_slug],
+    [tr("Project", "Проєкт"), projectName(item)],
     [tr("Task", "Задача"), taskOf(item)],
-    [tr("Run", "Запуск"), item.run_id],
-    [tr("Node", "Вузол"), item.node_key ?? "—"],
-    [tr("Iteration", "Ітерація"), item.iteration ?? "—"],
+    [
+      tr("Run", "Запуск"),
+      <a href={`#poc/${item.project_id}/run/${item.run_id}`}>{tr("Open run graph", "Відкрити граф запуску")}</a>,
+    ],
+    [tr("Step", "Крок"), item.node_key ? stepName(item.node_key) : "—"],
+    [tr("Iteration", "Ітерація"), item.iteration == null ? "—" : item.iteration + 1],
     [tr("Reason", "Причина"), reasonOf(item)],
     [tr("Waiting since", "Очікує з"), when(item.since)],
     [tr("Deadline", "Термін"), when(item.deadline)],
@@ -144,7 +150,9 @@ function ItemView({ item, onResume }: { item: InboxItem; onResume: Resume }) {
   );
 }
 
-function ItemTable({ items, onResume }: { items: InboxItem[]; onResume: Resume }) {
+type TableProps = { items: InboxItem[]; onResume: Resume; projectName: ProjectName };
+
+function ItemTable({ items, onResume, projectName }: TableProps) {
   if (items.length === 0) return <p>{tr("No pending decisions", "Немає рішень, що очікують")}</p>;
   return (
     <div className="inbox-scroll" role="region" aria-labelledby="inbox-title" tabIndex={0}>
@@ -165,7 +173,7 @@ function ItemTable({ items, onResume }: { items: InboxItem[]; onResume: Resume }
           {items.map((item) => (
             <tr key={item.id} data-item-id={item.id}>
               <td>{KINDS[item.kind]()}</td>
-              <td>{item.project_slug}</td>
+              <td>{projectName(item)}</td>
               <td>{taskOf(item)}</td>
               <td>{reasonOf(item)}</td>
               <td>{when(item.since)}</td>
@@ -185,16 +193,20 @@ function ItemTable({ items, onResume }: { items: InboxItem[]; onResume: Resume }
   );
 }
 
-export function DecisionInbox({ itemId }: { itemId: string | null }) {
+type Project = { id: string; name: string };
+
+export function DecisionInbox({ itemId, projects = [] }: { itemId: string | null; projects?: Project[] }) {
+  const projectName: ProjectName = (item) =>
+    projects.find((project) => project.id === item.project_id)?.name ?? item.project_slug;
   const [kind, setKind] = useState<InboxKind | "">("");
   const { view, resume, reload } = useInbox(itemId, kind);
 
   let body;
   if (view.items) {
     body = itemId ? (
-      <ItemView item={view.items[0]} onResume={resume} />
+      <ItemView item={view.items[0]} onResume={resume} projectName={projectName} />
     ) : (
-      <ItemTable items={view.items} onResume={resume} />
+      <ItemTable items={view.items} onResume={resume} projectName={projectName} />
     );
   } else if (view.state === "loading") {
     body = (

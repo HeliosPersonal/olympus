@@ -105,5 +105,5 @@ test("an observer reads the profile and cannot save it", async ({ page }) => {
 test("the builder names the model of each agent block", async ({ page }) => {
   await withProfiles(page);
   await page.goto("/#builder");
-  await expect(page.locator(".canvasblock").filter({ hasText: /^developer/ })).toContainText("claude-sonnet-5");
+  await expect(page.locator(".canvasblock").filter({ hasText: /^Development/ })).toContainText("claude-sonnet-5");
 });

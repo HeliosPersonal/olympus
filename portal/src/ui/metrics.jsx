@@ -129,7 +129,7 @@ function Report({ note, days, range, cards, roles, rows }) {
             <div className="panelhead">
               <h2 id="metric-table-title">{tr("Task execution costs", "Витрати на задачі")}</h2>
               <small>
-                {rows.length} {tr("runs", "запусків")}
+                {rows.length} {rows.length === 1 ? tr("run", "запуск") : tr("runs", "запусків")}
               </small>
             </div>
             <div

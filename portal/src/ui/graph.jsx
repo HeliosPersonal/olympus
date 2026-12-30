@@ -3,6 +3,7 @@ import React from "react";
 import { Box, Code2, FlaskConical, ListChecks, ScanEye, ShieldCheck, UploadCloud } from "lucide-react";
 import { t as tx } from "./i18n.js";
 import { labels } from "./common.jsx";
+import { stepName } from "./names.ts";
 const icons = {
   brief: ListChecks,
   build: Code2,
@@ -24,7 +25,9 @@ export function Graph({ graph, steps = {}, select, selectedId }) {
         (n) => graph.filter((m) => level(m.id) === level(n.id)).length,
       ),
     );
-  const w = Math.max(790, cols * 180),
+  // A long workflow takes narrower columns, so that it fits the screen.
+  const compact = cols > 7,
+    w = Math.max(790, cols * (compact ? 126 : 180)),
     h = Math.max(192, rows * 88),
     pos = {};
   graph.forEach((n) => {
@@ -36,7 +39,7 @@ export function Graph({ graph, steps = {}, select, selectedId }) {
   });
   return (
     <div className="graphscroll">
-      <div className="graph" style={{ minWidth: w, height: h }}>
+      <div className={"graph" + (compact ? " compact" : "")} style={{ minWidth: w, height: h }}>
         <svg viewBox={"0 0 " + w + " " + h} preserveAspectRatio="none">
           {graph.flatMap((n) =>
             n.deps.map((d) => {
@@ -73,7 +76,8 @@ export function Graph({ graph, steps = {}, select, selectedId }) {
         </svg>
         {graph.map((n) => {
           const I = icons[n.id] || Box,
-            s = steps[n.id]?.state || "waiting";
+            s = steps[n.id]?.state || "waiting",
+            name = stepName(n.id, tx(n.name));
           return (
             <button
               key={n.id}
@@ -82,13 +86,13 @@ export function Graph({ graph, steps = {}, select, selectedId }) {
                 top: pos[n.id][1],
               }}
               aria-pressed={selectedId ? n.id === selectedId : undefined}
-              title={tx(n.name) + " · " + tx(labels[s])}
+              title={name + " · " + tx(labels[s])}
               className={"node " + s}
               onClick={() => select(n.id)}
             >
               <I size={17} aria-hidden="true" />
               <span>
-                <b>{tx(n.name)}</b>
+                <b>{name}</b>
                 <small>{tx(labels[s])}</small>
               </span>
             </button>

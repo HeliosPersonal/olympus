@@ -280,8 +280,8 @@ function CoreEditor({ role, profile, admin, save }) {
         {head}
         <p className="form-stack">
           {tr(
-            "No profile is published for this role, so its steps stop with profile_missing. The portal edits published profiles only; the first revision comes from olympus-admin.",
-            "Для цієї ролі профіль не опубліковано, тому її кроки зупиняються з profile_missing. Портал редагує лише опубліковані профілі; першу ревізію створює olympus-admin.",
+            "No profile is published for this role, so its steps stop. The portal edits published profiles only; an administrator publishes the first one on the server.",
+            "Для цієї ролі профіль не опубліковано, тому її кроки зупиняються. Портал редагує лише опубліковані профілі; першу публікує адміністратор на сервері.",
           )}
         </p>
       </section>

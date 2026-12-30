@@ -1901,3 +1901,19 @@ dl.target-info {
   padding-left: 18px;
   list-style: decimal;
 }
+.graph.compact .node {
+  width: 114px;
+  padding: 7px 8px;
+  gap: 6px;
+}
+.graph.compact .node b {
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: normal;
+}
+.pad [role="listitem"].row {
+  flex-wrap: wrap;
+}
+.pad [role="listitem"].row > .grow {
+  min-width: 160px;
+}

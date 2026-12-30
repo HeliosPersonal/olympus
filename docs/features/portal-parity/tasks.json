@@ -743,7 +743,7 @@
         "portal/src/data/",
         "docs/production-parity.md"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t16.md",
       "dod": "Parity spec passes; the table is complete.",
       "agents": [

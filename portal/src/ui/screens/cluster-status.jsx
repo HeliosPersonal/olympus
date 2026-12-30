@@ -19,7 +19,7 @@ const CARDS = {
   },
   kubernetes: {
     title: "Kubernetes",
-    disabled: ["The API has no cluster access. Nothing to set up until cluster inspection is delivered (T21).", "API не має доступу до кластера. Нічого налаштовувати, доки не зʼявиться перевірка кластера (T21)."],
+    disabled: ["The API has no cluster access. Nothing to set up until cluster inspection is delivered.", "API не має доступу до кластера. Нічого налаштовувати, доки не зʼявиться перевірка кластера."],
   },
   infisical: {
     title: "Infisical",

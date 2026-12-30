@@ -15,6 +15,10 @@ const REFUSALS = {
   ],
   invalid_project: ["One of the projects no longer exists.", "Одного з проєктів уже немає."],
   invalid_request: ["The core refused these values.", "Ядро відхилило ці значення."],
+  member_revoked: [
+    "This member was revoked, so their projects cannot be changed.",
+    "Цього учасника відкликано, тому його проєкти не можна змінити.",
+  ],
   member_not_found: ["This member no longer exists.", "Такого учасника вже немає."],
 };
 

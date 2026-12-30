@@ -242,6 +242,32 @@ async fn revoked_observer_loses_the_session_and_stays_listed() {
 }
 
 #[tokio::test]
+async fn revoking_a_member_revokes_its_grants_and_ends_role_changes() {
+    let world = world().await;
+    let revoke = format!("/api/v1/members/{}/revoke", world.observer);
+    let (status, _) = world.owner_post(&revoke, json!({})).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let live = "SELECT count(*) FROM project_grant WHERE member_id = $1 AND revoked_at IS NULL";
+    let grants: i64 = sqlx::query_scalar(live)
+        .bind(world.observer)
+        .fetch_one(&world.db.app)
+        .await
+        .expect("grants");
+    assert_eq!(grants, 0);
+    let role = format!("/api/v1/members/{}/role", world.observer);
+    let body = json!({"role":"observer","project_ids":[world.project]});
+    let (status, answer) = world.owner_post(&role, body).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+    assert_eq!(answer["error"]["code"], "member_revoked");
+    let grants: i64 = sqlx::query_scalar(live)
+        .bind(world.observer)
+        .fetch_one(&world.db.app)
+        .await
+        .expect("grants");
+    assert_eq!(grants, 0);
+}
+
+#[tokio::test]
 async fn the_owner_is_never_removed() {
     let world = world().await;
     for (uri, body) in [

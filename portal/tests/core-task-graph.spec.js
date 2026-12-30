@@ -37,7 +37,7 @@ test("the inspector shows the chosen block and links its artifacts", async ({ pa
   await graphNode(page, "Build").click();
   await expect(page).toHaveURL(/\/build$/);
   await expect(inspector(page).getByRole("heading", { level: 2, name: "Build" })).toBeVisible();
-  await expect(inspector(page)).toContainText("developer");
+  await expect(inspector(page)).toContainText("Developer");
   await expect(inspector(page)).toContainText("Attempt 2");
   await expect(inspector(page).getByRole("link", { name: "diff.patch" })).toHaveAttribute(
     "href",

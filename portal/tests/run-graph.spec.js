@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { stepName } from "./step-names.js";
 
 // AC-15 live run graph in the portal, project `rust` (rust-core T15).
 const CONTROL = "http://127.0.0.1:4181";
@@ -74,7 +75,7 @@ async function gotoGraph(page, project, run) {
 
 const graph = (page) => page.getByRole("region", { name: "Run graph" });
 const tree = (page) => page.getByRole("tree", { name: "Workflow graph" });
-const treeitem = (page, key) => tree(page).getByRole("treeitem", { name: new RegExp(`^${key}, `) });
+const treeitem = (page, key) => tree(page).getByRole("treeitem", { name: new RegExp(`^${stepName(key)}, `) });
 const detail = (page) => page.getByRole("complementary", { name: "Node detail" });
 const backlog = (page) => page.getByRole("list", { name: "Task list" });
 const items = (page) => backlog(page).getByRole("listitem");
@@ -193,7 +194,7 @@ test("graph_updates_without_reload", async ({ page }) => {
   });
   await advance(runId, "context", "succeeded");
   await expect(treeitem(page, "context")).toContainText("Succeeded", { timeout: 5000 });
-  await expect(graph(page).getByRole("status")).toContainText("context is now Succeeded");
+  await expect(graph(page).getByRole("status")).toContainText("Context is now Succeeded");
   expect(await page.evaluate(() => window.__noReload)).toBe("kept");
 });
 
@@ -254,7 +255,7 @@ test("keyboard_navigation", async ({ page }) => {
 
   await page.keyboard.press("Enter");
   await expect(detail(page)).toBeVisible();
-  await expect(detail(page)).toContainText("deploy");
+  await expect(detail(page)).toContainText("Deploy");
   await expect(tabStops()).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(detail(page)).toBeHidden();
