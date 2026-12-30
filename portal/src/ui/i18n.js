@@ -183,6 +183,7 @@ export function t(value) {
       {
         "Audit trail": "Аудит подій",
         Monitoring: "Моніторинг",
+        Inbox: "Вхідні",
         "Cluster settings": "Налаштування кластера",
         "Task created": "Задачу створено",
         "Workflow published": "Workflow опубліковано",

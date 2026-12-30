@@ -19,9 +19,57 @@ div.row {
   margin: 0;
   padding: 0;
 }
+.target-list > .row {
+  flex-wrap: wrap;
+  padding-inline: 0;
+}
+.target-list > .row > .grow {
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+.target-list :is(b, small) {
+  display: block;
+}
+.deployment-settings form {
+  display: grid;
+  gap: 16px;
+}
+.deployment-settings > h2 + p {
+  max-width: 80ch;
+}
 .deployment-settings .fields {
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  align-items: start;
+  gap: 18px 16px;
+  margin: 0;
 }
 .deployment-settings .fields input {
   width: 100%;
+}
+/* Hints are sentences: the text font, not the one of identifiers. */
+.deployment-settings .fields small {
+  display: block;
+  margin-top: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.deployment-settings fieldset > .btn.primary {
+  justify-self: start;
+}
+.inspection-body p {
+  margin: 0;
+}
+/* The project is a caption above; the tabs and the settings button share one line. */
+.envbar > small {
+  order: -1;
+  flex-basis: 100%;
+}
+.envbar > .btn {
+  margin-left: auto;
+}
+@media (max-width: 480px) {
+  .envbar > .btn {
+    width: 100%;
+  }
 }

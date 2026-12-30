@@ -88,7 +88,7 @@ export function Switcher({ db, close, select }) {
     ref.current?.children[i]?.scrollIntoView({ block: "nearest" });
   }, [i]);
   return (
-    <Dialog close={close} label={tr("Switch task", "Перемкнути задачу")}>
+    <Dialog wide close={close} label={tr("Switch task", "Перемкнути задачу")}>
       <div
         className="dialogbody"
         onKeyDown={(e) => {
@@ -134,8 +134,10 @@ export function Switcher({ db, close, select }) {
               <GitBranch size={16} />
               <span className="grow">
                 <small>
-                  {db.projects.find((p) => p.id === task.project).name} /{" "}
-                  {task.key ?? task.id}
+                  <span className="switch-project">
+                    {db.projects.find((p) => p.id === task.project).name}
+                  </span>
+                  <span className="switch-key"> / {task.key ?? task.id}</span>
                 </small>
                 <b>{t(task.title)}</b>
               </span>

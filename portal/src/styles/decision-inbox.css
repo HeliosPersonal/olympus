@@ -13,8 +13,14 @@
 .decision-inbox p {
   margin: 0;
 }
-.decision-inbox h2 {
-  font-size: 20px;
+/* The shell already heads the page; this title only names the region. */
+.shell .decision-inbox h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .decision-inbox h3 {
   font-size: 16px;
@@ -59,12 +65,13 @@
   font-weight: 550;
 }
 .decision-inbox .inbox-scroll {
+  container-type: inline-size;
   overflow-x: auto;
   max-width: 100%;
 }
 .decision-inbox table {
   margin: 0;
-  min-width: 64rem;
+  width: 100%;
   table-layout: fixed;
 }
 .decision-inbox :is(td, th) {
@@ -72,21 +79,62 @@
   overflow-wrap: anywhere;
   vertical-align: top;
 }
-.decision-inbox .inbox-kind {
-  width: 13%;
-}
-.decision-inbox .inbox-project {
-  width: 12%;
+.decision-inbox .inbox-kind,
+.decision-inbox .inbox-project,
+.decision-inbox .inbox-time {
+  width: 11%;
 }
 .decision-inbox .inbox-task {
-  width: 14%;
+  width: 23%;
 }
-.decision-inbox .inbox-time,
 .decision-inbox .inbox-action-column {
-  width: 11%;
+  width: 12%;
 }
 .decision-inbox .inbox-links {
   width: 10%;
+}
+.decision-inbox .inbox-actions > span {
+  color: var(--muted);
+}
+/* A narrow screen shows each row as a card with its column names. */
+@container (max-width: 56rem) {
+  .decision-inbox table,
+  .decision-inbox tbody {
+    display: block;
+  }
+  .decision-inbox thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .decision-inbox tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+    gap: 10px 16px;
+    margin-bottom: 10px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+  }
+  .decision-inbox tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .decision-inbox tbody td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .decision-inbox tbody td.inbox-wide {
+    grid-column: 1 / -1;
+  }
 }
 .decision-inbox .inbox-actions {
   display: flex;

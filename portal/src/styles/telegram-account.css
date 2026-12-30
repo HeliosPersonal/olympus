@@ -3,6 +3,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
+  max-width: 48rem;
   overflow-wrap: anywhere;
   overflow: visible;
   border: 0;
@@ -13,8 +14,14 @@
 .telegram-account p {
   margin: 0;
 }
-.telegram-account h2 {
-  font-size: 20px;
+/* The shell already heads the page; this title only names the region. */
+.shell .telegram-account h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .telegram-account h3 {
   font-size: 16px;
@@ -76,4 +83,12 @@
   .telegram-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.telegram-account .telegram-steps {
+  margin: 0;
+  padding-left: 18px;
+  list-style: decimal;
+}
+.telegram-account .telegram-status {
+  justify-content: space-between;
 }

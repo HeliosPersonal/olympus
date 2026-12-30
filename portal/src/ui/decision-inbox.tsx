@@ -154,39 +154,58 @@ type TableProps = { items: InboxItem[]; onResume: Resume; projectName: ProjectNa
 
 function ItemTable({ items, onResume, projectName }: TableProps) {
   if (items.length === 0) return <p>{tr("No pending decisions", "Немає рішень, що очікують")}</p>;
+  const columns: [string, string | undefined][] = [
+    [tr("Kind", "Тип"), "inbox-kind"],
+    [tr("Project", "Проєкт"), "inbox-project"],
+    [tr("Task", "Задача"), "inbox-task"],
+    [tr("Reason", "Причина"), undefined],
+    [tr("Waiting since", "Очікує з"), "inbox-time"],
+    [tr("Deadline", "Термін"), "inbox-time"],
+    [tr("Actions", "Дії"), "inbox-action-column"],
+    [tr("Links", "Посилання"), "inbox-links"],
+  ];
   return (
     <div className="inbox-scroll" role="region" aria-labelledby="inbox-title" tabIndex={0}>
-      <table aria-label={tr("Decision inbox", "Вхідні рішення")}>
-        <thead>
-          <tr>
-            <th className="inbox-kind">{tr("Kind", "Тип")}</th>
-            <th className="inbox-project">{tr("Project", "Проєкт")}</th>
-            <th className="inbox-task">{tr("Task", "Задача")}</th>
-            <th>{tr("Reason", "Причина")}</th>
-            <th className="inbox-time">{tr("Waiting since", "Очікує з")}</th>
-            <th className="inbox-time">{tr("Deadline", "Термін")}</th>
-            <th className="inbox-action-column">{tr("Actions", "Дії")}</th>
-            <th className="inbox-links">{tr("Links", "Посилання")}</th>
+      <table role="table" aria-label={tr("Decision inbox", "Вхідні рішення")}>
+        <thead role="rowgroup">
+          <tr role="row">
+            {columns.map(([name, className]) => (
+              <th role="columnheader" key={name} className={className}>
+                {name}
+              </th>
+            ))}
           </tr>
         </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.id} data-item-id={item.id}>
-              <td>{KINDS[item.kind]()}</td>
-              <td>{projectName(item)}</td>
-              <td>{taskOf(item)}</td>
-              <td>{reasonOf(item)}</td>
-              <td>{when(item.since)}</td>
-              <td>{when(item.deadline)}</td>
-              <td>{actionsOf(item, onResume)}</td>
-              <td>
-                <span className="inbox-actions">
-                  <a href={`#inbox/${item.id}`}>{tr("Open", "Відкрити")}</a>
-                  <ApprovalLink item={item} />
-                </span>
-              </td>
-            </tr>
-          ))}
+        <tbody role="rowgroup">
+          {items.map((item) => {
+            const cells: React.ReactNode[] = [
+              KINDS[item.kind](),
+              projectName(item),
+              taskOf(item),
+              reasonOf(item),
+              when(item.since),
+              when(item.deadline),
+              actionsOf(item, onResume),
+              <span className="inbox-actions">
+                <a href={`#inbox/${item.id}`}>{tr("Open", "Відкрити")}</a>
+                <ApprovalLink item={item} />
+              </span>,
+            ];
+            return (
+              <tr role="row" key={item.id} data-item-id={item.id}>
+                {cells.map((cell, index) => (
+                  <td
+                    role="cell"
+                    key={columns[index][0]}
+                    data-label={columns[index][0]}
+                    className={index === 2 ? "inbox-wide" : undefined}
+                  >
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

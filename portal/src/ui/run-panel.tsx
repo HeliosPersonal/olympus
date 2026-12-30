@@ -49,13 +49,25 @@ export function RunPanel({
   const status = detail?.run.status ?? null;
   return (
     <div className="poc-panel poc-panel-stack">
-      {projectId && (
-        <div className="poc-row">
-          <a className="btn" href={`#poc/${projectId}/run/${runId}`}>
-            {tr("Open graph", "Відкрити граф")}
-          </a>
-        </div>
-      )}
+      <div className="run-head">
+        <h3>{tr("Latest run", "Останній запуск")}</h3>
+        {projectId && (
+          <div className="poc-row">
+            <a className="btn" href={`#poc/${projectId}/run/${runId}`}>
+              {tr("Open graph", "Відкрити граф")}
+            </a>
+            {(status === "running" || status === "blocked") && (
+              <RunAction
+                label={tr("Cancel run", "Скасувати запуск")}
+                observer={observer}
+                onPress={() =>
+                  void actions.act(() => client.cancelRun(projectId, runId, "Cancelled from the portal"))
+                }
+              />
+            )}
+          </div>
+        )}
+      </div>
       {banner && (
         <div role="alert">
           {tr("Run blocked", "Запуск заблоковано")}: {reasonText(banner.reason)}
@@ -63,17 +75,6 @@ export function RunPanel({
       )}
       {failures > 0 && <div role="status">{tr("Reconnecting to Olympus core…", "Перепідключення до Olympus core…")}</div>}
       {actions.error && <div role="alert">{actions.error}</div>}
-      {projectId && (status === "running" || status === "blocked") && (
-        <div className="poc-row">
-          <RunAction
-            label={tr("Cancel run", "Скасувати запуск")}
-            observer={observer}
-            onPress={() =>
-              void actions.act(() => client.cancelRun(projectId, runId, "Cancelled from the portal"))
-            }
-          />
-        </div>
-      )}
       {stale && lastOkAt !== null && (
         <p className="poc-muted">
           {tr("Stale", "Застарілі")} · {tr("last update", "останнє оновлення")} {clock(lastOkAt)}
@@ -121,29 +122,31 @@ export function RunPanel({
               </tbody>
             </table>
           </div>
-          <section>
-            <h3>{tr("Attempts", "Спроби")}</h3>
-            <ul>
-              {attempts.map((a) => (
-                <li key={a.id}>
-                  {stepName(a.node_key)} #{a.attempt_no} {statusWord(a.status)}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section>
-            <h3>{tr("Artifacts", "Артефакти")}</h3>
-            <ul>
-              {artifacts.map((a) => (
-                <li key={a.id}>
-                  <a href={client.artifactUrl(a.project_id, a.id)} download>
-                    {a.name}
-                  </a>{" "}
-                  {a.size_bytes} B · {a.sha256.slice(0, 12)}
-                </li>
-              ))}
-            </ul>
-          </section>
+          <div className="run-history">
+            <section>
+              <h3>{tr("Attempts", "Спроби")}</h3>
+              <ul tabIndex={0}>
+                {attempts.map((a) => (
+                  <li key={a.id}>
+                    {stepName(a.node_key)} #{a.attempt_no} {statusWord(a.status)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section>
+              <h3>{tr("Artifacts", "Артефакти")}</h3>
+              <ul tabIndex={0}>
+                {artifacts.map((a) => (
+                  <li key={a.id}>
+                    <a href={client.artifactUrl(a.project_id, a.id)} download>
+                      {a.name}
+                    </a>{" "}
+                    {a.size_bytes} B · {a.sha256.slice(0, 12)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
         </>
       )}
     </div>

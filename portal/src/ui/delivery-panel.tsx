@@ -73,7 +73,7 @@ export function DeliveryPanel({ client, projectId, runId, status }: Props) {
   }
 
   return (
-    <section aria-labelledby="delivery-title">
+    <section className="delivery-evidence" aria-labelledby="delivery-title">
       <h3 id="delivery-title">{tr("Delivery evidence", "Докази доставки")}</h3>
       {body}
     </section>
