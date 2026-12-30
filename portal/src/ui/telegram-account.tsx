@@ -62,10 +62,65 @@ function useBinding() {
   return { client, view, reload: () => setEpoch((current) => current + 1) };
 }
 
+const HEALTH: Record<string, () => string> = {
+  unknown: () => tr("the bot has not connected yet", "бот ще не підключався"),
+  ok: () => tr("connected", "підключено"),
+  degraded: () => tr("not working properly", "працює з помилками"),
+  unavailable: () => tr("not available", "недоступний"),
+};
+const REASONS: Record<string, () => string> = {
+  foreign_webhook: () => tr("another webhook is set on the bot", "на боті встановлено сторонній webhook"),
+  blocked_by_user: () => tr("the bot is blocked in Telegram", "бота заблоковано в Telegram"),
+  polling_conflict: () => tr("another copy of the bot is reading its messages", "повідомлення бота читає ще одна його копія"),
+  telegram_unreachable: () => tr("Telegram cannot be reached", "немає звʼязку з Telegram"),
+};
+const channelText = (state: string, reason?: string | null) => {
+  const health = HEALTH[state]?.() ?? state;
+  const why = reason ? (REASONS[reason]?.() ?? reason) : null;
+  return `${tr("Channel", "Канал")}: ${health}${why ? ` (${why})` : ""}`;
+};
+
+// Browsers still list these old names, and PostgreSQL may not know them.
+const RENAMED: Record<string, string> = {
+  "Africa/Asmera": "Africa/Asmara",
+  "America/Godthab": "America/Nuuk",
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Atlantic/Faeroe": "Atlantic/Faroe",
+  "Europe/Kiev": "Europe/Kyiv",
+  "Pacific/Enderbury": "Pacific/Kanton",
+};
+
+// Every zone the browser knows; `current` stays selectable even when the browser does not list it.
+const zones = (current: string) => {
+  const known = Intl.supportedValuesOf("timeZone").map((zone) => RENAMED[zone] ?? zone);
+  return [...new Set(["UTC", "Europe/Kyiv", current, ...known])].filter(Boolean).sort();
+};
+
+function LinkSteps() {
+  const steps = [
+    tr("Create a link code. It works for 10 minutes.", "Створіть код привʼязки. Він діє 10 хвилин."),
+    tr("Open your Olympus bot in Telegram and send it the /start message shown with the code.", "Відкрийте свого бота Olympus у Telegram і надішліть йому повідомлення /start, показане з кодом."),
+    tr("Come back here and confirm the link.", "Поверніться сюди й підтвердіть звʼязок."),
+  ];
+  return (
+    <ol className="hint telegram-steps" aria-label={tr("How to link Telegram", "Як привʼязати Telegram")}>
+      {steps.map((step) => (
+        <li key={step}>{step}</li>
+      ))}
+    </ol>
+  );
+}
+
 function Code({ code }: { code: LinkCode }) {
   return (
     <div className="telegram-panel">
       <code data-testid="link-code">{code.code}</code>
+      <p>
+        {tr("Send the bot this message:", "Надішліть боту це повідомлення:")} <code>/start {code.code}</code>
+      </p>
       <p>
         {tr("Expires at", "Діє до")} {new Date(code.expires_at).toLocaleTimeString(language())}
       </p>
@@ -142,7 +197,17 @@ function BotSettings({ client }: { client: OlympusClient }) {
             </label>
             <label>
               <span>{tr("Time zone", "Часовий пояс")}</span>
-              <input value={form.timezone} onChange={(e) => set("timezone", e.target.value)} />
+              <select
+                aria-label={tr("Time zone", "Часовий пояс")}
+                value={form.timezone}
+                onChange={(e) => set("timezone", e.target.value)}
+              >
+                {zones(form.timezone).map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
           <div className="telegram-fields telegram-times">
@@ -153,6 +218,12 @@ function BotSettings({ client }: { client: OlympusClient }) {
               </label>
             ))}
           </div>
+          <p className="hint">
+            {tr(
+              "Times are in the chosen time zone. During quiet hours the bot holds back low-priority messages; incidents still arrive. The daily summary comes at the digest time, or when quiet hours end if that time falls inside them.",
+              "Час вказано в обраному часовому поясі. У тихі години бот притримує неважливі повідомлення; інциденти все одно надходять. Щоденний звіт надходить у час підсумку, а якщо він припадає на тихі години, то після їх завершення.",
+            )}
+          </p>
           <div className="telegram-row">
             <Button
               className="btn"
@@ -242,6 +313,15 @@ export function TelegramAccount() {
         ) : (
           <>
             <p>{tr("No Telegram link", "Telegram не привʼязано")}</p>
+            <LinkSteps />
+            {view.status.channel.state === "unknown" && (
+              <p className="hint warn">
+                {tr(
+                  "The bot is not running for this Olympus yet, so a link code will not work until the bot connects.",
+                  "Бот для цього Olympus ще не запущений, тому код привʼязки не спрацює, доки бот не підключиться.",
+                )}
+              </p>
+            )}
             <div className="telegram-row">
               {action(tr("Create link code", "Створити код привʼязки"), async () =>
                 setCode(await createLinkCode(client)),
@@ -251,9 +331,7 @@ export function TelegramAccount() {
           </>
         )}
         <BotSettings client={client} />
-        <p>
-          {tr("Channel", "Канал")}: {view.status.channel.state}
-        </p>
+        <p>{channelText(view.status.channel.state, view.status.channel.reason)}</p>
         <div className="telegram-row">
           <Button className="btn" onPress={reload}>
             {tr("Refresh", "Оновити")}

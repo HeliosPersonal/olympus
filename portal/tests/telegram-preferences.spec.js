@@ -120,7 +120,7 @@ test("saves language and quiet hours", async ({ page }) => {
   await page.getByLabel("Quiet hours start").fill("23:00");
   await page.getByLabel("Quiet hours end").fill("07:00");
   await page.getByLabel("Digest time").fill("09:30");
-  await page.getByLabel("Time zone").fill("Europe/Kyiv");
+  await page.getByLabel("Time zone").selectOption("Europe/Kyiv");
   const saved = page.waitForResponse(
     (r) => r.url().endsWith("/api/v1/owner-channel/preferences") && r.request().method() === "POST",
   );

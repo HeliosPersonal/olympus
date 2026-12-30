@@ -94,7 +94,7 @@ async function linkedBinding(page) {
 test("owner creates a link code", async ({ page }) => {
   await openTelegram(page);
   await expect(screen(page).getByText("No Telegram link", { exact: true })).toBeVisible();
-  await expect(screen(page).getByText("Channel: unknown", { exact: true })).toBeVisible();
+  await expect(screen(page).getByText("Channel: the bot has not connected yet", { exact: true })).toBeVisible();
   const code = await createCode(page);
   await expect(screen(page).getByText(/^Expires at \d{1,2}:\d{2}:\d{2}/)).toBeVisible();
   await expect(screen(page).getByRole("link", { name: "Open in Telegram", exact: true })).toHaveAttribute(

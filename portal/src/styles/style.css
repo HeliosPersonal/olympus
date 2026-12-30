@@ -253,6 +253,9 @@ header {
   gap: 7px;
   color: #adcdbe;
 }
+header .headright.end {
+  margin-left: auto;
+}
 .headright i,
 .graphfoot i,
 .kicker i,
@@ -1845,4 +1848,18 @@ dl.target-info {
   .deployment-target-row > .check {
     justify-self: start;
   }
+}
+.hint {
+  max-width: 76ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hint.warn {
+  color: #f0c36d;
+}
+.telegram-account .telegram-steps {
+  padding-left: 18px;
+  list-style: decimal;
 }

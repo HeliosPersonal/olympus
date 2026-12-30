@@ -229,6 +229,12 @@ export function DecisionInbox({ itemId }: { itemId: string | null }) {
   return (
     <section aria-labelledby="inbox-title" className="decision-inbox">
       <h2 id="inbox-title">{tr("Decision inbox", "Вхідні рішення")}</h2>
+      <p className="hint">
+        {tr(
+          "Everything waiting for your decision: questions from a run, production and rollback approvals, blocked runs and runs parked on a quota.",
+          "Усе, що чекає на ваше рішення: запитання із запусків, погодження production та відкату, заблоковані запуски й ті, що чекають квоту.",
+        )}
+      </p>
       {itemId ? (
         <a href="#inbox">{tr("Back to inbox", "Назад до вхідних")}</a>
       ) : (
