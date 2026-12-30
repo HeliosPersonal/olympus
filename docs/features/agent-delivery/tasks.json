@@ -1094,7 +1094,7 @@
         "docs/features/agent-delivery/tasks.json",
         "docs/task-inventory.md"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "file": "docs/features/agent-delivery/tasks/t18.md",
       "dod": "The owner runs the probe, its secret-free evidence is recorded, the gate removal passes review and the owner merges it.",
       "agents": [
