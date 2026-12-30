@@ -3,18 +3,94 @@ import React, { useState } from "react";
 import { t, tr } from "../i18n.js";
 import { integrations } from "../panels.jsx";
 import { environmentsFor, resourcesFor } from "../../operations/operations-data.js";
-export function Provision({ create, close, db, busy }) {
+const slugOf = (name) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+export function Provision(props) {
+  return props.source.kind === "core" ? <AddProject {...props} /> : <ProvisionDemo {...props} />;
+}
+
+// The core registers a name and a slug; nothing else is provisioned yet.
+function AddProject({ create, close }) {
+  const [name, N] = useState(""),
+    [typed, S] = useState(null),
+    [error, E] = useState(""),
+    [sending, Sending] = useState(false);
+  const slug = typed ?? slugOf(name).slice(0, 63);
+  return (
+    <div className="overlay">
+      <form
+        className="dialog provision-dialog"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (sending) return;
+          if (!name.trim()) return E(tr("Enter a project name.", "Введи назву проєкту."));
+          Sending(true);
+          E("");
+          try {
+            await create({ slug, name: name.trim() });
+          } catch (err) {
+            E(tr(err.message, err.uk ?? err.message));
+          } finally {
+            Sending(false);
+          }
+        }}
+      >
+        <Header close={close} />
+        <label>
+          {tr("Name", "Назва")}
+          <input required autoFocus maxLength={200} value={name} onChange={(e) => N(e.target.value)} />
+        </label>
+        <label>
+          {tr("Slug", "Коротка назва (slug)")}
+          <input
+            required
+            maxLength={63}
+            pattern="[a-z0-9][a-z0-9\-]*"
+            title={tr(
+              "Lowercase letters, digits and hyphens, not starting with a hyphen",
+              "Малі латинські літери, цифри та дефіси; не починається з дефіса",
+            )}
+            value={slug}
+            onChange={(e) => S(e.target.value)}
+          />
+        </label>
+        <p>
+          {tr(
+            "Repository, secrets and namespaces are not provisioned from the portal yet.",
+            "Репозиторій, секрети та простори імен поки не створюються з порталу.",
+          )}
+        </p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="btn primary" aria-disabled={sending || undefined}>
+          {tr("Add project", "Додати проєкт")}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Header({ close }) {
+  return (
+    <div className="panelhead">
+      <h2>{t("Новий проєкт")}</h2>
+      <button type="button" className="btn" aria-label={tr("Close", "Закрити")} onClick={close}>
+        ×
+      </button>
+    </div>
+  );
+}
+
+function ProvisionDemo({ create, close, db, busy }) {
   const [name, N] = useState(""),
     [slug, S] = useState(""),
     [desc, D] = useState(""),
     [error, E] = useState(""),
     [includeStaging, setIncludeStaging] = useState(true);
-  const repo =
-    slug ||
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
+  const repo = slug || slugOf(name);
   const targets = {
     ...(includeStaging ? { staging: repo + "-staging" } : {}),
     production: repo + "-production",
@@ -69,17 +145,7 @@ export function Provision({ create, close, db, busy }) {
           });
         }}
       >
-        <div className="panelhead">
-          <h2>{t("Новий проєкт")}</h2>
-          <button
-            type="button"
-            className="btn"
-            aria-label={tr("Close", "Закрити")}
-            onClick={close}
-          >
-            ×
-          </button>
-        </div>
+        <Header close={close} />
         <label>
           {t("Назва")}
           <input

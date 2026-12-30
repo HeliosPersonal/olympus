@@ -248,7 +248,7 @@
         "crates/olympus-api/src/lib.rs",
         "portal/tests/core-projects.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t6.md",
       "dod": "Route test and mocked spec pass; `cargo xtask check` passes.",
       "agents": [
