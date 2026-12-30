@@ -455,7 +455,9 @@ function App({ source }) {
             <a className="accountlink" href="#access">
               {tx(logged.name)}
             </a>
-            <small>{logged.role}</small>
+            <small>
+              {!core ? logged.role : admin ? tr("Owner", "Власник") : tr("Observer", "Спостерігач")}
+            </small>
           </div>
           <button title={tx("Вийти")} onClick={logout}>
             <LogOut size={16} />
