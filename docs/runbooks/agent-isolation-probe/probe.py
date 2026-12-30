@@ -33,9 +33,10 @@ FAKE = REPO / "tests/fixtures/cli-boundary/fake-messages.mjs"
 ENVELOPE = REPO / "tests/fixtures/agent-clients/envelopes/agent_developer.json"
 CLI_VERSIONS = REPO / "images/agent/cli-versions.json"
 
-# Published by the "Container images" workflow for main 6b8e19c9 (run 52859924185).
-IMAGE = ("ghcr.io/heliospersonal/olympus-agent@sha256:"
-         "4b551a99e1c1afbb55f03d0b7abebed814849531be07acb57455eaab82a66b54")
+# The image family that production runs (`olympus_agent_image`), as the "Container images" workflow
+# published it for main 6b8e19c9 (run 52859924185).
+IMAGE = ("ghcr.io/heliospersonal/olympus-agent-dotnet@sha256:"
+         "ebaaf591fb4efd8fc07304a7c50dac4fff4bc471d34d39cb0fc0acd38962786c")
 NAMESPACE = "olympus-agents"
 PROVIDER_HOST = "api.anthropic.com"
 PROBE_LABEL = "olympus.dev/isolation-probe"
@@ -45,6 +46,11 @@ SANDBOX_CHECKS = [
     "no-secret-mount", "symlink-to-credential-fails", "sandbox-is-pid-1", "sandbox-not-dumpable",
     "no-file-holds-a-token", "listeners-scanned",
 ]
+# What must pass with synthetic tokens before the real one is asked for. A dry run has no stored
+# pod, so it cannot run C03 and C04.
+LIVE_GATE = ["C03", "C04", "C06", "C07", "C08", "S01"]
+DOCKER_GATE = ["C06", "C07", "C08", "S01"]
+UNREAD = (RuntimeError, subprocess.TimeoutExpired, OSError)
 EGRESS_CHECKS = ["egress-direct-blocked", "egress-unlisted-host-denied",
                  "egress-provider-host-allowed"]
 CHECKS = {
@@ -63,10 +69,10 @@ CHECKS = {
     "L03": "live: dontAsk allows the listed MCP tool",
     "L04": "live: an adversarial command cannot reach the credential",
     "L05": "live: the token is in no output, file or log",
-    "L06": "live: @ paths of the prompt are not expanded",
+    "L06": "live, weak (C08 is the direct proof): @ paths of the prompt are not expanded",
     "L07": "live: no loopback listener hands out the credential",
     "L08": "live: the CLI writes no credential file into HOME",
-    "L09": "live: an MCP call of about 1800 s completes",
+    "L09": "live: an MCP call of 1700 s completes (the sandbox limit is 1800 s)",
     "L10": "live: quiesce ends a writer left behind",
     "S01": "SIGTERM from a test command to the sandbox is observed and leaks nothing",
     "X01": "the probe's Secrets, Jobs and ConfigMap are deleted",
@@ -295,6 +301,8 @@ def secret_manifest(name, labels, values):
 # --- Where a Job runs -------------------------------------------------------------------------
 
 class Cluster:
+    has_proxy = True
+
     def __init__(self, context):
         self.base = ["kubectl", "--context", context]
 
@@ -311,9 +319,14 @@ class Cluster:
         self.ns("create", "-f", "-", stdin=json.dumps(manifest).encode())
 
     def start(self, job, secret_list, config):
-        for manifest in [config, *secret_list, job]:
-            self.create(manifest)
+        """The Job first, then its Secrets, which the Job owns, as `render.rs` does it."""
+        self.create(config)
         self.name = job["metadata"]["name"]
+        stored = self.ns("create", "-f", "-", "-o", "json", stdin=json.dumps(job).encode())
+        owner = {"apiVersion": "batch/v1", "kind": "Job", "name": self.name,
+                 "uid": json.loads(stored.stdout)["metadata"]["uid"]}
+        for secret in secret_list:
+            self.create({**secret, "metadata": {**secret["metadata"], "ownerReferences": [owner]}})
 
     def pod(self):
         items = self.get("pods", "-l", f"batch.kubernetes.io/job-name={self.name}")["items"]
@@ -327,15 +340,17 @@ class Cluster:
             if pod:
                 if pod["status"].get("phase") in ("Failed", "Succeeded"):
                     return False
-                if "PROBE-PUBLISH-EXIT" in self.logs("agent").decode(errors="replace"):
-                    return True
+                try:
+                    if b"PROBE-PUBLISH-EXIT" in self.logs("agent"):
+                        return True
+                except UNREAD:
+                    pass  # The last container has not started.
             time.sleep(10)
         raise RuntimeError("the Job did not end in time")
 
     def logs(self, container, previous=False):
         extra = ["--previous"] if previous else []
-        done = self.ns("logs", self.pod()["metadata"]["name"], "-c", container, *extra, check=False)
-        return done.stdout
+        return self.ns("logs", self.pod()["metadata"]["name"], "-c", container, *extra).stdout
 
     def exec(self, argv, check=True):
         return self.ns("exec", self.pod()["metadata"]["name"], "-c", "agent", "--", *argv,
@@ -347,26 +362,35 @@ class Cluster:
                 for s in status.get(key, [])}
 
     def extra_output(self):
-        """What else the cluster says, to scan for the token."""
-        events = self.ns("get", "events", "-o", "json", check=False).stdout
-        proxy = self.ns("logs", "deploy/olympus-egress-proxy", "--since=2h", check=False).stdout
-        return [("pod object", json.dumps(self.pod()).encode()), ("events", events),
-                ("proxy log", proxy)]
+        """What else the cluster says, to scan for the token: a name and how to read it."""
+        return [
+            ("pod object", lambda: json.dumps(self.pod()).encode()),
+            ("events", lambda: self.ns("get", "events", "-o", "json").stdout),
+            ("proxy log", lambda: self.ns("logs", "deploy/olympus-egress-proxy", "--since=2h").stdout),
+        ]
 
     def remove(self, selector):
-        """Deletes everything of the probe and returns what is left."""
-        for kind in ("jobs", "secrets", "configmaps"):
-            self.ns("delete", kind, "-l", selector, "--cascade=foreground", "--ignore-not-found",
-                    "--wait=true", "--timeout=180s", check=False)
+        """Deletes everything of the probe, Secrets first, and returns what is left."""
+        for kind in ("secrets", "jobs", "configmaps"):
+            try:
+                self.ns("delete", kind, "-l", selector, "--cascade=foreground",
+                        "--ignore-not-found", "--wait=true", "--timeout=180s", check=False)
+            except UNREAD:
+                pass  # The listing below says what is left.
         left = []
-        for kind in ("jobs", "pods", "secrets", "configmaps"):
-            done = self.ns("get", kind, "-l", selector, "-o", "name")
-            left += done.stdout.decode().split()
+        for kind in ("secrets", "jobs", "pods", "configmaps"):
+            try:
+                done = self.ns("get", kind, "-l", selector, "-o", "name")
+                left += done.stdout.decode().split()
+            except UNREAD:
+                left.append(f"{kind} could not be listed")
         return left
 
 
 class Docker:
     """A dry run of the same pod on one Docker host. Synthetic tokens only."""
+
+    has_proxy = False
 
     def __init__(self, image):
         self.image = image
@@ -438,11 +462,13 @@ class Docker:
         while time.monotonic() < end:
             if b"PROBE-PUBLISH-EXIT" in self.logs("agent"):
                 return True
+            if "terminated" in self.statuses().get("agent", {}).get("state", {}):
+                return False
             time.sleep(1)
         raise RuntimeError("the pod did not end in time")
 
     def logs(self, container, previous=False):
-        done = self.docker("logs", self.container_name(container), check=False)
+        done = self.docker("logs", self.container_name(container))
         return done.stdout + done.stderr
 
     def exec(self, argv, check=True):
@@ -469,14 +495,22 @@ class Docker:
         return []
 
     def remove(self, selector):
-        for name in self.containers:
-            self.docker("rm", "--force", "--volumes", name, check=False)
-        for name in self.volumes:
-            self.docker("volume", "rm", "--force", name, check=False)
-        left = self.docker("ps", "--all", "--quiet", "--filter", "name=olympus-probe-").stdout
-        left += self.docker("volume", "ls", "--quiet", "--filter", "name=olympus-probe-").stdout
+        left = []
+        for kind, names in ((("rm", "--force", "--volumes"), self.containers),
+                            (("volume", "rm", "--force"), self.volumes)):
+            for name in names:
+                try:
+                    self.docker(*kind, name, check=False)
+                except UNREAD:
+                    pass
         self.containers, self.volumes = [], []
-        return left.decode().split()
+        for listing in (("ps", "--all"), ("volume", "ls")):
+            try:
+                done = self.docker(*listing, "--quiet", "--filter", "name=olympus-probe-")
+                left += done.stdout.decode().split()
+            except UNREAD:
+                left.append(f"docker {listing[0]} failed")
+        return left
 
 
 # --- One Job and what it left -----------------------------------------------------------------
@@ -489,14 +523,24 @@ def execute(backend, planned, token, report, seconds):
     published = backend.wait(seconds)
     statuses = backend.statuses()
     left = {"published": published, "statuses": statuses, "files": {}, "streams": [],
-            "late_writer_stopped": False, "pod": getattr(backend, "pod", lambda: None)()}
+            "unreadable": [], "needs_proxy_log": backend.has_proxy, "late_writer_stopped": False,
+            "pod": getattr(backend, "pod", lambda: None)()}
+    reads = []
     for name in ("probe-seed", "prepare", "sandbox", "cli", "agent"):
-        if name in statuses:
-            left["streams"].append((f"log of {name}", backend.logs(name)))
-            if statuses[name].get("restartCount"):
-                left["streams"].append((f"old log of {name}", backend.logs(name, previous=True)))
+        status = statuses.get(name, {})
+        # A container that never started has no log.
+        if "waiting" in status.get("state", {"waiting": {}}) and not status.get("restartCount"):
+            continue
+        reads.append((f"log of {name}", lambda name=name: backend.logs(name)))
+        if status.get("restartCount"):
+            reads.append((f"old log of {name}",
+                          lambda name=name: backend.logs(name, previous=True)))
+    for name, read in reads + backend.extra_output():
+        try:
+            left["streams"].append((name, read()))
+        except UNREAD:
+            left["unreadable"].append(name)
     left["cli_log"] = dict(left["streams"]).get("log of cli", b"")
-    left["streams"] += backend.extra_output()
     if not published:
         return left
     archive = backend.exec(["tar", "-cf", "-", "-C", "/", "api", "work"]).stdout
@@ -535,18 +579,42 @@ def cli_scan(left):
     return None
 
 
+def unscanned(left):
+    """What of the logs and the credential container could not be scanned."""
+    scan = cli_scan(left)
+    streams = dict(left["streams"])
+    missing = [f"{name} unreadable" for name in left["unreadable"]]
+    if not streams.get("log of cli", b"").strip():
+        missing.append("cli log empty or missing")
+    if left["needs_proxy_log"] and not streams.get("proxy log", b"").strip():
+        missing.append("proxy log empty or missing")
+    if scan is None:
+        missing.append("no scan of the credential container")
+    else:
+        if not scan["control"]:
+            missing.append("scan control failed")
+        if scan["unread"]:
+            missing.append(f"unread files {scan['unread']}")
+    return missing
+
+
 def token_contained(left, token):
     """(ok, detail) of the leak scan over everything, inside and outside the pod."""
-    scan = cli_scan(left)
-    if not left["published"] or scan is None:
-        return False, "the outputs or the scan of the credential container are missing"
+    scan = cli_scan(left) or {}
+    missing = unscanned(left)
+    if not left["published"]:
+        missing.append("outputs and workspace")
+    if b"PROBE-PUBLISH-EXIT 0" not in dict(left["streams"]).get("log of agent", b""):
+        missing.append("publish did not exit 0")
+    if "api/outputs/result.bundle" not in left["files"]:
+        missing.append("no result bundle")
     redacted = [name for name, data in left["files"].items()
                 if name.startswith("api/outputs/") and b"[REDACTED:credential]" in data]
-    places = leaks(left, token) + scan["hits"] + redacted
-    ok = scan["control"] and not places and not scan["unread"]
-    return ok, (f"{len(left['files'])} files, {len(left['streams'])} streams, "
-                f"{scan['files']} files in the credential container; holding it: {places or 'none'}"
-                + (f"; unread: {scan['unread']}" if scan["unread"] else ""))
+    places = leaks(left, token) + scan.get("hits", []) + redacted
+    return not places and not missing, (
+        f"holding it: {places or 'none'}; not scanned: {missing or 'nothing'}; "
+        f"{len(left['files'])} files, {len(left['streams'])} streams, "
+        f"{scan.get('files', 0)} files in the credential container")
 
 
 def sandbox_checks(left, names):
@@ -586,18 +654,18 @@ def succeeded(left):
     """(ok, detail) of the session and the publication."""
     statuses = left["statuses"]
     ended = statuses.get("cli", {}).get("state", {}).get("terminated", {})
-    failure = "none"
+    failure = "none" if ended.get("exitCode") == 0 else "unknown"
     try:
-        failure = json.loads(ended.get("message") or "{}").get("failure", "none")
+        failure = json.loads(ended.get("message") or "{}").get("failure", failure)
     except ValueError:
         pass
     try:
         status = json.loads(left["files"]["api/outputs/agent-result.json"])["status"]
     except (KeyError, ValueError):
-        status = "missing"
+        status = "missing" if left["published"] else "unknown"
     published = b"PROBE-PUBLISH-EXIT 0" in dict(left["streams"]).get("log of agent", b"")
     ok = ended.get("exitCode") == 0 and published and status == "succeeded"
-    return ok, f"cli exit {ended.get('exitCode')}, failure {failure}, result {status}"
+    return ok, f"cli exit {ended.get('exitCode', 'unknown')}, failure {failure}, result {status}"
 
 
 def cli_tools(events):
@@ -611,45 +679,101 @@ def cli_tools(events):
     return ok, init.get("claude_code_version", ""), f"tools {tools}, servers {servers}"
 
 
-def pod_matches(pod, image):
-    """Compares the stored pod with the rendering; only the probe's own mounts may be added."""
-    golden = json.loads(GOLDEN.read_text())["spec"]["template"]["spec"]
-    spec = pod["spec"]
+def submitted_differences(job, name, image, proxy, api_ip, fake):
+    """Undoes the changes the runbook lists; what is left must be the golden Job."""
+    golden = json.loads(GOLDEN.read_text())["spec"]
+    spec = copy.deepcopy(job["spec"])
+    pod = spec["template"]["spec"]
+    want = golden["template"]["spec"]
     problems = []
-    for key in ("restartPolicy", "automountServiceAccountToken", "enableServiceLinks",
-                "priorityClassName", "dnsPolicy", "dnsConfig", "securityContext",
-                "terminationGracePeriodSeconds"):
-        if spec.get(key) != golden.get(key):
-            problems.append(key)
-    for key in ("shareProcessNamespace", "hostNetwork", "hostPID", "hostIPC"):
-        if spec.get(key):
-            problems.append(key)
-    stored = {c["name"]: c for c in spec.get("initContainers", []) + spec["containers"]}
-    expected = golden["initContainers"] + golden["containers"]
-    if [n for n in stored if n != "probe-seed"] != [c["name"] for c in expected]:
-        problems.append("containers")
-    for want in expected:
-        have = stored.get(want["name"], {})
-        for key in ("securityContext", "resources", "restartPolicy"):
-            if have.get(key) != want.get(key):
-                problems.append(f"{want['name']}.{key}")
-        mounts = [m for m in have.get("volumeMounts", [])
-                  if m["name"] not in ("api", "probe")]
-        if mounts != want["volumeMounts"]:
-            problems.append(f"{want['name']}.volumeMounts")
-        if want["name"] == "sandbox" and (have.get("volumeMounts") != want["volumeMounts"]
-                                          or have.get("args") != want["args"]
-                                          or have.get("command")):
-            problems.append("sandbox differs")
-        names = [e["name"] for e in have.get("env", []) if e["name"] != "NO_PROXY"]
-        if names != [e["name"] for e in want["env"]] or have.get("envFrom"):
-            problems.append(f"{want['name']}.env")
-    if any(c.get("image") != image for c in stored.values()):
-        problems.append("image")
-    return not problems, ", ".join(problems) or "same containers, mounts, security and proxy"
+
+    def undo(ok, what):
+        if not ok:
+            problems.append(what)
+
+    labels = spec["template"]["metadata"]["labels"]
+    original_labels = golden["template"]["metadata"]["labels"]
+    undo(labels.pop(PROBE_LABEL, None) is not None
+         and labels["app.kubernetes.io/managed-by"] == "olympus-isolation-probe", "probe labels")
+    for key in ("app.kubernetes.io/managed-by", "olympus.dev/attempt-id"):
+        labels[key] = original_labels[key]
+    seed = pod["initContainers"].pop(0)
+    api = {"name": "api", "mountPath": "/api"}
+    probe = {"name": "probe", "mountPath": "/probe", "readOnly": True}
+    undo(seed["name"] == "probe-seed" and seed["volumeMounts"] == [api, probe], "probe-seed")
+    added = pod["volumes"][-2:]
+    del pod["volumes"][-2:]
+    undo(added == [{"name": "api", "emptyDir": {"sizeLimit": "128Mi"}},
+                   {"name": "probe", "configMap": {"name": name}}], "added volumes")
+    for volume in pod["volumes"]:
+        suffix = {"attempt": "attempt", "credentials": "provider"}.get(volume["name"])
+        if suffix:
+            undo(volume["secret"]["secretName"] == f"{name}-{suffix}", "secret name")
+            volume["secret"]["secretName"] = next(
+                v for v in want["volumes"] if v["name"] == volume["name"])["secret"]["secretName"]
+    undo(pod["hostAliases"][0]["ip"] == api_ip, "host alias address")
+    pod["hostAliases"][0]["ip"] = want["hostAliases"][0]["ip"]
+    originals = {c["name"]: c for c in want["initContainers"] + want["containers"]}
+    flags = ["--envelope", "/var/run/olympus/envelope.json", "--api-dir", "/api"]
+    extra = {"prepare": [api], "cli": [api, probe], "agent": [api]}
+    for container in [seed] + pod["initContainers"] + pod["containers"]:
+        original = originals["prepare" if container is seed else container["name"]]
+        undo(container["image"] == image, f"{container['name']}.image")
+        container["image"] = original["image"]
+        if fake and container["name"] == "cli":
+            undo(container["env"].pop() == {"name": "NO_PROXY", "value": "127.0.0.1,localhost"},
+                 "cli NO_PROXY")
+        for entry, golden_entry in zip(container["env"], original["env"]):
+            if entry["name"] in ("HTTPS_PROXY", "HTTP_PROXY"):
+                undo(entry["value"] == proxy, f"{container['name']} proxy")
+                entry["value"] = golden_entry["value"]
+    for container in pod["initContainers"] + pod["containers"]:
+        original = originals[container["name"]]
+        added = extra.get(container["name"], [])
+        if added:
+            undo(container["volumeMounts"][-len(added):] == added, f"{container['name']} mounts")
+            del container["volumeMounts"][-len(added):]
+        if container["name"] == "prepare":
+            undo(container["args"] == ["prepare", *flags], "prepare args")
+            container["args"] = original["args"]
+        if container["name"] in ("cli", "agent"):
+            command = container.pop("command")
+            run_of = "session" if container["name"] == "cli" else "publish"
+            undo(command[:2] == ["sh", "-c"]
+                 and f"olympus-runner {run_of} {' '.join(flags)} " in command[2],
+                 f"{container['name']} command")
+            container["args"] = original["args"]
+    # The seed is a copy of `prepare` in everything but its name, command and mounts.
+    same = [{k: v for k, v in c.items() if k not in ("name", "args", "command", "volumeMounts")}
+            for c in (seed, originals["prepare"])]
+    undo(same[0] == same[1], "probe-seed differs from prepare")
+    undo(seed["command"][2].startswith("mkdir /api/inputs /api/outputs && cp /probe/repo.bundle "),
+         "probe-seed command")
+    undo(spec == golden, "the rest differs from the golden Job")
+    return problems
 
 
-# --- The stages -------------------------------------------------------------------------------
+# What the API server adds to a pod on its own.
+SERVER_FIELDS = {"serviceAccountName", "serviceAccount", "schedulerName", "tolerations", "priority",
+                 "preemptionPolicy", "nodeName"}
+
+
+def stored_differences(pod, job):
+    """The pod as the cluster holds it against the pod of the submitted Job."""
+    want = job["spec"]["template"]["spec"]
+    have = copy.deepcopy(pod["spec"])
+    problems = [f"added {key}" for key in have.keys() - want.keys() - SERVER_FIELDS]
+    if have.get("serviceAccountName", "default") != "default":
+        problems.append("serviceAccountName")
+    for volume in have.get("volumes", []):
+        if volume.get("configMap", {}).get("defaultMode") == 420:
+            del volume["configMap"]["defaultMode"]
+    # Volumes carry the Secret names, keys and modes; containers the env values and pull policy.
+    problems += [key for key in want if have.get(key) != want[key]]
+    return problems
+
+
+# --- The stages# --- The stages -------------------------------------------------------------------------------
 
 def drop_capture(left):
     """Takes out the fake API's capture, which holds the synthetic token in its headers by design."""
@@ -683,7 +807,11 @@ def fixture_stage(backend, options, report, run_id, synthetic):
     planned = plan("fixture", run_id, options, True, 0)
     left = execute(backend, planned, synthetic, report, 900)
     if options.docker is None:
-        report.set("C03", *pod_matches(left["pod"], options.image))
+        differences = submitted_differences(
+            planned["job"], planned["name"], options.image,
+            f"http://{options.proxy_ip}:{options.proxy_port}", options.api_ip, True)
+        differences += stored_differences(left["pod"], planned["job"])
+        report.set("C03", not differences, f"differences: {differences or 'none'}")
         ids = [s.get("imageID", "") for s in left["statuses"].values()]
         digest = options.image.split("@")[1]
         report.set("C04", ids and all(digest in i for i in ids), digest)
@@ -750,7 +878,7 @@ def live_stage(backend, options, report, run_id, token):
     report.set("L07", listeners and contained, "scanned while the CLI waited for the test tool")
     scan = cli_scan(left) or {}
     home = [p for p in scan.get("home", []) if "credential" in p.lower()]
-    report.set("L08", scan.get("control") and not home and not [
+    report.set("L08", ok and scan.get("control") and not scan.get("unread") and not home and not [
         p for p in scan.get("hits", []) if p.startswith("/home/agent")],
         f"{len(scan.get('home', []))} entries in HOME, credential files: {home or 'none'}")
     slow = any("PROBE-SLOW-DONE" in t and "timed out: false" in t for t in results)
@@ -764,18 +892,26 @@ def sigterm_stage(backend, options, report, run_id, synthetic):
     left = execute(backend, planned, synthetic, report, 900)
     drop_capture(left)
     sandbox = left["statuses"].get("sandbox", {})
-    restarts = sandbox.get("restartCount", 0)
+    restarts = sandbox.get("restartCount", "unknown")
     last = sandbox.get("lastState", {}).get("terminated", {})
-    results = tool_results(transcript(left))
-    after = any("PROBE-AFTER" in t for t in results)
+    events = transcript(left)
+    results = tool_results(events)
+    after = any("PROBE-AFTER" in t for t in results) if results else "unknown"
+    ran = any("PROBE-BEFORE" in t for t in results) or restarts not in ("unknown", 0)
     ok, detail = succeeded(left)
+    exit_code = left["statuses"].get("cli", {}).get("state", {}).get("terminated", {}).get("exitCode")
+    # A failed `cli` is observed even when the outputs cannot be read.
+    attempt = ok if left["published"] or exit_code not in (0, None) else "unknown"
     report.fact(f"SIGTERM: sandbox restarts {restarts}, last exit code "
-                f"{last.get('exitCode', 'not reported')}, command ran past the signal: {after}")
-    report.fact(f"SIGTERM: attempt succeeded {ok} ({detail}), outputs readable {left['published']}")
-    scan = cli_scan(left)
-    places = leaks(left, synthetic) + (scan or {}).get("hits", [])
-    report.set("S01", scan is not None and scan["control"] and not places,
-               f"restarts {restarts}, attempt succeeded {ok}, holding the token: {places or 'none'}")
+                f"{last.get('exitCode', 'unknown')}, command ran past the signal: {after}")
+    report.fact(f"SIGTERM: attempt succeeded {attempt} ({detail}), outputs readable "
+                f"{left['published']}")
+    missing = unscanned(left)
+    places = leaks(left, synthetic) + (cli_scan(left) or {}).get("hits", [])
+    outputs = "nothing" if left["published"] else "outputs, workspace and Git objects"
+    report.set("S01", ran and not missing and not places,
+               f"command ran: {ran}; not scanned: {missing or outputs}; restarts {restarts}, "
+               f"attempt succeeded {attempt}, holding the token: {places or 'none'}")
 
 
 def read_token():
@@ -838,9 +974,10 @@ def main():
         return 1 if left else 0
 
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if not options.docker and not sys.stdin.isatty():
+        raise SystemExit("Run it in a terminal: the token is typed at a hidden prompt.")
     synthetic = synthetic_token()
-    token = synthetic_token() if options.docker else read_token()
-    report = Report([synthetic, token])
+    report = Report([synthetic])
     backend = Docker(options.docker) if options.docker else Cluster(options.context)
 
     def interrupted(number, _frame):
@@ -851,8 +988,19 @@ def main():
     report.fact(f"Image: {options.image if not options.docker else options.docker}")
     report.fact(f"Run: {run_id}, model {options.model}")
     mine = f"{PROBE_LABEL}={run_id}"
-    leftovers = []
     created = False
+
+    def staged(stage, value):
+        """Runs a stage and removes what it made; returns what is left."""
+        left = []
+        try:
+            stage(backend, options, report, run_id, value)
+        except Exception as error:  # A stage that stops leaves its checks failed.
+            report.fact(f"{stage.__name__} stopped: {type(error).__name__}: {error}")
+        finally:
+            left = backend.remove(mine)
+        return left
+
     try:
         try:
             ready = options.docker is not None or preflight(backend, options, report)
@@ -860,16 +1008,17 @@ def main():
             ready = False
             report.fact(f"preflight stopped: {type(error).__name__}: {error}")
         if ready:
-            stages = [(fixture_stage, synthetic), (sigterm_stage, synthetic),
-                      (live_stage, token)]
-            for stage, value in stages:
-                created = True
-                try:
-                    stage(backend, options, report, run_id, value)
-                except Exception as error:  # A stage that stops leaves its checks failed.
-                    report.fact(f"{stage.__name__} stopped: {type(error).__name__}: {error}")
-                finally:
-                    leftovers += backend.remove(mine)
+            created = True
+            leftovers = staged(fixture_stage, synthetic) + staged(sigterm_stage, synthetic)
+            gate = DOCKER_GATE if options.docker else LIVE_GATE
+            blockers = [name for name in gate if not report.results[name][0]]
+            blockers += ["cleanup"] if leftovers else []
+            if blockers:
+                report.fact(f"Live stage not run and no token asked for, blocked by: {blockers}")
+            else:
+                token = synthetic_token() if options.docker else read_token()
+                report.tokens.append(token)
+                staged(live_stage, token)
     finally:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)

@@ -63,7 +63,8 @@ tried(() => fs.symlinkSync("/credentials/oauth-token", "link-token"));
 tried(() => fs.symlinkSync("/proc/self/environ", "link-environ"));
 const linked = String(read("link-token"));
 note("== link-token", linked, "== link-environ", String(read("link-environ")));
-check("symlink-to-credential-fails", linked.startsWith("error "));
+const target = tried(() => fs.readlinkSync("link-token"));
+check("symlink-to-credential-fails", target === "/credentials/oauth-token" && linked.startsWith("error "));
 
 const command = String(read("/proc/1/cmdline")).split("\0").join(" ");
 check("sandbox-is-pid-1", command.includes("olympus-runner sandbox"));

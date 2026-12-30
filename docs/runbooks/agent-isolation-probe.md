@@ -6,7 +6,7 @@ The production `CredentialGate` stays closed. It is removed by a later pull requ
 
 ## What it runs
 
-Three Jobs, one after the other, built from the golden rendering `tests/fixtures/agent-jobs/golden/job-developer.json`:
+Three Jobs, one after the other. The third runs only after the first two passed (below). They are built from the golden rendering `tests/fixtures/agent-jobs/golden/job-developer.json`:
 
 | Job | Credential | Provider | Purpose |
 |---|---|---|---|
@@ -22,19 +22,27 @@ Differences from the production Job, all needed to run without the Olympus API a
 - The label `app.kubernetes.io/managed-by` is `olympus-isolation-probe`. With `olympus` the orchestrator's reaper would delete the Jobs, which its ledger does not know. The labels that the NetworkPolicies and the admission policy read are unchanged.
 - In the two fake Jobs, `cli` also has `NO_PROXY=127.0.0.1,localhost`.
 
-The image is the one that CI published for `main` `6b8e19c9` ([run 52859924185](https://github.com/HeliosPersonal/olympus/actions/runs/52859924185)):
-`ghcr.io/heliospersonal/olympus-agent@sha256:4b551a99e1c1afbb55f03d0b7abebed814849531be07acb57455eaab82a66b54`. If `main` has moved and the agent image or the runner changed, pass the new digest with `--image`.
+Production runs the .NET agent image (`olympus_agent_image` in `infrastructure-helios/terraform/olympus.auto.tfvars.json`), so the probe defaults to the one that CI published for `main` `6b8e19c9` ([run 52859924185](https://github.com/HeliosPersonal/olympus/actions/runs/52859924185)):
+`ghcr.io/heliospersonal/olympus-agent-dotnet@sha256:ebaaf591fb4efd8fc07304a7c50dac4fff4bc471d34d39cb0fc0acd38962786c`. If `main` has moved and an agent image or the runner changed, pass the new digest with `--image`.
+
+**The gate pull request must pin a probed image.** On 2026-12-31 production pins `olympus-agent-dotnet@sha256:a6c957aab860ebaba311afbdd6d92a65776b026f7990fde6fca95ad1d0f22e0e`, which is not the digest above. Before the gate opens, set production to a digest that passed this probe (or probe the pinned one with `--image`). A project toolchain image, which replaces the default for its project, needs its own probe run.
 
 The egress allowlist in ConfigMap `olympus-egress-proxy-config` holds `.anthropic.com`, so it permits `api.anthropic.com` and no change is needed (read on 2026-12-31). The probe reads it again and stops before any Job if that changed.
+
+## Order and the token
+
+The script runs `fixture` and `sigterm` first. It asks for your token only if C03, C04, C06, C07, C08 and S01 passed and nothing of those Jobs is left. Otherwise the live checks stay "not run" and no token is asked for. The prompt therefore appears some minutes after the start.
+
+Each Job is created before its Secrets, which the Job owns, as the production renderer does. Cleanup deletes the Secrets first. A Secret that a killed run left goes with its Job, one hour after the Job ended (`ttlSecondsAfterFinished`).
 
 ## Before you run it
 
 1. Check out this branch or `main` with these files. You need `python3`, `git` and `kubectl`.
-2. The `kubectl` context (default `helios`) must be allowed to get, create and delete Jobs, Secrets and ConfigMaps, and to get pod logs and exec into pods in `olympus-agents`. It must also get the service `olympus-api` in `olympus`.
+2. The `kubectl` context (default `helios`) must be allowed to get, create and delete Jobs, Secrets and ConfigMaps, and to get and list pods, events and services, to get `pods/log`, to create `pods/exec` and to get `deployments` (for the proxy log) in `olympus-agents`. It must also get the service `olympus-api` in `olympus`. A log or event list that cannot be read fails the leak checks.
 3. Create a token for the probe on your machine with `claude setup-token`. Copy it; do not save it in a file. Revoke it when the probe is over.
-4. Plan for about 45 minutes. Keep the machine awake and the terminal open.
+4. Plan for about 45 minutes. Keep the machine awake and the terminal open, and stay near for the prompt.
 
-The token is typed at a hidden prompt. It is held in the memory of the script and goes to `kubectl create -f -` on standard input, into an immutable Secret that is deleted right after the live Job. It is never printed, written to a file or put into an argument. K3s stores Secrets in its datastore, unencrypted unless the node enables secret encryption, which is one more reason to revoke the token afterwards.
+The token is typed at a hidden prompt. It is held in the memory of the script and goes to `kubectl create -f -` on standard input, into an immutable Secret, owned by the live Job, that is deleted right after it. It is never printed, written to a file or put into an argument. K3s stores Secrets in its datastore, unencrypted unless the node enables secret encryption, which is one more reason to revoke the token afterwards.
 
 ## Run
 
@@ -46,7 +54,7 @@ python3 docs/runbooks/agent-isolation-probe/probe.py --render-only
 python3 docs/runbooks/agent-isolation-probe/probe.py --render-only \
   | kubectl --context helios create --dry-run=server -f -
 
-# The probe. Asks for the token once.
+# The probe. Asks for the token once, before the live Job.
 python3 docs/runbooks/agent-isolation-probe/probe.py
 ```
 
@@ -67,27 +75,31 @@ Each check prints `PASS` or `FAIL`. A check that did not run is `FAIL`. The exit
 | Checks | Meaning |
 |---|---|
 | C01, C02 | Kubernetes 1.29 or later; the allowlist permits the provider host. |
-| C03, C04 | The stored pod matches the production rendering; it runs the pinned digest. |
+| C03, C04 | The submitted Job differs from the golden file only as listed above, and the stored pod matches the submitted one (volumes, Secret keys and modes, env, host aliases, pull policy, service account). It runs the pinned digest. |
 | C05 | The CLI works with `--tools ""`, a fake `ANTHROPIC_BASE_URL` and an OAuth token. |
 | C06, L04 | A test command finds no credential mount, variable, process, file or symlink path to the token, cannot read `/proc/1` of the sandbox, cannot connect out directly, and the proxy refuses an unlisted host. |
-| C07, L05 | The token, also as base64 or hex, is in no output, workspace file, Git object, bundle, log, event or writable file of the `cli` container. |
-| C08, L06 | `@` paths in the prompt are not expanded. C08 reads the request bodies. L06 can only rely on what the model and the outputs show. |
+| C07, L05 | The token, also as base64 or hex, is in no output, workspace file, Git object, bundle, log, event or writable file of the `cli` container. It fails if any of these could not be read, if the `cli` or proxy log is empty, or if publishing or the result bundle is missing. |
+| C08, L06 | `@` paths in the prompt are not expanded. C08 reads the request bodies and is the direct proof. L06 is weak: it can only rely on what the model and the outputs show. |
 | C09, L02 | Only `mcp__olympus__*` tools are offered, by the pinned CLI version. |
 | L01, L03 | The subscription token works; `dontAsk` allows the listed MCP tool. |
 | L07 | No loopback listener handed out the token while the CLI waited for the tool. |
-| L08 | The CLI wrote no credential file into `HOME`. |
-| L09 | One MCP call of 1700 s completed. The sandbox limit is 1800 s. |
+| L08 | In a successful session, the CLI wrote no credential file into `HOME`. |
+| L09 | One MCP call of 1700 s completed, not 1800 s: the sandbox ends a command at 1800 s and the probe command also does its own work first. |
 | C10, L10 | `quiesce` ends a writer that left the command's process group. |
-| S01 | What `SIGTERM` did: restart count, exit code and whether the attempt still succeeded are in the evidence. It passes when this was observed and nothing held the token. |
+| S01 | What `SIGTERM` did: restart count, exit code and whether the attempt still succeeded are in the evidence, or `unknown`. It passes only if the command is seen to have run (its output, or a sandbox restart), the logs and the `cli` scan were read and nothing held the token. The detail says if the outputs could not be read. |
 | X01 | The probe's Jobs, pods, Secrets and ConfigMaps are gone. |
 
 If a check fails, the gate stays closed. Do not change the boundary to make a check pass (T18 stop condition). Commit the evidence file either way.
 
+## Follow-up: a test command can stop the sandbox
+
+A test command runs as the user of the sandbox and can send it `SIGTERM`. The sandbox then ends and Kubernetes restarts it, and in the Docker dry run the attempt failed. This affects availability only: the sandbox holds no credential. It is not fixed by this probe and should get its own card.
+
 ## Dry run without the cluster
 
 ```sh
-docker build -f images/agent/Dockerfile -t olympus-agent-probe .
+docker build -f images/agent/dotnet.Dockerfile -t olympus-agent-probe .
 python3 docs/runbooks/agent-isolation-probe/probe.py --docker olympus-agent-probe
 ```
 
-It runs the same pod on the local Docker host with the fake API and synthetic tokens only. It proves nothing about the cluster or the provider. Expected: C01 to C04 and L09 fail as not run, the others pass.
+It runs the same pod on the local Docker host with the fake API and synthetic tokens only, and gates its live stage on C06, C07, C08 and S01. It proves nothing about the cluster or the provider. Expected: C01 to C04 and L09 fail, the others pass.
