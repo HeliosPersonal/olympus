@@ -1,7 +1,22 @@
-.approval-page {
+.poc-run.approval-page {
+  max-width: 56rem;
+  margin: 0;
+  padding: 0;
   overflow: visible;
   border: 0;
   background: transparent;
+}
+.approval-page .poc-panel:not([role="alert"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 16px;
+}
+.approval-page [data-testid="provenance-banner"] {
+  justify-self: stretch;
+}
+.approval-page ul {
+  margin: 0;
 }
 .approval-page .approval-state {
   display: inline-block;
@@ -14,15 +29,14 @@
   border-color: var(--purple);
 }
 .approval-page .approval-subject {
+  justify-self: stretch;
+  margin: 0;
   grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
   gap: 12px 16px;
   overflow-wrap: anywhere;
 }
 .approval-page .approval-subject dd {
   margin: 0;
-}
-.approval-page .poc-row {
-  margin-top: 16px;
 }
 .approval-page .btn {
   min-height: var(--field-h);

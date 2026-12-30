@@ -484,10 +484,10 @@ function App({ source }) {
             <ChevronRight className="crumb-home-separator" size={13} />
             {!sharedPage && (
               <>
-                <a href="#overview" title={p.name}>
+                <a className="crumb-project" href="#overview" title={p.name}>
                   {p.name}
                 </a>
-                <ChevronRight size={13} />
+                <ChevronRight className="crumb-project-separator" size={13} />
               </>
             )}
             <a
@@ -524,7 +524,7 @@ function App({ source }) {
                 <i /> OLYMPUS <span>/</span>{" "}
                 {page === "overview" ? "CONTROL ROOM" : page.toUpperCase()}
               </div>
-              <div className="title">
+              <div className={page === "task" ? "title long" : "title"}>
                 <h1>{page === "overview" ? tx("Центр керування") : tx(title)}</h1>
                 {admin && ["overview", "board"].includes(page) && db.projects.length > 0 && (
                   // Without a create action of its own, the source sends the owner to the Tasks screen.

@@ -54,7 +54,7 @@ small,
 .mono,
 .kicker,
 .navgroup {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: ui-monospace, SFMono-Regular, Consolas, Menlo, monospace;
 }
 small {
   display: block;
@@ -554,7 +554,7 @@ section {
   padding: 10px 20px;
   color: #9b9bae;
   font:
-    10px ui-monospace,
+    10px ui-monospace, Menlo,
     monospace;
 }
 .graphfoot i {
@@ -947,7 +947,7 @@ details {
 }
 kbd {
   font:
-    10px ui-monospace,
+    10px ui-monospace, Menlo,
     monospace;
   border: 1px solid #444453;
   padding: 1px 4px;
@@ -1496,6 +1496,10 @@ label.lang select {
   margin-top: 14px;
 }
 @media (max-width: 800px) {
+  /* An odd last role takes the whole line instead of half of it. */
+  .role-list .role-row:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
   .profiles-layout {
     grid-template-columns: 1fr;
   }
@@ -1726,7 +1730,7 @@ dl.target-info {
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   overflow-wrap: anywhere;
 }
-@container (max-width: 220px) {
+@container (max-width: 340px) {
   dl.target-info {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
@@ -1897,10 +1901,6 @@ dl.target-info {
 .hint.warn {
   color: #f0c36d;
 }
-.telegram-account .telegram-steps {
-  padding-left: 18px;
-  list-style: decimal;
-}
 .graph.compact .node {
   width: 114px;
   padding: 7px 8px;
@@ -1916,4 +1916,318 @@ dl.target-info {
 }
 .pad [role="listitem"].row > .grow {
   min-width: 160px;
+}
+
+/* Shell, shared primitives and the task screens. */
+
+/* A figure is never split between lines; a narrow card gets smaller figures. */
+.stat strong {
+  overflow-wrap: normal;
+}
+@media (max-width: 600px) {
+  .stat strong {
+    font-size: clamp(22px, 6.5vw, 31px);
+  }
+}
+
+/* The sidebar keeps the account and sign-out in view on short screens. */
+.shell aside > footer {
+  position: sticky;
+  bottom: -23px;
+  flex: none;
+  margin-bottom: -23px;
+  padding-bottom: 16px;
+  background: #14151b;
+}
+/* Too short for a pinned account row: it scrolls with the links. */
+@media (max-height: 600px) {
+  .shell aside > footer {
+    position: static;
+    margin-bottom: 0;
+  }
+}
+.shell aside > a,
+.shell aside > .navgroup,
+.shell aside > .brand,
+.shell aside > .workspace {
+  flex: none;
+}
+.shell aside a {
+  overflow-wrap: break-word;
+}
+.shell aside a > small {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-height: 960px) {
+  .shell aside > a {
+    padding-block: 5px;
+    margin-block: 1px;
+  }
+  .shell aside > .navgroup {
+    margin-block: 14px 6px;
+  }
+  .shell aside > .workspace {
+    margin-top: 18px;
+  }
+}
+@media (max-width: 1150px) {
+  .shell aside {
+    padding-inline: 10px;
+  }
+  .shell aside > a {
+    gap: 9px;
+    padding-inline: 9px;
+  }
+  .shell aside .navgroup {
+    margin-inline: 9px;
+  }
+}
+@media (min-width: 801px) and (max-width: 1150px) {
+  /* The breadcrumb needs the room more than the button's label does. */
+  .switchbtn > span {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .breadcrumbs .crumb-project,
+  .breadcrumbs .crumb-project-separator {
+    display: none;
+  }
+}
+
+/* The search icon sits inside its field, level with the controls beside it. */
+.searchbox {
+  position: relative;
+}
+label.searchbox > svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--muted);
+  pointer-events: none;
+}
+label.searchbox > input:not([type="checkbox"]) {
+  margin: 0;
+  padding-left: 36px;
+}
+
+/* A grid's gap alone separates its cards. */
+:is(.twocol, .board, .gridcards) > section {
+  margin-bottom: 0;
+}
+:is(.twocol, .board, .gridcards) {
+  margin-bottom: 16px;
+}
+.error {
+  border-radius: 8px;
+}
+section > .graphscroll:last-child {
+  border-bottom: 0;
+}
+/* Only the first line of a panel is its eyebrow; later notes read as notes. */
+.pad > small:not(:first-child, svg + small) {
+  letter-spacing: normal;
+  font-weight: 400;
+  font-size: 12px;
+  font-family: inherit;
+}
+.pad > h2 + .tag {
+  margin-top: 8px;
+}
+.panelhead + p.pad {
+  margin: 0;
+  padding-top: 0;
+}
+
+/* A section inside a card is a part of it, not a second card. */
+section section {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Task board. */
+@media (min-width: 801px) {
+  .board {
+    grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+    gap: 10px;
+  }
+}
+.board .empty {
+  padding: 0;
+  margin: 10px 0 0;
+}
+@media (max-width: 560px) {
+  .twocol .list > .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .twocol .list > .row > .tile {
+    grid-area: 1 / 1;
+  }
+  .twocol .list > .row > .grow {
+    grid-area: 1 / 2;
+  }
+  .twocol .list > .row > .tag {
+    grid-area: 2 / 2;
+    justify-self: start;
+  }
+  .twocol .list > .row > svg {
+    grid-area: 1 / 3;
+  }
+}
+
+/* Task screen: what the task is on the left, what can be done with it on the right. */
+.title.long h1 {
+  font-size: clamp(22px, 2.4vw, 32px);
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+.tools.taskbar {
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+}
+.taskmeta,
+.taskactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.taskactions:empty {
+  display: none;
+}
+.delivery-evidence ul {
+  list-style: none;
+  margin: 8px 0 16px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.delivery-evidence li {
+  padding: 8px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.delivery-evidence li + li {
+  border-top: 1px solid var(--line);
+}
+
+/* Dialogs. */
+/* A long title wraps beside the close button, not above it. */
+.fluxdialog > .panelhead,
+.fluxdialog form > .panelhead,
+.overlay .dialog > .panelhead {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.fluxdialog .panelhead > h2,
+.overlay .dialog .panelhead > h2 {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+.fluxdialog .panelhead > button,
+.overlay .dialog .panelhead > button {
+  flex: none;
+}
+
+.results .row small {
+  display: flex;
+  min-width: 0;
+}
+.switch-project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switch-key {
+  flex: none;
+  white-space: pre;
+}
+@media (max-width: 480px) {
+  .dialogbody .modegrid button {
+    flex: 1 1 80px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 4px;
+    font-size: 12px;
+  }
+}
+
+/* Monitoring, members and other workspace screens. */
+.incident-tools {
+  align-items: center;
+}
+.incident-intro {
+  flex-basis: 100%;
+}
+.target-list + form {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.repo-line > svg {
+  flex: none;
+}
+.repo-line > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.integration-settings .check {
+  justify-self: start;
+}
+.evidence > .btn {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.pad [role="list"] {
+  margin-top: 16px;
+}
+.pad .fluxdialog .panelhead > h2 {
+  overflow-wrap: anywhere;
+}
+.pad .fluxdialog fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pad .fluxdialog legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+.pad .fluxdialog label.check {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pad .fluxdialog label.check > input {
+  flex: none;
+}
+/* A field's hint belongs to the field above it, not to the next one. */
+.pad .fluxdialog small[id^="observer-"] {
+  margin-top: -12px;
+}
+@media (max-width: 600px) {
+  .incident-row {
+    flex-wrap: wrap;
+  }
+  .incident-row > .grow {
+    flex-basis: calc(100% - 30px);
+  }
+  .incident-row > small {
+    margin-left: 26px;
+  }
 }

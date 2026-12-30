@@ -9,8 +9,21 @@
   width: 36px;
   height: 36px;
 }
+.workflow-builder .flowcanvas {
+  height: 360px;
+}
+@media (max-width: 800px) {
+  .workflow-builder .flowcanvas {
+    height: 300px;
+  }
+}
 .workflow-builder .canvasblock {
+  width: 196px;
   min-height: 76px;
+}
+.workflow-builder .react-flow__attribution {
+  margin: 0 8px 6px;
+  border-radius: 4px;
 }
 .workflow-builder .canvasblock b {
   font-size: 14px;
@@ -38,7 +51,7 @@
   margin: 0;
 }
 .workflow-editor .fields {
-  grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
 }
 .workflow-editor .modegrid > button {
   min-height: 42px;
@@ -47,8 +60,8 @@
   flex-shrink: 0;
 }
 .workflow-dependencies {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
   gap: 8px;
 }
 .workflow-editor .workflow-dependencies .check {

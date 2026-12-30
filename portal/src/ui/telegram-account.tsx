@@ -224,7 +224,11 @@ function BotSettings({ client }: { client: OlympusClient }) {
               "Час вказано в обраному часовому поясі. У тихі години бот притримує неважливі повідомлення; інциденти все одно надходять. Щоденний звіт надходить у час підсумку, а якщо він припадає на тихі години, то після їх завершення.",
             )}
           </p>
-          <div className="telegram-row">
+        </>
+      )}
+      {(form || paused) && (
+        <div className="telegram-row">
+          {form && (
             <Button
               className="btn"
               isDisabled={busy}
@@ -232,11 +236,8 @@ function BotSettings({ client }: { client: OlympusClient }) {
             >
               {tr("Save settings", "Зберегти налаштування")}
             </Button>
-          </div>
-        </>
-      )}
-      {paused && (
-        <div className="telegram-row">
+          )}
+          {paused && (
           <Button
             className="btn"
             isDisabled={busy}
@@ -249,6 +250,7 @@ function BotSettings({ client }: { client: OlympusClient }) {
           >
             {tr("Resume all work", "Відновити всю роботу")}
           </Button>
+          )}
         </div>
       )}
     </div>
@@ -308,35 +310,37 @@ export function TelegramAccount() {
   if (view.status) {
     body = (
       <>
-        {live ? (
-          linked(live)
-        ) : (
-          <>
-            <p>{tr("No Telegram link", "Telegram не привʼязано")}</p>
-            <LinkSteps />
-            {view.status.channel.state === "unknown" && (
-              <p className="hint warn">
-                {tr(
-                  "The bot is not running for this Olympus yet, so a link code will not work until the bot connects.",
-                  "Бот для цього Olympus ще не запущений, тому код привʼязки не спрацює, доки бот не підключиться.",
-                )}
-              </p>
-            )}
-            <div className="telegram-row">
-              {action(tr("Create link code", "Створити код привʼязки"), async () =>
-                setCode(await createLinkCode(client)),
+        <div className="telegram-panel">
+          <div className="telegram-row telegram-status">
+            <p>{channelText(view.status.channel.state, view.status.channel.reason)}</p>
+            <Button className="btn" onPress={reload}>
+              {tr("Refresh", "Оновити")}
+            </Button>
+          </div>
+          {live ? (
+            linked(live)
+          ) : (
+            <>
+              <p>{tr("No Telegram link", "Telegram не привʼязано")}</p>
+              <LinkSteps />
+              {view.status.channel.state === "unknown" && (
+                <p className="hint warn">
+                  {tr(
+                    "The bot is not running for this Olympus yet, so a link code will not work until the bot connects.",
+                    "Бот для цього Olympus ще не запущений, тому код привʼязки не спрацює, доки бот не підключиться.",
+                  )}
+                </p>
               )}
-            </div>
-            {code && <Code code={code} />}
-          </>
-        )}
-        <BotSettings client={client} />
-        <p>{channelText(view.status.channel.state, view.status.channel.reason)}</p>
-        <div className="telegram-row">
-          <Button className="btn" onPress={reload}>
-            {tr("Refresh", "Оновити")}
-          </Button>
+              <div className="telegram-row">
+                {action(tr("Create link code", "Створити код привʼязки"), async () =>
+                  setCode(await createLinkCode(client)),
+                )}
+              </div>
+              {code && <Code code={code} />}
+            </>
+          )}
         </div>
+        <BotSettings client={client} />
       </>
     );
   } else if (view.state === "loading") {

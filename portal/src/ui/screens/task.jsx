@@ -13,20 +13,24 @@ export function Task(props) {
   const run = task.runDetail?.run;
   return (
     <>
-      <div className="tools">
-        <span className="mono">{taskKey(task)}</span>
-        <Tag s={task.status} />
-        <span>
-          {tx("Бюджет")} {money(task.budget)}
-        </span>
-        <TaskActions {...props} part="budget" />
-        <a href={"#audit/" + task.id}>
-          {tr("Trace events", "Аудит подій")} ↗
-        </a>
-        {task.incident && (
-          <a href={"#monitor/" + task.incident}>{task.incident} ↗</a>
-        )}
-        <TaskActions {...props} part="start" />
+      <div className="tools taskbar">
+        <div className="taskmeta">
+          <span className="mono">{taskKey(task)}</span>
+          <Tag s={task.status} />
+          <span>
+            {tx("Бюджет")} {money(task.budget)}
+          </span>
+          <TaskActions {...props} part="budget" />
+          <a href={"#audit/" + task.id}>
+            {tr("Trace events", "Аудит подій")} ↗
+          </a>
+          {task.incident && (
+            <a href={"#monitor/" + task.incident}>{task.incident} ↗</a>
+          )}
+        </div>
+        <div className="taskactions">
+          <TaskActions {...props} part="start" />
+        </div>
       </div>
       {run?.status === "blocked" && run.status_reason && (
         <div role="alert" className="error">

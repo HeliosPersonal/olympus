@@ -62,7 +62,7 @@ function DemoMonitoring({ p, admin, change, busy, enabled = true, route }) {
     );
   return (
     <>
-      <div className="tools">
+      <div className="tools incident-tools">
         <span
           className={"signal" + (!enabled || unavailable ? " offline" : "")}
         />{" "}
@@ -255,8 +255,8 @@ function CoreIncidents({ p, data, route }) {
   const filtered = incidents.filter((i) => envFilter === "all" || i.target === envFilter);
   return (
     <>
-      <div className="tools">
-        <small>
+      <div className="tools incident-tools">
+        <small className="incident-intro">
           {tr(
             "Incidents recorded while a release was observed after its rollout.",
             "Інциденти, зафіксовані під час спостереження за релізом після розгортання.",
@@ -321,7 +321,7 @@ function CoreIncidents({ p, data, route }) {
           </p>
         )}
         {filtered.map((i) => (
-          <a href={"#monitor/" + i.id} key={i.id} className="row">
+          <a href={"#monitor/" + i.id} key={i.id} className="row incident-row">
             <Server size={16} />
             <span className="grow">
               <small>

@@ -1,5 +1,16 @@
-.run-graph {
+.poc-run.run-graph {
   grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+.poc-run.run-graph h2 {
+  font-size: clamp(26px, 3vw, 36px);
+  letter-spacing: -0.04em;
+  line-height: 1.15;
 }
 .run-graph > a {
   justify-self: start;

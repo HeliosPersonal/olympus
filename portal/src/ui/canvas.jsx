@@ -4,6 +4,8 @@ import {
   ReactFlow,
   Background,
   Controls,
+  BaseEdge,
+  getSmoothStepPath,
   Handle,
   Position,
   MarkerType,
@@ -46,6 +48,12 @@ function Block({ data }) {
   );
 }
 const types = { block: Block };
+// A rework edge goes back under the blocks, in its own lane, instead of through them.
+function ReworkEdge({ data, style, markerEnd, ...ends }) {
+  const [path] = getSmoothStepPath({ ...ends, centerY: data.lane, borderRadius: 10, offset: 16 });
+  return <BaseEdge path={path} style={style} markerEnd={markerEnd} />;
+}
+const edgeTypes = { rework: ReworkEdge };
 const ROLES = ["explorer", "analyst", "developer", "qa", "oracle"];
 const kindName = (kind) =>
   ({
@@ -107,7 +115,7 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
         drag?.id === n.id
           ? drag.pos
           : n.pos || {
-              x: rank(n.id) * 215,
+              x: rank(n.id) * 230,
               y: 100 + (peers.indexOf(n) - (peers.length - 1) / 2) * 110,
             },
       data: {
@@ -123,6 +131,7 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
     };
   });
   // A rework edge sends the run back; it is drawn, not edited.
+  const bottom = Math.max(...nodes.map((n) => n.position.y)) + 76;
   const reworks = core
     ? g.flatMap((n) =>
         n.core.rework
@@ -133,11 +142,13 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
             target: e.to,
             selectable: false,
             focusable: false,
+            type: "rework",
             style: { stroke: "#737189", strokeDasharray: "6 4" },
             markerEnd: { type: MarkerType.ArrowClosed, color: "#737189" },
           })),
       )
     : [];
+  reworks.forEach((e, i) => (e.data = { lane: bottom + 22 + i * 11 }));
   /** Blocks the owner may not move or remove. */
   const fixed = core
     ? n.core.kind !== "agent" || isLastOracle(g, n) || g.some((x) => x.core.rework.some((e) => e.to === n.id))
@@ -184,6 +195,12 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
   }
   function fitCanvas(instance, key, duration = 0) {
     const narrow = canvas.current?.clientWidth < 920;
+    const first = narrow && !duration && instance.getNode(key);
+    // A narrow canvas opens with the block at the left, so that what follows it is in view.
+    if (first) {
+      const { x, y } = first.position;
+      return instance.setViewport({ x: 24 - x, y: (canvas.current.clientHeight - 76) / 2 - y, zoom: 1 });
+    }
     return instance.fitView(
       narrow
         ? { nodes: [{ id: key }], minZoom: 1, maxZoom: 1, duration }
@@ -255,6 +272,7 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
               }))
               .concat(reworks)}
             nodeTypes={types}
+            edgeTypes={edgeTypes}
             onInit={(instance) => void fitCanvas(instance, id)}
             minZoom={0.25}
             zoomOnScroll={false}

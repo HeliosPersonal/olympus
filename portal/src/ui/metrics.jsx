@@ -12,6 +12,11 @@ function duration(seconds) {
     : seconds + " " + tr("s", "с");
 }
 const dollars = (n) => "$" + n.toFixed(3);
+function runWord(count) {
+  const form = new Intl.PluralRules("uk").select(count);
+  const uk = { one: "запуск", few: "запуски" }[form] ?? "запусків";
+  return tr(count === 1 ? "run" : "runs", uk);
+}
 const quantity = (n) => n.toLocaleString(language());
 
 function summarize(tasks, cutoff) {
@@ -129,7 +134,7 @@ function Report({ note, days, range, cards, roles, rows }) {
             <div className="panelhead">
               <h2 id="metric-table-title">{tr("Task execution costs", "Витрати на задачі")}</h2>
               <small>
-                {rows.length} {rows.length === 1 ? tr("run", "запуск") : tr("runs", "запусків")}
+                {rows.length} {runWord(rows.length)}
               </small>
             </div>
             <div

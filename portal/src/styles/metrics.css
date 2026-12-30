@@ -12,6 +12,14 @@
 .metrics-period select {
   min-height: var(--field-h);
   max-width: 100%;
+  padding-right: 36px;
+}
+/* A long figure shrinks with its card instead of breaking between digits. */
+.metrics-period + .stats .stat {
+  container-type: inline-size;
+}
+.metrics-period + .stats .stat strong {
+  font-size: min(30px, 13cqi);
 }
 .cost-roles {
   padding: 0 20px 16px;
@@ -87,6 +95,9 @@
   padding-right: 20px;
 }
 @media (max-width: 560px) {
+  .metric-table :is(th, td):first-child {
+    min-width: 160px;
+  }
   .cost-line {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -96,7 +107,7 @@
   }
 }
 .audit-day {
-  font: 500 12px/1.5 ui-monospace, monospace;
+  font: 500 12px/1.5 ui-monospace, Menlo, monospace;
   margin: 0;
   padding: 7px 18px;
   background: #1f1f29;

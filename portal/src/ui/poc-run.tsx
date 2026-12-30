@@ -1,6 +1,6 @@
 import { Button } from "@heroui/react";
 import { Orbit } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createClient, sourceRevision } from "../api/client.ts";
 import { classify, runBanner } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs, isStale, shouldPoll } from "../api/poll.ts";
@@ -388,6 +388,49 @@ export function PocRun({ projectId: shellProject, onProject }: Props = {}) {
   } else {
     const banner = detail ? runBanner(detail.run) : null;
     const stale = isStale(lastOkAt, now);
+    const intake = task && projectId && !observer && (
+      <IntakeDetail
+        key={`intake-${task.id}`}
+        client={client}
+        projectId={projectId}
+        task={task}
+        thread={linkedThread}
+        focus={focusTask === task.id}
+        onFocused={() => setFocusTask(null)}
+        replies={replies}
+        onReply={(thread, update) =>
+          setReplies((all) => ({ ...all, [thread]: update(all[thread] ?? "") }))
+        }
+        replyKeys={replyKeys.current}
+        onChanged={() => {
+          setAnalysis((count) => count + 1);
+          void refreshTasks(projectId);
+        }}
+      />
+    );
+    const run = task && projectId && runId && (
+      <Fragment key="run">
+        <ProvenanceBanner client={client} projectId={projectId} runId={runId} changes={detail} />
+        <RunPanel
+          client={client}
+          projectId={projectId}
+          runId={runId}
+          task={task}
+          latestRunId={latestRunId}
+          detail={detail}
+          attempts={attempts}
+          artifacts={artifacts}
+          failures={failures}
+          lastOkAt={lastOkAt}
+          stale={stale}
+          banner={banner}
+          actions={actions}
+          observer={observer}
+        />
+      </Fragment>
+    );
+    // While the brief is being written the conversation comes first; afterwards the run does.
+    const sections = task?.state === "draft" || task?.state === "backlog" ? [intake, run] : [run, intake];
     body = (
       <>
         <div className="tasks-head">
@@ -573,47 +616,7 @@ export function PocRun({ projectId: shellProject, onProject }: Props = {}) {
                   {startError && <div role="alert">{tr("Olympus core error", "Помилка Olympus core")}</div>}
                 </div>
               )}
-              {task && !observer && (
-                <IntakeDetail
-                  key={`intake-${task.id}`}
-                  client={client}
-                  projectId={projectId}
-                  task={task}
-                  thread={linkedThread}
-                  focus={focusTask === task.id}
-                  onFocused={() => setFocusTask(null)}
-                  replies={replies}
-                  onReply={(thread, update) =>
-                    setReplies((all) => ({ ...all, [thread]: update(all[thread] ?? "") }))
-                  }
-                  replyKeys={replyKeys.current}
-                  onChanged={() => {
-                    setAnalysis((count) => count + 1);
-                    void refreshTasks(projectId);
-                  }}
-                />
-              )}
-              {task && runId && (
-                <ProvenanceBanner client={client} projectId={projectId} runId={runId} changes={detail} />
-              )}
-              {task && runId && (
-                <RunPanel
-                  client={client}
-                  projectId={projectId}
-                  runId={runId}
-                  task={task}
-                  latestRunId={latestRunId}
-                  detail={detail}
-                  attempts={attempts}
-                  artifacts={artifacts}
-                  failures={failures}
-                  lastOkAt={lastOkAt}
-                  stale={stale}
-                  banner={banner}
-                  actions={actions}
-                  observer={observer}
-                />
-              )}
+              {sections}
             </div>
           </div>
         )}
