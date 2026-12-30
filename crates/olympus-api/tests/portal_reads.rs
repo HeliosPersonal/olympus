@@ -176,7 +176,8 @@ async fn projects_list_is_scoped() {
     let first = owner_view["projects"][0]
         .as_object()
         .expect("project object");
-    assert_eq!(first.len(), 3);
+    assert_eq!(first.len(), 4);
+    assert_eq!(first["repository"], Value::Null);
     assert_eq!(first["id"], w.other.to_string());
     assert_eq!(first["name"], "Alpha");
 
