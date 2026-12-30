@@ -8,7 +8,7 @@ use olympus_api::{
     app::{AppState, build_router_with_auth},
     auth::config::AuthConfig,
 };
-use olympus_domain::workflow::graph::WorkflowGraph;
+use olympus_domain::workflow::{agent_graph::agent_delivery_graph, graph::WorkflowGraph};
 use olympus_platform::clock::SystemClock;
 use olympus_testkit::{TestDb, new_id};
 use serde_json::{Value, json};
@@ -239,5 +239,94 @@ async fn only_the_owner_with_csrf_publishes() {
         assert_eq!(actual.as_u16(), status, "{body}");
         assert_eq!(body["error"]["code"], code);
     }
+    assert_eq!(revisions(&db).await, 1);
+}
+
+fn delivery_graph() -> Value {
+    serde_json::to_value(agent_delivery_graph()).expect("graph")
+}
+
+/// The graph without the node: what led to it now leads to what followed it.
+fn without(mut graph: Value, key: &str) -> Value {
+    graph["nodes"]
+        .as_array_mut()
+        .expect("nodes")
+        .retain(|node| node["key"] != key);
+    let edges = graph["edges"].as_array_mut().expect("edges");
+    let ends = |from: &str, to: &str| -> Vec<Value> {
+        edges
+            .iter()
+            .filter(|edge| edge["kind"] == "next" && edge[from] == key)
+            .map(|edge| edge[to].clone())
+            .collect()
+    };
+    let (sources, targets) = (ends("to", "from"), ends("from", "to"));
+    edges.retain(|edge| edge["from"] != key && edge["to"] != key);
+    for from in &sources {
+        for to in &targets {
+            edges.push(json!({"from":from,"to":to,"kind":"next","max_iterations":null}));
+        }
+    }
+    graph
+}
+
+async fn refused(db: &TestDb, project: &str, graph: &Value, naming: &str) {
+    let (status, body) = publish(db, project, 1, graph).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{naming}: {body}");
+    assert_eq!(body["error"]["code"], "invalid_graph");
+    let message = body["error"]["message"].as_str().expect("message");
+    assert!(message.contains(naming), "{naming}: {message}");
+}
+
+#[tokio::test]
+async fn the_delivery_graph_is_published() {
+    let db = setup().await;
+    let id = project(&db).await;
+    let (status, body) = publish(&db, &id, 1, &delivery_graph()).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+#[tokio::test]
+async fn a_merge_keeps_the_oracle_review_and_every_gate() {
+    let db = setup().await;
+    let id = project(&db).await;
+    refused(
+        &db,
+        &id,
+        &without(delivery_graph(), "oracle_review"),
+        "oracle review before gate_implementation",
+    )
+    .await;
+    for (node, naming) in [
+        ("paired_verify", "paired_verification"),
+        ("gate_implementation", "gate_implementation"),
+        ("gate_tests", "gate_tests"),
+        ("ci", "operation ci"),
+        ("ci_gate", "ci_gate"),
+    ] {
+        refused(&db, &id, &without(delivery_graph(), node), naming).await;
+    }
+    // A gate under another key decides nothing.
+    let renamed = delivery_graph()
+        .to_string()
+        .replace("\"gate_tests\"", "\"tests_gate\"");
+    let renamed: Value = serde_json::from_str(&renamed).expect("graph");
+    refused(&db, &id, &renamed, "gate_tests").await;
+    assert_eq!(revisions(&db).await, 1);
+}
+
+#[tokio::test]
+async fn unknown_roles_and_operations_are_refused() {
+    let db = setup().await;
+    let id = project(&db).await;
+    let mut graph = default_graph();
+    graph["nodes"][0]["role"] = json!("wizard");
+    refused(&db, &id, &graph, "unknown agent role: context").await;
+    let mut graph = default_graph();
+    graph["nodes"][0]["role"] = Value::Null;
+    refused(&db, &id, &graph, "unknown agent role: context").await;
+    let mut graph = default_graph();
+    graph["nodes"][7]["config"] = json!({"operation":"format_disk"});
+    refused(&db, &id, &graph, "unknown operation: ci").await;
     assert_eq!(revisions(&db).await, 1);
 }

@@ -71,3 +71,21 @@ test("an observer reads the graph and cannot change it", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add block" })).toBeDisabled();
 });
+
+test("the only Oracle review can be neither removed nor turned into another role", async ({ page }) => {
+  await withWorkflow(page);
+  await page.goto("/#builder");
+  const inspector = page.locator(".workflow-editor");
+  const choose = (key) => inspector.getByRole("combobox", { name: /^Block/ }).selectOption(key);
+  await choose("oracle_review");
+  await expect(inspector.getByLabel("Role")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Remove block" })).toHaveCount(0);
+  await expect(inspector.getByLabel("Move block to connection")).toHaveCount(0);
+  await choose("context");
+  await expect(inspector.getByLabel("Role")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Remove block" })).toBeVisible();
+  // A second review block stays removable.
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page.getByRole("button", { name: "Add block" }).click();
+  await expect(page.getByRole("button", { name: "Remove block" })).toBeVisible();
+});

@@ -55,7 +55,7 @@ test("an edit is saved as the next revision", async ({ page }) => {
   await sheet(page).getByLabel("Effort").selectOption("high");
   await sheet(page).getByRole("button", { name: "Save profile" }).click();
   await expect(sheet(page)).toContainText("Revision 4");
-  await expect(sheet(page)).toContainText("Saved for new runs");
+  await expect(sheet(page)).toContainText("applies from the next agent attempt, including running runs");
   expect(core.posts).toEqual([
     {
       path: `${URI}/developer`,
@@ -63,6 +63,16 @@ test("an edit is saved as the next revision", async ({ page }) => {
       body: { expected_revision: 3, model: "claude-haiku-4-5", effort: "high", instructions: "Implement the brief." },
     },
   ]);
+});
+
+test("the sheet says when an edit takes effect, in both languages", async ({ page }) => {
+  await withProfiles(page);
+  await page.goto("/#agents");
+  await expect(sheet(page)).toContainText("Applies from the next agent attempt, including running runs.");
+  await expect(sheet(page)).not.toContainText("new runs");
+  await page.getByRole("combobox", { name: "Language" }).selectOption("uk");
+  await expect(sheet(page)).toContainText("Діє з наступної спроби агента, зокрема в запущених runs.");
+  await expect(sheet(page)).not.toContainText("нових запусків");
 });
 
 test("a conflict is shown and the draft stays", async ({ page }) => {
