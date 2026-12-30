@@ -700,7 +700,7 @@
         "crates/olympus-api/tests/task_budget.rs",
         "portal/tests/core-budget.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t15.md",
       "dod": "Tests pass; `cargo xtask check` and `olympus-migrate lint` pass.",
       "agents": [

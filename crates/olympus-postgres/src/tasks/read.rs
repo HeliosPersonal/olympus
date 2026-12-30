@@ -13,7 +13,7 @@ use super::{
     shared::{invalid, other, require_project},
 };
 
-const LOAD: &str = "SELECT t.id,t.project_id,t.task_key,t.revision,t.title,t.brief,t.lifecycle::text AS lifecycle,t.priority,t.queue_position,t.created_at,t.updated_at,r.id AS run_id,r.status::text AS run_status,r.status_reason AS run_reason,r.workflow_revision,
+const LOAD: &str = "SELECT t.id,t.project_id,t.task_key,t.revision,t.title,t.brief,t.lifecycle::text AS lifecycle,t.priority,t.queue_position,t.budget_usd_micros,t.created_at,t.updated_at,r.id AS run_id,r.status::text AS run_status,r.status_reason AS run_reason,r.workflow_revision,
 EXISTS(SELECT 1 FROM olympus.step s CROSS JOIN LATERAL jsonb_array_elements(r.graph->'nodes') n WHERE s.run_id=r.id AND s.node_kind='human' AND s.status='waiting' AND n->>'key'=s.node_key AND n->'config'->>'approval_scope'='production') AS awaiting_approval
 FROM olympus.task t
 LEFT JOIN LATERAL (SELECT run.id,run.status,run.status_reason,w.revision AS workflow_revision,w.graph FROM olympus.run JOIN olympus.workflow_revision w ON w.id=run.workflow_revision_id WHERE run.task_id=t.id AND run.project_id=t.project_id ORDER BY run.created_at DESC,run.id DESC LIMIT 1) r ON true
@@ -60,6 +60,7 @@ impl Loaded {
             priority: row.try_get("priority").map_err(other)?,
             queue_position: row.try_get("queue_position").map_err(other)?,
             latest_run,
+            budget_usd_micros: row.try_get("budget_usd_micros").map_err(other)?,
             created_at: row.try_get("created_at").map_err(other)?,
             updated_at: row.try_get("updated_at").map_err(other)?,
         };

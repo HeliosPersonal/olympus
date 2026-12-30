@@ -20,7 +20,7 @@ const task = (view) => {
     runId: view.latest_run?.id ?? null,
     brief: view.brief?.expected_result ?? "",
     criteria: (view.brief?.acceptance_criteria ?? []).join("\n"),
-    budget: null,
+    budget: view.budget_usd_micros == null ? null : view.budget_usd_micros / 1e6,
     cost: micros == null ? null : micros / 1e6,
     log: [],
     steps: {},

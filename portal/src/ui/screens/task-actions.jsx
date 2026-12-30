@@ -93,6 +93,10 @@ function Start({ source, actions, admin, busy, task }) {
 }
 function Budget({ source, actions, admin, busy, task, modal, openModal, fail, msg }) {
   if (!admin || !source.can("setBudget")) return null;
+  const core = source.kind === "core";
+  const clear = async () => {
+    if (await actions.setBudget(task.id, null)) openModal("");
+  };
   return (
     <>
       <B onClick={() => openModal("budget")}>{tx("Змінити ліміт")}</B>
@@ -132,10 +136,21 @@ function Budget({ source, actions, admin, busy, task, modal, openModal, fail, ms
                 defaultValue={task.budget ?? ""}
               />
             </label>
+            {core && (
+              <small>
+                {tr(
+                  "The next start gets this limit; a running run keeps its own. The core records it and does not stop a run that passes it.",
+                  "Наступний запуск отримає цей ліміт; поточний запуск зберігає свій. Ядро записує ліміт і не зупиняє запуск, що його перевищив.",
+                )}
+              </small>
+            )}
             {msg && <p>{tx(msg)}</p>}
             <button className="btn primary" aria-disabled={busy}>
               {tx("Зберегти")}
             </button>
+            {core && task.budget != null && (
+              <B onClick={clear}>{tr("Remove limit", "Прибрати ліміт")}</B>
+            )}
           </form>
         </div>
       )}

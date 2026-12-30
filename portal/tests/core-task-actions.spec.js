@@ -36,8 +36,7 @@ test("the dialog creates a draft and saves its brief", async ({ page }) => {
   });
   await page.goto("/#board");
   const dialog = await fill(page);
-  await expect(dialog.getByLabel("Budget, USD")).toBeDisabled();
-  await expect(dialog.getByText(/budget is not saved yet/i)).toBeVisible();
+  await expect(dialog.getByLabel("Budget, USD")).toHaveValue("");
   await dialog.getByRole("button", { name: "Create task" }).click();
   await expect(page).toHaveURL(new RegExp(`#task/${created.id}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Export fails" })).toBeVisible();

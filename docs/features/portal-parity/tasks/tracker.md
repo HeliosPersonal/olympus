@@ -16,7 +16,7 @@
 | T12 | [Show release incidents in Monitoring](t12.md) | `olympus` | `fixture-only` | done | Group `wave-7`. Monitoring lists release incidents through `GET …/incidents` on branch `task/portal-parity-t11`; 2 route tests and mocked specs pass. |
 | T13 | [Register and edit deployment targets in environment settings](t13.md) | `olympus` | `fixture-only` | done | Group `wave-8`. Environment settings registers and edits release targets through `…/release-targets` on branch `task/portal-parity-t13`; 4 route tests and mocked specs pass. |
 | T14 | [Report integration status in Cluster settings](t14.md) | `olympus` | `fixture-only` | done | Group `wave-9`. Cluster settings shows integration names and states from `GET /api/v1/integrations` on branch `task/portal-parity-t13`; 4 route tests and mocked specs pass. The production ingress does not route that path yet. |
-| T15 | [Save a task budget and use it at start](t15.md) | `olympus` | `fixture-only` | todo | Group `wave-10`. |
+| T15 | [Save a task budget and use it at start](t15.md) | `olympus` | `fixture-only` | done | Group `wave-10`. The owner saves a task limit (`POST …/tasks/{task}/budget`, migration `4100`) and a task start without a limit records it on the run, on branch `task/portal-parity-t15`; 4 route tests and mocked specs pass. The core records the limit and does not stop a run that passes it. |
 | T16 | [Check every screen against the demo](t16.md) | `olympus` | `fixture-only` | todo | Group `alone`. |
 | T17 | [Plan agent questions, rework and clarification on a running step](t17.md) | `olympus` | `planning-only` | todo | Group `alone`. |
 | T18 | [Turn on agent runs in production](t18.md) | `helios` | `owner-gated-production` | todo | Group `owner`. |
