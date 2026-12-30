@@ -56,7 +56,7 @@ async function mockCore(page, session, claim) {
 const signInLink = (page) => page.getByRole("link", { name: "Sign in", exact: true });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const navLink = (page, name) => page.locator("aside").getByRole("link", { name, exact: true });
-const overview = (page) => page.getByRole("heading", { level: 1, name: "Control center" });
+const overview = (page) => page.getByRole("heading", { level: 1, name: "Control room" });
 const screen = (page, name) => page.getByRole("region", { name, exact: true });
 const prototypeCalls = (core) => core.requested.filter((path) => PROTOTYPE_ROUTES.includes(path));
 

@@ -255,6 +255,25 @@ export const unreadMentions = async (client: OlympusClient, projectId: string) =
 export const markMentionRead = async (client: OlympusClient, projectId: string, mentionId: string) =>
   intake(client).markRead(projectId, mentionId);
 
+type RawCalls = {
+  get<T>(path: string): Promise<T>;
+  post<T>(path: string, body: unknown): Promise<T>;
+};
+
+const rawCalls = new WeakMap<OlympusClient, RawCalls>();
+
+function raw(client: OlympusClient): RawCalls {
+  const calls = rawCalls.get(client);
+  if (!calls) throw new Error("not a client of createClient");
+  return calls;
+}
+
+/** A read of a route the client has no method for, with the same session and `ApiError`. */
+export const apiGet = async <T = unknown>(client: OlympusClient, path: string): Promise<T> => raw(client).get<T>(path);
+/** A write of such a route, with the CSRF token. */
+export const apiPost = async <T = unknown>(client: OlympusClient, path: string, body: unknown): Promise<T> =>
+  raw(client).post<T>(path, body);
+
 export function createClient(opts: ClientOptions = {}): OlympusClient {
   const fetchImpl: typeof fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
   const timeoutMs = opts.timeoutMs ?? 5000;
@@ -408,6 +427,7 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
       return `${project(projectId)}/artifacts/${enc(artifactId)}`;
     },
   };
+  rawCalls.set(client, { get: (path) => request(path), post: (path, body) => post(path, body) });
   sourceRevisions.set(client, async (projectId) =>
     (await request<{ source_revision: string }>(`${project(projectId)}/source-revision`)).source_revision,
   );

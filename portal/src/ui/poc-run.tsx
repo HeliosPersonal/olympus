@@ -100,7 +100,10 @@ function nextStep(task: TaskReadView, runStatus: string | undefined): string {
   }
 }
 
-export function PocRun() {
+/** The shell's project, when the shell has a project switcher of its own over the same projects. */
+type Props = { projectId?: string; onProject?: (id: string) => void };
+
+export function PocRun({ projectId: shellProject, onProject }: Props = {}) {
   const client = useMemo(() => createClient(), []);
   const [phase, setPhase] = useState<Phase>("loading");
   const [session, setSession] = useState<SessionState | null>(null);
@@ -155,7 +158,8 @@ export function PocRun() {
       try {
         const member = await client.session();
         const list = await client.listProjects();
-        const project = wanted ?? hashProject() ?? list[0]?.id ?? null;
+        const known = list.some((p) => p.id === shellProject) ? shellProject : undefined;
+        const project = wanted ?? hashProject() ?? known ?? list[0]?.id ?? null;
         if (project === null) {
           if (!alive.current) return;
           setSession(member);
@@ -409,6 +413,7 @@ export function PocRun() {
               <select
                 value={projectId ?? ""}
                 onChange={(e) => {
+                  if (onProject) return onProject(e.target.value);
                   setProjectId(e.target.value);
                   void load(e.target.value);
                 }}

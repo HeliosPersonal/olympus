@@ -25,12 +25,12 @@ test("the demo shell lists every navigation entry and says Helios", async ({ pag
   await mockCore(page, { tasks: TASKS });
   await page.goto("/");
   for (const name of [
-    "Overview", "Task board", "Builder", "Agents", "Metrics", "Environments", "Monitoring", "Audit trail",
-    "Projects", "Cluster settings", "Access", "Inbox", "Telegram", "Tasks",
+    "Overview", "Task board", "Workflow builder", "Agents", "Metrics", "Environments", "Monitoring", "Audit trail",
+    "Projects", "Cluster settings", "Account", "Inbox", "Telegram", "Tasks",
   ]) {
     await expect(sidebar(page).getByRole("link", { name: new RegExp(`^${name}( \\d+)?$`) })).toBeVisible();
   }
-  await expect(page.getByRole("heading", { level: 1, name: "Control center" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Control room" })).toBeVisible();
   await expect(page.locator("header")).toContainText("Helios");
   await expect(page.locator("header")).not.toContainText("Demo cluster");
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
@@ -50,7 +50,7 @@ test("switching the project changes the tasks", async ({ page }) => {
 test("Cmd/Ctrl+K finds a task in another project and opens it", async ({ page }) => {
   await mockCore(page, { projects: TWO, tasks: TASKS });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Control center" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Control room" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const dialog = page.getByRole("dialog", { name: "Switch task" });
   await dialog.getByRole("textbox").fill("CL-2");
