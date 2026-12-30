@@ -1191,6 +1191,7 @@ struct BlobState {
     blobs: BTreeMap<String, Vec<u8>>,
     requests: Vec<(String, String)>,
     replies: BTreeMap<(String, String), (u16, Vec<u8>)>,
+    replies_after_put: BTreeMap<String, (usize, u16, Vec<u8>)>,
 }
 
 /// A loopback stand-in for the Azure Blob container the copy writes to. It answers the Get Blob
@@ -1279,6 +1280,18 @@ impl FakeBlob {
         });
     }
 
+    fn fail_read_after_next_put(&self, name: &str) {
+        self.locked(|s| {
+            let count = s
+                .requests
+                .iter()
+                .filter(|(method, blob)| method == "PUT" && blob == name)
+                .count();
+            s.replies_after_put
+                .insert(name.to_owned(), (count + 1, 500, b"unavailable".to_vec()));
+        });
+    }
+
     fn clear_replies(&self) {
         self.locked(|s| s.replies.clear());
     }
@@ -1353,6 +1366,18 @@ fn answer(
     state.requests.push((method.to_owned(), name.to_owned()));
     if !query.contains("sig=") {
         return (403, b"AuthenticationFailed".to_vec());
+    }
+    if method == "GET"
+        && let Some((threshold, status, body)) = state.replies_after_put.get(name)
+    {
+        let count = state
+            .requests
+            .iter()
+            .filter(|(method, blob)| method == "PUT" && blob == name)
+            .count();
+        if count >= *threshold {
+            return (*status, body.clone());
+        }
     }
     if let Some(forced) = state.replies.get(&(method.to_owned(), name.to_owned())) {
         return forced.clone();
@@ -1935,4 +1960,236 @@ async fn azure_sas_never_in_curl_arguments() {
         "no SAS query in a curl argument list"
     );
     assert_copied_to(&azure, &output, "slot-0", &newest_set(work.path()));
+}
+
+#[tokio::test]
+async fn required_azure_refuses_missing_sas_without_advancing_latest() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let url = backup_role_url(&db);
+    assert_success(&backup(work.path(), &url, &recipient, 7), "local baseline");
+    let previous = newest_set_name(work.path());
+    let latest_before = latest(work.path());
+    wait_for_new_set_id(&previous);
+
+    for sas in [None, Some("")] {
+        let mut env = vec![
+            ("OLYMPUS_BACKUP_DATABASE_URL", in_container(&url)),
+            ("OLYMPUS_BACKUP_AGE_RECIPIENT", recipient.clone()),
+            ("OLYMPUS_ARTIFACT_ROOT", "/work/artifacts".to_owned()),
+            ("OLYMPUS_BACKUP_ROOT", "/work/backup".to_owned()),
+            ("OLYMPUS_BACKUP_REQUIRE_AZURE", "1".to_owned()),
+        ];
+        if let Some(value) = sas {
+            env.push(("OLYMPUS_BACKUP_AZURE_SAS_URL", value.to_owned()));
+        }
+        let output = docker(work.path(), "/usr/local/bin/backup.sh", &env, &[]);
+        assert_failed(&output, "production backup without an Azure SAS");
+        assert_eq!(
+            latest(work.path()),
+            latest_before,
+            "LATEST stays on the verified baseline"
+        );
+    }
+}
+
+#[tokio::test]
+async fn required_azure_rejects_corrupted_or_unreadable_copy_without_advancing_latest() {
+    image();
+    let db = TestDb::fresh().await;
+    let url = backup_role_url(&db);
+    for (file, status, response) in [
+        ("db.dump.age", 200, &b"corrupted dump"[..]),
+        ("artifacts.tar.age", 200, &b"corrupted artifacts"[..]),
+        ("db.dump.age", 500, &b"unavailable"[..]),
+        ("artifacts.tar.age", 500, &b"unavailable"[..]),
+    ] {
+        let (work, recipient) = azure_work(&db).await;
+        let azure = FakeBlob::start();
+        assert_success(&backup(work.path(), &url, &recipient, 7), "local baseline");
+        let previous = newest_set_name(work.path());
+        let latest_before = latest(work.path());
+        wait_for_new_set_id(&previous);
+        azure.reply("GET", &format!("slot-0/{file}"), status, response);
+        let output = run_backup_to_azure_with(
+            work.path(),
+            &url,
+            &recipient,
+            &[],
+            &azure.sas_url(),
+            &[("OLYMPUS_BACKUP_REQUIRE_AZURE", "1".to_owned())],
+        );
+        assert_failed(
+            &output,
+            &format!("production backup with {file} readback HTTP {status}"),
+        );
+        assert_eq!(
+            latest(work.path()),
+            latest_before,
+            "LATEST must not name an unverified copy of {file}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn required_azure_repeated_failures_preserve_other_slots_and_local_backup() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+    let url = backup_role_url(&db);
+    let required = [("OLYMPUS_BACKUP_REQUIRE_AZURE", "1".to_owned())];
+    let mut previous = String::new();
+    for _ in 0..3 {
+        if !previous.is_empty() {
+            wait_for_new_set_id(&previous);
+        }
+        let output = run_backup_to_azure_with(
+            work.path(),
+            &url,
+            &recipient,
+            &[],
+            &azure.sas_url(),
+            &required,
+        );
+        assert_success(&output, "fill an Azure slot");
+        previous = newest_set_name(work.path());
+    }
+    let latest_before = latest(work.path());
+    let sets_before = set_names(work.path());
+    let set_before = read_objects(&newest_set(work.path()));
+    let slot1_before = azure.slot("slot-1");
+    let slot2_before = azure.slot("slot-2");
+    assert_eq!(slot1_before.len(), 3);
+    assert_eq!(slot2_before.len(), 3);
+    wait_for_new_set_id(&previous);
+
+    azure.reply("GET", "slot-0/db.dump.age", 200, b"corrupt readback");
+    for attempt in 1..=3 {
+        let output = run_backup_to_azure_with(
+            work.path(),
+            &url,
+            &recipient,
+            &[],
+            &azure.sas_url(),
+            &required,
+        );
+        assert_failed(&output, &format!("required Azure backup attempt {attempt}"));
+        assert_eq!(
+            azure.slot("slot-1"),
+            slot1_before,
+            "slot-1 survives attempt {attempt}"
+        );
+        assert_eq!(
+            azure.slot("slot-2"),
+            slot2_before,
+            "slot-2 survives attempt {attempt}"
+        );
+        assert_eq!(
+            latest(work.path()),
+            latest_before,
+            "LATEST survives attempt {attempt}"
+        );
+        assert_eq!(
+            set_names(work.path()),
+            sets_before,
+            "no failed sets remain after attempt {attempt}"
+        );
+        assert_eq!(
+            read_objects(&newest_set(work.path())),
+            set_before,
+            "prior set survives attempt {attempt}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn required_azure_success_verifies_copy_before_advancing_latest() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+    let url = backup_role_url(&db);
+    assert_success(&backup(work.path(), &url, &recipient, 7), "local baseline");
+    let previous = newest_set_name(work.path());
+    let latest_before = latest(work.path());
+    wait_for_new_set_id(&previous);
+
+    let output = run_backup_to_azure_with(
+        work.path(),
+        &url,
+        &recipient,
+        &[],
+        &azure.sas_url(),
+        &[("OLYMPUS_BACKUP_REQUIRE_AZURE", "1".to_owned())],
+    );
+    assert_success(&output, "verified Azure backup");
+    assert!(
+        output_text(&output).contains("backup: verified Azure set"),
+        "verified success is reported"
+    );
+    assert_ne!(
+        latest(work.path()),
+        latest_before,
+        "LATEST advances after verification"
+    );
+    assert_ne!(newest_set_name(work.path()), previous);
+    let copy = work.path().join("downloaded-slot");
+    download_slot(&azure, "slot-0", &copy);
+    assert_eq!(
+        read_objects(&copy),
+        read_objects(&newest_set(work.path())),
+        "downloaded files match the published set"
+    );
+}
+
+#[tokio::test]
+async fn required_azure_manifest_readback_failure_blocks_later_uploads() {
+    image();
+    let db = TestDb::fresh().await;
+    let (work, recipient) = azure_work(&db).await;
+    let azure = FakeBlob::start();
+    let url = backup_role_url(&db);
+    let required = [("OLYMPUS_BACKUP_REQUIRE_AZURE", "1".to_owned())];
+    assert_success(&backup(work.path(), &url, &recipient, 7), "local baseline");
+    let previous = newest_set_name(work.path());
+    let latest_before = latest(work.path());
+    wait_for_new_set_id(&previous);
+    azure.fail_read_after_next_put("slot-0/manifest.json");
+
+    let failed = run_backup_to_azure_with(
+        work.path(),
+        &url,
+        &recipient,
+        &[],
+        &azure.sas_url(),
+        &required,
+    );
+    assert_failed(&failed, "manifest readback failure");
+    assert!(
+        azure.writes().contains(&"slot-0/manifest.json".to_owned()),
+        "the manifest PUT preceded the readback failure"
+    );
+    assert_eq!(
+        latest(work.path()),
+        latest_before,
+        "the prior LATEST remains"
+    );
+    let writes_before = azure.writes();
+    let retry = run_backup_to_azure_with(
+        work.path(),
+        &url,
+        &recipient,
+        &[],
+        &azure.sas_url(),
+        &required,
+    );
+    assert_failed(&retry, "retry after uncertain manifest");
+    assert_eq!(azure.writes(), writes_before, "retry issues no PUTs");
+    assert_eq!(
+        latest(work.path()),
+        latest_before,
+        "the retry preserves LATEST"
+    );
 }
