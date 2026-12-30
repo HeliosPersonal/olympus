@@ -503,7 +503,7 @@
         "crates/olympus-api/src/lib.rs",
         "portal/tests/core-members.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t11.md",
       "dod": "Tests pass; `cargo xtask check` passes.",
       "agents": [
@@ -552,7 +552,7 @@
         "crates/olympus-api/src/lib.rs",
         "portal/tests/core-monitoring.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t12.md",
       "dod": "Tests pass; `cargo xtask check` passes.",
       "agents": [
