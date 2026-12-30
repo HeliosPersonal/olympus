@@ -7,7 +7,7 @@
 | T3 | [Create, edit, queue, start and cancel tasks from the demo screens](t3.md) | `olympus` | `fixture-only` | done | Group `wave-1`. The New task dialog and the Task screen drive the real task and run routes; 54 unit and 81 prototype Playwright tests pass, 1 skipped. |
 | T4 | [Show the real account, preferences and permissions](t4.md) | `olympus` | `fixture-only` | done | Group `wave-1`. Account shows the core member, session end and preferences; 51 unit and 76 prototype Playwright tests pass. |
 | T5 | [Show releases and deployment targets from the release records](t5.md) | `olympus` | `fixture-only` | done | Group `wave-1`. Environments lists release candidates, observations and rollbacks per target from core; 49 unit and 77 prototype Playwright tests, typecheck and build pass. |
-| T6 | [Add a project from the portal and switch between projects](t6.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
+| T6 | [Add a project from the portal and switch between projects](t6.md) | `olympus` | `fixture-only` | done | Group `wave-1`. The portal adds a project by name and slug, selects it and lists it; backend in PR #196, UI on branch `task/portal-parity-t6-ui`. 55 unit and 79 prototype Playwright tests pass. |
 | T7 | [Read and publish workflow revisions in the builder](t7.md) | `olympus` | `fixture-only` | todo | Group `wave-2`. |
 | T8 | [Read and publish role profiles](t8.md) | `olympus` | `fixture-only` | todo | Group `wave-3`. |
 | T9 | [Show real usage and cost in Metrics and task metrics](t9.md) | `olympus` | `fixture-only` | todo | Group `wave-4`. |
