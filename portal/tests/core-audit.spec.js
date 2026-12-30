@@ -66,3 +66,27 @@ test("a project without events says so and no demo wording is shown", async ({ p
   await expect(content(page)).toContainText("No matching events");
   await expect(content(page)).not.toContainText(/Simulat|demo/i);
 });
+
+test("with older events left, counts and an empty filter speak of the loaded ones", async ({ page }) => {
+  await mockCore(page, { tasks: TASKS, routes: events });
+  await page.goto("/#audit");
+  await expect(content(page)).toContainText("2 loaded");
+  await page.getByRole("textbox", { name: "Filter events" }).fill("nothing like this");
+  await expect(content(page)).toContainText("No match in the loaded events");
+  await expect(content(page)).not.toContainText("No matching events");
+});
+
+test("a task link with no loaded events does not say the task has none", async ({ page }) => {
+  await mockCore(page, { tasks: [...TASKS, task(3)], routes: events });
+  await page.goto("/#audit/" + task(3).id);
+  await expect(content(page)).toContainText("No match in the loaded events");
+  await expect(content(page)).toContainText("0 loaded");
+  await expect(page.getByRole("button", { name: "Show older events" })).toBeVisible();
+});
+
+test("once everything is loaded the count is of events", async ({ page }) => {
+  await mockCore(page, { tasks: TASKS, routes: events });
+  await page.goto("/#audit");
+  await page.getByRole("button", { name: "Show older events" }).click();
+  await expect(content(page)).toContainText("3 events");
+});

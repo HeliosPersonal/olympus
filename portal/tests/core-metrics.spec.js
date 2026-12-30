@@ -92,3 +92,38 @@ test("the task metrics break the task's attempts down by role and model", async 
   await expect(panel.locator(".usage")).toContainText("$0.750");
   await expect(panel.locator(".usage")).toContainText("1500");
 });
+
+const truncated = (attempts) => ({ [USAGE]: { json: { attempts, truncated: true } } });
+
+test("a truncated usage leaves the overview figure and its note about the board's tasks", async ({ page }) => {
+  await mockCore(page, { tasks: TASKS, routes: truncated([attempt(1, { estimate_usd_micros: 100000 })]) });
+  await page.goto("/");
+  await expect(page.locator(".stat.mint strong")).toHaveText("$0.750");
+  await expect(page.locator(".stat.mint small")).toHaveText("tasks on the board");
+});
+
+test("a task outside a truncated usage is not said to have no attempts", async ({ page }) => {
+  await mockCore(page, { tasks: TASKS, routes: truncated([attempt(1, { task_id: "elsewhere" })]) });
+  const run = { id: "r1", status: "succeeded", status_reason: null, workflow_revision: 1 };
+  const item = { ...TASKS[0], latest_run: run };
+  const graph = {
+    run,
+    graph: { nodes: [{ key: "build", kind: "agent", title: "Build", role: "developer" }], edges: [] },
+    nodes: [],
+  };
+  const base = "**/api/v1/projects/p1/runs/r1";
+  await page.route("**/api/v1/projects/p1/tasks", (route) => route.fulfill({ json: { tasks: [item] } }));
+  await page.route(`${base}/graph`, (route) => route.fulfill({ json: graph }));
+  await page.route(`${base}/attempts`, (route) => route.fulfill({ json: { attempts: [] } }));
+  await page.route(`${base}/artifacts`, (route) => route.fulfill({ json: { artifacts: [] } }));
+  await page.goto(`/#task/${item.id}`);
+  const panel = page.locator(".twocol section").nth(1);
+  await expect(panel).toContainText("None of the newest 1000 attempts belong to this task.");
+  await expect(panel).not.toContainText("No completed attempts");
+});
+
+test("the repeat attempts card does not claim to count rework", async ({ page }) => {
+  await mockCore(page, { tasks: TASKS, routes: usage({ 7: [attempt(1)] }) });
+  await page.goto("/#metrics");
+  await expect(page.locator(".stat.amber small")).toHaveText("retries of a step");
+});
