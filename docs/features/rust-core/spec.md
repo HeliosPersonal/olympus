@@ -85,6 +85,11 @@ Expose metrics for the oldest ready step, lease expiries, outbox age, Job outcom
 
 Render a run's pinned workflow revision as a graph with each node's state, the active step, rework iterations and joins, updated from the Rust API. Reduced motion conveys the same state without animation, and the graph is navigable by keyboard. Task and run pages show cost per task and per pull request once agent delivery records usage (ARCH-33).
 
+### AC-16 — Sign in to the production portal without the demo server
+<!-- added-by-fix: 2026-12-30 -->
+
+When the demo server's routes are absent (`GET /api/session` answers 404), the built portal signs in through `/api/v1/auth`, lets the configured owner claim ownership, shows only pages backed by the Olympus API and can sign out. It calls no demo route. The demo portal keeps its current behaviour.
+
 ## 6. Verification
 
 Use the [test plan](test-plan.md) and [tracker](tasks/tracker.md).
