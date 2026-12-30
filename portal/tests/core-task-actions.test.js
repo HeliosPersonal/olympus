@@ -55,8 +55,29 @@ test("a failed edit keeps the draft, and the retry does not create a second one"
 });
 
 test("the slice names the actions it implements", () => {
-  for (const name of ["createTask", "queueTask", "startTask", "cancelTask", "rerunFromStep"]) {
+  for (const name of ["createTask", "queueTask", "startTask", "cancelTask", "rerunFromStep", "setBudget"]) {
     assert.ok(slice.can.includes(name), name);
   }
-  assert.ok(!slice.can.includes("setBudget"));
+});
+
+test("a retry clears a limit that the first try saved", async () => {
+  let fail = true;
+  const limits = [];
+  const client = {
+    async createTask() {
+      return { id: "t9", revision: 1 };
+    },
+    async setTaskBudget(projectId, taskId, micros) {
+      limits.push(micros);
+    },
+    async editTask() {
+      if (fail) throw new Error("refused");
+      return { id: "t9" };
+    },
+  };
+  const actions = slice.actions({ client, raw: { tasksByProject: {} }, reload: async () => {}, fail() {} });
+  const error = await actions.createTask("p1", { ...VALUES, budget: 0.1 }).catch((e) => e);
+  fail = false;
+  await actions.createTask("p1", { ...VALUES, budget: null, draft: error.draft });
+  assert.deepEqual(limits, [100000, null]);
 });
