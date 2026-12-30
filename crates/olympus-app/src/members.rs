@@ -35,6 +35,8 @@ pub enum MemberError {
     NotFound,
     #[error("owner is immutable")]
     OwnerImmutable,
+    #[error("member is revoked")]
+    Revoked,
     #[error("member exists")]
     Exists,
     /// The message is the adapter error's own.
@@ -54,14 +56,14 @@ pub trait MemberAdmin: Send + Sync {
         member: NewObserver,
         now: DateTime<Utc>,
     ) -> Result<MemberId, MemberError>;
-    /// Revokes an observer and its sessions.
+    /// Revokes an observer, its project grants and its sessions.
     async fn revoke(
         &self,
         owner: MemberId,
         member: MemberId,
         now: DateTime<Utc>,
     ) -> Result<(), MemberError>;
-    /// Replaces the project grants of an observer.
+    /// Replaces the project grants of an observer that is not revoked.
     async fn set_observer_projects(
         &self,
         owner: MemberId,

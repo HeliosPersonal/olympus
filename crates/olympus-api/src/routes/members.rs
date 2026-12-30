@@ -74,6 +74,7 @@ fn member_error(failure: MemberError) -> Response {
         MemberError::InvalidProject => error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_project"),
         MemberError::NotFound => error(StatusCode::NOT_FOUND, "member_not_found"),
         MemberError::OwnerImmutable => error(StatusCode::CONFLICT, "owner_is_immutable"),
+        MemberError::Revoked => error(StatusCode::CONFLICT, "member_revoked"),
         MemberError::Exists => error(StatusCode::CONFLICT, "member_exists"),
         MemberError::Other(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
     }
