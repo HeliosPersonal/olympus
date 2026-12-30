@@ -566,7 +566,7 @@ function App({ source }) {
           ) : (
             <>
               {page === "overview" && (
-                <Overview {...screenProps} p={p} tasks={tasks} open={open} choose={choose} />
+                <Overview {...screenProps} data={db} p={p} tasks={tasks} open={open} choose={choose} />
               )}
               {page === "projects" && (
                 <Projects {...screenProps} data={db} switchP={switchP} />

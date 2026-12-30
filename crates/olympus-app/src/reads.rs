@@ -1,6 +1,7 @@
 //! Port of the portal read models.
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use olympus_domain::ids::{ProjectId, RunId};
 use serde::Serialize;
 use serde_json::Value;
@@ -61,6 +62,14 @@ pub struct VerdictEvidence {
     pub evidence_artifact_id: Uuid,
 }
 
+/// One page of a project's events, newest first. No event carries its payload.
+#[derive(Debug)]
+pub struct EventPage {
+    pub events: Vec<Value>,
+    /// The time of the oldest event of the page, when older ones remain.
+    pub next_before: Option<DateTime<Utc>>,
+}
+
 /// Read models of the portal. The values are the JSON objects the queries build.
 #[async_trait]
 pub trait PortalReads: Send + Sync {
@@ -80,4 +89,20 @@ pub trait PortalReads: Send + Sync {
         project: ProjectId,
         run: RunId,
     ) -> Result<Option<RunSnapshot>, ReadError>;
+    /// The finished agent attempts of the project with their recorded usage, newest first, at
+    /// most `limit`. A value nobody recorded is null.
+    async fn usage(
+        &self,
+        project: ProjectId,
+        since: Option<DateTime<Utc>>,
+        limit: u32,
+    ) -> Result<Vec<Value>, ReadError>;
+    /// The execution history and the audit events of the project older than `before`: `limit`
+    /// of them, and any others that share the time of the last one.
+    async fn events(
+        &self,
+        project: ProjectId,
+        before: Option<DateTime<Utc>>,
+        limit: u32,
+    ) -> Result<EventPage, ReadError>;
 }

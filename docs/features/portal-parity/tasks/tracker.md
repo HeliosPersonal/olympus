@@ -10,8 +10,8 @@
 | T6 | [Add a project from the portal and switch between projects](t6.md) | `olympus` | `fixture-only` | done | Group `wave-1`. The portal adds a project by name and slug, selects it and lists it; backend in PR #196, UI on branch `task/portal-parity-t6-ui`. 55 unit and 79 prototype Playwright tests pass. |
 | T7 | [Read and publish workflow revisions in the builder](t7.md) | `olympus` | `fixture-only` | done | Group `wave-2`. The builder reads and publishes the default workflow of the project on branch `task/portal-parity-t7`; 7 route tests and mocked specs pass. |
 | T8 | [Read and publish role profiles](t8.md) | `olympus` | `fixture-only` | done | Group `wave-3`. The Agents screen reads and publishes role profiles on branch `task/portal-parity-t7`; 4 route tests and mocked specs pass. |
-| T9 | [Show real usage and cost in Metrics and task metrics](t9.md) | `olympus` | `fixture-only` | todo | Group `wave-4`. |
-| T10 | [List project events in the Audit trail](t10.md) | `olympus` | `fixture-only` | todo | Group `wave-5`. |
+| T9 | [Show real usage and cost in Metrics and task metrics](t9.md) | `olympus` | `fixture-only` | done | Group `wave-4`. Metrics, Overview spend and task metrics read recorded attempt usage through `GET …/usage` on branch `task/portal-parity-t9`; 3 route tests and mocked specs pass. |
+| T10 | [List project events in the Audit trail](t10.md) | `olympus` | `fixture-only` | done | Group `wave-5`. The Audit trail pages the execution history and audit events through `GET …/events` without payloads on branch `task/portal-parity-t9`; 3 route tests and mocked specs pass. |
 | T11 | [List and manage observers on the Access screen](t11.md) | `olympus` | `fixture-only` | todo | Group `wave-6`. |
 | T12 | [Show release incidents in Monitoring](t12.md) | `olympus` | `fixture-only` | todo | Group `wave-7`. |
 | T13 | [Register and edit deployment targets in environment settings](t13.md) | `olympus` | `fixture-only` | todo | Group `wave-8`. |

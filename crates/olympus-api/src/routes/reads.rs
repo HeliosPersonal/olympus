@@ -36,6 +36,15 @@ pub(super) fn authorize(
     Ok((principal, project))
 }
 
+/// 404 for a project that does not exist, which the owner's scope alone does not tell.
+pub(super) async fn existing(state: &AppState, project: ProjectId) -> Result<(), Response> {
+    match state.reads.project_exists(project).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(error(StatusCode::NOT_FOUND, "project_not_found")),
+        Err(_) => Err(internal()),
+    }
+}
+
 pub async fn projects(
     State(state): State<AppState>,
     principal: Option<Extension<Principal>>,

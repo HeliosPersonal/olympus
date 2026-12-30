@@ -3,6 +3,8 @@ import React, { useState } from "react";
 import { Coins, Timer, Braces, RotateCcw, ArrowUpRight } from "lucide-react";
 import { tr, t, language } from "./i18n.js";
 import { execution, displayRunner } from "../workflow/runners.js";
+import { summarize as summarizeCore } from "../data/core/metrics.js";
+import { taskKey } from "./common.jsx";
 
 function duration(seconds) {
   return seconds >= 60
@@ -63,66 +65,31 @@ function summarize(tasks, cutoff) {
     roles: [...roles.values()].sort((a, b) => b.cost - a.cost),
   };
 }
-export function Metrics({ tasks, cards }) {
-  const [days, range] = useState(7),
-    cutoff = days ? Date.now() - days * 86400000 : 0;
-  const { total, runs, roles } = summarize(tasks, cutoff);
+const PERIODS = [
+  [1, "Last 24 hours", "Останні 24 години"],
+  [7, "Last 7 days", "Останні 7 днів"],
+  [0, "All history", "Уся історія"],
+];
+/** The Metrics screen: period, cards and the two cost tables, from whatever counted them. */
+function Report({ note, days, range, cards, roles, rows }) {
   return (
     <>
       <div className="metrics-period">
-        <small>
-          {tr(
-            "Simulated usage · recorded attempts",
-            "Симуляція · облік виконаних спроб",
-          )}
-        </small>
+        <small>{note}</small>
         <select
           value={days}
           aria-label={tr("Reporting period", "Звітний період")}
           onChange={(e) => range(Number(e.target.value))}
         >
-          {[
-            [1, "Last 24 hours", "Останні 24 години"],
-            [7, "Last 7 days", "Останні 7 днів"],
-            [0, "All history", "Уся історія"],
-          ].map(([value, en, uk]) => (
+          {PERIODS.map(([value, en, uk]) => (
             <option key={value} value={value}>
               {tr(en, uk)}
             </option>
           ))}
         </select>
       </div>
-      {cards([
-        [
-          tr("Execution cost", "Вартість виконання"),
-          dollars(total.cost),
-          Coins,
-          "mint",
-          tr("USD · demo pricing", "USD · демотарифи"),
-        ],
-        [
-          tr("Tokens", "Токени"),
-          quantity(total.tokens),
-          Braces,
-          "purple",
-          tr("all recorded models", "усі задіяні моделі"),
-        ],
-        [
-          tr("Worker time", "Час виконавців"),
-          duration(total.seconds),
-          Timer,
-          "blue",
-          tr("sum across attempts", "сума за всіма спробами"),
-        ],
-        [
-          tr("Repeat attempts", "Повторні спроби"),
-          total.retries,
-          RotateCcw,
-          "amber",
-          tr("retries and rework", "повтори та доопрацювання"),
-        ],
-      ])}
-      {!runs.length ? (
+      {cards}
+      {!rows.length ? (
         <section className="pad">
           <p>
             {tr(
@@ -141,16 +108,10 @@ export function Metrics({ tasks, cards }) {
             </div>
             <div className="cost-roles">
               {roles.map((r) => (
-                <div
-                  key={JSON.stringify([r.name, r.runner, r.model])}
-                  className="cost-line"
-                >
+                <div key={r.key} className="cost-line">
                   <div>
                     <b>{r.name}</b>
-                    <small>
-                      {r.runner}
-                      {r.model !== r.runner ? " · " + r.model : ""}
-                    </small>
+                    <small>{r.detail}</small>
                   </div>
                   <div className="cost-track">
                     <i
@@ -159,7 +120,7 @@ export function Metrics({ tasks, cards }) {
                       }}
                     />
                   </div>
-                  <span>{dollars(r.cost)}</span>
+                  <span>{r.usd}</span>
                 </div>
               ))}
             </div>
@@ -168,7 +129,7 @@ export function Metrics({ tasks, cards }) {
             <div className="panelhead">
               <h2 id="metric-table-title">{tr("Task execution costs", "Витрати на задачі")}</h2>
               <small>
-                {runs.length} {tr("runs", "запусків")}
+                {rows.length} {tr("runs", "запусків")}
               </small>
             </div>
             <div
@@ -192,20 +153,27 @@ export function Metrics({ tasks, cards }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {runs.map((r) => (
-                    <tr key={r.task.id}>
+                  {rows.map((r) => (
+                    <tr key={r.key}>
                       <td>
-                        <a href={"#task/" + r.task.id}>
-                          <small>
-                            {r.task.id} <ArrowUpRight size={11} />
-                          </small>
-                          {t(r.task.title)}
-                        </a>
+                        {r.href ? (
+                          <a href={r.href}>
+                            <small>
+                              {r.id} <ArrowUpRight size={11} />
+                            </small>
+                            {r.title}
+                          </a>
+                        ) : (
+                          <>
+                            <small>{r.id}</small>
+                            {r.title}
+                          </>
+                        )}
                       </td>
                       <td>{r.attempts}</td>
                       <td>{duration(r.seconds)}</td>
-                      <td>{quantity(r.tokens)}</td>
-                      <td>{dollars(r.cost)}</td>
+                      <td>{r.tokens}</td>
+                      <td>{r.usd}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -215,5 +183,142 @@ export function Metrics({ tasks, cards }) {
         </>
       )}
     </>
+  );
+}
+const stats = (cost, costNote, tokens, tokenNote, total, repeatNote) => [
+  [tr("Execution cost", "Вартість виконання"), cost, Coins, "mint", costNote],
+  [tr("Tokens", "Токени"), tokens, Braces, "purple", tokenNote],
+  [
+    tr("Worker time", "Час виконавців"),
+    duration(total.seconds),
+    Timer,
+    "blue",
+    tr("sum across attempts", "сума за всіма спробами"),
+  ],
+  [
+    tr("Repeat attempts", "Повторні спроби"),
+    total.retries,
+    RotateCcw,
+    "amber",
+    repeatNote,
+  ],
+];
+export function Metrics({ tasks, cards }) {
+  const [days, range] = useState(7),
+    cutoff = days ? Date.now() - days * 86400000 : 0;
+  const { total, runs, roles } = summarize(tasks, cutoff);
+  return (
+    <Report
+      note={tr(
+        "Simulated usage · recorded attempts",
+        "Симуляція · облік виконаних спроб",
+      )}
+      days={days}
+      range={range}
+      cards={cards(
+        stats(
+          dollars(total.cost),
+          tr("USD · demo pricing", "USD · демотарифи"),
+          quantity(total.tokens),
+          tr("all recorded models", "усі задіяні моделі"),
+          total,
+          tr("retries and rework", "повтори та доопрацювання"),
+        ),
+      )}
+      roles={roles.map((r) => ({
+        key: JSON.stringify([r.name, r.runner, r.model]),
+        name: r.name,
+        detail: r.runner + (r.model !== r.runner ? " · " + r.model : ""),
+        cost: r.cost,
+        usd: dollars(r.cost),
+      }))}
+      rows={runs.map((r) => ({
+        key: r.task.id,
+        href: "#task/" + r.task.id,
+        id: r.task.id,
+        title: t(r.task.title),
+        attempts: r.attempts,
+        seconds: r.seconds,
+        tokens: quantity(r.tokens),
+        usd: dollars(r.cost),
+      }))}
+    />
+  );
+}
+
+/** A sum with what is missing from it: "unknown" when nothing of it was recorded. */
+const known = (value, unknown, attempts, format) =>
+  unknown && unknown === attempts
+    ? tr("unknown", "невідомо")
+    : format(value) + (unknown ? " + " + unknown + " " + tr("unknown", "невідомо") : "");
+export const unknownCostNote = (n) =>
+  tr(
+    n + (n === 1 ? " attempt" : " attempts") + " with unknown cost",
+    "Спроб з невідомою вартістю: " + n,
+  );
+export const truncatedNote = () =>
+  tr("Only the newest 1000 attempts are counted.", "Враховано лише 1000 найновіших спроб.");
+export const roleName = (r) =>
+  (r.role ?? tr("unknown role", "невідома роль")) + " · " + (r.model ?? tr("unknown model", "невідома модель"));
+
+/** The same screen on the usage the Olympus core recorded. */
+export function CoreMetrics({ usage, tasks, setPeriod, cards }) {
+  const [picked, pick] = useState(null);
+  const days = picked ?? usage?.chosen ?? 7;
+  if (!usage || usage.days !== days) {
+    return (
+      <section className="pad" role="status">
+        <p>{tr("Loading usage…", "Завантаження використання…")}</p>
+      </section>
+    );
+  }
+  const { total, roles, runs } = summarizeCore(usage.attempts);
+  const sum = (group, value, unknown, format) =>
+    known(group[value], group[unknown], group.attempts, format);
+  // A card names what is missing below the figure, not in it.
+  const only = (value, unknown, format) =>
+    total.attempts && total[unknown] === total.attempts ? tr("unknown", "невідомо") : format(total[value]);
+  return (
+    <Report
+      note={usage.truncated ? truncatedNote() : tr("Recorded attempts", "Облік виконаних спроб")}
+      days={days}
+      range={(value) => {
+        pick(value);
+        setPeriod(value);
+      }}
+      cards={cards(
+        stats(
+          only("cost", "unknownCost", dollars),
+          total.unknownCost ? unknownCostNote(total.unknownCost) : tr("USD · API-equivalent estimate", "USD · оцінка за тарифами API"),
+          only("tokens", "unknownTokens", quantity),
+          total.unknownTokens
+            ? tr(total.unknownTokens + " with unknown tokens", "Без даних про токени: " + total.unknownTokens)
+            : tr("input and output", "вхідні та вихідні"),
+          total,
+          // Rework starts a new step, so its first attempt is not counted here.
+          tr("retries of a step", "повтори кроку"),
+        ),
+      )}
+      roles={roles.map((r) => ({
+        key: r.key,
+        name: r.role ?? tr("unknown role", "невідома роль"),
+        detail: r.model ?? tr("unknown model", "невідома модель"),
+        cost: r.cost,
+        usd: sum(r, "cost", "unknownCost", dollars),
+      }))}
+      rows={runs.map((r) => {
+        const task = tasks.find((x) => x.id === r.taskId);
+        return {
+          key: r.taskId,
+          href: task && "#task/" + task.id,
+          id: task ? taskKey(task) : r.taskId.slice(0, 8),
+          title: task ? task.title : tr("Task not on the board", "Задачі немає на дошці"),
+          attempts: r.attempts,
+          seconds: r.seconds,
+          tokens: sum(r, "tokens", "unknownTokens", quantity),
+          usd: sum(r, "cost", "unknownCost", dollars),
+        };
+      })}
+    />
   );
 }

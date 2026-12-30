@@ -1,21 +1,36 @@
 import React, { useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
 import { t, tr, language } from "../i18n.js";
-export function Audit({ tasks, taskId, eventId, open, db, project }) {
+import { taskKey } from "../common.jsx";
+/** The demo's events: the task logs and the workspace audit. */
+const recorded = (tasks, db, project) => [
+  ...tasks.flatMap((task) => task.log.map((e) => ({ ...e, task }))),
+  ...(db.audit || []).filter(
+    (e) =>
+      e.project === project &&
+      !e.label?.startsWith("Integration configured · "),
+  ),
+];
+/** The core's events in the same shape. A task that left the board has no `task` to open. */
+const fromCore = (events, tasks) =>
+  events.map((e) => ({
+    ...e,
+    time: Date.parse(e.time),
+    node: e.node_key,
+    task: tasks.find((task) => task.id === e.task_id),
+  }));
+
+export function Audit({ source, actions, tasks, taskId, eventId, open, db, project }) {
   const [q, Q] = useState(""),
-    [limit, setLimit] = useState(40);
-  const events = [
-    ...tasks.flatMap((task) => task.log.map((e) => ({ ...e, task }))),
-    ...(db.audit || []).filter(
-      (e) =>
-        e.project === project &&
-        !e.label?.startsWith("Integration configured · "),
-    ),
-  ]
-    .filter((e) => !taskId || e.task?.id === taskId)
+    [limit, setLimit] = useState(40),
+    [asking, Asking] = useState(false);
+  const core = source.kind === "core";
+  const list = core && db.events?.projectId === project ? db.events : null;
+  const events = (core ? fromCore(list?.events ?? [], tasks) : recorded(tasks, db, project))
+    .filter((e) => !taskId || (e.task?.id ?? e.task_id) === taskId)
     .sort((a, b) => b.time - a.time);
   const filtered = events.filter((e) =>
-    [e.label, t(e.label), e.task?.id, e.artifact, e.actor]
+    [e.label, t(e.label), e.task?.id, e.task?.key, e.artifact, e.actor]
       .join(" ")
       .toLowerCase()
       .includes(q.trim().toLowerCase()),
@@ -32,6 +47,15 @@ export function Audit({ tasks, taskId, eventId, open, db, project }) {
     minute: "2-digit",
   });
   const selected = events.find((e) => e.id === eventId);
+  // The core pages the events itself, so everything it sent is shown.
+  const shown = core ? filtered : visible;
+  const older = core ? !!list?.next_before : visible.length < filtered.length;
+  const showOlder = async () => {
+    if (!core) return setLimit(limit + 40);
+    Asking(true);
+    await actions.olderEvents();
+    Asking(false);
+  };
   return (
     <>
       <div className="tools">
@@ -81,7 +105,7 @@ export function Audit({ tasks, taskId, eventId, open, db, project }) {
               className="btn"
               onClick={() => open(selected.task, selected.node)}
             >
-              {selected.task.id} / {selected.node || tr("Task", "Задача")} ↗
+              {taskKey(selected.task)} / {selected.node || tr("Task", "Задача")} ↗
             </button>
           )}
         </section>
@@ -90,13 +114,13 @@ export function Audit({ tasks, taskId, eventId, open, db, project }) {
         <div className="panelhead">
           <h2>{tr("Event timeline", "Хронологія подій")}</h2>
           <small>
-            {filtered.length} {tr("events", "подій")}
+            {filtered.length} {core && older ? tr("loaded", "завантажено") : tr("events", "подій")}
           </small>
         </div>
-        {visible.map((e, i) => (
+        {shown.map((e, i) => (
           <React.Fragment key={e.id}>
             {(i === 0 ||
-              day.format(e.time) !== day.format(visible[i - 1].time)) && (
+              day.format(e.time) !== day.format(shown[i - 1].time)) && (
               <h3 className="audit-day">{day.format(e.time)}</h3>
             )}
             <a
@@ -107,7 +131,7 @@ export function Audit({ tasks, taskId, eventId, open, db, project }) {
               <i />
               <span className="grow">
                 <small>
-                  {e.task?.id || tr("Workspace", "Простір")}
+                  {e.task ? taskKey(e.task) : tr("Workspace", "Простір")}
                   {e.node
                     ? " · " +
                       t(
@@ -125,14 +149,21 @@ export function Audit({ tasks, taskId, eventId, open, db, project }) {
             </a>
           </React.Fragment>
         ))}
-        {!filtered.length && (
-          <p className="empty">
-            {tr("No matching events", "Подій не знайдено")}
+        {core && !list && (
+          <p className="empty" role="status">
+            {tr("Loading events…", "Завантаження подій…")}
           </p>
         )}
-        {visible.length < filtered.length && (
+        {!filtered.length && (!core || list) && (
+          <p className="empty">
+            {core && older
+              ? tr("No match in the loaded events", "Серед завантажених подій збігів немає")
+              : tr("No matching events", "Подій не знайдено")}
+          </p>
+        )}
+        {older && (
           <div className="panelhead">
-            <button className="btn" onClick={() => setLimit(limit + 40)}>
+            <button className="btn" aria-disabled={asking} onClick={() => !asking && showOlder()}>
               {tr("Show older events", "Показати давніші події")}
             </button>
           </div>
