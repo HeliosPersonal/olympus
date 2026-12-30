@@ -99,6 +99,8 @@ export function SignIn({ source, state, config, msg, login, claim, logout, retry
                 </p>
               )}
             </>
+          ) : state !== "error" ? (
+            <p role="status">{tr("Loading from Olympus core", "Завантаження з Olympus core")}</p>
           ) : (
             <>
               <p role="alert" className="error">

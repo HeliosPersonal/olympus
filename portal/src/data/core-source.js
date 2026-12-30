@@ -75,7 +75,10 @@ export function createCoreSource(client) {
           if (classify(err) === "unauthenticated") throw err;
           data.errors[view.page] ??= err.message;
           // A failed poll keeps what the screen already showed.
-          if (slice === projects) data.projects = last.projects;
+          if (slice === projects) {
+            data.projects = last.projects;
+            raw.projects = lastRaw?.projects ?? [];
+          }
           if (slice === tasks) data.tasks = last.tasks;
         }
         // The shell shows the first project when the one asked for is not there.
