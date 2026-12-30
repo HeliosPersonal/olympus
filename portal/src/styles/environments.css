@@ -1,11 +1,4 @@
 /* The disabled controls of the Environments screen on the core, with why they are off. */
-.env-settings {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-.env-settings .btn:disabled,
 fieldset.inspection-body .btn {
   opacity: 0.55;
   cursor: not-allowed;
@@ -20,4 +13,15 @@ fieldset.inspection-body {
 }
 div.row {
   display: flex;
+}
+.target-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.deployment-settings .fields {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.deployment-settings .fields input {
+  width: 100%;
 }

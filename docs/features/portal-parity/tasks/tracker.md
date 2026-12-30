@@ -14,8 +14,8 @@
 | T10 | [List project events in the Audit trail](t10.md) | `olympus` | `fixture-only` | done | Group `wave-5`. The Audit trail pages the execution history and audit events through `GET …/events` without payloads on branch `task/portal-parity-t9`; 3 route tests and mocked specs pass. |
 | T11 | [List and manage observers on the Access screen](t11.md) | `olympus` | `fixture-only` | done | Group `wave-6`. The owner lists, adds, rescopes and revokes observers on the Access screen on branch `task/portal-parity-t11`; 5 route tests and mocked specs pass. |
 | T12 | [Show release incidents in Monitoring](t12.md) | `olympus` | `fixture-only` | done | Group `wave-7`. Monitoring lists release incidents through `GET …/incidents` on branch `task/portal-parity-t11`; 2 route tests and mocked specs pass. |
-| T13 | [Register and edit deployment targets in environment settings](t13.md) | `olympus` | `fixture-only` | todo | Group `wave-8`. |
-| T14 | [Report integration status in Cluster settings](t14.md) | `olympus` | `fixture-only` | todo | Group `wave-9`. |
+| T13 | [Register and edit deployment targets in environment settings](t13.md) | `olympus` | `fixture-only` | done | Group `wave-8`. Environment settings registers and edits release targets through `…/release-targets` on branch `task/portal-parity-t13`; 4 route tests and mocked specs pass. |
+| T14 | [Report integration status in Cluster settings](t14.md) | `olympus` | `fixture-only` | done | Group `wave-9`. Cluster settings shows integration names and states from `GET /api/v1/integrations` on branch `task/portal-parity-t13`; 4 route tests and mocked specs pass. The production ingress does not route that path yet. |
 | T15 | [Save a task budget and use it at start](t15.md) | `olympus` | `fixture-only` | todo | Group `wave-10`. |
 | T16 | [Check every screen against the demo](t16.md) | `olympus` | `fixture-only` | todo | Group `alone`. |
 | T17 | [Plan agent questions, rework and clarification on a running step](t17.md) | `olympus` | `planning-only` | todo | Group `alone`. |

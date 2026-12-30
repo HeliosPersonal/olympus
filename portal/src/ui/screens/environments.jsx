@@ -5,6 +5,7 @@ import { DeploymentSettings } from "../../deployment/settings.jsx";
 import { deploymentStep, environmentName } from "../../deployment/targets.js";
 import { execution, displayRunner, operationalProfiles } from "../../workflow/runners.js";
 import { environmentsFor, resourcesFor } from "../../operations/operations-data.js";
+import { ReleaseTargets } from "./release-targets.jsx";
 import "../../styles/environments.css";
 export function Environments({ source, ...props }) {
   return source?.kind === "core" ? <Releases {...props} /> : <DemoEnvironments {...props} />;
@@ -317,13 +318,15 @@ const fromHash = (segment = "") => {
 };
 
 /** The Environments screen on the release records of the core. */
-function Releases({ p, tasks, db, route }) {
+function Releases({ p, tasks, db, route, actions, admin }) {
+  const [configuring, configure] = useState(false);
   const releases = db.releases?.projectId === p.id ? db.releases : null;
   if (!releases) {
     // A failed first read is the shell's alert, not an empty project.
     return db.errors?.env ? null : <p className="empty">{tr("Loading releases…", "Завантаження релізів…")}</p>;
   }
-  const targets = [...new Set(releases.candidates.map((c) => c.target))].sort(byPromotion);
+  const registered = releases.targets.map((target) => target.target_id);
+  const targets = [...new Set([...registered, ...releases.candidates.map((c) => c.target)])].sort(byPromotion);
   const asked = fromHash(route.split("/")[1]);
   const env = targets.includes(asked) ? asked : targets[0];
   const candidates = releases.candidates.filter((c) => c.target === env);
@@ -344,30 +347,30 @@ function Releases({ p, tasks, db, route }) {
           </nav>
         )}
         <small>{p.name} · Helios</small>
-        <span className="env-settings">
-          <button className="btn" disabled aria-describedby="env-settings-reason">
-            {tr("Environment settings", "Налаштування середовищ")}
-          </button>
-          <small id="env-settings-reason">
-            {tr(
-              "Targets are registered by the operator until T13",
-              "До T13 цілі реєструє оператор",
-            )}
-          </small>
-        </span>
+        <button className="btn" aria-expanded={configuring} onClick={() => configure(!configuring)}>
+          {tr("Environment settings", "Налаштування середовищ")}
+        </button>
       </div>
+      {configuring && (
+        <ReleaseTargets key={p.id} projectId={p.id} targets={releases.targets} {...{ actions, admin }} />
+      )}
       {env ? (
         <div className="env-grid">
           <ReleaseHistory {...{ candidates, tasks }} />
-          <TargetSummary env={env} candidate={candidates[0]} {...releases.newest[env]} />
+          <TargetSummary
+            env={env}
+            target={releases.targets.find((target) => target.target_id === env)}
+            candidate={candidates[0]}
+            {...releases.newest[env]}
+          />
         </div>
       ) : (
         <section className="pad">
           <h2>{tr("No release has reached an environment yet", "Жоден реліз ще не дійшов до середовища")}</h2>
           <p>
             {tr(
-              "An environment appears here when a run produces a release candidate for it.",
-              "Середовище зʼявиться тут, коли запуск створить для нього кандидата релізу.",
+              "An environment appears here when the owner registers its release target in the environment settings.",
+              "Середовище зʼявиться тут, коли власник зареєструє його ціль релізу в налаштуваннях середовищ.",
             )}
           </p>
         </section>
@@ -384,6 +387,14 @@ function ReleaseHistory({ candidates, tasks }) {
         <h2 id="release-history">{tr("Release history", "Історія релізів")}</h2>
         <small>{candidates.length}</small>
       </div>
+      {!candidates.length && (
+        <p className="empty">
+          {tr(
+            "No release candidate has reached this environment yet.",
+            "До цього середовища ще не дійшов жоден кандидат релізу.",
+          )}
+        </p>
+      )}
       {candidates.map((c) => {
         const task = tasks.find((t) => t.runId === c.run_id);
         const body = (
@@ -412,9 +423,9 @@ function ReleaseHistory({ candidates, tasks }) {
   );
 }
 
-function TargetSummary({ env, candidate, observation, rollback }) {
-  const { tests, verdict } = candidate;
+function TargetSummary({ env, target, candidate, observation, rollback }) {
   const page = rollback?.approval_page;
+  const { tests, verdict } = candidate ?? {};
   return (
     <section className="pad deployment-summary" aria-labelledby="deployment-target">
       <Server />
@@ -422,59 +433,73 @@ function TargetSummary({ env, candidate, observation, rollback }) {
       <dl className="target-info">
         <dt>{tr("Environment", "Середовище")}</dt>
         <dd>{env}</dd>
-        <dt>{tr("Newest candidate", "Найновіший кандидат")}</dt>
-        <dd>
-          <code title={candidate.image_digest}>{digest(candidate.image_digest)}</code>
-          {" · "}
-          {tr("commit", "коміт")} <code title={candidate.source_sha}>{candidate.source_sha.slice(0, 8)}</code>
-        </dd>
-        <dt>{tr("Verification", "Перевірка")}</dt>
-        <dd>
-          {verdict.qualified
-            ? tr("Qualified for release", "Готовий до релізу")
-            : verdict.reasons.map(word).join(", ")}
-        </dd>
-        <dt>{tr("Tests", "Тести")}</dt>
-        <dd>
-          {tests
-            ? `${tests.passed} ${tr("passed", "пройшли")} · ${tests.failed} ${tr("failed", "не пройшли")} · ${tests.skipped} ${tr("skipped", "пропущені")}`
-            : tr("Not reported", "Не повідомлялося")}
-        </dd>
-        <dt>{tr("Post-release observation", "Спостереження після релізу")}</dt>
-        <dd>
-          {observation ? (
-            <>
-              {word(observation.status)}
-              {observation.status_reason && " · " + observation.status_reason}
-              <br />
-              <small>
-                {observation.closed_at
-                  ? tr("Closed ", "Закрито ") + moment(observation.closed_at)
-                  : tr("Open until ", "Триває до ") + moment(observation.ends_at)}
-              </small>
-            </>
-          ) : (
-            tr("No observation yet", "Спостереження ще немає")
-          )}
-        </dd>
-        <dt>{tr("Rollback", "Відкат")}</dt>
-        <dd>
-          {rollback ? (
-            <>
-              {word(rollback.state)}
-              {rollback.blocked_reason && " · " + word(rollback.blocked_reason)}
-              {/* Only an approval page of this portal is linked. */}
-              {page?.startsWith("/#approval/") && (
-                <>
-                  {" · "}
-                  <a href={page.slice(1)}>{tr("Review rollback", "Переглянути відкат")}</a>
-                </>
-              )}
-            </>
-          ) : (
-            tr("None proposed", "Не пропонувався")
-          )}
-        </dd>
+        {target && (
+          <>
+            <dt>{tr("Kubernetes workload", "Навантаження Kubernetes")}</dt>
+            <dd>
+              {target.namespace}/{target.deployment}
+            </dd>
+            <dt>{tr("Public host", "Публічний хост")}</dt>
+            <dd>{target.public_host}</dd>
+          </>
+        )}
+        {candidate && (
+          <>
+          <dt>{tr("Newest candidate", "Найновіший кандидат")}</dt>
+          <dd>
+            <code title={candidate.image_digest}>{digest(candidate.image_digest)}</code>
+            {" · "}
+            {tr("commit", "коміт")} <code title={candidate.source_sha}>{candidate.source_sha.slice(0, 8)}</code>
+          </dd>
+          <dt>{tr("Verification", "Перевірка")}</dt>
+          <dd>
+            {verdict.qualified
+              ? tr("Qualified for release", "Готовий до релізу")
+              : verdict.reasons.map(word).join(", ")}
+          </dd>
+          <dt>{tr("Tests", "Тести")}</dt>
+          <dd>
+            {tests
+              ? `${tests.passed} ${tr("passed", "пройшли")} · ${tests.failed} ${tr("failed", "не пройшли")} · ${tests.skipped} ${tr("skipped", "пропущені")}`
+              : tr("Not reported", "Не повідомлялося")}
+          </dd>
+          <dt>{tr("Post-release observation", "Спостереження після релізу")}</dt>
+          <dd>
+            {observation ? (
+              <>
+                {word(observation.status)}
+                {observation.status_reason && " · " + observation.status_reason}
+                <br />
+                <small>
+                  {observation.closed_at
+                    ? tr("Closed ", "Закрито ") + moment(observation.closed_at)
+                    : tr("Open until ", "Триває до ") + moment(observation.ends_at)}
+                </small>
+              </>
+            ) : (
+              tr("No observation yet", "Спостереження ще немає")
+            )}
+          </dd>
+          <dt>{tr("Rollback", "Відкат")}</dt>
+          <dd>
+            {rollback ? (
+              <>
+                {word(rollback.state)}
+                {rollback.blocked_reason && " · " + word(rollback.blocked_reason)}
+                {/* Only an approval page of this portal is linked. */}
+                {page?.startsWith("/#approval/") && (
+                  <>
+                    {" · "}
+                    <a href={page.slice(1)}>{tr("Review rollback", "Переглянути відкат")}</a>
+                  </>
+                )}
+              </>
+            ) : (
+              tr("None proposed", "Не пропонувався")
+            )}
+          </dd>
+          </>
+        )}
       </dl>
     </section>
   );

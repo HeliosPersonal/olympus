@@ -63,6 +63,7 @@ impl AppState {
             release: release(&pool, clock.clone()),
             approval: approval(&pool, clock.clone()),
             observations: observations(&pool, clock.clone()),
+            integrations: crate::routes::integrations::Integrations::from_lookup(&|_| None),
             identity: identity(&pool),
             members: members(&pool),
             reads: reads(&pool),

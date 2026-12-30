@@ -61,7 +61,7 @@ pub struct PairEvidence {
     pub verdict_id: Uuid,
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NewReleaseTarget {
     pub target_id: String,
@@ -74,6 +74,17 @@ pub struct NewReleaseTarget {
     pub deploy_repository: String,
     pub deploy_workflow: String,
     pub base_digest: Option<String>,
+}
+
+/// What currently depends on the values of a release target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetUse {
+    /// A consumed approval whose rollout is not reported.
+    DeployInFlight,
+    /// An approval that can still be claimed.
+    ApprovalOpen,
+    /// A live run with a candidate or a prepared rollback that is not yet deployed.
+    ReleasePending,
 }
 
 /// The redacted projection of a candidate. Holds no token, claim, producer repository, workflow,
@@ -144,6 +155,10 @@ pub enum EvidenceError {
     InvalidResult,
     #[error("invalid release target")]
     InvalidTarget,
+    #[error("the base digest of a registered target cannot be changed")]
+    BaseDigestFixed,
+    #[error("the release target is in use: {0:?}")]
+    TargetInUse(TargetUse),
     #[error("no release candidate for the evidence")]
     CandidateNotFound,
     #[error("the source commit does not match the candidate")]
@@ -177,6 +192,20 @@ pub trait ReleaseEvidence: Send + Sync {
         slug: &str,
         target: NewReleaseTarget,
     ) -> Result<(ProjectId, bool), EvidenceError>;
+    /// The registered targets of the project, by name.
+    async fn release_targets(
+        &self,
+        project: ProjectId,
+    ) -> Result<Vec<NewReleaseTarget>, EvidenceError>;
+    /// Creates the target or updates its values. The base digest is set only at creation: an
+    /// omitted one keeps the stored one. Values that a release depends on are not changed
+    /// ([`EvidenceError::TargetInUse`]). Returns the stored target and whether it was created.
+    async fn save_release_target(
+        &self,
+        actor: &Actor,
+        project: ProjectId,
+        target: NewReleaseTarget,
+    ) -> Result<(NewReleaseTarget, bool), EvidenceError>;
     /// The newest candidate of the run.
     async fn run_candidate(
         &self,

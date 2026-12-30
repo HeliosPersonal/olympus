@@ -1,0 +1,21 @@
+/* Integration state cards of Cluster settings on the core. */
+.integration-heading {
+  margin: 20px 0 10px;
+}
+.integration-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.integration-grid article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel);
+}
+.integration-grid p {
+  overflow-wrap: anywhere;
+}

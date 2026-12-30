@@ -76,6 +76,7 @@ pub async fn resolve(
     let human_tree = [
         "/api/v1/projects",
         "/api/v1/inbox",
+        "/api/v1/integrations",
         "/api/v1/owner-channel/binding",
         "/api/v1/owner-channel/preferences",
         "/api/v1/owner-channel/pause",
