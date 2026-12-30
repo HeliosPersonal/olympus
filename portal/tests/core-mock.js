@@ -62,6 +62,9 @@ export async function mockCore(page, { session = MEMBER, projects = PROJECTS, ta
     if (list && method === "GET") {
       return route.fulfill({ json: { tasks: tasks.filter((t) => t.project_id === list[1]) } });
     }
+    if (/^\/api\/v1\/projects\/[^/]+\/usage$/.test(path)) {
+      return route.fulfill({ json: { attempts: [], truncated: false } });
+    }
     if (path === "/api/v1/inbox") return route.fulfill({ json: { items: [], total: 0 } });
     if (path === "/api/v1/owner-channel/binding") {
       return route.fulfill({ json: { binding: null, channel: { state: "unknown", reason: null } } });
