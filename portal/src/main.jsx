@@ -20,6 +20,7 @@ import { ApprovalPage } from "./ui/approval.tsx";
 import { TelegramAccount } from "./ui/telegram-account.tsx";
 import { createClient, getPreferences, savePreferences } from "./api/client.ts";
 import { RunGraphPage } from "./ui/run-graph.tsx";
+import { CoreShell, inboxItemId } from "./ui/core-shell.jsx";
 import { Cluster, Environments, Monitoring, Provision } from "./ui/operations.jsx";
 import { environmentsFor } from "./operations/operations-data.js";
 import React, { useEffect, useState, useRef } from "react";
@@ -128,14 +129,6 @@ const money = (x) => "$" + x.toFixed(3),
       minute: "2-digit",
     }),
   go = (x) => (location.hash = x);
-// A malformed escape stays as typed: the API then answers that there is no such item.
-const inboxItemId = (segment) => {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-};
 const B = ({ children, onClick, primary = false, ...p }) => (
   <Button
     className={"btn " + (primary ? "primary" : "")}
@@ -1467,4 +1460,16 @@ function Usage({ tasks }) {
     </div>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+// The core serves the portal without the demo server, so there `/api/session` is a 404.
+function Root() {
+  const [core, setCore] = useState(null);
+  useEffect(() => {
+    fetch("/api/session").then(
+      (res) => setCore(res.status === 404),
+      () => setCore(false),
+    );
+  }, []);
+  if (core === null) return null;
+  return core ? <CoreShell onLanguage={saveBotLocale} /> : <App />;
+}
+createRoot(document.getElementById("root")).render(<Root />);

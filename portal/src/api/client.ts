@@ -59,6 +59,8 @@ export type ClientOptions = { fetchImpl?: typeof fetch; timeoutMs?: number };
 
 export type OlympusClient = {
   session(): Promise<SessionState>;
+  claimOwner(): Promise<void>;
+  logout(): Promise<void>;
   listProjects(): Promise<ProjectSummary[]>;
   listTasks(projectId: string, filter?: TaskFilter): Promise<TaskReadView[]>;
   createTask(projectId: string, title: string): Promise<TaskReadView>;
@@ -337,6 +339,13 @@ export function createClient(opts: ClientOptions = {}): OlympusClient {
       const result = await request<SessionState>("/api/v1/auth/session");
       csrf = result.csrf_token;
       return result;
+    },
+    async claimOwner() {
+      await post("/api/v1/auth/claim-owner", {});
+    },
+    async logout() {
+      await post<void>("/api/v1/auth/logout", {});
+      csrf = null;
     },
     async listProjects() {
       return (await request<{ projects: ProjectSummary[] }>("/api/v1/projects")).projects;
