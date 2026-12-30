@@ -154,7 +154,7 @@
         "portal/src/ui/screens/access.jsx",
         "portal/tests/core-access.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t4.md",
       "dod": "Mocked spec passes; build passes.",
       "agents": [

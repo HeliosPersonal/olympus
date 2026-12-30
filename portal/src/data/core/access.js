@@ -1,11 +1,12 @@
+// The signed-in member comes from the shell's account; the screen only needs when the session ends.
 export default {
   pages: ["access"],
-  unavailable: {
-    en: "Account settings are not shown here yet. Sign out is at the bottom of the sidebar, the language is in the header.",
-    uk: "Налаштування акаунту ще не показуються. Вихід — унизу бічної панелі, мова — у шапці.",
-  },
+  unavailable: null,
   can: [],
-  async load() {},
+  async load(ctx, data) {
+    const session = await ctx.client.session();
+    data.session = { expiresAt: session.expires_at };
+  },
   actions() {
     return {};
   },
