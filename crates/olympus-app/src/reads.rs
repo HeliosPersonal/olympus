@@ -1,6 +1,7 @@
 //! Port of the portal read models.
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use olympus_domain::ids::{ProjectId, RunId};
 use serde::Serialize;
 use serde_json::Value;
@@ -80,4 +81,12 @@ pub trait PortalReads: Send + Sync {
         project: ProjectId,
         run: RunId,
     ) -> Result<Option<RunSnapshot>, ReadError>;
+    /// The finished agent attempts of the project with their recorded usage, newest first, at
+    /// most `limit`. A value nobody recorded is null.
+    async fn usage(
+        &self,
+        project: ProjectId,
+        since: Option<DateTime<Utc>>,
+        limit: u32,
+    ) -> Result<Vec<Value>, ReadError>;
 }

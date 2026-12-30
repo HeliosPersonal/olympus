@@ -5,8 +5,10 @@ import { B, Tag, go, money, time } from "../common.jsx";
 import { Graph } from "../graph.jsx";
 import { totals } from "../../workflow/engine.js";
 import { execution, displayRunner } from "../../workflow/runners.js";
+import { unknownCostNote, truncatedNote, roleName } from "../metrics.jsx";
+import { summarize } from "../../data/core/metrics.js";
 
-export function TaskRun({ source, actions, admin, busy, task, route, node }) {
+export function TaskRun({ source, actions, admin, busy, task, route, node, data }) {
   const [auto, Auto] = useState(null);
   const choose = (t, id) => go("task/" + t.id + (id ? "/" + id : ""));
   const selected =
@@ -181,7 +183,7 @@ export function TaskRun({ source, actions, admin, busy, task, route, node }) {
         <section className="pad">
           <small>{tx("МЕТРИКИ ЗАДАЧІ")}</small>
           {core ? (
-            <CoreSpend task={task} />
+            <CoreSpend task={task} usage={data?.usage} />
           ) : (
             <>
           <h2>{money(totals(task).cost)}</h2>
@@ -203,7 +205,7 @@ export function TaskRun({ source, actions, admin, busy, task, route, node }) {
     </>
   );
 }
-function CoreSpend({ task }) {
+function CoreSpend({ task, usage: recorded }) {
   const usage = task.core?.cost_usage;
   const tokens = [usage?.input_tokens, usage?.output_tokens].filter((n) => n != null);
   return (
@@ -217,7 +219,31 @@ function CoreSpend({ task }) {
       {task.cost == null && (
         <p>{tr("The core has no cost for this task yet.", "Ядро ще не має вартості цієї задачі.")}</p>
       )}
+      {recorded?.projectId === task.project && recorded.days === 0 && (
+        <CoreUsage attempts={recorded.attempts.filter((a) => a.task_id === task.id)} truncated={recorded.truncated} />
+      )}
     </>
+  );
+}
+/** The task's recorded attempts by role and model, drawn like the demo's. */
+function CoreUsage({ attempts, truncated }) {
+  const { roles } = summarize(attempts);
+  return (
+    <div>
+      {truncated && <p>{truncatedNote()}</p>}
+      {!roles.length && <p>{tx("Ще немає виконаних спроб.")}</p>}
+      {roles.map((r) => (
+        <div className="usage" key={r.key}>
+          <b>{roleName(r)}</b>
+          <span>{r.unknownCost === r.attempts ? tr("unknown", "невідомо") : money(r.cost)}</span>
+          <progress value={r.tokens} max={Math.max(1, ...roles.map((v) => v.tokens))} />
+          <small>
+            {r.unknownTokens === r.attempts ? tr("unknown", "невідомо") : r.tokens} {tx("ток. ·")} {r.seconds} {tx("с")}
+            {r.unknownCost > 0 && " · " + unknownCostNote(r.unknownCost)}
+          </small>
+        </div>
+      ))}
+    </div>
   );
 }
 const RunLink = ({ task }) => (

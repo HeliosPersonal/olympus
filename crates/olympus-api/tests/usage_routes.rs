@@ -8,7 +8,10 @@ use olympus_api::{
     app::{AppState, build_router_with_auth},
     auth::config::AuthConfig,
 };
-use olympus_domain::{domain::actor::Actor, ids::{MemberId, ProjectId}};
+use olympus_domain::{
+    domain::actor::Actor,
+    ids::{MemberId, ProjectId},
+};
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::workflow::seed::create_project_with_default_workflow;
 use olympus_testkit::{TestDb, fixtures::insert_task, new_id};
@@ -58,7 +61,11 @@ async fn add_member(db: &TestDb, role: &str, token: &str, grant: Option<Uuid>) {
         .bind(new_id()).bind(token.as_bytes()).bind(member).execute(&db.app).await.expect("session");
     if let Some(project) = grant {
         sqlx::query("INSERT INTO project_grant (member_id, project_id) VALUES ($1, $2)")
-            .bind(member).bind(project).execute(&db.app).await.expect("grant");
+            .bind(member)
+            .bind(project)
+            .execute(&db.app)
+            .await
+            .expect("grant");
     }
 }
 
@@ -81,13 +88,21 @@ async fn seed_project(db: &TestDb, slug: &str) -> Seeded {
     .await
     .expect("default workflow")
     .0;
-    let task = insert_task(db, ProjectId(project), "T-1", "Seed task").await.id.as_uuid();
+    let task = insert_task(db, ProjectId(project), "T-1", "Seed task")
+        .await
+        .id
+        .as_uuid();
     let (run, step) = (new_id(), new_id());
     sqlx::query("INSERT INTO olympus.run (id,project_id,task_id,task_revision,task_snapshot,workflow_revision_id,source_revision,role_policy,budget,route,semantics_version,status,created_by,created_at,updated_at) SELECT $1,$2,$3,1,'{}',id,repeat('a',40),'{}','{}','{}',1,'running','fixture',now(),now() FROM olympus.workflow_revision WHERE project_id=$2 AND workflow_key='default'")
         .bind(run).bind(project).bind(task).execute(&db.admin).await.expect("run");
     sqlx::query("INSERT INTO olympus.step (id,project_id,run_id,node_key,node_kind,status,available_at,created_at,updated_at) VALUES ($1,$2,$3,'development','agent','ready',now(),now(),now())")
         .bind(step).bind(project).bind(run).execute(&db.admin).await.expect("step");
-    Seeded { project, task, run, step }
+    Seeded {
+        project,
+        task,
+        run,
+        step,
+    }
 }
 
 async fn setup() -> (TestDb, Seeded, Seeded) {
@@ -100,7 +115,13 @@ async fn setup() -> (TestDb, Seeded, Seeded) {
 }
 
 /// An attempt that ended `hours_ago`; `tokens` is `None` when nothing was reported.
-async fn attempt(db: &TestDb, seeded: &Seeded, number: i32, hours_ago: i32, tokens: Option<(i64, i64)>) -> Uuid {
+async fn attempt(
+    db: &TestDb,
+    seeded: &Seeded,
+    number: i32,
+    hours_ago: i32,
+    tokens: Option<(i64, i64)>,
+) -> Uuid {
     let id = new_id();
     sqlx::query("INSERT INTO olympus.attempt (id,project_id,run_id,step_id,attempt_no,iteration,fencing_token,worker_id,status,started_at,finished_at) VALUES ($1,$2,$3,$4,$5,0,$5,'worker-1','succeeded', now() - make_interval(hours => $6, secs => 60), now() - make_interval(hours => $6))")
         .bind(id).bind(seeded.project).bind(seeded.run).bind(seeded.step).bind(number).bind(hours_ago)
@@ -168,7 +189,13 @@ async fn unreported_tokens_and_prices_stay_null() {
     assert!(first["started_at"].is_string() && first["finished_at"].is_string());
     let second = &body["attempts"][1];
     assert_eq!(second["attempt_id"], silent.to_string());
-    for field in ["role", "model", "input_tokens", "output_tokens", "estimate_usd_micros"] {
+    for field in [
+        "role",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "estimate_usd_micros",
+    ] {
         assert_eq!(second[field], Value::Null, "{field}");
     }
 }

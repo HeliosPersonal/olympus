@@ -19,6 +19,7 @@ mod release_guard;
 mod release_observation;
 mod release_rollback;
 pub(crate) mod runs;
+mod usage;
 mod workflow;
 
 /// Authentication boundary applied to each API route.
@@ -69,6 +70,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/profiles"
         | "/api/v1/projects/{project_id}/profiles/{role}"
         | "/api/v1/projects/{project_id}/tasks"
+        | "/api/v1/projects/{project_id}/usage"
         | "/api/v1/projects/{project_id}/source-revision"
         | "/api/v1/projects/{project_id}/tasks/next"
         | "/api/v1/projects/{project_id}/tasks/{task_id}"
@@ -174,6 +176,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/projects/{project_id}/profiles/{role}",
             axum::routing::post(profiles::publish),
         )
+        .route("/api/v1/projects/{project_id}/usage", get(usage::read))
         .route(
             "/api/v1/projects/{project_id}/source-revision",
             get(runs::source_revision),

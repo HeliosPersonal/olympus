@@ -4,6 +4,8 @@ import { t as tx } from "../i18n.js";
 import { B, Stats, Tag, TaskRows, money, taskKey } from "../common.jsx";
 import { Graph } from "../graph.jsx";
 import { totals } from "../../workflow/engine.js";
+import { unknownCostNote, truncatedNote } from "../metrics.jsx";
+import { summarize } from "../../data/core/metrics.js";
 
 /** What the project spent: the core knows it per task, and knows nothing of some. */
 function spend(source, tasks) {
@@ -12,9 +14,24 @@ function spend(source, tasks) {
   return known.length ? known.reduce((a, t) => a + t.cost, 0) : null;
 }
 
-export function Overview({ source, p, tasks, open, choose }) {
+/** The figure and its note: the core's recorded attempts say how many have no cost. */
+function spendCard(source, tasks, usage) {
+  if (source.kind === "demo" || !usage || usage.truncated) {
+    return [spend(source, tasks), usage?.truncated ? truncatedNote() : "за всі спроби"];
+  }
+  const { total } = summarize(usage.attempts);
+  if (!total.attempts) return [spend(source, tasks), "за всі спроби"];
+  return [
+    total.unknownCost === total.attempts ? null : total.cost,
+    total.unknownCost ? unknownCostNote(total.unknownCost) : "за всі спроби",
+  ];
+}
+
+export function Overview({ source, data, p, tasks, open, choose }) {
   const current =
     tasks.find((t) => t.status === "running") || tasks.find((t) => t.graph);
+  const usage = data?.usage?.projectId === p.id && data.usage.days === 0 ? data.usage : null;
+  const [spent, spentNote] = spendCard(source, tasks, usage);
   const attention = tasks.filter((t) => ["approval", "blocked"].includes(t.status));
   return (
     <>
@@ -32,7 +49,7 @@ export function Overview({ source, p, tasks, open, choose }) {
             "в роботі",
           ],
           ["Потребують уваги", attention.length, ScanEye, "amber", "збої та погодження"],
-          ["Витрати", money(spend(source, tasks)), Coins, "mint", "за всі спроби"],
+          ["Витрати", money(spent), Coins, "mint", spentNote],
           ["Задачі", tasks.length, Layers3, "blue", "у цьому проєкті"],
         ]}
       />

@@ -1,8 +1,10 @@
 //! PostgreSQL adapter of the portal read models.
 
 mod delivery;
+mod usage;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use olympus_app::{
     reads::{DeliveryEvidence, PortalReads, ProjectScope, ReadError},
     run_graph::{RunHeader, RunSnapshot},
@@ -85,6 +87,17 @@ impl PortalReads for PgPortalReads {
         run: RunId,
     ) -> Result<Option<DeliveryEvidence>, ReadError> {
         delivery::read(&self.pool, project, run)
+            .await
+            .map_err(ReadError::new)
+    }
+
+    async fn usage(
+        &self,
+        project: ProjectId,
+        since: Option<DateTime<Utc>>,
+        limit: u32,
+    ) -> Result<Vec<Value>, ReadError> {
+        usage::read(&self.pool, project, since, limit)
             .await
             .map_err(ReadError::new)
     }
