@@ -251,6 +251,7 @@ async fn command_lines_are_exact() {
         ("DISABLE_AUTOUPDATER", "1"),
         ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
         ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
+        ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"),
     ];
 
     let developer = developer_full();
@@ -1080,6 +1081,46 @@ async fn sandboxed_cli_has_no_builtin_tools() {
                 0,
                 "{cwd:?} is empty"
             );
+        }
+    }
+}
+
+/// The CLI reads the file of every `@path` in a prompt, so no run that carries a prompt may leave
+/// that on (T19). With or without a sandbox, a task or a probe.
+#[tokio::test]
+async fn every_run_disables_attachments() {
+    for sandboxed in [false, true] {
+        let harness = Harness::new();
+        let task = Recorder::replay("success");
+        let probe = Recorder::replay("probe");
+        let client = |runner: Arc<Recorder>| {
+            let client = harness.client(runner);
+            if sandboxed {
+                client.with_sandbox(harness.state.path().join("mcp.json"))
+            } else {
+                client
+            }
+        };
+        client(task.clone())
+            .run(&developer_full(), harness.workdir.path())
+            .await;
+        client(probe.clone())
+            .probe(&strings(&[MODEL]), harness.workdir.path())
+            .await
+            .expect("the probe runs");
+
+        for (kind, runner) in [("task", task), ("probe", probe)] {
+            let calls = runner.calls();
+            let prompted: Vec<&Call> = calls.iter().filter(|c| !c.spec.stdin.is_empty()).collect();
+            assert_eq!(prompted.len(), 1, "{kind}, sandboxed {sandboxed}");
+            let values: Vec<&str> = prompted[0]
+                .spec
+                .env
+                .iter()
+                .filter(|(name, _)| name == "CLAUDE_CODE_DISABLE_ATTACHMENTS")
+                .map(|(_, value)| value.as_str())
+                .collect();
+            assert_eq!(values, ["1"], "{kind}, sandboxed {sandboxed}");
         }
     }
 }

@@ -37,11 +37,13 @@ const HOST_ENV: [&str; 12] = [
     "DOTNET_CLI_TELEMETRY_OPTOUT",
     "NUGET_CERT_REVOCATION_MODE",
 ];
-const FIXED_ENV: [(&str, &str); 4] = [
+const FIXED_ENV: [(&str, &str); 5] = [
     ("LANG", "C.UTF-8"),
     ("DISABLE_AUTOUPDATER", "1"),
     ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
     ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
+    // Without it the CLI reads the file of every `@path` in the prompt, the credential included.
+    ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"),
 ];
 const OAUTH_TOKEN: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 const TOOL_ORDER: [&str; 6] = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"];
@@ -58,8 +60,6 @@ pub struct ClaudeCodeClient {
 
 /// Lets a tool call run as long as a test command may.
 const MCP_TOOL_TIMEOUT: (&str, &str) = ("MCP_TOOL_TIMEOUT", "1830000");
-/// Without it the CLI reads the file of every `@path` in the prompt, the credential included.
-const NO_ATTACHMENTS: (&str, &str) = ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1");
 
 /// The flags of every run, probes included: the settings of the target repository never load.
 pub(super) fn base_args(model: &str, max_turns: u32, tools: &str) -> Vec<String> {
@@ -178,9 +178,8 @@ impl ClaudeCodeClient {
 
     /// Replaces the built-in tools with the MCP server that `mcp_config` describes.
     pub fn with_sandbox(mut self, mcp_config: PathBuf) -> Self {
-        for (name, value) in [MCP_TOOL_TIMEOUT, NO_ATTACHMENTS] {
-            self.env.push((name.to_owned(), value.to_owned()));
-        }
+        let (name, value) = MCP_TOOL_TIMEOUT;
+        self.env.push((name.to_owned(), value.to_owned()));
         self.sandbox = Some(mcp_config);
         self
     }

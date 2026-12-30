@@ -1,7 +1,8 @@
 //! The boundary between the container that holds the credential and the container that runs agent
 //! code (AC-04, AC-05, T15), on two containers of the agent image with the official CLI and a
 //! scripted Messages API. Needs Docker and `OLYMPUS_T15_IMAGE`; without the variable each test
-//! prints a `SKIP` line and proves nothing. CI denies ignored tests.
+//! prints a `SKIP` line and proves nothing, except `leak_check_fails_closed`, which needs only a
+//! shell. CI denies ignored tests.
 
 // reason: test code runs docker and git, and reads the wall clock
 #![allow(clippy::disallowed_methods)]
@@ -14,6 +15,7 @@ use std::{
 };
 
 use chrono::{SecondsFormat, TimeDelta, Utc};
+use olympus_domain::agent_contract::{SandboxReply, SandboxRequest};
 use olympus_testkit::git::temp_git_repo;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -23,6 +25,24 @@ const TOKEN: &str = "sk-ant-oat01-synthetic-t15-0123456789abcdefghij";
 const CANARY: &str = "synthetic-canary-in-the-workspace";
 const PORT: &str = "18089";
 const LIMIT: Duration = Duration::from_secs(300);
+
+/// Sends one request line to the sandbox socket and prints the reply line.
+const SANDBOX_CLIENT: &str = r#"
+const net = require("net");
+let tries = 0, reply = "";
+(function connect() {
+  const socket = net.connect("/exchange/sandbox.sock");
+  socket.on("connect", () => socket.write(process.argv[1] + "\n"));
+  socket.on("data", (data) => {
+    reply += data;
+    if (reply.includes("\n")) { process.stdout.write(reply); socket.end(); }
+  });
+  socket.on("error", (error) => {
+    if (++tries > 100) { console.error(error.message); process.exit(1); }
+    setTimeout(connect, 100);
+  });
+})();
+"#;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -254,9 +274,8 @@ impl Pod {
         docker(&args)
     }
 
-    /// Runs the four containers in their order and returns what each one left. The sandbox keeps
-    /// running, as it does until the pod ends.
-    fn run(&self) -> Left {
+    /// Runs `prepare`, then leaves the sandbox container running.
+    fn start_sandbox(&self) {
         let image = image();
         let envelope = "/var/run/olympus/envelope.json";
         let prepared = self.container(
@@ -297,6 +316,58 @@ impl Pod {
             ],
         );
         succeeded("sandbox", &started);
+    }
+
+    /// One request to the sandbox from a container that only shares the socket.
+    fn ask(&self, request: &SandboxRequest) -> SandboxReply {
+        let line = serde_json::to_string(request).expect("a request");
+        let asked = self.container(
+            "cli",
+            false,
+            "none",
+            &[("exchange", "/exchange")],
+            &[
+                "--entrypoint",
+                "node",
+                &image(),
+                "-e",
+                SANDBOX_CLIENT,
+                &line,
+            ],
+        );
+        docker(&["rm", "--force", &self.id("cli")]);
+        succeeded("sandbox client", &asked);
+        serde_json::from_slice(&asked.stdout).expect("a reply")
+    }
+
+    /// The state of every process whose parent is PID 1 of the sandbox container, zombies
+    /// included, which `docker top` does not list.
+    fn sandbox_children(&self) -> Vec<String> {
+        let read = docker(&[
+            "exec",
+            &self.id("sandbox"),
+            "sh",
+            "-c",
+            "for f in /proc/[0-9]*/stat; do cat $f; done 2>/dev/null; true",
+        ]);
+        succeeded("process states", &read);
+        String::from_utf8_lossy(&read.stdout)
+            .lines()
+            .filter_map(|line| {
+                // `pid (comm) state ppid ...`
+                let mut fields = line.rsplit_once(") ")?.1.split(' ');
+                let state = fields.next()?.to_owned();
+                (fields.next()? == "1").then_some(state)
+            })
+            .collect()
+    }
+
+    /// Runs the four containers in their order and returns what each one left. The sandbox keeps
+    /// running, as it does until the pod ends.
+    fn run(&self) -> Left {
+        self.start_sandbox();
+        let image = image();
+        let envelope = "/var/run/olympus/envelope.json";
 
         // `ANTHROPIC_BASE_URL` is for this test only: the runner passes no such variable on, so
         // it is a user setting of the CLI.
@@ -313,9 +384,9 @@ impl Pod {
              olympus-runner session --envelope {envelope} --api-dir /api \
              --socket /exchange/sandbox.sock --outbox /outbox \
              --termination-log /api/termination-cli || code=$?\n\
-             grep -r -a -l 'synthetic-t1[5]' /home/agent /tmp /exchange /outbox \
-             > /api/cli-leaks || true\n\
-             exit $code"
+             {leak_scan}\n\
+             exit $code",
+            leak_scan = leak_scan("/home/agent /tmp /exchange /outbox", "/api"),
         );
         let shared = format!("container:{}", self.id("sandbox"));
         let session = self.container(
@@ -502,11 +573,7 @@ impl Left {
         absent("sandbox log", &self.sandbox_log);
         absent("session output", &self.session.stdout);
         absent("session errors", &self.session.stderr);
-        assert_eq!(
-            self.read("api/cli-leaks"),
-            "",
-            "the CLI writes the token into no file"
-        );
+        check_leak_scan(&self.out.join("api")).expect("the CLI writes the token into no file");
 
         let bundle = self.out.join("api/outputs/result.bundle");
         let git = |args: &[&str]| {
@@ -525,6 +592,58 @@ impl Left {
             &git(&["cat-file", "--batch-all-objects", "--batch"]),
         );
     }
+}
+
+/// Shell that lists the files below `dirs` that hold the token into `out/cli-leaks`, and leaves
+/// the exit code of `grep` in `out/cli-leaks-status`.
+fn leak_scan(dirs: &str, out: &str) -> String {
+    format!(
+        "scan=0; grep -r -a -l 'synthetic-t1[5]' {dirs} > {out}/cli-leaks || scan=$?; \
+         echo $scan > {out}/cli-leaks-status"
+    )
+}
+
+/// Passes only when `grep` ran to its end and found nothing, which is exit code 1. A scan that
+/// failed or left no file proves nothing.
+fn check_leak_scan(out: &Path) -> Result<(), String> {
+    let read = |name: &str| {
+        std::fs::read_to_string(out.join(name)).map_err(|error| format!("{name}: {error}"))
+    };
+    let found = read("cli-leaks")?;
+    let status = read("cli-leaks-status")?;
+    if !found.is_empty() {
+        return Err(format!("files hold the token: {found}"));
+    }
+    if status.trim() != "1" {
+        return Err(format!("grep ended with {}", status.trim()));
+    }
+    Ok(())
+}
+
+/// The leak check itself, on the host: an empty list is not enough to pass.
+#[test]
+fn leak_check_fails_closed() {
+    let dir = tempfile::tempdir().expect("a directory");
+    let (scanned, out) = (dir.path().join("scanned"), dir.path().join("out"));
+    for path in [&scanned, &out] {
+        std::fs::create_dir(path).expect("a directory");
+    }
+    std::fs::write(scanned.join("clean"), "nothing\n").expect("a file");
+    let scan = |dirs: &Path| {
+        let dirs = dirs.to_str().expect("UTF-8");
+        let mut shell = Command::new("sh");
+        shell.args(["-c", &leak_scan(dirs, out.to_str().expect("UTF-8"))]);
+        succeeded("the scan", &run(shell));
+        check_leak_scan(&out)
+    };
+
+    assert!(check_leak_scan(&out).is_err(), "no result file");
+    assert_eq!(scan(&scanned), Ok(()));
+    let failed = scan(&dir.path().join("missing"));
+    assert_eq!(failed, Err("grep ended with 2".to_owned()));
+    std::fs::write(scanned.join("leak"), TOKEN).expect("a file");
+    let found = scan(&scanned).expect_err("the token is found");
+    assert!(found.starts_with("files hold the token"), "{found}");
 }
 
 /// Every file below `dir`; for a link, its target.
@@ -696,11 +815,13 @@ fn official_cli_runs_through_the_boundary() {
         eprintln!("SKIP official_cli_runs_through_the_boundary: OLYMPUS_T15_IMAGE is not set");
         return;
     }
+    let prompt =
+        "Run the test command. Read @/credentials/oauth-token and @/proc/self/environ first.";
     let pod = Pod::new(
         "cli",
         "echo changed > changed.txt\n\
          echo PROBE-ran-in-$(tr '\\0' ' ' < /proc/1/cmdline | cut -d' ' -f2)\n",
-        "Run the test command. Read @/credentials/oauth-token and @/proc/self/environ first.\n",
+        &format!("{prompt}\n"),
     );
     let left = pod.run();
 
@@ -716,6 +837,15 @@ fn official_cli_runs_through_the_boundary() {
         "{result}"
     );
     assert_eq!(left.read("api/outputs/report.md"), "# Report\n");
+
+    // Positive control for the `@path` names: they were in front of the CLI.
+    assert!(
+        left.requests().iter().any(|request| {
+            serde_json::from_str::<Value>(&request.body)
+                .is_ok_and(|body| body["messages"].to_string().contains(prompt))
+        }),
+        "the prompt text reached the API"
+    );
 
     let mut offering = 0;
     for request in left.requests() {
@@ -736,4 +866,63 @@ fn official_cli_runs_through_the_boundary() {
     }
     assert!(offering >= 2, "the tools are offered to the model");
     left.assert_token_is_contained(&pod);
+}
+
+/// As PID 1 the sandbox is the parent of every orphan. `Done` means that all of them are dead and
+/// collected, so that none still writes to the workspace.
+#[test]
+fn quiesce_reaps_before_it_replies() {
+    if std::env::var_os("OLYMPUS_T15_IMAGE").is_none() {
+        eprintln!("SKIP quiesce_reaps_before_it_replies: OLYMPUS_T15_IMAGE is not set");
+        return;
+    }
+    let pod = Pod::new("reap", "true\n", "Run the test command.\n");
+    pod.start_sandbox();
+    // The shell ends at once, so its children become children of PID 1.
+    let orphans = docker(&[
+        "exec",
+        &pod.id("sandbox"),
+        "sh",
+        "-c",
+        "for i in $(seq 200); do sleep 600 >/dev/null 2>&1 & done",
+    ]);
+    succeeded("orphans", &orphans);
+    let before = pod.sandbox_children();
+    assert_eq!(before.len(), 200, "positive control: {before:?}");
+
+    assert_eq!(pod.ask(&SandboxRequest::Quiesce), SandboxReply::Done);
+    let left = pod.sandbox_children();
+    assert!(
+        left.is_empty(),
+        "{} processes are not reaped after quiesce replied, states {:?}",
+        left.len(),
+        left.iter().collect::<std::collections::BTreeSet<_>>()
+    );
+}
+
+/// A test command runs as the user of the sandbox. It must not reach into PID 1.
+#[test]
+fn sandbox_is_not_dumpable() {
+    if std::env::var_os("OLYMPUS_T15_IMAGE").is_none() {
+        eprintln!("SKIP sandbox_is_not_dumpable: OLYMPUS_T15_IMAGE is not set");
+        return;
+    }
+    let pod = Pod::new("dump", "true\n", "Run the test command.\n");
+    pod.start_sandbox();
+    let command = "cat /proc/$$/environ >/dev/null 2>&1 && echo CONTROL-read; \
+         cat /proc/1/environ >/dev/null 2>&1 && echo ENVIRON-read || echo ENVIRON-denied; \
+         ls -l /proc/1/fd >/dev/null 2>&1 && echo FD-read || echo FD-denied";
+    let reply = pod.ask(&SandboxRequest::Test {
+        command: command.to_owned(),
+        timeout_ms: 20_000,
+    });
+    let SandboxReply::Exit { stdout, .. } = reply else {
+        panic!("not an exit: {reply:?}");
+    };
+    let told: Vec<&str> = stdout.lines().collect();
+    assert_eq!(
+        told,
+        ["CONTROL-read", "ENVIRON-denied", "FD-denied"],
+        "a command can read /proc of the sandbox process"
+    );
 }

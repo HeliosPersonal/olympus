@@ -109,6 +109,7 @@ Requires: rust-core/T15
 | [T16](features/agent-delivery/tasks/t16.md) | Bound agent results, artifacts and secret scanning | fixture-only | olympus | done | yes | test_author sonnet/gpt-6.1-terra; implementer sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-06, ARCH-42 |
 | [T17](features/agent-delivery/tasks/t17.md) | Recover delivery operations and bind reviews and pushes | fixture-only | olympus | done | yes | test_author sonnet/gpt-6.1-terra; implementer sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-06, ARCH-42 |
 | [T18](features/agent-delivery/tasks/t18.md) | Prove the isolation boundary live and open the agent Job gate | owner-gated-staging | olympus | todo | no | operator sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-06, ARCH-29, ARCH-42 |
+| [T19](features/agent-delivery/tasks/t19.md) | Close the T15 review findings before the agent gate opens | fixture-only | olympus | done | yes | test_author sonnet/gpt-6.1-terra; implementer sonnet/gpt-6.1-terra; reviewer sonnet/gpt-6.1-terra | PR-06, ARCH-29, ARCH-42 |
 
 ## owner-channel
 
