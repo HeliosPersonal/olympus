@@ -25,7 +25,7 @@
         "portal/tests/core-hints.spec.js",
         "portal/tests/core-tasks.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t1.md",
       "dod": "Existing prototype specs pass unedited, core specs pass, `npm run build` and `npm test` pass.",
       "agents": [

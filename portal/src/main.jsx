@@ -404,6 +404,7 @@ function App({ source }) {
             <small>{tr("ACTIVE PROJECT", "АКТИВНИЙ ПРОЄКТ")}</small>
             <select
               aria-label={tx("Проєкт")}
+              title={p.name}
               value={p.id}
               onChange={(e) =>
                 switchP(
