@@ -15,7 +15,7 @@ use olympus_domain::{
 use olympus_platform::clock::SystemClock;
 use olympus_postgres::workflow::seed::create_project_with_default_workflow;
 use olympus_testkit::{TestDb, fixtures::insert_task, new_id};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;

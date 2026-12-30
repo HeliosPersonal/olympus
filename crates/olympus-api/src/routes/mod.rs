@@ -5,6 +5,7 @@ use crate::app::AppState;
 
 mod auth;
 pub mod decisions;
+mod events;
 mod health;
 pub(crate) mod machine;
 mod members;
@@ -71,6 +72,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/profiles/{role}"
         | "/api/v1/projects/{project_id}/tasks"
         | "/api/v1/projects/{project_id}/usage"
+        | "/api/v1/projects/{project_id}/events"
         | "/api/v1/projects/{project_id}/source-revision"
         | "/api/v1/projects/{project_id}/tasks/next"
         | "/api/v1/projects/{project_id}/tasks/{task_id}"
@@ -177,6 +179,7 @@ pub fn router() -> Router<AppState> {
             axum::routing::post(profiles::publish),
         )
         .route("/api/v1/projects/{project_id}/usage", get(usage::read))
+        .route("/api/v1/projects/{project_id}/events", get(events::read))
         .route(
             "/api/v1/projects/{project_id}/source-revision",
             get(runs::source_revision),

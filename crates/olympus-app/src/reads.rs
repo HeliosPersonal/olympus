@@ -62,6 +62,14 @@ pub struct VerdictEvidence {
     pub evidence_artifact_id: Uuid,
 }
 
+/// One page of a project's events, newest first. No event carries its payload.
+#[derive(Debug)]
+pub struct EventPage {
+    pub events: Vec<Value>,
+    /// The time of the oldest event of the page, when older ones remain.
+    pub next_before: Option<DateTime<Utc>>,
+}
+
 /// Read models of the portal. The values are the JSON objects the queries build.
 #[async_trait]
 pub trait PortalReads: Send + Sync {
@@ -89,4 +97,12 @@ pub trait PortalReads: Send + Sync {
         since: Option<DateTime<Utc>>,
         limit: u32,
     ) -> Result<Vec<Value>, ReadError>;
+    /// The execution history and the audit events of the project older than `before`: `limit`
+    /// of them, and any others that share the time of the last one.
+    async fn events(
+        &self,
+        project: ProjectId,
+        before: Option<DateTime<Utc>>,
+        limit: u32,
+    ) -> Result<EventPage, ReadError>;
 }
