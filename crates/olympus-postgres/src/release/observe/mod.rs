@@ -319,6 +319,10 @@ impl PgReleaseObservations {
 
 #[async_trait]
 impl ReleaseObservations for PgReleaseObservations {
+    async fn incidents(&self, project: ProjectId) -> Result<Vec<serde_json::Value>, ReadError> {
+        self.incidents_of(project).await
+    }
+
     async fn open(&self) -> Result<Vec<OpenObservation>, ReadError> {
         self.open_windows().await
     }

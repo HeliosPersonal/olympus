@@ -5,6 +5,7 @@ use olympus_app::{
     release::observe::{ObservationView, OpenObservation, SampleCounts},
 };
 use olympus_domain::ids::{ProjectId, RunId};
+use serde_json::Value;
 
 use super::{PgReleaseObservations, get, read_error};
 
@@ -17,7 +18,27 @@ const VIEW: &str = "SELECT o.id, o.status, o.status_reason, o.generation, o.imag
         max(observed_at) AS newest FROM olympus.release_signal_sample WHERE observation_id = o.id) s \
     WHERE o.project_id = $1 AND o.run_id = $2 ORDER BY o.started_at DESC, o.id DESC LIMIT 1";
 
+const INCIDENTS: &str = "SELECT json_build_object('id', i.observation_id, 'created_at', i.created_at, 'target', t.target_id, 'namespace', t.namespace, 'deployment', t.deployment, \
+        'severity', f.severity, 'summary', f.summary, 'signals', COALESCE(f.detail -> 'signals', '[]'), 'finding_id', i.finding_id, \
+        'run_id', o.run_id, 'run_task_id', r.task_id, 'generation', o.generation, 'image_digest', o.image_digest, 'source_sha', o.source_sha, 'observation_status', o.status, \
+        'task_id', i.task_id, 'task_key', k.task_key, 'task_title', k.title, 'suppressed_reason', i.suppressed_reason) \
+    FROM olympus.release_incident i \
+    JOIN olympus.release_observation o ON o.id = i.observation_id AND o.project_id = i.project_id \
+    JOIN olympus.release_target t ON t.id = i.target_id AND t.project_id = i.project_id \
+    JOIN olympus.finding f ON f.id = i.finding_id AND f.project_id = i.project_id \
+    JOIN olympus.run r ON r.id = o.run_id AND r.project_id = i.project_id \
+    LEFT JOIN olympus.task k ON k.id = i.task_id AND k.project_id = i.project_id \
+    WHERE i.project_id = $1 ORDER BY i.created_at DESC, i.observation_id DESC LIMIT 200";
+
 impl PgReleaseObservations {
+    pub(super) async fn incidents_of(&self, project: ProjectId) -> Result<Vec<Value>, ReadError> {
+        sqlx::query_scalar(INCIDENTS)
+            .bind(project.as_uuid())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(read_error)
+    }
+
     pub(super) async fn open_windows(&self) -> Result<Vec<OpenObservation>, ReadError> {
         let rows = sqlx::query("SELECT o.id, o.window_start, o.ends_at, t.namespace, t.deployment FROM olympus.release_observation o JOIN olympus.release_target t ON t.id = o.target_id WHERE o.status = 'observing' ORDER BY o.started_at, o.id")
             .fetch_all(&self.pool)

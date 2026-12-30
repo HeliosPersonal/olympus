@@ -120,10 +120,16 @@ impl World {
         )
     }
 
-    /// Deploys a run of the project with the digest and records a restart regression for it.
-    async fn regression(&self, key: &str, digit: char, workflow_run: &str) -> RunId {
+    /// A run that waits at its approval. The fixture drives one live run at a time, so prepare
+    /// every run before deploying any.
+    async fn prepare(&self, key: &str) -> RunId {
         let run = start_release_run(&self.db, &self.clock, self.project, key).await;
         advance_to_approval(&self.db, &self.clock, run).await;
+        run
+    }
+
+    /// Deploys the run with the digest and records a restart regression for it.
+    async fn regression(&self, run: RunId, digit: char, workflow_run: &str) {
         let digest = release_digest(digit);
         seed_qualified_candidate(
             &self.db.app,
@@ -134,11 +140,16 @@ impl World {
             &digest,
         )
         .await;
-        let subject =
-            candidate_subject(&self.db.app, self.clock.clone(), self.project, run).await;
-        approve_release(&self.db.app, &self.clock, self.project, run, subject.clone())
-            .await
-            .expect("approve");
+        let subject = candidate_subject(&self.db.app, self.clock.clone(), self.project, run).await;
+        approve_release(
+            &self.db.app,
+            &self.clock,
+            self.project,
+            run,
+            subject.clone(),
+        )
+        .await
+        .expect("approve");
         let approval: Uuid = sqlx::query_scalar(
             "SELECT approval_id FROM olympus.release_approval WHERE run_id = $1",
         )
@@ -185,13 +196,9 @@ impl World {
             series: "constant-learning-7d9f-abc/app".into(),
             image_digest: Some(digest),
         };
-        observations
-            .ingest(id, vec![sample])
-            .await
-            .expect("ingest");
+        observations.ingest(id, vec![sample]).await.expect("ingest");
         self.clock.set(start + Duration::seconds(200));
         observations.evaluate(id, false).await.expect("evaluate");
-        run
     }
 }
 
@@ -201,8 +208,10 @@ async fn incidents_are_listed_newest_first_with_target_run_and_task() {
     let (status, body) = world.get(world.project, OWNER).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, json!({"incidents": []}));
-    let first = world.regression("INC-1", '1', "701").await;
-    let second = world.regression("INC-2", '2', "702").await;
+    let first = world.prepare("INC-1").await;
+    let second = world.prepare("INC-2").await;
+    world.regression(first, '1', "701").await;
+    world.regression(second, '2', "702").await;
     let (status, body) = world.get(world.project, OBSERVER).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let listed = body["incidents"].as_array().expect("incidents");
@@ -260,7 +269,8 @@ async fn incidents_are_listed_newest_first_with_target_run_and_task() {
 #[tokio::test]
 async fn incidents_stay_in_their_project() {
     let world = world().await;
-    world.regression("INC-1", '1', "701").await;
+    let run = world.prepare("INC-1").await;
+    world.regression(run, '1', "701").await;
     let (status, body) = world.get(world.other, OWNER).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, json!({"incidents": []}));

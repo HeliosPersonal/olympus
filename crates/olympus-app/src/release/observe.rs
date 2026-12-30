@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use olympus_domain::ids::{ProjectId, RunId};
 pub use olympus_domain::release::observe::{ObservationStatus, SampleKind};
 use serde::Serialize;
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::reads::ReadError;
@@ -102,6 +103,9 @@ pub trait ReleaseObservations: Send + Sync {
         project: ProjectId,
         run: RunId,
     ) -> Result<Option<Option<ObservationView>>, ReadError>;
+    /// The incidents of the project with their target, run and incident task, newest first, at
+    /// most 200. Holds no sample and no finding detail besides the signal names.
+    async fn incidents(&self, project: ProjectId) -> Result<Vec<Value>, ReadError>;
     /// Creates the rollback runs that are due and returns their number. Deploys nothing.
     async fn prepare_rollbacks(&self) -> Result<u32, ReadError>;
 }
