@@ -25,7 +25,7 @@ test("the dialog saves the limit and the task shows it", async ({ page }) => {
   const core = await mockCore(page, budgeted(item));
   await page.goto(`/#task/${item.id}`);
   await expect(page.getByText("Budget —")).toBeVisible();
-  await button(page, "Change budget").click();
+  await button(page, "Edit limit").click();
   await page.getByLabel("Budget, USD").fill("2.5");
   await expect(page.getByText(/does not stop a run/i)).toBeVisible();
   await button(page, "Save").click();
@@ -41,7 +41,7 @@ test("a saved limit can be removed", async ({ page }) => {
   const core = await mockCore(page, budgeted(item));
   await page.goto(`/#task/${item.id}`);
   await expect(page.getByText("Budget $1.000")).toBeVisible();
-  await button(page, "Change budget").click();
+  await button(page, "Edit limit").click();
   await expect(page.getByLabel("Budget, USD")).toHaveValue("1");
   await button(page, "Remove limit").click();
   await expect(page.getByText("Budget —")).toBeVisible();
@@ -60,7 +60,7 @@ test("a refused limit keeps the dialog open with the reason", async ({ page }) =
     },
   });
   await page.goto(`/#task/${item.id}`);
-  await button(page, "Change budget").click();
+  await button(page, "Edit limit").click();
   await page.getByLabel("Budget, USD").fill("2");
   await button(page, "Save").click();
   await expect(page.locator(".dialog").getByText("task cancelled")).toBeVisible();
@@ -74,7 +74,7 @@ test("an observer sees the limit and cannot change it", async ({ page }) => {
   });
   await page.goto(`/#task/${item.id}`);
   await expect(page.getByText("Budget $1.000")).toBeVisible();
-  await expect(button(page, "Change budget")).toHaveCount(0);
+  await expect(button(page, "Edit limit")).toHaveCount(0);
 });
 
 test("the New task dialog saves the limit of the new task", async ({ page }) => {
