@@ -1,0 +1,23 @@
+/* The disabled controls of the Environments screen on the core, with why they are off. */
+.env-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.env-settings .btn:disabled,
+fieldset.inspection-body .btn {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+fieldset.inspection-body {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.deployment-summary .target-info code {
+  overflow-wrap: anywhere;
+}
+div.row {
+  display: flex;
+}
