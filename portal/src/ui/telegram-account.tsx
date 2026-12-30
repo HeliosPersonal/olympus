@@ -65,12 +65,14 @@ function useBinding() {
 const HEALTH: Record<string, () => string> = {
   unknown: () => tr("the bot has not connected yet", "бот ще не підключався"),
   ok: () => tr("connected", "підключено"),
-  degraded: () => tr("connected with problems", "підключено з проблемами"),
+  degraded: () => tr("not working properly", "працює з помилками"),
   unavailable: () => tr("not available", "недоступний"),
 };
 const REASONS: Record<string, () => string> = {
   foreign_webhook: () => tr("another webhook is set on the bot", "на боті встановлено сторонній webhook"),
   blocked_by_user: () => tr("the bot is blocked in Telegram", "бота заблоковано в Telegram"),
+  polling_conflict: () => tr("another copy of the bot is reading its messages", "повідомлення бота читає ще одна його копія"),
+  telegram_unreachable: () => tr("Telegram cannot be reached", "немає звʼязку з Telegram"),
 };
 const channelText = (state: string, reason?: string | null) => {
   const health = HEALTH[state]?.() ?? state;
@@ -78,9 +80,22 @@ const channelText = (state: string, reason?: string | null) => {
   return `${tr("Channel", "Канал")}: ${health}${why ? ` (${why})` : ""}`;
 };
 
+// Browsers still list these old names, and PostgreSQL may not know them.
+const RENAMED: Record<string, string> = {
+  "Africa/Asmera": "Africa/Asmara",
+  "America/Godthab": "America/Nuuk",
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Atlantic/Faeroe": "Atlantic/Faroe",
+  "Europe/Kiev": "Europe/Kyiv",
+  "Pacific/Enderbury": "Pacific/Kanton",
+};
+
 // Every zone the browser knows; `current` stays selectable even when the browser does not list it.
 const zones = (current: string) => {
-  const known = Intl.supportedValuesOf("timeZone").map((zone) => (zone === "Europe/Kiev" ? "Europe/Kyiv" : zone));
+  const known = Intl.supportedValuesOf("timeZone").map((zone) => RENAMED[zone] ?? zone);
   return [...new Set(["UTC", "Europe/Kyiv", current, ...known])].filter(Boolean).sort();
 };
 
@@ -205,8 +220,8 @@ function BotSettings({ client }: { client: OlympusClient }) {
           </div>
           <p className="hint">
             {tr(
-              "Times are in the chosen time zone. During quiet hours the bot holds back low-priority messages; incidents still arrive. At the digest time it sends the daily summary.",
-              "Час вказано в обраному часовому поясі. У тихі години бот притримує неважливі повідомлення; інциденти все одно надходять. У час підсумку він надсилає щоденний звіт.",
+              "Times are in the chosen time zone. During quiet hours the bot holds back low-priority messages; incidents still arrive. The daily summary comes at the digest time, or when quiet hours end if that time falls inside them.",
+              "Час вказано в обраному часовому поясі. У тихі години бот притримує неважливі повідомлення; інциденти все одно надходять. Щоденний звіт надходить у час підсумку, а якщо він припадає на тихі години, то після їх завершення.",
             )}
           </p>
           <div className="telegram-row">
