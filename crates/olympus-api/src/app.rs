@@ -39,6 +39,8 @@ pub struct AppState {
     pub release: std::sync::Arc<dyn olympus_app::release::ReleaseEvidence>,
     pub approval: std::sync::Arc<dyn olympus_app::release::approval::ReleaseApproval>,
     pub observations: std::sync::Arc<dyn olympus_app::release::observe::ReleaseObservations>,
+    /// Which integrations the settings of this process cover.
+    pub integrations: crate::routes::integrations::Integrations,
 }
 
 impl AppState {
@@ -58,6 +60,16 @@ impl AppState {
     #[must_use]
     pub fn with_portal_root(mut self, root: impl Into<std::sync::Arc<std::path::Path>>) -> Self {
         self.portal_root = root.into();
+        self
+    }
+
+    /// Installs the integration states read from the environment.
+    #[must_use]
+    pub fn with_integrations(
+        mut self,
+        integrations: crate::routes::integrations::Integrations,
+    ) -> Self {
+        self.integrations = integrations;
         self
     }
 

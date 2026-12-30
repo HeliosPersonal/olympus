@@ -8,6 +8,7 @@ pub mod decisions;
 mod events;
 mod health;
 mod incidents;
+pub mod integrations;
 pub(crate) mod machine;
 mod members;
 mod portal;
@@ -58,6 +59,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/members/{member_id}/revoke"
         | "/api/v1/members/{member_id}/role"
         | "/api/v1/inbox"
+        | "/api/v1/integrations"
         | "/api/v1/inbox/{item_id}"
         | "/api/v1/owner-channel/binding"
         | "/api/v1/owner-channel/binding/code"
@@ -157,6 +159,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/auth/claim-owner",
             axum::routing::post(auth::claim_owner),
         )
+        .route("/api/v1/integrations", get(integrations::read))
         .route("/api/v1/members", get(members::list).post(members::create))
         .route(
             "/api/v1/members/{member_id}/revoke",

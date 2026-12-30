@@ -39,7 +39,8 @@ async fn get(
             .find(|(name, _)| *name == key)
             .map(|(_, value)| (*value).to_owned())
     });
-    let state = AppState::new(db.app.clone(), Arc::new(SystemClock)).with_integrations(integrations);
+    let state =
+        AppState::new(db.app.clone(), Arc::new(SystemClock)).with_integrations(integrations);
     let mut request = Request::builder()
         .uri("/api/v1/integrations")
         .header("host", "olympus.example.com");

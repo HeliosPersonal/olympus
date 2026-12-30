@@ -7,6 +7,7 @@ use futures::FutureExt;
 use olympus_api::{
     app::{AppState, build_agent_router, build_router_with_auth, build_split_main_router},
     auth::config::AuthConfig,
+    routes::integrations::Integrations,
 };
 use olympus_blobstore::PvcStore;
 use olympus_blobstore::config::ArtifactSettings;
@@ -176,7 +177,8 @@ async fn main() -> ExitCode {
         }
     };
     let mut state = AppState::new(pool.clone(), Arc::new(SystemClock))
-        .with_artifacts(Arc::new(artifact_store), artifact_settings.max_bytes);
+        .with_artifacts(Arc::new(artifact_store), artifact_settings.max_bytes)
+        .with_integrations(Integrations::from_lookup(&env_lookup));
     let unavailable = Arc::new(UnconfiguredMirror);
     state.runs = Arc::new(
         olympus_postgres::PgRunCommands::new(pool.clone(), Arc::new(SystemClock))

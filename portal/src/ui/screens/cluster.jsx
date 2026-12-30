@@ -4,7 +4,11 @@ import { t, tr, language } from "../i18n.js";
 import { integrations } from "../panels.jsx";
 import { api } from "../../data/demo/api.js";
 import { integrationDefaults } from "../../operations/operations-data.js";
-export function Cluster({ db, admin, change, busy }) {
+import { ClusterStatus } from "./cluster-status.jsx";
+export function Cluster({ source, ...props }) {
+  return source?.kind === "core" ? <ClusterStatus {...props} /> : <DemoCluster {...props} />;
+}
+function DemoCluster({ db, admin, change, busy }) {
   const [service, S] = useState("Kubernetes");
   const [probe, setProbe] = useState("");
   const probeLabels = {
