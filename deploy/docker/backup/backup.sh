@@ -32,6 +32,10 @@ esac
 
 # The value is a credential: no message carries any part of it.
 sas_url=${OLYMPUS_BACKUP_AZURE_SAS_URL:-}
+require_azure=${OLYMPUS_BACKUP_REQUIRE_AZURE:-0}
+case "$require_azure" in 0 | 1) ;; *) fail "OLYMPUS_BACKUP_REQUIRE_AZURE must be 0 or 1" ;; esac
+[ "$require_azure" != 1 ] || [ -n "$sas_url" ] || fail "Azure backup requires a container SAS URL"
+[ "$require_azure" != 1 ] || [ ! -e "$OLYMPUS_BACKUP_ROOT/.azure-slot-uncertain" ] || fail "Azure slot requires owner reconciliation"
 invalid_sas_url() {
     fail "OLYMPUS_BACKUP_AZURE_SAS_URL is not a valid container SAS URL"
 }
@@ -161,18 +165,28 @@ sync "$partial/db.dump.age" "$partial/artifacts.tar.age" "$partial/manifest.json
 mv "$partial" "$final"
 renamed=yes
 sync "$sets"
-cp "$final/manifest.json" "$latest.tmp"
-sync "$latest.tmp"
-mv "$latest.tmp" "$latest"
-published=yes
-sync "$OLYMPUS_BACKUP_ROOT"
+[ "$require_azure" = 1 ] || published=yes
+publish_latest() {
+    cp "$final/manifest.json" "$latest.tmp"
+    sync "$latest.tmp"
+    mv "$latest.tmp" "$latest"
+    published=yes
+    sync "$OLYMPUS_BACKUP_ROOT"
+}
+# Existing local-only callers keep their original publication behavior. In Azure-required mode,
+# the migration gate must not see the new marker until the remote set is verified.
+[ "$require_azure" = 1 ] || publish_latest
 
-# Keeps this set and the newest KEEP-1 others; set identifiers sort by time.
-# shellcheck disable=SC2010 # the names are filtered to set identifiers
-ls -1 "$sets" | grep -E '^[0-9]{8}T[0-9]{6}Z$' | grep -v -x "$set_id" | sort -r | tail -n "+$keep" |
-    while read -r old; do
-        rm -rf "${sets:?}/$old"
-    done || true
+# Retain the prior gate input until the required Azure copy is verified.
+prune_sets() {
+    # Keeps this set and the newest KEEP-1 others; set identifiers sort by time.
+    # shellcheck disable=SC2010 # the names are filtered to set identifiers
+    ls -1 "$sets" | grep -E '^[0-9]{8}T[0-9]{6}Z$' | grep -v -x "$set_id" | sort -r | tail -n "+$keep" |
+        while read -r old; do
+            rm -rf "${sets:?}/$old"
+        done || true
+}
+[ "$require_azure" = 1 ] || prune_sets
 echo "backup: wrote set $set_id"
 
 [ -n "$sas_url" ] || exit 0
@@ -213,10 +227,40 @@ for file in db.dump.age artifacts.tar.age; do
     [ "$(($(wc -c <"$final/$file")))" -le 5242880000 ] || fail "$file is too large for one upload"
 done
 
-# The manifest is last, so a failed copy leaves the slot to be picked again.
-for file in db.dump.age artifacts.tar.age manifest.json; do
-    code=$(blob_request "$target/$file" --output /dev/null \
-        --header 'x-ms-blob-type: BlockBlob' --upload-file "$final/$file")
-    [ "$code" = 201 ] || fail "upload of $file to $target failed: HTTP $code"
-done
-echo "backup: copied set $set_id to $target"
+# Verify the ciphertext before committing the slot manifest. A failed transfer keeps the old
+# manifest in place, so the next run selects the same slot instead of rotating through good slots.
+if [ "$require_azure" = 1 ]; then
+    readback=$(mktemp "$OLYMPUS_BACKUP_ROOT/.azure-readback.XXXXXX")
+    trap 'rm -f "$readback"; cleanup' EXIT
+    for file in db.dump.age artifacts.tar.age; do
+        code=$(blob_request "$target/$file" --output /dev/null \
+            --header 'x-ms-blob-type: BlockBlob' --upload-file "$final/$file")
+        [ "$code" = 201 ] || fail "upload of $file to $target failed: HTTP $code"
+        code=$(blob_request "$target/$file" --output "$readback")
+        [ "$code" = 200 ] || fail "Azure verification failed for $file: HTTP $code"
+        cmp -s "$final/$file" "$readback" || fail "Azure verification mismatch for $file"
+    done
+    # An interrupted or ambiguous manifest PUT may have committed. Keep a durable interlock
+    # until readback is verified, so later runs cannot rotate through other good slots.
+    printf '%s %s\n' "$target" "$set_id" >"$OLYMPUS_BACKUP_ROOT/.azure-slot-uncertain"
+    sync "$OLYMPUS_BACKUP_ROOT/.azure-slot-uncertain" "$OLYMPUS_BACKUP_ROOT"
+    code=$(blob_request "$target/manifest.json" --output /dev/null \
+        --header 'x-ms-blob-type: BlockBlob' --upload-file "$final/manifest.json")
+    [ "$code" = 201 ] || fail "upload of manifest.json to $target failed: HTTP $code"
+    code=$(blob_request "$target/manifest.json" --output "$readback")
+    [ "$code" = 200 ] || fail "Azure verification failed for manifest.json: HTTP $code"
+    cmp -s "$final/manifest.json" "$readback" || fail "Azure verification mismatch for manifest.json"
+    rm -f "$readback"
+    publish_latest
+    rm -f "$OLYMPUS_BACKUP_ROOT/.azure-slot-uncertain"
+    sync "$OLYMPUS_BACKUP_ROOT"
+    prune_sets
+    echo "backup: verified Azure set $set_id in $target"
+else
+    for file in db.dump.age artifacts.tar.age manifest.json; do
+        code=$(blob_request "$target/$file" --output /dev/null \
+            --header 'x-ms-blob-type: BlockBlob' --upload-file "$final/$file")
+        [ "$code" = 201 ] || fail "upload of $file to $target failed: HTTP $code"
+    done
+    echo "backup: copied set $set_id to $target"
+fi
