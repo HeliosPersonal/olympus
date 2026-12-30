@@ -9,6 +9,7 @@ mod health;
 pub(crate) mod machine;
 mod members;
 mod portal;
+mod projects;
 mod reads;
 mod release;
 mod release_approval;
@@ -152,7 +153,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/members/{member_id}/role",
             axum::routing::post(members::change_role),
         )
-        .route("/api/v1/projects", get(reads::projects))
+        .route(
+            "/api/v1/projects",
+            get(reads::projects).post(projects::create),
+        )
         .route(
             "/api/v1/projects/{project_id}/source-revision",
             get(runs::source_revision),

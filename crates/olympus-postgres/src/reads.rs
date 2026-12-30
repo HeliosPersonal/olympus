@@ -33,7 +33,7 @@ impl PortalReads for PgPortalReads {
             ProjectScope::Only(ids) => (false, ids),
         };
         sqlx::query_scalar(
-            "SELECT json_build_object('id',id,'slug',slug,'name',name) FROM project WHERE ($1 OR id = ANY($2)) ORDER BY slug",
+            "SELECT json_build_object('id',p.id,'slug',p.slug,'name',p.name,'repository',r.repository) FROM project p LEFT JOIN project_repository r ON r.project_id=p.id WHERE ($1 OR p.id = ANY($2)) ORDER BY p.slug",
         )
         .bind(all)
         .bind(ids.iter().map(|id| id.as_uuid()).collect::<Vec<_>>())
