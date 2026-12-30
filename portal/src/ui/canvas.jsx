@@ -71,6 +71,9 @@ const checkCore = (draft) => {
   const problem = blockProblem(draft);
   if (problem) throw Error(problem);
 };
+// A merge needs the review of an Oracle, so the only one stays as it is.
+const isLastOracle = (g, n) =>
+  n.core.role === "oracle" && g.filter((x) => x.core.role === "oracle").length === 1;
 // `core` edits a workflow of the Olympus core: it has no runtime or model per block.
 function Canvas({ p, save, admin, busy, core = false, onChange }) {
   const canvas = useRef(null);
@@ -136,7 +139,7 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
     : [];
   /** Blocks the owner may not move or remove. */
   const fixed = core
-    ? n.core.kind !== "agent" || g.some((x) => x.core.rework.some((e) => e.to === n.id))
+    ? n.core.kind !== "agent" || isLastOracle(g, n) || g.some((x) => x.core.rework.some((e) => e.to === n.id))
     : n.environment || ["brief", "build", "test", "review", "stage", "prod"].includes(id);
   function update(next) {
     if (!admin) return false;
@@ -364,7 +367,7 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
               />
             </label>
             {core ? (
-              <CoreFields n={n} patch={patch} />
+              <CoreFields n={n} patch={patch} locked={isLastOracle(g, n)} />
             ) : (
               <>
             <div className="fields">
@@ -570,7 +573,7 @@ function Canvas({ p, save, admin, busy, core = false, onChange }) {
   );
 }
 /** The role of an agent block; other blocks are what the core configured. */
-function CoreFields({ n, patch }) {
+function CoreFields({ n, patch, locked }) {
   if (n.core.kind !== "agent") {
     return (
       <p>
@@ -582,6 +585,7 @@ function CoreFields({ n, patch }) {
     <label>
       {tr("Role", "Роль")}
       <select
+        disabled={locked}
         value={n.core.role || ""}
         onChange={(e) => patch({ agent: paletteId(e.target.value), core: { ...n.core, role: e.target.value } })}
       >

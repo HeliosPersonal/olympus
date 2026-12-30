@@ -7,7 +7,7 @@ use crate::{
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use olympus_app::workflow::revisions::{
-    PublishedWorkflow, WorkflowError, WorkflowRevisions, unapproved_deploys,
+    PublishedWorkflow, WorkflowError, WorkflowRevisions, publish_problems,
 };
 use olympus_domain::clock::SharedClock;
 use sqlx::{PgConnection, PgPool, Row};
@@ -152,7 +152,7 @@ impl WorkflowRevisions for PgWorkflowRevisions {
             Ok(()) => Vec::new(),
             Err(errors) => errors.iter().map(ToString::to_string).collect(),
         };
-        problems.extend(unapproved_deploys(&graph));
+        problems.extend(publish_problems(&graph));
         let mut tx = self.pool.begin().await.map_err(adapter)?;
         lock_publish(&mut tx, project, workflow_key)
             .await

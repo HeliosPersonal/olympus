@@ -307,7 +307,12 @@ function CoreEditor({ role, profile, admin, save }) {
           setBusy(true);
           if (await save({ ...values, model: values.model.trim() })) {
             setDraft(null);
-            setStatus(tr("Saved for new runs", "Збережено для нових запусків"));
+            setStatus(
+              tr(
+                "Saved. It applies from the next agent attempt, including running runs.",
+                "Збережено. Діє з наступної спроби агента, зокрема в запущених runs.",
+              ),
+            );
           }
           setBusy(false);
         }}
@@ -364,7 +369,11 @@ function CoreEditor({ role, profile, admin, save }) {
         </dl>
         <div className="sheet-foot">
           <small role="status">
-            {status || tr("Applies to new runs. Tools and limits are not edited here.", "Для нових запусків. Інструменти й ліміти тут не змінюються.")}
+            {status ||
+              tr(
+                "Applies from the next agent attempt, including running runs. Tools and limits are not edited here.",
+                "Діє з наступної спроби агента, зокрема в запущених runs. Інструменти й ліміти тут не змінюються.",
+              )}
           </small>
           {admin && draft && (
             <button type="button" className="btn" onClick={() => setDraft(null)}>
