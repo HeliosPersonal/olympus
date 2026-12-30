@@ -51,8 +51,12 @@ test("Cmd/Ctrl+K finds a task in another project and opens it", async ({ page })
   await mockCore(page, { projects: TWO, tasks: TASKS });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Control room" })).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+k");
   const dialog = page.getByRole("dialog", { name: "Switch task" });
+  // The shortcut is bound once the workspace has loaded, so press until it is heard.
+  await expect(async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(dialog.getByRole("textbox")).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await dialog.getByRole("textbox").fill("CL-2");
   await dialog.getByRole("button", { name: /Other work/ }).click();
   await expect(page).toHaveURL(new RegExp(`#task/${TASKS[1].id}$`));
