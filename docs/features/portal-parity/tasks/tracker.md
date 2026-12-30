@@ -12,8 +12,8 @@
 | T8 | [Read and publish role profiles](t8.md) | `olympus` | `fixture-only` | done | Group `wave-3`. The Agents screen reads and publishes role profiles on branch `task/portal-parity-t7`; 4 route tests and mocked specs pass. |
 | T9 | [Show real usage and cost in Metrics and task metrics](t9.md) | `olympus` | `fixture-only` | done | Group `wave-4`. Metrics, Overview spend and task metrics read recorded attempt usage through `GET …/usage` on branch `task/portal-parity-t9`; 3 route tests and mocked specs pass. |
 | T10 | [List project events in the Audit trail](t10.md) | `olympus` | `fixture-only` | done | Group `wave-5`. The Audit trail pages the execution history and audit events through `GET …/events` without payloads on branch `task/portal-parity-t9`; 3 route tests and mocked specs pass. |
-| T11 | [List and manage observers on the Access screen](t11.md) | `olympus` | `fixture-only` | todo | Group `wave-6`. |
-| T12 | [Show release incidents in Monitoring](t12.md) | `olympus` | `fixture-only` | todo | Group `wave-7`. |
+| T11 | [List and manage observers on the Access screen](t11.md) | `olympus` | `fixture-only` | done | Group `wave-6`. The owner lists, adds, rescopes and revokes observers on the Access screen on branch `task/portal-parity-t11`; 5 route tests and mocked specs pass. |
+| T12 | [Show release incidents in Monitoring](t12.md) | `olympus` | `fixture-only` | done | Group `wave-7`. Monitoring lists release incidents through `GET …/incidents` on branch `task/portal-parity-t11`; 2 route tests and mocked specs pass. |
 | T13 | [Register and edit deployment targets in environment settings](t13.md) | `olympus` | `fixture-only` | todo | Group `wave-8`. |
 | T14 | [Report integration status in Cluster settings](t14.md) | `olympus` | `fixture-only` | todo | Group `wave-9`. |
 | T15 | [Save a task budget and use it at start](t15.md) | `olympus` | `fixture-only` | todo | Group `wave-10`. |

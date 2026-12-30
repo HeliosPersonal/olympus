@@ -620,6 +620,7 @@ function App({ source }) {
               {page === "monitor" && (
                 <Monitoring
                   {...screenProps}
+                  data={db}
                   route={route}
                   p={p}
                   change={change}

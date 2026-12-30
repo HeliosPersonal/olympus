@@ -7,6 +7,7 @@ mod auth;
 pub mod decisions;
 mod events;
 mod health;
+mod incidents;
 pub(crate) mod machine;
 mod members;
 mod portal;
@@ -73,6 +74,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/tasks"
         | "/api/v1/projects/{project_id}/usage"
         | "/api/v1/projects/{project_id}/events"
+        | "/api/v1/projects/{project_id}/incidents"
         | "/api/v1/projects/{project_id}/source-revision"
         | "/api/v1/projects/{project_id}/tasks/next"
         | "/api/v1/projects/{project_id}/tasks/{task_id}"
@@ -153,7 +155,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/auth/claim-owner",
             axum::routing::post(auth::claim_owner),
         )
-        .route("/api/v1/members", axum::routing::post(members::create))
+        .route("/api/v1/members", get(members::list).post(members::create))
         .route(
             "/api/v1/members/{member_id}/revoke",
             axum::routing::post(members::revoke),
@@ -180,6 +182,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/projects/{project_id}/usage", get(usage::read))
         .route("/api/v1/projects/{project_id}/events", get(events::read))
+        .route(
+            "/api/v1/projects/{project_id}/incidents",
+            get(incidents::read),
+        )
         .route(
             "/api/v1/projects/{project_id}/source-revision",
             get(runs::source_revision),

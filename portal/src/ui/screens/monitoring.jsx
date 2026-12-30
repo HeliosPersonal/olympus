@@ -6,7 +6,10 @@ import { initial, incidentData, triage } from "../../operations/incidents.js";
 import { environmentsFor } from "../../operations/operations-data.js";
 import { environmentName } from "../../deployment/targets.js";
 import { displayRunner } from "../../workflow/runners.js";
-export function Monitoring({ p, admin, change, busy, enabled = true, route }) {
+export function Monitoring({ source, ...props }) {
+  return source?.kind === "core" ? <CoreIncidents {...props} /> : <DemoMonitoring {...props} />;
+}
+function DemoMonitoring({ p, admin, change, busy, enabled = true, route }) {
   const [lastSync, sync] = useState(null),
     [unavailable, setUnavailable] = useState(false),
     [env, F] = useState("all");
@@ -230,5 +233,144 @@ export function Monitoring({ p, admin, change, busy, enabled = true, route }) {
         </section>
       )}
     </>
+  );
+}
+
+/** What the demo does with telemetry and triage has no source in the core yet. */
+const needsTelemetry = () =>
+  tr("Needs OpenObserve access (T21)", "Потрібен доступ до OpenObserve (T21)");
+const when = (value) => new Date(value).toLocaleString(language() === "uk" ? "uk-UA" : "en-GB");
+
+function CoreIncidents({ p, data, route }) {
+  const [env, F] = useState("all");
+  // Undefined until the first read of this project, which is not the same as no incidents.
+  const list = data.incidents?.projectId === p.id ? data.incidents.list : null;
+  const incidents = list ?? [];
+  const sel = incidents.find((i) => i.id === route.split("/")[1]);
+  const targets = [...new Set(incidents.map((i) => i.target))].sort();
+  const envFilter = sel?.target ?? (targets.includes(env) ? env : "all");
+  const shown = targets.filter((e) => envFilter === "all" || e === envFilter);
+  const filtered = incidents.filter((i) => envFilter === "all" || i.target === envFilter);
+  return (
+    <>
+      <div className="tools">
+        <small>
+          {tr(
+            "Incidents recorded while a release was observed after its rollout.",
+            "Інциденти, зафіксовані під час спостереження за релізом після розгортання.",
+          )}
+        </small>
+        <label className="check">
+          <input type="checkbox" checked={false} disabled readOnly />
+          {tr("Auto-triage recurring incidents", "Автоаналіз повторних інцидентів")}
+        </label>
+        <small>{needsTelemetry()}</small>
+        <select
+          aria-label={tr("Environment", "Середовище")}
+          value={envFilter}
+          onChange={(e) => {
+            F(e.target.value);
+            location.hash = "monitor";
+          }}
+        >
+          <option value="all">{tr("All environments", "Усі середовища")}</option>
+          {targets.map((v) => (
+            <option key={v} value={v}>
+              {environmentName(v)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="gridcards">
+        {shown.map((e) => (
+          <section key={e}>
+            <Activity />
+            <h2>{environmentName(e)}</h2>
+            <p>
+              {tr("Incidents", "Інцидентів")}: {incidents.filter((i) => i.target === e).length}
+            </p>
+          </section>
+        ))}
+      </div>
+      <section>
+        <div className="panelhead">
+          <h2>{tr("Incident inbox", "Інциденти")}</h2>
+          <small>{filtered.length}</small>
+        </div>
+        {!list && !data.errors?.monitor && (
+          <p className="empty" role="status">
+            {tr("Loading incidents…", "Завантаження інцидентів…")}
+          </p>
+        )}
+        {list && !filtered.length && (
+          <p className="empty">
+            {tr(
+              "No incidents recorded for this environment.",
+              "Інцидентів у цьому середовищі ще не зареєстровано.",
+            )}
+          </p>
+        )}
+        {filtered.map((i) => (
+          <a href={"#monitor/" + i.id} key={i.id} className="row">
+            <Server size={16} />
+            <span className="grow">
+              <small>
+                {environmentName(i.target)} / {i.namespace}/{i.deployment}
+              </small>
+              <b>{i.summary}</b>
+            </span>
+            <small>{when(i.created_at)}</small> ↗
+          </a>
+        ))}
+      </section>
+      {sel && <IncidentDetail project={p.id} incident={sel} />}
+    </>
+  );
+}
+
+function IncidentDetail({ project, incident: i }) {
+  return (
+    <section className="pad incident-detail">
+      <small>
+        {environmentName(i.target)} · {i.severity} · {when(i.created_at)}
+      </small>
+      <h2>{i.summary}</h2>
+      <p>
+        {i.namespace}/{i.deployment} · {tr("signals", "сигнали")}: {i.signals.join(", ")}
+      </p>
+      <dl className="target-info">
+        <dt>{tr("Generation", "Покоління")}</dt>
+        <dd>{i.generation}</dd>
+        <dt>{tr("Image", "Образ")}</dt>
+        <dd>{i.image_digest}</dd>
+        <dt>{tr("Source revision", "Ревізія коду")}</dt>
+        <dd>{i.source_sha}</dd>
+        <dt>{tr("Observation", "Спостереження")}</dt>
+        <dd>{i.observation_status}</dd>
+      </dl>
+      <p>
+        <a href={`#poc/${encodeURIComponent(project)}/run/${encodeURIComponent(i.run_id)}`}>
+          {tr("Release run", "Релізний запуск")} ↗
+        </a>{" "}
+        · <a href={"#task/" + i.run_task_id}>{tr("Released task", "Розгорнута задача")} ↗</a>
+      </p>
+      <h3>{tr("Incident task", "Задача інциденту")}</h3>
+      {i.task_id ? (
+        <a href={"#task/" + i.task_id}>
+          {i.task_key} · {i.task_title} ↗
+        </a>
+      ) : (
+        <p>
+          {tr(
+            "No new task: an incident task was already open for this target.",
+            "Нової задачі немає: для цієї цілі вже була відкрита задача інциденту.",
+          )}
+        </p>
+      )}
+      <h3>{tr("Captured observations", "Збережені спостереження")}</h3>
+      <p>{needsTelemetry()}</p>
+      <h3>{tr("Triage agent", "Агент діагностики")}</h3>
+      <p>{needsTelemetry()}</p>
+    </section>
   );
 }
