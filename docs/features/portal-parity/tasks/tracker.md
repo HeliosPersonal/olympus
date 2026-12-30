@@ -1,0 +1,25 @@
+# Tracker — Production portal parity
+
+| ID | Assignment | Repository | Execution | Status | Evidence / blocker |
+|---|---|---|---|---|---|
+| T1 | [Serve the demo shell in production from a core data source](t1.md) | `olympus` | `fixture-only` | todo | Group `alone`. |
+| T2 | [Show the real run of a task: graph, steps, attempts, artifacts and history](t2.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
+| T3 | [Create, edit, queue, start and cancel tasks from the demo screens](t3.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
+| T4 | [Show the real account, preferences and permissions](t4.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
+| T5 | [Show releases and deployment targets from the release records](t5.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
+| T6 | [Add a project from the portal and switch between projects](t6.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
+| T7 | [Read and publish workflow revisions in the builder](t7.md) | `olympus` | `fixture-only` | todo | Group `wave-2`. |
+| T8 | [Read and publish role profiles](t8.md) | `olympus` | `fixture-only` | todo | Group `wave-3`. |
+| T9 | [Show real usage and cost in Metrics and task metrics](t9.md) | `olympus` | `fixture-only` | todo | Group `wave-4`. |
+| T10 | [List project events in the Audit trail](t10.md) | `olympus` | `fixture-only` | todo | Group `wave-5`. |
+| T11 | [List and manage observers on the Access screen](t11.md) | `olympus` | `fixture-only` | todo | Group `wave-6`. |
+| T12 | [Show release incidents in Monitoring](t12.md) | `olympus` | `fixture-only` | todo | Group `wave-7`. |
+| T13 | [Register and edit deployment targets in environment settings](t13.md) | `olympus` | `fixture-only` | todo | Group `wave-8`. |
+| T14 | [Report integration status in Cluster settings](t14.md) | `olympus` | `fixture-only` | todo | Group `wave-9`. |
+| T15 | [Save a task budget and use it at start](t15.md) | `olympus` | `fixture-only` | todo | Group `wave-10`. |
+| T16 | [Check every screen against the demo](t16.md) | `olympus` | `fixture-only` | todo | Group `alone`. |
+| T17 | [Plan agent questions, rework and clarification on a running step](t17.md) | `olympus` | `planning-only` | todo | Group `alone`. |
+| T18 | [Turn on agent runs in production](t18.md) | `helios` | `owner-gated-production` | todo | Group `owner`. |
+| T19 | [Turn on the free-text analyst and the Telegram bot](t19.md) | `helios` | `owner-gated-production` | todo | Group `owner`. |
+| T20 | [Bind a repository and provision a new project](t20.md) | `helios` | `owner-gated-production` | todo | Group `owner`. |
+| T21 | [Connect telemetry, the cluster assistant and triage](t21.md) | `helios` | `owner-gated-production` | todo | Group `owner`. |

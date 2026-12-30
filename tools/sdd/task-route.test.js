@@ -55,6 +55,8 @@ test("every planning card has a scope, pinned base and repository route", (t) =>
     "constant-learning-poc": ["owner-channel/T7", "platform-foundation/T9"],
     // agent-delivery/T11 depends on constant-learning-poc/T5 (cross-package dep), so owner-channel cannot wait for it.
     "owner-channel": "agent-delivery/T10",
+    // ARCH-54: the portal parity work waits for no other package; its cards name their own cross-package deps.
+    "portal-parity": [],
   };
   const known = new Set();
   let prerequisite = null;
