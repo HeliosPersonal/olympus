@@ -45,7 +45,7 @@ test("the inspector shows the chosen block and links its artifacts", async ({ pa
   );
   await expect(inspector(page)).toContainText("2.0 KB");
   await graphNode(page, "Review").click();
-  await expect(inspector(page)).toContainText("Artifacts appear after the step runs");
+  await expect(inspector(page)).toContainText("Artifacts appear when this step runs");
 });
 
 test("the history lists every attempt start and finish, newest first", async ({ page }) => {
