@@ -403,7 +403,7 @@ export function PocRun({ projectId: shellProject, onProject }: Props = {}) {
                 <strong>{projects[0].name}</strong>
               </p>
               <p className="hint">
-                {tr("Projects cannot be added in this portal yet.", "Додавати проєкти в порталі поки не можна.")}
+                {tr("Add projects on the Projects screen.", "Проєкти додаються на екрані «Проєкти».")}
               </p>
             </div>
           )}
