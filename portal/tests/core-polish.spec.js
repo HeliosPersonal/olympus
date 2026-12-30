@@ -25,8 +25,8 @@ test("the project name fits the sidebar selector", async ({ page }) => {
     const style = getComputedStyle(el);
     const text = document.createElement("canvas").getContext("2d");
     text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    // The native arrow takes about 18px.
-    return el.clientWidth - text.measureText(el.selectedOptions[0].text).width - 18;
+    // The native arrow takes about 21px.
+    return el.clientWidth - text.measureText(el.selectedOptions[0].text).width - 21;
   });
   expect(spare).toBeGreaterThanOrEqual(0);
 });
