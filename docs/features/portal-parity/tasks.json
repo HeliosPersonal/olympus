@@ -112,7 +112,7 @@
         "portal/tests/core-task-actions.test.js",
         "portal/tests/core-task-actions.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t3.md",
       "dod": "Unit and mocked specs pass; build passes.",
       "agents": [
