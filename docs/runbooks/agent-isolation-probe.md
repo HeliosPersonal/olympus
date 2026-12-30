@@ -31,7 +31,7 @@ The egress allowlist in ConfigMap `olympus-egress-proxy-config` holds `.anthropi
 
 ## Order and the token
 
-The script runs `fixture` and `sigterm` first. It asks for your token only if C03, C04, C06, C07, C08 and S01 passed and nothing of those Jobs is left. Otherwise the live checks stay "not run" and no token is asked for. The prompt therefore appears some minutes after the start.
+The script runs `fixture` and `sigterm` first. It asks for your token only if C03 to C09 and S01 passed and nothing of those Jobs is left. Otherwise the live checks stay "not run" and no token is asked for. The prompt therefore appears some minutes after the start. Do not paste the token before the prompt appears: earlier text is echoed and, if the gate blocks, your shell can run it and keep it in its history.
 
 Each Job is created before its Secrets, which the Job owns, as the production renderer does. Cleanup deletes the Secrets first. A Secret that a killed run left goes with its Job, one hour after the Job ended (`ttlSecondsAfterFinished`).
 
@@ -102,4 +102,4 @@ docker build -f images/agent/dotnet.Dockerfile -t olympus-agent-probe .
 python3 docs/runbooks/agent-isolation-probe/probe.py --docker olympus-agent-probe
 ```
 
-It runs the same pod on the local Docker host with the fake API and synthetic tokens only, and gates its live stage on C06, C07, C08 and S01. It proves nothing about the cluster or the provider. Expected: C01 to C04 and L09 fail, the others pass.
+It runs the same pod on the local Docker host with the fake API and synthetic tokens only, and gates its live stage on C05 to C09 and S01. It proves nothing about the cluster or the provider. Expected: C01 to C04 and L09 fail, the others pass.

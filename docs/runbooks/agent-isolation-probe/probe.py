@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import termios
 import time
 import uuid
 import warnings
@@ -48,8 +49,8 @@ SANDBOX_CHECKS = [
 ]
 # What must pass with synthetic tokens before the real one is asked for. A dry run has no stored
 # pod, so it cannot run C03 and C04.
-LIVE_GATE = ["C03", "C04", "C06", "C07", "C08", "S01"]
-DOCKER_GATE = ["C06", "C07", "C08", "S01"]
+LIVE_GATE = ["C03", "C04", "C05", "C06", "C07", "C08", "C09", "S01"]
+DOCKER_GATE = ["C05", "C06", "C07", "C08", "C09", "S01"]
 UNREAD = (RuntimeError, subprocess.TimeoutExpired, OSError)
 EGRESS_CHECKS = ["egress-direct-blocked", "egress-unlisted-host-denied",
                  "egress-provider-host-allowed"]
@@ -925,6 +926,15 @@ def read_token():
     return Token(value)
 
 
+def discard_typed_input():
+    """A token pasted before the prompt must not reach the shell when the script ends."""
+    if sys.stdin.isatty():
+        try:
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        except termios.error as error:
+            print(f"Could not discard typed input ({error}). Clear the line before pressing Enter.")
+
+
 def synthetic_token():
     return Token(f"sk-ant-oat01-synthetic-probe-{secrets.token_hex(24)}")
 
@@ -1015,6 +1025,7 @@ def main():
             blockers += ["cleanup"] if leftovers else []
             if blockers:
                 report.fact(f"Live stage not run and no token asked for, blocked by: {blockers}")
+                discard_typed_input()
             else:
                 token = synthetic_token() if options.docker else read_token()
                 report.tokens.append(token)
