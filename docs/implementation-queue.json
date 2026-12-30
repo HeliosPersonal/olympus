@@ -312,6 +312,10 @@
         "T18": {
           "repository": "olympus",
           "execution": "owner-gated-staging"
+        },
+        "T19": {
+          "repository": "olympus",
+          "execution": "fixture-only"
         }
       }
     },

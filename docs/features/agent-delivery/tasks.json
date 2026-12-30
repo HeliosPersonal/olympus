@@ -1077,7 +1077,8 @@
       "title": "Prove the isolation boundary live and open the agent Job gate",
       "layer": "infra",
       "deps": [
-        "T17"
+        "T17",
+        "T19"
       ],
       "acs": [
         "AC-04",
@@ -1114,6 +1115,50 @@
         "ARCH-42"
       ],
       "ready": false
+    },
+    {
+      "id": "T19",
+      "title": "Close the T15 review findings before the agent gate opens",
+      "layer": "infra",
+      "deps": [
+        "T17"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05"
+      ],
+      "files_hint": [
+        "crates/olympus-integrations/",
+        "crates/olympus-runner/",
+        "docs/features/agent-delivery/",
+        "docs/task-inventory.md"
+      ],
+      "status": "in_progress",
+      "file": "docs/features/agent-delivery/tasks/t19.md",
+      "dod": "The listed tests pass and an independent security review approves.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "PR-06",
+        "ARCH-29",
+        "ARCH-42"
+      ],
+      "ready": true
     }
   ]
 }
