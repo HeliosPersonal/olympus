@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
     if (path.endsWith("/tasks")) return route.fulfill({ json: { tasks: [] } });
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "not found" } } });
   });
-  await page.goto("/");
+  await page.goto("/#poc");
   await page.getByRole("radiogroup", { name: "Intake mode" }).waitFor();
 });
 

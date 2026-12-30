@@ -61,11 +61,11 @@ const button = (scope, name) => scope.getByRole("button", { name, exact: true })
 
 test("the screen is called Tasks in both languages", async ({ page }) => {
   await open(page);
-  await expect(page.getByRole("navigation").getByRole("link", { name: "Tasks", exact: true })).toBeVisible();
+  await expect(page.locator("aside").getByRole("link", { name: "Tasks", exact: true })).toBeVisible();
   await expect(screen(page).getByRole("heading", { level: 2, name: "Tasks" })).toBeVisible();
   await expect(page.getByText("Rust run")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Language" }).selectOption("uk");
-  await expect(page.getByRole("navigation").getByRole("link", { name: "Задачі", exact: true })).toBeVisible();
+  await expect(page.locator("aside").getByRole("link", { name: "Задачі", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Задачі", exact: true })).toBeVisible();
 });
 

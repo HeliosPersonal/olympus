@@ -76,7 +76,7 @@ Use existing form, dialog, panel, status tag, route and translation conventions.
 
 ## Where things live / closest precedents
 
-For environment configuration, start with [deployment settings](../portal/src/deployment/settings.jsx). For task execution projections, start with the run detail and UI graph in [src/main.jsx](../portal/src/main.jsx). For delivery/incident evidence, start with [src/ui/operations.jsx](../portal/src/ui/operations.jsx).
+For environment configuration, start with [deployment settings](../portal/src/deployment/settings.jsx). For task execution projections, start with the run detail and UI graph in [src/main.jsx](../portal/src/main.jsx). For delivery/incident evidence, start with [src/ui/screens/](../portal/src/ui/screens/).
 
 ## Constraints & known tech-debt
 
