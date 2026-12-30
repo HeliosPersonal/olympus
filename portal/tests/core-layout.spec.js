@@ -36,7 +36,13 @@ test("intake mode radios keep their natural size beside one-line labels", async 
   for (const name of ["Form", "Free text"]) {
     const radio = page.getByRole("radio", { name, exact: true });
     expect((await radio.boundingBox()).width).toBeLessThanOrEqual(20);
-    expect((await radio.locator("xpath=..").boundingBox()).height).toBeLessThanOrEqual(32);
+    // One line of label text: a wrapped label gives a rectangle per line.
+    const lines = await radio.locator("xpath=..").evaluate((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label.lastChild);
+      return range.getClientRects().length;
+    });
+    expect(lines).toBe(1);
   }
 });
 

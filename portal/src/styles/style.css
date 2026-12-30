@@ -253,6 +253,9 @@ header {
   gap: 7px;
   color: #adcdbe;
 }
+header .headright.end {
+  margin-left: auto;
+}
 .headright i,
 .graphfoot i,
 .kicker i,

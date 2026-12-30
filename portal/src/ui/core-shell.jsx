@@ -194,7 +194,7 @@ export function CoreShell({ onLanguage }) {
           <button className="mobile" aria-label={tr("Menu", "Меню")} onClick={() => setMenu(true)}>
             <Menu />
           </button>
-          <span className="headright">
+          <span className="headright end">
             <Language update={updateLanguage} />
           </span>
         </header>

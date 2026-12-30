@@ -299,6 +299,12 @@ export function PocRun() {
     const stale = isStale(lastOkAt, now);
     body = (
       <>
+        {projects.length === 1 && (
+          <p className="poc-project">
+            <span className="poc-muted">{tr("Project", "Проєкт")}: </span>
+            <strong>{projects[0].name}</strong>
+          </p>
+        )}
         {projects.length > 1 && (
           <label className="poc-project">
             <span className="poc-muted">{tr("Rust project", "Проєкт Rust")}</span>
