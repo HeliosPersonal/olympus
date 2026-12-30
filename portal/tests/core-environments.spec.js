@@ -243,3 +243,21 @@ test("an observer reads the targets without a form", async ({ page }) => {
   await expect(settings(page).getByRole("textbox")).toHaveCount(0);
   await expect(settings(page).getByRole("button")).toHaveCount(0);
 });
+
+for (const [code, reason] of [
+  ["target_release_pending", "A release of this target is waiting to be approved or deployed"],
+  ["target_approval_open", "An approval of this target is still open"],
+  ["target_deploy_in_flight", "A deployment or rollback of this target is in flight"],
+]) {
+  test(`an edit refused with ${code} says why in the form`, async ({ page }) => {
+    const refused = { status: 409, json: { error: { code, message: code } } };
+    await mockCore(page, { routes: targetRoutes([TARGET], refused) });
+    await page.goto("/#env");
+    await page.getByRole("button", { name: "Environment settings" }).click();
+    await settings(page).getByRole("button", { name: "Edit shop-staging" }).click();
+    await settings(page).getByLabel("Namespace", { exact: true }).fill("apps-other");
+    await settings(page).getByRole("button", { name: "Save changes" }).click();
+    await expect(settings(page).getByRole("alert")).toContainText(reason);
+    await expect(settings(page).getByLabel("Namespace", { exact: true })).toHaveValue("apps-other");
+  });
+}
