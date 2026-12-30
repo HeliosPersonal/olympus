@@ -64,6 +64,7 @@ test("client_exposes_only_slice_methods", async () => {
   assert.deepEqual(Object.keys(api).sort(), [
     "artifactUrl",
     "cancelRun",
+    "claimOwner",
     "createTask",
     "editTask",
     "getRun",
@@ -73,6 +74,7 @@ test("client_exposes_only_slice_methods", async () => {
     "listAttempts",
     "listProjects",
     "listTasks",
+    "logout",
     "queueTask",
     "rerunFromStep",
     "session",
@@ -330,4 +332,59 @@ test("free_text_client_routes", async () => {
   assert.equal(last().url, "/api/v1/projects/p1/tasks/intake-mentions/m1/read");
   assert.equal(last().init.method, "POST");
   assert.ok(!last().init.body, "marking read sends an empty body");
+});
+
+test("claimOwner_posts_with_the_csrf_token", async () => {
+  const { client } = await modules();
+  const calls = [];
+  let respond = () => jsonResponse(201, { member: SESSION.member });
+  const api = client.createClient({ fetchImpl: async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url).endsWith("/api/v1/auth/session")) {
+      return jsonResponse(200, { state: "unclaimed", csrf_token: "csrf-unclaimed" });
+    }
+    return respond();
+  } });
+  await api.claimOwner();
+  const post = calls.at(-1);
+  assert.equal(post.url, "/api/v1/auth/claim-owner");
+  assert.equal(post.init.method, "POST");
+  assert.equal(new Headers(post.init.headers).get("X-CSRF-Token"), "csrf-unclaimed");
+  assert.equal(post.init.credentials, "same-origin");
+
+  for (const [status, code] of [[403, "claim_not_allowed"], [409, "owner_already_claimed"]]) {
+    respond = () => apiError(status, code);
+    await assert.rejects(api.claimOwner(), (err) => {
+      assert.ok(err instanceof client.ApiError);
+      assert.equal(err.status, status);
+      assert.equal(err.code, code);
+      return true;
+    });
+  }
+});
+
+test("logout_posts_with_the_csrf_token_and_drops_it", async () => {
+  const { client } = await modules();
+  const calls = [];
+  let sessions = 0;
+  const api = client.createClient({ fetchImpl: async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url).endsWith("/api/v1/auth/session")) {
+      sessions += 1;
+      return jsonResponse(200, { ...SESSION, csrf_token: `csrf-${sessions}` });
+    }
+    return new Response(null, { status: 204 });
+  } });
+  await api.session();
+  assert.equal(await api.logout(), undefined);
+  const post = calls.at(-1);
+  assert.equal(post.url, "/api/v1/auth/logout");
+  assert.equal(post.init.method, "POST");
+  assert.equal(new Headers(post.init.headers).get("X-CSRF-Token"), "csrf-1");
+  assert.equal(post.init.credentials, "same-origin");
+
+  // The next write reads a new session instead of sending the revoked token.
+  await api.claimOwner();
+  assert.equal(sessions, 2);
+  assert.equal(new Headers(calls.at(-1).init.headers).get("X-CSRF-Token"), "csrf-2");
 });
