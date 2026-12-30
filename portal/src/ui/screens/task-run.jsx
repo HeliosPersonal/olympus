@@ -181,12 +181,7 @@ export function TaskRun({ source, actions, admin, busy, task, route, node }) {
         <section className="pad">
           <small>{tx("МЕТРИКИ ЗАДАЧІ")}</small>
           {core ? (
-            <p>
-              {tr(
-                "Usage and cost are not shown on this screen yet.",
-                "Витрати й використання поки не показуються на цьому екрані.",
-              )}
-            </p>
+            <CoreSpend task={task} />
           ) : (
             <>
           <h2>{money(totals(task).cost)}</h2>
@@ -208,6 +203,23 @@ export function TaskRun({ source, actions, admin, busy, task, route, node }) {
     </>
   );
 }
+function CoreSpend({ task }) {
+  const usage = task.core?.cost_usage;
+  const tokens = [usage?.input_tokens, usage?.output_tokens].filter((n) => n != null);
+  return (
+    <>
+      <h2>{money(task.cost)}</h2>
+      {tokens.length > 0 && (
+        <p>
+          {tokens.reduce((a, n) => a + n, 0)} {tr("tokens", "токенів")}
+        </p>
+      )}
+      {task.cost == null && (
+        <p>{tr("The core has no cost for this task yet.", "Ядро ще не має вартості цієї задачі.")}</p>
+      )}
+    </>
+  );
+}
 const RunLink = ({ task }) => (
   <a href={`#poc/${task.project}/run/${task.runId}`}>
     {tr("Open run graph", "Відкрити граф запуску")} ↗
@@ -216,12 +228,12 @@ const RunLink = ({ task }) => (
 /** A core task whose run is absent or not read: nothing is filled in. */
 function NoRun({ task }) {
   return (
-    <section className="pad">
+    <section>
       <div className="panelhead">
         <h2>{tx("Граф запуску")}</h2>
         {task.runId && <RunLink task={task} />}
       </div>
-      <p>
+      <p className="pad">
         {task.runId
           ? tr("The run is not loaded yet.", "Запуск ще не завантажено.")
           : tr(

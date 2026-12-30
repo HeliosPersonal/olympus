@@ -1,4 +1,4 @@
-// The run of the routed task: graph, step states, artifacts and attempts, in the demo's task shape.
+// The run of the task on screen: graph, step states, artifacts and attempts, in the demo's task shape.
 
 const STATE = {
   pending: "waiting",
@@ -61,15 +61,22 @@ function runOf(client, project, { graph: definition, run, nodes }, attempts, art
   return { graph, steps, log, version: run.workflow_revision };
 }
 
+/** The task whose run the screen draws: the routed one, or the one the overview follows. */
+function routed(view, tasks) {
+  if (view.page === "task") return tasks.find((t) => t.id === view.id);
+  const own = tasks.filter((t) => t.project === view.projectId);
+  return own.find((t) => t.status === "running") ?? own.find((t) => t.runId);
+}
+
 /** The last run read per client: a failed poll keeps what the screen already showed. */
 const shown = new WeakMap();
 
 export default {
-  pages: ["task"],
+  pages: ["task", "overview"],
   unavailable: null,
   can: [],
   async load({ client, view }, data) {
-    const task = data.tasks.find((t) => t.id === view.id);
+    const task = routed(view, data.tasks);
     if (!task?.runId) return;
     const { project, runId } = task;
     try {

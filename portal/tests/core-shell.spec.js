@@ -64,7 +64,7 @@ test("Cmd/Ctrl+K finds a task in another project and opens it", async ({ page })
   await expect(sidebar(page).getByRole("combobox", { name: "Project" })).toHaveValue("p2");
 });
 
-test("the task screen shows the brief, unknown numbers and the way to the Tasks screen", async ({ page }) => {
+test("the task screen shows the brief, and unknown numbers", async ({ page }) => {
   await mockCore(page, { tasks: TASKS });
   await page.goto("/#task/" + TASKS[0].id);
   await expect(page.locator(".content")).toContainText("CL-1");
@@ -73,10 +73,7 @@ test("the task screen shows the brief, unknown numbers and the way to the Tasks 
   await expect(page.locator(".content")).toContainText("Budget —");
   await expect(page.locator(".content")).not.toContainText("$0.000");
   await expect(page.locator(".content .graph")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Open in Tasks/ })).toHaveAttribute(
-    "href",
-    `#poc/p1/task/${TASKS[0].id}`,
-  );
+  await expect(page.getByRole("link", { name: /Open in Tasks/ })).toHaveCount(0);
 });
 
 test("an unknown spend is a dash and a known one is money", async ({ page }) => {

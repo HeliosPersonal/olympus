@@ -358,6 +358,9 @@ section,
   color: #c5c6d3;
   font-size: 13px;
 }
+.brief > small + form {
+  margin-top: 14px;
+}
 .stat :is(strong, small) {
   overflow-wrap: anywhere;
 }
@@ -654,6 +657,9 @@ label {
   color: #c0c1d1;
   font-size: 13px;
 }
+.brief > small + form {
+  margin-top: 14px;
+}
 input,
 select,
 textarea {
@@ -675,6 +681,26 @@ textarea {
 }
 .workspace select {
   margin: 0;
+}
+/* The whole sidebar card is for the project name. */
+.shell aside .workspace {
+  padding-inline: 6px;
+  gap: 6px;
+}
+.shell aside .workspace > .projicon {
+  width: 26px;
+  height: 26px;
+}
+.workspace > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.workspace > span:last-child > select {
+  width: 100%;
+  font-size: 13px;
+}
+.brief > small + form {
+  margin-top: 14px;
 }
 .check {
   padding: 7px;
@@ -1466,6 +1492,9 @@ label.lang select {
   font-family: inherit;
   font-size: 13px;
 }
+.brief > small + form {
+  margin-top: 14px;
+}
 @media (max-width: 800px) {
   .profiles-layout {
     grid-template-columns: 1fr;
@@ -1715,6 +1744,9 @@ dl.target-info {
   display: grid;
   gap: 7px;
   font-size: 13px;
+}
+.brief > small + form {
+  margin-top: 14px;
 }
 .inspection-body .fields {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);

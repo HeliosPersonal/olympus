@@ -82,6 +82,14 @@ export default {
         }
       },
       chosenPriority: (taskId) => kept.priorities.get(taskId),
+      /** Saves the two fields of the brief; its schema version and notes stay as they are. */
+      editBrief: (task, { result, criteria, revision }) =>
+        write(() => {
+          const notes = task.core?.brief?.notes ?? "";
+          const brief = { ...briefOf({ brief: result.trim(), criteria }), notes };
+          brief.schema_version = task.core?.brief?.schema_version ?? brief.schema_version;
+          return client.editTask(task.project, task.id, { expected_revision: revision, title: task.title, brief });
+        }),
       queueTask: (task, priority) =>
         write(() => client.queueTask(task.project, task.id, { priority: queuePriority(priority) })),
       startTask: (task) =>
