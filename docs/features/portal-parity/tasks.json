@@ -197,7 +197,7 @@
         "portal/src/styles/environments.css",
         "portal/tests/core-environments.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t5.md",
       "dod": "Mocked spec passes; build passes.",
       "agents": [

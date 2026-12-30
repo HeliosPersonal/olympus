@@ -5,7 +5,11 @@ import { DeploymentSettings } from "../../deployment/settings.jsx";
 import { deploymentStep, environmentName } from "../../deployment/targets.js";
 import { execution, displayRunner, operationalProfiles } from "../../workflow/runners.js";
 import { environmentsFor, resourcesFor } from "../../operations/operations-data.js";
-export function Environments({ p, tasks, db, route, change, admin, busy }) {
+import "../../styles/environments.css";
+export function Environments({ source, ...props }) {
+  return source?.kind === "core" ? <Releases {...props} /> : <DemoEnvironments {...props} />;
+}
+function DemoEnvironments({ p, tasks, db, route, change, admin, busy }) {
   const [configuring, configure] = useState(false);
   const environments = environmentsFor(p);
   const env = environments.includes(route.split("/")[1])
@@ -266,6 +270,249 @@ function Inspection({ db, p, env, resources, admin, change, busy }) {
           </details>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** The order a release travels in; other targets follow by name. */
+const ORDER = ["staging", "production"];
+const rank = (target) => (ORDER.includes(target) ? ORDER.indexOf(target) : ORDER.length);
+const byPromotion = (a, b) => rank(a) - rank(b) || a.localeCompare(b);
+
+// What the core's codes mean. A code this list does not know is shown as it is.
+const WORDS = {
+  collecting: ["Collecting evidence", "Збір доказів"],
+  complete: ["Evidence complete", "Докази зібрано"],
+  superseded: ["Superseded", "Замінено новішим"],
+  missing_build: ["No build evidence yet", "Ще немає доказу збірки"],
+  missing_tests: ["No test results yet", "Ще немає результатів тестів"],
+  missing_smoke: ["No smoke check yet", "Ще немає smoke-перевірки"],
+  missing_pair: ["No Developer and QA pair yet", "Ще немає пари Developer і QA"],
+  tests_failed: ["Tests failed", "Тести не пройшли"],
+  smoke_failed: ["Smoke check failed", "Smoke-перевірка не пройшла"],
+  producer_run_mismatch: ["Evidence comes from different runs", "Докази з різних запусків"],
+  stale_evidence: ["Evidence is out of date", "Докази застаріли"],
+  target_changed: ["The target changed since verification", "Ціль змінилася після перевірки"],
+  observing: ["Observing", "Спостереження триває"],
+  healthy: ["Healthy", "Справний"],
+  finding: ["Finding", "Виявлено проблему"],
+  unknown: ["Unknown", "Невідомо"],
+  proposed: ["Rollback proposed", "Запропоновано відкат"],
+  blocked: ["Rollback blocked", "Відкат заблоковано"],
+  unknown_cause: ["The cause is unknown", "Причина невідома"],
+  no_known_good_digest: ["No known good image", "Немає відомого справного образу"],
+  compatibility_unknown: ["Compatibility is not stated", "Сумісність не заявлена"],
+  incompatible_migration: ["A migration is incompatible", "Несумісна міграція"],
+};
+const word = (code) => (WORDS[code] ? tr(...WORDS[code]) : code);
+const digest = (value) => value.slice(0, "sha256:".length + 12);
+const day = (value) => new Date(value).toLocaleDateString(language(), { month: "short", day: "numeric" });
+const moment = (value) => new Date(value).toLocaleString(language());
+const fromHash = (segment = "") => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+/** The Environments screen on the release records of the core. */
+function Releases({ p, tasks, db, route }) {
+  const releases = db.releases?.projectId === p.id ? db.releases : null;
+  if (!releases) {
+    // A failed first read is the shell's alert, not an empty project.
+    return db.errors?.env ? null : <p className="empty">{tr("Loading releases…", "Завантаження релізів…")}</p>;
+  }
+  const targets = [...new Set(releases.candidates.map((c) => c.target))].sort(byPromotion);
+  const asked = fromHash(route.split("/")[1]);
+  const env = targets.includes(asked) ? asked : targets[0];
+  const candidates = releases.candidates.filter((c) => c.target === env);
+  return (
+    <>
+      <div className="envbar">
+        {targets.length > 0 && (
+          <nav aria-label={tr("Deployment environments", "Середовища розгортання")}>
+            {targets.map((target) => (
+              <a
+                key={target}
+                href={"#env/" + encodeURIComponent(target)}
+                aria-current={target === env ? "page" : undefined}
+              >
+                {environmentName(target)}
+              </a>
+            ))}
+          </nav>
+        )}
+        <small>{p.name} · Helios</small>
+        <span className="env-settings">
+          <button className="btn" disabled aria-describedby="env-settings-reason">
+            {tr("Environment settings", "Налаштування середовищ")}
+          </button>
+          <small id="env-settings-reason">
+            {tr(
+              "Targets are registered by the operator until T13",
+              "До T13 цілі реєструє оператор",
+            )}
+          </small>
+        </span>
+      </div>
+      {env ? (
+        <div className="env-grid">
+          <ReleaseHistory {...{ candidates, tasks }} />
+          <TargetSummary env={env} candidate={candidates[0]} {...releases.newest[env]} />
+        </div>
+      ) : (
+        <section className="pad">
+          <h2>{tr("No release has reached an environment yet", "Жоден реліз ще не дійшов до середовища")}</h2>
+          <p>
+            {tr(
+              "An environment appears here when a run produces a release candidate for it.",
+              "Середовище зʼявиться тут, коли запуск створить для нього кандидата релізу.",
+            )}
+          </p>
+        </section>
+      )}
+      <Assistant />
+    </>
+  );
+}
+
+function ReleaseHistory({ candidates, tasks }) {
+  return (
+    <section aria-labelledby="release-history">
+      <div className="panelhead">
+        <h2 id="release-history">{tr("Release history", "Історія релізів")}</h2>
+        <small>{candidates.length}</small>
+      </div>
+      {candidates.map((c) => {
+        const task = tasks.find((t) => t.runId === c.run_id);
+        const body = (
+          <>
+            <GitBranch size={16} />
+            <span className="grow">
+              <small>
+                {task ? task.key : tr("Run ", "Запуск ") + c.run_id.slice(0, 8)} · {word(c.state)}
+              </small>
+              <b>{task ? task.title : digest(c.image_digest)}</b>
+            </span>
+            <small>{day(c.created_at)}</small>
+          </>
+        );
+        return task ? (
+          <a className="row" key={c.id} href={"#task/" + task.id}>
+            {body}
+          </a>
+        ) : (
+          <div className="row" key={c.id}>
+            {body}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function TargetSummary({ env, candidate, observation, rollback }) {
+  const { tests, verdict } = candidate;
+  const page = rollback?.approval_page;
+  return (
+    <section className="pad deployment-summary" aria-labelledby="deployment-target">
+      <Server />
+      <h2 id="deployment-target">{tr("Deployment target", "Ціль розгортання")}</h2>
+      <dl className="target-info">
+        <dt>{tr("Environment", "Середовище")}</dt>
+        <dd>{env}</dd>
+        <dt>{tr("Newest candidate", "Найновіший кандидат")}</dt>
+        <dd>
+          <code title={candidate.image_digest}>{digest(candidate.image_digest)}</code>
+          {" · "}
+          {tr("commit", "коміт")} <code title={candidate.source_sha}>{candidate.source_sha.slice(0, 8)}</code>
+        </dd>
+        <dt>{tr("Verification", "Перевірка")}</dt>
+        <dd>
+          {verdict.qualified
+            ? tr("Qualified for release", "Готовий до релізу")
+            : verdict.reasons.map(word).join(", ")}
+        </dd>
+        <dt>{tr("Tests", "Тести")}</dt>
+        <dd>
+          {tests
+            ? `${tests.passed} ${tr("passed", "пройшли")} · ${tests.failed} ${tr("failed", "не пройшли")} · ${tests.skipped} ${tr("skipped", "пропущені")}`
+            : tr("Not reported", "Не повідомлялося")}
+        </dd>
+        <dt>{tr("Post-release observation", "Спостереження після релізу")}</dt>
+        <dd>
+          {observation ? (
+            <>
+              {word(observation.status)}
+              {observation.status_reason && " · " + observation.status_reason}
+              <br />
+              <small>
+                {observation.closed_at
+                  ? tr("Closed ", "Закрито ") + moment(observation.closed_at)
+                  : tr("Open until ", "Триває до ") + moment(observation.ends_at)}
+              </small>
+            </>
+          ) : (
+            tr("No observation yet", "Спостереження ще немає")
+          )}
+        </dd>
+        <dt>{tr("Rollback", "Відкат")}</dt>
+        <dd>
+          {rollback ? (
+            <>
+              {word(rollback.state)}
+              {rollback.blocked_reason && " · " + word(rollback.blocked_reason)}
+              {/* Only an approval page of this portal is linked. */}
+              {page?.startsWith("/#approval/") && (
+                <>
+                  {" · "}
+                  <a href={page.slice(1)}>{tr("Review rollback", "Переглянути відкат")}</a>
+                </>
+              )}
+            </>
+          ) : (
+            tr("None proposed", "Не пропонувався")
+          )}
+        </dd>
+      </dl>
+    </section>
+  );
+}
+
+/** The demo's assistant panel, switched off until the core can reach the cluster. */
+function Assistant() {
+  return (
+    <section aria-labelledby="cluster-assistant">
+      <div className="panelhead">
+        <h2 id="cluster-assistant">{tr("Cluster assistant", "Кластерний помічник")}</h2>
+        <small>{tr("Needs cluster access (T21)", "Потрібен доступ до кластера (T21)")}</small>
+      </div>
+      <fieldset className="inspection-body" disabled>
+        <p>
+          {tr(
+            "Reads the state, recent logs and secret references of a workload, without changing anything.",
+            "Читає стан, останні логи та посилання на секрети навантаження, нічого не змінюючи.",
+          )}
+        </p>
+        <div className="fields">
+          <label>
+            {tr("Investigation request", "Запит на діагностику")}
+            <input placeholder={tr("What should the assistant check?", "Що має перевірити помічник?")} />
+          </label>
+          <label>
+            {tr("Inspection", "Перевірка")}
+            <select>
+              <option>{tr("Resource status", "Стан ресурсу")}</option>
+              <option>{tr("Recent logs", "Останні логи")}</option>
+              <option>{tr("Secret references", "Посилання на секрети")}</option>
+            </select>
+          </label>
+        </div>
+        <div className="dialogfoot">
+          <button className="btn">{tr("Run inspection", "Запустити перевірку")}</button>
+        </div>
+      </fieldset>
     </section>
   );
 }
