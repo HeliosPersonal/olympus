@@ -10,6 +10,7 @@ use olympus_app::members::MemberAdmin;
 use olympus_app::owner_channel::{
     OwnerCommands, OwnerControl, OwnerOutbox, OwnerPreferences, TelegramBinding,
 };
+use olympus_app::profiles::ProfileEditor;
 use olympus_app::projects::ProjectRegistry;
 use olympus_app::reads::PortalReads;
 use olympus_app::release::ReleaseEvidence;
@@ -18,6 +19,7 @@ use olympus_app::release::observe::ReleaseObservations;
 use olympus_app::runs::RunCommands;
 use olympus_app::tasks::{TaskBoard, TaskIntakeStore};
 use olympus_app::webhooks::WebhookLedger;
+use olympus_app::workflow::revisions::WorkflowRevisions;
 use olympus_domain::clock::SharedClock;
 use olympus_domain::redact::Redactor;
 use olympus_postgres::PgPool;
@@ -27,9 +29,11 @@ use olympus_postgres::outbox::PgOutbox;
 use olympus_postgres::owner_channel::{
     PgActionTokens, PgOwnerPreferences, PgOwnerStore, PgRunControl, PgRunUsage, PgTelegramBinding,
 };
+use olympus_postgres::profiles::PgRoleProfiles;
 use olympus_postgres::release::observe::PgReleaseObservations;
 use olympus_postgres::release::{PgReleaseApproval, PgReleaseEvidence};
 use olympus_postgres::usage::PgCostSource;
+use olympus_postgres::workflow::revisions::PgWorkflowRevisions;
 use olympus_postgres::{
     PgArtifactCatalog, PgAttemptDirectory, PgCapacity, PgExecution, PgIdentity, PgMemberAdmin,
     PgPortalReads, PgProjectRegistry, PgRunCommands, PgRunDirectory, PgTaskBoard,
@@ -67,6 +71,8 @@ impl AppState {
             tasks: tasks(&pool, clock.clone()),
             intake: intake(&pool, clock.clone()),
             webhooks: webhooks(&pool, clock.clone()),
+            profiles: profiles(&pool, clock.clone()),
+            workflows: workflows(&pool, clock.clone()),
             work_queue: work_queue(&pool, clock.clone()),
             artifact_catalog: artifact_catalog(&pool),
             attempt_directory: attempt_directory(&pool),
@@ -137,6 +143,12 @@ pub fn reads(pool: &PgPool) -> Arc<dyn PortalReads> {
 }
 pub fn projects(pool: &PgPool, clock: SharedClock) -> Arc<dyn ProjectRegistry> {
     Arc::new(PgProjectRegistry::new(pool.clone(), clock))
+}
+pub fn workflows(pool: &PgPool, clock: SharedClock) -> Arc<dyn WorkflowRevisions> {
+    Arc::new(PgWorkflowRevisions::new(pool.clone(), clock))
+}
+pub fn profiles(pool: &PgPool, clock: SharedClock) -> Arc<dyn ProfileEditor> {
+    Arc::new(PgRoleProfiles::new(pool.clone(), clock))
 }
 pub fn webhooks(pool: &PgPool, clock: SharedClock) -> Arc<dyn WebhookLedger> {
     Arc::new(PgWebhookLedger::new(pool.clone(), clock))

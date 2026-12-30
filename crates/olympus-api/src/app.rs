@@ -17,6 +17,8 @@ pub struct AppState {
     pub members: std::sync::Arc<dyn olympus_app::members::MemberAdmin>,
     pub reads: std::sync::Arc<dyn olympus_app::reads::PortalReads>,
     pub projects: std::sync::Arc<dyn olympus_app::projects::ProjectRegistry>,
+    pub workflows: std::sync::Arc<dyn olympus_app::workflow::revisions::WorkflowRevisions>,
+    pub profiles: std::sync::Arc<dyn olympus_app::profiles::ProfileEditor>,
     pub webhooks: std::sync::Arc<dyn olympus_app::webhooks::WebhookLedger>,
     pub artifacts: std::sync::Arc<dyn olympus_app::artifacts::store::ArtifactStore>,
     pub artifact_max_bytes: u64,

@@ -9,6 +9,7 @@ mod health;
 pub(crate) mod machine;
 mod members;
 mod portal;
+mod profiles;
 mod projects;
 mod reads;
 mod release;
@@ -18,6 +19,7 @@ mod release_guard;
 mod release_observation;
 mod release_rollback;
 pub(crate) mod runs;
+mod workflow;
 
 /// Authentication boundary applied to each API route.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -63,6 +65,9 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/resume"
         | "/api/v1/projects/{project_id}/runs/{run_id}/provenance"
         | "/api/v1/projects"
+        | "/api/v1/projects/{project_id}/workflow"
+        | "/api/v1/projects/{project_id}/profiles"
+        | "/api/v1/projects/{project_id}/profiles/{role}"
         | "/api/v1/projects/{project_id}/tasks"
         | "/api/v1/projects/{project_id}/source-revision"
         | "/api/v1/projects/{project_id}/tasks/next"
@@ -156,6 +161,18 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects",
             get(reads::projects).post(projects::create),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/workflow",
+            get(workflow::read).post(workflow::publish),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/profiles",
+            get(profiles::list),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/profiles/{role}",
+            axum::routing::post(profiles::publish),
         )
         .route(
             "/api/v1/projects/{project_id}/source-revision",

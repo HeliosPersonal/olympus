@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { t, tr } from "./i18n.js";
 import { validate } from "../workflow/engine.js";
+import { addBlock, blockProblem, paletteId } from "../data/core/workflow.js";
 import "../styles/workflow-builder.css";
 const palette = [
   ["dev", "Development", "Розробка", Code2],
@@ -44,7 +45,37 @@ function Block({ data }) {
   );
 }
 const types = { block: Block };
-function Canvas({ p, save, admin, busy }) {
+const ROLES = ["explorer", "analyst", "developer", "qa", "oracle"];
+const kindName = (kind) =>
+  ({
+    agent: tr("Agent", "Агент"),
+    join: tr("Join", "Обʼєднання"),
+    gate: tr("Gate", "Гейт"),
+    operation: tr("Operation", "Операція"),
+    human: tr("Human approval", "Погодження людиною"),
+    wait: tr("Wait", "Очікування"),
+    llm: "LLM",
+  })[kind] ?? kind;
+/** What a block of the core runs with: agents on Claude Code, everything else as configured. */
+function coreBinding(n, roles) {
+  if (n.core.kind !== "agent") {
+    return {
+      runtime: kindName(n.core.kind),
+      model: n.core.config.operation || n.core.config.approval_scope || "",
+    };
+  }
+  const profile = roles?.find((r) => r.role === n.core.role)?.profile;
+  return { runtime: "Claude Code", model: profile?.model || n.core.role };
+}
+const checkCore = (draft) => {
+  const problem = blockProblem(draft);
+  if (problem) throw Error(problem);
+};
+// A merge needs the review of an Oracle, so the only one stays as it is.
+const isLastOracle = (g, n) =>
+  n.core.role === "oracle" && g.filter((x) => x.core.role === "oracle").length === 1;
+// `core` edits a workflow of the Olympus core: it has no runtime or model per block.
+function Canvas({ p, save, admin, busy, core = false, onChange }) {
   const canvas = useRef(null);
   const [g, G] = useState(structuredClone(p.graph)),
     [id, I] = useState(g[0].id),
@@ -80,17 +111,42 @@ function Canvas({ p, save, admin, busy }) {
             },
       data: {
         ...n,
-        runtime: displayRunner(execution(p.profiles[n.agent], n)),
-        model: n.model || p.profiles[n.agent].model,
+        ...(core
+          ? coreBinding(n, p.roles)
+          : {
+              runtime: displayRunner(execution(p.profiles[n.agent], n)),
+              model: n.model || p.profiles[n.agent].model,
+            }),
         current: n.id === id,
       },
     };
   });
+  // A rework edge sends the run back; it is drawn, not edited.
+  const reworks = core
+    ? g.flatMap((n) =>
+        n.core.rework
+          .filter((e) => g.some((x) => x.id === e.to))
+          .map((e) => ({
+            id: "rework:" + n.id + ">" + e.to,
+            source: n.id,
+            target: e.to,
+            selectable: false,
+            focusable: false,
+            style: { stroke: "#737189", strokeDasharray: "6 4" },
+            markerEnd: { type: MarkerType.ArrowClosed, color: "#737189" },
+          })),
+      )
+    : [];
+  /** Blocks the owner may not move or remove. */
+  const fixed = core
+    ? n.core.kind !== "agent" || isLastOracle(g, n) || g.some((x) => x.core.rework.some((e) => e.to === n.id))
+    : n.environment || ["brief", "build", "test", "review", "stage", "prod"].includes(id);
   function update(next) {
     if (!admin) return false;
     try {
-      validate(next);
+      (core ? checkCore : validate)(next);
       G(next);
+      onChange?.();
       S(tr("Unpublished changes", "Неопубліковані зміни"));
       return true;
     } catch (e) {
@@ -106,8 +162,10 @@ function Canvas({ p, save, admin, busy }) {
     const at = atEdge;
     const item = palette.find((x) => x[0] === k);
     if (!item) return;
-    const key = crypto.randomUUID().slice(0, 8),
-      newNode = { id: key, agent: k, name: item[1], deps: [at.source] };
+    const newNode = core
+        ? addBlock(g, k, item[1], [at.source])
+        : { id: crypto.randomUUID().slice(0, 8), agent: k, name: item[1], deps: [at.source] },
+      key = newNode.id;
     if (
       update([
         ...g.map((n) =>
@@ -181,15 +239,17 @@ function Canvas({ p, save, admin, busy }) {
         >
           <ReactFlow
             nodes={nodes}
-            edges={edges.map((e) => ({
-              ...e,
-              animated: e.id === at?.id,
-              style: {
-                stroke: e.id === at?.id ? "#ba9cff" : "#737189",
-                strokeWidth: e.id === at?.id ? 3 : 2,
-              },
-              markerEnd: { type: MarkerType.ArrowClosed, color: "#ab99c4" },
-            }))}
+            edges={edges
+              .map((e) => ({
+                ...e,
+                animated: e.id === at?.id,
+                style: {
+                  stroke: e.id === at?.id ? "#ba9cff" : "#737189",
+                  strokeWidth: e.id === at?.id ? 3 : 2,
+                },
+                markerEnd: { type: MarkerType.ArrowClosed, color: "#ab99c4" },
+              }))
+              .concat(reworks)}
             nodeTypes={types}
             onInit={(instance) => void fitCanvas(instance, id)}
             minZoom={0.25}
@@ -201,7 +261,7 @@ function Canvas({ p, save, admin, busy }) {
               I(node.id);
               Edge(null);
             }}
-            onEdgeClick={(_, e) => Edge(e.id)}
+            onEdgeClick={(_, e) => !e.id.startsWith("rework:") && Edge(e.id)}
             onNodesChange={(changes) => {
               for (const c of changes)
                 if (c.type === "position" && c.position && admin) {
@@ -212,7 +272,11 @@ function Canvas({ p, save, admin, busy }) {
                         x.id === c.id ? { ...x, pos: c.position } : x,
                       ),
                     );
-                    S(tr("Unpublished changes", "Неопубліковані зміни"));
+                    S(
+                      core
+                        ? tr("Olympus core does not store the layout.", "Olympus core не зберігає розташування.")
+                        : tr("Unpublished changes", "Неопубліковані зміни"),
+                    );
                     Drag(null);
                   }
                 }
@@ -302,6 +366,10 @@ function Canvas({ p, save, admin, busy }) {
                 }}
               />
             </label>
+            {core ? (
+              <CoreFields n={n} patch={patch} locked={isLastOracle(g, n)} />
+            ) : (
+              <>
             <div className="fields">
               <label>
                 {t("Профіль агента")}
@@ -410,9 +478,10 @@ function Canvas({ p, save, admin, busy }) {
               </div>
             )}
 
-            {!n.environment && !["brief", "build", "test", "review", "stage", "prod"].includes(
-              id,
-            ) && (
+              </>
+            )}
+
+            {!fixed && (
               <label>
                 {tr("Move block to connection", "Перемістити блок у зв’язок")}
                 <select
@@ -473,9 +542,7 @@ function Canvas({ p, save, admin, busy }) {
                   </label>
                 ))}
             </div>
-            {!n.environment && !["brief", "build", "test", "review", "stage", "prod"].includes(
-              id,
-            ) && (
+            {!fixed && (
               <button
                 className="btn"
                 onClick={() => {
@@ -493,7 +560,7 @@ function Canvas({ p, save, admin, busy }) {
                         })),
                     )
                   )
-                    I("brief");
+                    I(core ? g.find((x) => x.id !== id).id : "brief");
                 }}
               >
                 {t("Видалити блок")}
@@ -503,6 +570,32 @@ function Canvas({ p, save, admin, busy }) {
         </section>
       </div>
     </div>
+  );
+}
+/** The role of an agent block; other blocks are what the core configured. */
+function CoreFields({ n, patch, locked }) {
+  if (n.core.kind !== "agent") {
+    return (
+      <p>
+        {kindName(n.core.kind)} · <code>{n.id}</code>
+      </p>
+    );
+  }
+  return (
+    <label>
+      {tr("Role", "Роль")}
+      <select
+        disabled={locked}
+        value={n.core.role || ""}
+        onChange={(e) => patch({ agent: paletteId(e.target.value), core: { ...n.core, role: e.target.value } })}
+      >
+        {ROLES.map((role) => (
+          <option key={role} value={role}>
+            {role}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 export function Builder(props) {
