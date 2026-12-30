@@ -6,9 +6,11 @@ import { B, Tag, money, taskKey } from "../common.jsx";
 import { TaskActions } from "./task-actions.jsx";
 import { TaskRun } from "./task-run.jsx";
 import { priorityName } from "../../data/core/task-actions.js";
+import { reasonText } from "../names.ts";
 
 export function Task(props) {
   const { source, task } = props;
+  const run = task.runDetail?.run;
   return (
     <>
       <div className="tools">
@@ -26,6 +28,11 @@ export function Task(props) {
         )}
         <TaskActions {...props} part="start" />
       </div>
+      {run?.status === "blocked" && run.status_reason && (
+        <div role="alert" className="error">
+          {tr("Run blocked", "Запуск заблоковано")}: {reasonText(run.status_reason)}
+        </div>
+      )}
       {source.kind === "core" ? (
         <CoreBrief key={task.id} {...props} />
       ) : (

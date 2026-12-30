@@ -14,6 +14,7 @@ import {
   type TaskReadView,
 } from "../api/types.ts";
 import { tr } from "./i18n.js";
+import { reasonText, statusWord } from "./names.ts";
 import { ProvenanceBanner } from "./provenance-banner.tsx";
 import { useRunActions } from "./run-actions.tsx";
 import { RunPanel } from "./run-panel.tsx";
@@ -470,7 +471,7 @@ export function PocRun({ projectId: shellProject, onProject }: Props = {}) {
                   .filter((t) => t.id !== taskId && t.latest_run?.status === "blocked")
                   .map((t) => (
                     <div role="alert" key={t.id}>
-                      {tr("Run blocked", "Запуск заблоковано")}: {t.latest_run?.status_reason ?? "unknown"} (
+                      {tr("Run blocked", "Запуск заблоковано")}: {reasonText(t.latest_run?.status_reason ?? "unknown")} (
                       {t.task_key})
                     </div>
                   ))}
@@ -500,7 +501,7 @@ export function PocRun({ projectId: shellProject, onProject }: Props = {}) {
                       {tr("revision", "ревізія")} {task.revision}
                     </span>
                     <span>
-                      {tr("latest run", "останній запуск")}: {latestStatus ?? tr("none", "немає")}
+                      {tr("latest run", "останній запуск")}: {latestStatus ? statusWord(latestStatus) : tr("none", "немає")}
                     </span>
                   </p>
                   <div className="tasks-inset tasks-next">

@@ -7,6 +7,7 @@ import { totals } from "../../workflow/engine.js";
 import { execution, displayRunner } from "../../workflow/runners.js";
 import { unknownCostNote, truncatedNote, roleName } from "../metrics.jsx";
 import { summarize } from "../../data/core/metrics.js";
+import { actorText, roleLabel, stepName } from "../names.ts";
 
 export function TaskRun({ source, actions, admin, busy, task, route, node, data }) {
   const [auto, Auto] = useState(null);
@@ -72,7 +73,7 @@ export function TaskRun({ source, actions, admin, busy, task, route, node, data 
       <div className="twocol">
         <section className="pad">
           <small>{tx("ІНСПЕКТОР БЛОКУ")}</small>
-          <h2>{tx(selected.name)}</h2>
+          <h2>{stepName(selected.id, tx(selected.name))}</h2>
           <Tag s={task.steps[selected.id].state} />
           {core ? (
             <CoreStep task={task} node={selected} />
@@ -284,7 +285,7 @@ function CoreStep({ task, node }) {
   return (
     <>
       <p>
-        {node.agent} {tx("· Спроба")} {step.attempt}
+        {roleLabel(node.agent)} {tx("· Спроба")} {step.attempt}
       </p>
       {step.state === "approval" && (
         <div className="actions">
@@ -331,7 +332,7 @@ function CoreHistory({ task }) {
               {e.status ? tr(...(ENDED[e.status] ?? [e.status, e.status])) : tr("started", "почалась")}
             </b>
             <small>
-              {task.graph.find((n) => n.id === e.node)?.name} · {e.actor}
+              {stepName(e.node, task.graph.find((n) => n.id === e.node)?.name)} · {actorText(e.actor)}
             </small>
           </span>
           <small>{time(e.time)}</small>

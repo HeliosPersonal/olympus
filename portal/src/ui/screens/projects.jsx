@@ -38,7 +38,11 @@ export function Projects({ source, data, switchP }) {
             )}
             <p className="catalog-count">
               {data.tasks.filter((t) => t.project === x.id).length}{" "}
-              {x.version ? tx("задач · Workflow v") : tr("tasks", "задач")}
+              {x.version
+                ? tx("задач · Workflow v")
+                : data.tasks.filter((t) => t.project === x.id).length === 1
+                  ? tr("task", "задача")
+                  : tr("tasks", "задач")}
               {x.version || null}
             </p>
             <B onClick={() => switchP(x.id)}>

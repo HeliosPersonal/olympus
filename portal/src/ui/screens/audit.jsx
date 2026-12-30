@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
 import { t, tr, language } from "../i18n.js";
 import { taskKey } from "../common.jsx";
+import { actorText, eventText, stepName } from "../names.ts";
 /** The demo's events: the task logs and the workspace audit. */
 const recorded = (tasks, db, project) => [
   ...tasks.flatMap((task) => task.log.map((e) => ({ ...e, task }))),
@@ -15,6 +16,10 @@ const recorded = (tasks, db, project) => [
 const fromCore = (events, tasks) =>
   events.map((e) => ({
     ...e,
+    // The filter still finds an event by its internal name.
+    kind: e.label,
+    label: eventText(e.label),
+    actor: actorText(e.actor),
     time: Date.parse(e.time),
     node: e.node_key,
     task: tasks.find((task) => task.id === e.task_id),
@@ -30,7 +35,7 @@ export function Audit({ source, actions, tasks, taskId, eventId, open, db, proje
     .filter((e) => !taskId || (e.task?.id ?? e.task_id) === taskId)
     .sort((a, b) => b.time - a.time);
   const filtered = events.filter((e) =>
-    [e.label, t(e.label), e.task?.id, e.task?.key, e.artifact, e.actor]
+    [e.label, e.kind, t(e.label), e.task?.id, e.task?.key, e.artifact, e.actor]
       .join(" ")
       .toLowerCase()
       .includes(q.trim().toLowerCase()),
@@ -105,7 +110,7 @@ export function Audit({ source, actions, tasks, taskId, eventId, open, db, proje
               className="btn"
               onClick={() => open(selected.task, selected.node)}
             >
-              {taskKey(selected.task)} / {selected.node || tr("Task", "Задача")} ↗
+              {taskKey(selected.task)} / {selected.node ? stepName(selected.node) : tr("Task", "Задача")} ↗
             </button>
           )}
         </section>
@@ -114,7 +119,12 @@ export function Audit({ source, actions, tasks, taskId, eventId, open, db, proje
         <div className="panelhead">
           <h2>{tr("Event timeline", "Хронологія подій")}</h2>
           <small>
-            {filtered.length} {core && older ? tr("loaded", "завантажено") : tr("events", "подій")}
+            {filtered.length}{" "}
+            {core && older
+              ? tr("loaded", "завантажено")
+              : filtered.length === 1
+                ? tr("event", "подія")
+                : tr("events", "подій")}
           </small>
         </div>
         {shown.map((e, i) => (
@@ -134,9 +144,9 @@ export function Audit({ source, actions, tasks, taskId, eventId, open, db, proje
                   {e.task ? taskKey(e.task) : tr("Workspace", "Простір")}
                   {e.node
                     ? " · " +
-                      t(
-                        e.task?.graph?.find((n) => n.id === e.node)?.name ||
-                          e.node,
+                      stepName(
+                        e.node,
+                        t(e.task?.graph?.find((n) => n.id === e.node)?.name),
                       )
                     : ""}{" "}
                   {e.attempt ? " / " + e.attempt : ""}

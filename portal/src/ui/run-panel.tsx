@@ -4,6 +4,7 @@ import type { runBanner } from "../api/outcome.ts";
 import type { ArtifactView, AttemptView, RunDetail, TaskReadView } from "../api/types.ts";
 import { DeliveryPanel } from "./delivery-panel.tsx";
 import { tr } from "./i18n.js";
+import { reasonText, statusWord, stepName } from "./names.ts";
 import { RunAction, canRerun, type useRunActions } from "./run-actions.tsx";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -57,7 +58,7 @@ export function RunPanel({
       )}
       {banner && (
         <div role="alert">
-          {tr("Run blocked", "Запуск заблоковано")}: {banner.reason}
+          {tr("Run blocked", "Запуск заблоковано")}: {reasonText(banner.reason)}
         </div>
       )}
       {failures > 0 && <div role="status">{tr("Reconnecting to Olympus core…", "Перепідключення до Olympus core…")}</div>}
@@ -96,18 +97,18 @@ export function RunPanel({
               <tbody>
                 {detail.steps.map((s) => (
                   <tr key={s.id}>
-                    <td>{s.node_key} </td>
+                    <td>{stepName(s.node_key)} </td>
                     <td>{s.node_kind} </td>
                     <td>{s.iteration} </td>
-                    <td>{s.status} </td>
-                    <td>{s.status_reason ?? "—"}</td>
+                    <td>{statusWord(s.status)} </td>
+                    <td>{s.status_reason ? reasonText(s.status_reason) : "—"}</td>
                     <td>
                       {projectId &&
                         detail.run.id === latestRunId &&
                         task.state !== "cancelled" &&
                         canRerun(detail.run, s, detail.steps) && (
                         <RunAction
-                          label={`${tr("Rerun", "Перезапустити")} ${s.node_key}`}
+                          label={`${tr("Rerun", "Перезапустити")} ${stepName(s.node_key)}`}
                           observer={observer}
                           onPress={() =>
                             void actions.act(() => client.rerunFromStep(projectId, runId, s.node_key))
@@ -125,7 +126,7 @@ export function RunPanel({
             <ul>
               {attempts.map((a) => (
                 <li key={a.id}>
-                  {a.node_key} #{a.attempt_no} {a.status}
+                  {stepName(a.node_key)} #{a.attempt_no} {statusWord(a.status)}
                 </li>
               ))}
             </ul>

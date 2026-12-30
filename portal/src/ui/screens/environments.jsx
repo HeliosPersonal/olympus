@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { GitBranch, Server } from "lucide-react";
 import { t, tr, language } from "../i18n.js";
+import { reasonText } from "../names.ts";
 import { DeploymentSettings } from "../../deployment/settings.jsx";
 import { deploymentStep, environmentName } from "../../deployment/targets.js";
 import { execution, displayRunner, operationalProfiles } from "../../workflow/runners.js";
@@ -468,7 +469,7 @@ function TargetSummary({ env, target, candidate, observation, rollback }) {
             {observation ? (
               <>
                 {word(observation.status)}
-                {observation.status_reason && " · " + observation.status_reason}
+                {observation.status_reason && " · " + reasonText(observation.status_reason)}
                 <br />
                 <small>
                   {observation.closed_at
@@ -511,7 +512,7 @@ function Assistant() {
     <section aria-labelledby="cluster-assistant">
       <div className="panelhead">
         <h2 id="cluster-assistant">{tr("Cluster assistant", "Кластерний помічник")}</h2>
-        <small>{tr("Needs cluster access (T21)", "Потрібен доступ до кластера (T21)")}</small>
+        <small>{tr("Needs cluster access", "Потрібен доступ до кластера")}</small>
       </div>
       <fieldset className="inspection-body" disabled>
         <p>

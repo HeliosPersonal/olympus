@@ -28,6 +28,7 @@ import { classify } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs, isStale, shouldPoll } from "../api/poll.ts";
 import type { Breakdown, GraphNodeState, NodeStateName, RunGraph } from "../api/types.ts";
 import { tr } from "./i18n.js";
+import { reasonText, statusWord, stepName } from "./names.ts";
 import { RunNodeDetail } from "./run-node-detail.tsx";
 import "../styles/poc-run.css";
 import "../styles/run-graph.css";
@@ -95,7 +96,7 @@ function useRunGraph(projectId: string, runId: string) {
           const before = new Map(shown?.nodes.map((n) => [n.node_key, n]));
           const titles = new Map(answer.body.graph.nodes.map((n) => [n.key, n.title]));
           const changes = answer.body.nodes
-            .map((n) => announcement(before.get(n.node_key), n, titles.get(n.node_key) ?? n.node_key, tr))
+            .map((n) => announcement(before.get(n.node_key), n, stepName(n.node_key, titles.get(n.node_key)), tr))
             .filter((text) => text !== null);
           if (changes.length > 0) setSpoken(changes.join(". "));
           shown = answer.body;
@@ -170,15 +171,15 @@ function Tree({ data, onOpen }: TreeProps) {
         data-node={key}
         className="run-node"
         style={{ left: left(key), top: top(key), width: WIDTH, height: HEIGHT }}
-        aria-label={accessibleName(state, def, tr)}
-        title={def.title}
+        aria-label={accessibleName(state, { ...def, title: stepName(def.key, def.title) }, tr)}
+        title={stepName(def.key, def.title)}
         aria-current={state.is_active ? "step" : undefined}
         tabIndex={key === tabStop ? 0 : -1}
         onFocus={() => setFocused(key)}
         onKeyDown={(event) => onKeyDown(event, key)}
         onClick={() => onOpen(key)}
       >
-        <strong className="run-node-title">{def.title}</strong>
+        <strong className="run-node-title">{stepName(def.key, def.title)}</strong>
         <span className="run-node-state">
           <Icon aria-hidden="true" size={14} />
           {stateLabel(state.state, tr)}
@@ -318,8 +319,8 @@ export function RunGraphPage({ projectId, runId }: { projectId: string; runId: s
           <>
             <p className="poc-muted">
               {data.run.workflow_key} · {tr("revision", "ревізія")} {data.run.workflow_revision} ·{" "}
-              {tr("run", "запуск")}: {data.run.status}
-              {data.run.status_reason && ` (${data.run.status_reason})`}
+              {tr("run", "запуск")}: {statusWord(data.run.status)}
+              {data.run.status_reason && ` (${reasonText(data.run.status_reason)})`}
             </p>
             <p className="poc-muted" id="graph-help">
               {tr(
@@ -330,7 +331,7 @@ export function RunGraphPage({ projectId, runId }: { projectId: string; runId: s
             <Tree data={data} onOpen={setOpened} />
             {openedState && (
               <RunNodeDetail
-                title={data.graph.nodes.find((n) => n.key === opened)?.title ?? openedState.node_key}
+                title={stepName(openedState.node_key, data.graph.nodes.find((n) => n.key === opened)?.title)}
                 node={openedState}
               />
             )}

@@ -6,6 +6,7 @@ import { initial, incidentData, triage } from "../../operations/incidents.js";
 import { environmentsFor } from "../../operations/operations-data.js";
 import { environmentName } from "../../deployment/targets.js";
 import { displayRunner } from "../../workflow/runners.js";
+import { reasonText, statusWord } from "../names.ts";
 export function Monitoring({ source, ...props }) {
   return source?.kind === "core" ? <CoreIncidents {...props} /> : <DemoMonitoring {...props} />;
 }
@@ -237,8 +238,9 @@ function DemoMonitoring({ p, admin, change, busy, enabled = true, route }) {
 }
 
 /** What the demo does with telemetry and triage has no source in the core yet. */
-const needsTelemetry = () =>
-  tr("Needs OpenObserve access (T21)", "Потрібен доступ до OpenObserve (T21)");
+const needsTelemetry = () => tr("Needs OpenObserve access", "Потрібен доступ до OpenObserve");
+/** How many incidents the core answers with, the newest first. */
+const NEWEST = 200;
 const when = (value) => new Date(value).toLocaleString(language() === "uk" ? "uk-UA" : "en-GB");
 
 function CoreIncidents({ p, data, route }) {
@@ -281,6 +283,14 @@ function CoreIncidents({ p, data, route }) {
           ))}
         </select>
       </div>
+      {incidents.length >= NEWEST && (
+        <p role="note">
+          {tr(
+            `The list and the counts cover only the newest ${NEWEST} incidents of this project.`,
+            `Список і лічильники охоплюють лише ${NEWEST} найновіших інцидентів цього проєкту.`,
+          )}
+        </p>
+      )}
       <div className="gridcards">
         {shown.map((e) => (
           <section key={e}>
@@ -323,20 +333,26 @@ function CoreIncidents({ p, data, route }) {
           </a>
         ))}
       </section>
-      {sel && <IncidentDetail project={p.id} incident={sel} />}
+      {sel && (
+        <IncidentDetail
+          project={p.id}
+          incident={sel}
+          observation={data.incidents?.observation?.id === sel.id ? data.incidents.observation : null}
+        />
+      )}
     </>
   );
 }
 
-function IncidentDetail({ project, incident: i }) {
+function IncidentDetail({ project, incident: i, observation }) {
   return (
     <section className="pad incident-detail">
       <small>
-        {environmentName(i.target)} · {i.severity} · {when(i.created_at)}
+        {environmentName(i.target)} · {statusWord(i.severity)} · {when(i.created_at)}
       </small>
       <h2>{i.summary}</h2>
       <p>
-        {i.namespace}/{i.deployment} · {tr("signals", "сигнали")}: {i.signals.join(", ")}
+        {i.namespace}/{i.deployment} · {tr("signals", "сигнали")}: {i.signals.map(reasonText).join(", ")}
       </p>
       <dl className="target-info">
         <dt>{tr("Generation", "Покоління")}</dt>
@@ -346,7 +362,7 @@ function IncidentDetail({ project, incident: i }) {
         <dt>{tr("Source revision", "Ревізія коду")}</dt>
         <dd>{i.source_sha}</dd>
         <dt>{tr("Observation", "Спостереження")}</dt>
-        <dd>{i.observation_status}</dd>
+        <dd>{statusWord(i.observation_status)}</dd>
       </dl>
       <p>
         <a href={`#poc/${encodeURIComponent(project)}/run/${encodeURIComponent(i.run_id)}`}>
@@ -368,9 +384,38 @@ function IncidentDetail({ project, incident: i }) {
         </p>
       )}
       <h3>{tr("Captured observations", "Збережені спостереження")}</h3>
-      <p>{needsTelemetry()}</p>
+      <Samples observation={observation} />
       <h3>{tr("Triage agent", "Агент діагностики")}</h3>
       <p>{needsTelemetry()}</p>
     </section>
+  );
+}
+
+/** What the core stored while it watched the release; it answers counts, not the values. */
+function Samples({ observation }) {
+  const samples = observation?.samples;
+  if (!samples) {
+    return (
+      <p>
+        {tr(
+          "No sample counts for this observation: a newer observation of the run may have replaced it.",
+          "Немає лічильників вимірів цього спостереження: можливо, його замінило новіше спостереження запуску.",
+        )}
+      </p>
+    );
+  }
+  return (
+    <>
+      <p>
+        {tr("Rollout samples", "Вимірів розгортання")}: {samples.generation} ·{" "}
+        {tr("Restart samples", "Вимірів перезапусків")}: {samples.restarts} ·{" "}
+        {tr("Error ratio samples", "Вимірів частки помилок")}: {samples.error_ratio}
+      </p>
+      {observation.newest_sample_at && (
+        <small>
+          {tr("Newest sample", "Останній вимір")} · {when(observation.newest_sample_at)}
+        </small>
+      )}
+    </>
   );
 }

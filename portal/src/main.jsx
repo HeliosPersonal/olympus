@@ -644,6 +644,7 @@ function App({ source }) {
             <DecisionInbox
               key={scopeId ?? "list"}
               itemId={scopeId ? inboxItemId(scopeId) : null}
+              projects={db.projects}
             />
           )}
           {page === "telegram" && <TelegramAccount />}
