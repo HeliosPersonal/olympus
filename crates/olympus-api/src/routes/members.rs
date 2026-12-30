@@ -9,16 +9,19 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use olympus_app::members::{MemberError, NewObserver};
+use olympus_app::{
+    identity::SessionMember,
+    members::{MemberError, NewObserver},
+};
 use olympus_domain::ids::{MemberId, ProjectId};
 use serde::Deserialize;
 use subtle::ConstantTimeEq;
 
-async fn owner(
+/// The active member of the session cookie and the session's CSRF token.
+async fn signed_in(
     state: &AppState,
-    config: Option<&AuthConfig>,
     headers: &HeaderMap,
-) -> Result<MemberId, Response> {
+) -> Result<(SessionMember, String), Response> {
     use sha2::{Digest, Sha256};
     let value = headers
         .get("cookie")
@@ -36,12 +39,21 @@ async fn owner(
         .session(&hash, state.clock.now())
         .await
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"))?;
-    let (member, csrf) = session
+    session
         .and_then(|s| {
             let member = s.member.filter(|m| m.active)?;
             Some((member, s.csrf_token))
         })
-        .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))?;
+        .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthenticated"))
+}
+
+/// The owner, for a write: the session, the CSRF token and the origin must all hold.
+async fn owner(
+    state: &AppState,
+    config: Option<&AuthConfig>,
+    headers: &HeaderMap,
+) -> Result<MemberId, Response> {
+    let (member, csrf) = signed_in(state, headers).await?;
     let origin_ok = config
         .and_then(|c| c.public_origin.as_deref())
         .is_some_and(|origin| Some(origin) == headers.get("origin").and_then(|v| v.to_str().ok()));
@@ -62,7 +74,21 @@ fn member_error(failure: MemberError) -> Response {
         MemberError::InvalidProject => error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_project"),
         MemberError::NotFound => error(StatusCode::NOT_FOUND, "member_not_found"),
         MemberError::OwnerImmutable => error(StatusCode::CONFLICT, "owner_is_immutable"),
+        MemberError::Exists => error(StatusCode::CONFLICT, "member_exists"),
         MemberError::Other(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
+    }
+}
+pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let (member, _) = match signed_in(&state, &headers).await {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    if member.role != MemberRole::Owner {
+        return error(StatusCode::FORBIDDEN, "forbidden");
+    }
+    match state.members.list().await {
+        Ok(members) => Json(serde_json::json!({ "members": members })).into_response(),
+        Err(failure) => member_error(failure),
     }
 }
 #[derive(Deserialize)]

@@ -2,12 +2,12 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use olympus_app::members::{MemberAdmin, MemberError, NewObserver};
+use olympus_app::members::{MemberAdmin, MemberError, MemberView, NewObserver};
 use olympus_domain::{
     domain::actor::Actor,
     ids::{MemberId, ProjectId},
 };
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool, Row};
 
 use crate::{
     ids::new_id,
@@ -29,8 +29,46 @@ fn other<E: std::error::Error + Send + Sync + 'static>(error: E) -> MemberError 
     MemberError::Other(Box::new(error))
 }
 
+/// Locks the member and refuses anyone but an observer, so no write can remove the owner.
+async fn lock_observer(conn: &mut PgConnection, member: MemberId) -> Result<(), MemberError> {
+    let role: Option<String> =
+        sqlx::query_scalar("SELECT role::text FROM member WHERE id=$1 FOR UPDATE")
+            .bind(member.as_uuid())
+            .fetch_optional(conn)
+            .await
+            .map_err(other)?;
+    match role.as_deref() {
+        Some("observer") => Ok(()),
+        Some(_) => Err(MemberError::OwnerImmutable),
+        None => Err(MemberError::NotFound),
+    }
+}
+
 #[async_trait]
 impl MemberAdmin for PgMemberAdmin {
+    async fn list(&self) -> Result<Vec<MemberView>, MemberError> {
+        let rows = sqlx::query("SELECT m.id, m.display_name, m.role::text AS role, m.status::text AS status, ARRAY(SELECT g.project_id FROM project_grant g WHERE g.member_id=m.id AND g.revoked_at IS NULL ORDER BY g.project_id) AS project_ids FROM member m ORDER BY (m.role <> 'owner'), m.display_name, m.id")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(other)?;
+        rows.iter()
+            .map(|row| {
+                Ok(MemberView {
+                    id: MemberId::from_uuid(row.try_get("id").map_err(other)?),
+                    display_name: row.try_get("display_name").map_err(other)?,
+                    role: row.try_get("role").map_err(other)?,
+                    status: row.try_get("status").map_err(other)?,
+                    project_ids: row
+                        .try_get::<Vec<uuid::Uuid>, _>("project_ids")
+                        .map_err(other)?
+                        .into_iter()
+                        .map(ProjectId::from_uuid)
+                        .collect(),
+                })
+            })
+            .collect()
+    }
+
     async fn create_observer(
         &self,
         owner: MemberId,
@@ -48,7 +86,10 @@ impl MemberAdmin for PgMemberAdmin {
         .bind(&member.display_name)
         .execute(&mut *tx)
         .await
-        .map_err(other)?;
+        .map_err(|error| match error.as_database_error() {
+            Some(database) if database.is_unique_violation() => MemberError::Exists,
+            _ => other(error),
+        })?;
         for project in member.project_ids {
             sqlx::query("INSERT INTO project_grant(member_id,project_id) VALUES ($1,$2)")
                 .bind(id)
@@ -76,7 +117,8 @@ impl MemberAdmin for PgMemberAdmin {
         now: DateTime<Utc>,
     ) -> Result<(), MemberError> {
         let mut tx = self.pool.begin().await.map_err(other)?;
-        sqlx::query("UPDATE member SET status='revoked',revoked_at=$2,updated_at=$2 WHERE id=$1 AND role='observer'")
+        lock_observer(&mut tx, member).await?;
+        sqlx::query("UPDATE member SET status='revoked',revoked_at=$2,updated_at=$2 WHERE id=$1")
             .bind(member.as_uuid())
             .bind(now)
             .execute(&mut *tx)
@@ -107,17 +149,7 @@ impl MemberAdmin for PgMemberAdmin {
         now: DateTime<Utc>,
     ) -> Result<(), MemberError> {
         let mut tx = self.pool.begin().await.map_err(other)?;
-        let role: Option<String> =
-            sqlx::query_scalar("SELECT role::text FROM member WHERE id=$1 FOR UPDATE")
-                .bind(member.as_uuid())
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(other)?;
-        match role {
-            Some(role) if role == "observer" => {}
-            Some(_) => return Err(MemberError::OwnerImmutable),
-            None => return Err(MemberError::NotFound),
-        }
+        lock_observer(&mut tx, member).await?;
         let old: Vec<ProjectId> = sqlx::query_scalar("SELECT project_id FROM project_grant WHERE member_id=$1 AND revoked_at IS NULL ORDER BY project_id")
             .bind(member.as_uuid())
             .fetch_all(&mut *tx)

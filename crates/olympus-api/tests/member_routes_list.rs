@@ -76,10 +76,8 @@ async fn world() -> World {
         _ => None,
     })
     .expect("configuration");
-    let router = build_router_with_auth(
-        AppState::new(db.app.clone(), Arc::new(SystemClock)),
-        config,
-    );
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
     World {
         db,
         router,
@@ -138,12 +136,8 @@ impl World {
         if let Some(csrf) = csrf {
             request = request.header("x-csrf-token", csrf);
         }
-        self.send(
-            request
-                .body(Body::from(body.to_string()))
-                .expect("request"),
-        )
-        .await
+        self.send(request.body(Body::from(body.to_string())).expect("request"))
+            .await
     }
 
     async fn owner_post(&self, uri: &str, body: Value) -> (StatusCode, Value) {
@@ -193,9 +187,18 @@ async fn only_the_owner_reads_and_writes_members() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "forbidden");
     let writes = [
-        ("/api/v1/members".to_owned(), create_body("bob", world.project)),
-        (format!("/api/v1/members/{}/revoke", world.observer), json!({})),
-        (format!("/api/v1/members/{}/role", world.observer), role_body()),
+        (
+            "/api/v1/members".to_owned(),
+            create_body("bob", world.project),
+        ),
+        (
+            format!("/api/v1/members/{}/revoke", world.observer),
+            json!({}),
+        ),
+        (
+            format!("/api/v1/members/{}/role", world.observer),
+            role_body(),
+        ),
     ];
     for (uri, body) in writes {
         let (status, answer) = world

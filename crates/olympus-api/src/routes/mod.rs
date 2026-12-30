@@ -153,7 +153,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/auth/claim-owner",
             axum::routing::post(auth::claim_owner),
         )
-        .route("/api/v1/members", axum::routing::post(members::create))
+        .route("/api/v1/members", get(members::list).post(members::create))
         .route(
             "/api/v1/members/{member_id}/revoke",
             axum::routing::post(members::revoke),
