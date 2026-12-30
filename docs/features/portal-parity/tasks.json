@@ -299,7 +299,7 @@
         "portal/tests/core-workflow.test.js",
         "portal/tests/core-workflow.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t7.md",
       "dod": "Tests pass; `cargo xtask check` passes.",
       "agents": [
@@ -349,7 +349,7 @@
         "crates/olympus-api/src/lib.rs",
         "portal/tests/core-profiles.spec.js"
       ],
-      "status": "todo",
+      "status": "done",
       "file": "docs/features/portal-parity/tasks/t8.md",
       "dod": "Tests pass; `cargo xtask check` passes.",
       "agents": [
