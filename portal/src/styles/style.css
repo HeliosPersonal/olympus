@@ -1859,6 +1859,7 @@ dl.target-info {
 .hint.warn {
   color: #f0c36d;
 }
-.telegram-steps {
+.telegram-account .telegram-steps {
   padding-left: 18px;
+  list-style: decimal;
 }
