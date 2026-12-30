@@ -184,7 +184,8 @@ async fn a_publish_keeps_tools_budget_and_failover() {
     seed(&db, &id).await;
     let mut wider = edit(1);
     wider["tools"] = json!(["read", "search", "edit", "test"]);
-    wider["budget"] = json!({"max_turns":200,"max_tokens":null,"max_wall_ms":7200000,"max_run_tokens":null});
+    wider["budget"] =
+        json!({"max_turns":200,"max_tokens":null,"max_wall_ms":7200000,"max_run_tokens":null});
     let (status, body) = publish(&db, &id, "developer", &wider).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["role"], "developer");
@@ -195,12 +196,11 @@ async fn a_publish_keeps_tools_budget_and_failover() {
     assert_eq!(profile["instructions"], "Keep it small.");
     assert_eq!(profile["tools"], json!(["read", "edit"]));
     assert_eq!(profile["budget"]["max_turns"], 20);
-    let failover: Value = sqlx::query_scalar(
-        "SELECT failover FROM olympus.role_profile_revision WHERE revision = 2",
-    )
-    .fetch_one(&db.admin)
-    .await
-    .expect("failover");
+    let failover: Value =
+        sqlx::query_scalar("SELECT failover FROM olympus.role_profile_revision WHERE revision = 2")
+            .fetch_one(&db.admin)
+            .await
+            .expect("failover");
     assert_eq!(failover["allow_account_failover"], true);
     let (_, listed) = list(&db, &id, OWNER_TOKEN).await;
     assert_eq!(&listed["roles"][2]["profile"], profile);

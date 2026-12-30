@@ -1,7 +1,7 @@
 //! PostgreSQL store of role profile revisions.
 
 use async_trait::async_trait;
-use olympus_app::profiles::{ProfileError, RoleProfiles};
+use olympus_app::profiles::{EditError, ProfileEdit, ProfileEditor, ProfileError, RoleProfiles};
 use olympus_domain::{
     agent_contract::{ClientKind, Effort, ToolName},
     clock::SharedClock,
@@ -12,7 +12,7 @@ use olympus_domain::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use sqlx::{PgPool, Row, postgres::PgRow};
+use sqlx::{PgConnection, PgPool, Row, postgres::PgRow};
 
 use crate::{
     ids::new_id,
@@ -72,25 +72,46 @@ fn decode(row: &PgRow) -> Result<ProfileRevision, ProfileError> {
     })
 }
 
-#[async_trait]
-impl RoleProfiles for PgRoleProfiles {
-    async fn publish(
+/// Serializes the publishers of one key, so that revisions have no gap or clash.
+async fn lock_publish(
+    conn: &mut PgConnection,
+    project: ProjectId,
+    profile_key: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("{project}/{profile_key}"))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+async fn latest_revision(
+    conn: &mut PgConnection,
+    project: ProjectId,
+    profile_key: &str,
+) -> Result<Option<ProfileRevision>, ProfileError> {
+    let row = sqlx::query("SELECT * FROM olympus.role_profile_revision WHERE project_id=$1 AND profile_key=$2 ORDER BY revision DESC LIMIT 1")
+        .bind(project.as_uuid())
+        .bind(profile_key)
+        .fetch_optional(conn)
+        .await
+        .map_err(adapter)?;
+    row.as_ref().map(decode).transpose()
+}
+
+impl PgRoleProfiles {
+    /// Adds the next revision and its audit event. The caller has validated `new` and holds
+    /// [`lock_publish`].
+    async fn insert(
         &self,
+        conn: &mut PgConnection,
         actor: &Actor,
         new: NewProfile,
     ) -> Result<ProfileRevision, ProfileError> {
-        validate_profile(&new).map_err(ProfileError::Invalid)?;
-        let mut tx = self.pool.begin().await.map_err(adapter)?;
-        // Serializes the publishers of one key, so that revisions have no gap or clash.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(format!("{}/{}", new.project_id, new.profile_key))
-            .execute(&mut *tx)
-            .await
-            .map_err(adapter)?;
         let revision: i32 = sqlx::query_scalar("SELECT COALESCE(max(revision), 0) + 1 FROM olympus.role_profile_revision WHERE project_id=$1 AND profile_key=$2")
             .bind(new.project_id.as_uuid())
             .bind(&new.profile_key)
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut *conn)
             .await
             .map_err(adapter)?;
         let published = ProfileRevision {
@@ -117,7 +138,7 @@ impl RoleProfiles for PgRoleProfiles {
             .bind(to_json(&profile.failover)?)
             .bind(&published.published_by)
             .bind(published.published_at)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await
             .map_err(adapter)?;
         let event = NewAudit {
@@ -132,7 +153,24 @@ impl RoleProfiles for PgRoleProfiles {
             }),
             occurred_at: published.published_at,
         };
-        audit::append(&mut tx, &event).await.map_err(adapter)?;
+        audit::append(conn, &event).await.map_err(adapter)?;
+        Ok(published)
+    }
+}
+
+#[async_trait]
+impl RoleProfiles for PgRoleProfiles {
+    async fn publish(
+        &self,
+        actor: &Actor,
+        new: NewProfile,
+    ) -> Result<ProfileRevision, ProfileError> {
+        validate_profile(&new).map_err(ProfileError::Invalid)?;
+        let mut tx = self.pool.begin().await.map_err(adapter)?;
+        lock_publish(&mut tx, new.project_id, &new.profile_key)
+            .await
+            .map_err(adapter)?;
+        let published = self.insert(&mut tx, actor, new).await?;
         tx.commit().await.map_err(adapter)?;
         Ok(published)
     }
@@ -142,12 +180,87 @@ impl RoleProfiles for PgRoleProfiles {
         project: ProjectId,
         profile_key: &str,
     ) -> Result<Option<ProfileRevision>, ProfileError> {
-        let row = sqlx::query("SELECT * FROM olympus.role_profile_revision WHERE project_id=$1 AND profile_key=$2 ORDER BY revision DESC LIMIT 1")
+        let mut conn = self.pool.acquire().await.map_err(adapter)?;
+        latest_revision(&mut conn, project, profile_key).await
+    }
+}
+
+fn storage(error: impl std::error::Error + Send + Sync + 'static) -> EditError {
+    EditError::Adapter(Box::new(error))
+}
+
+/// The latest profile the role itself published under its name.
+async fn role_profile(
+    conn: &mut PgConnection,
+    project: ProjectId,
+    role: Role,
+) -> Result<Option<ProfileRevision>, EditError> {
+    let latest = latest_revision(conn, project, role.as_str())
+        .await
+        .map_err(storage)?;
+    Ok(latest.filter(|revision| revision.profile.role == role))
+}
+
+async fn require_project(conn: &mut PgConnection, project: ProjectId) -> Result<(), EditError> {
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM olympus.project WHERE id=$1)")
             .bind(project.as_uuid())
-            .bind(profile_key)
-            .fetch_optional(&self.pool)
+            .fetch_one(conn)
             .await
-            .map_err(adapter)?;
-        row.as_ref().map(decode).transpose()
+            .map_err(storage)?;
+    if exists {
+        Ok(())
+    } else {
+        Err(EditError::ProjectNotFound)
+    }
+}
+
+#[async_trait]
+impl ProfileEditor for PgRoleProfiles {
+    async fn latest_by_role(
+        &self,
+        project: ProjectId,
+        roles: &[Role],
+    ) -> Result<Vec<Option<ProfileRevision>>, EditError> {
+        let mut conn = self.pool.acquire().await.map_err(storage)?;
+        require_project(&mut conn, project).await?;
+        let mut latest = Vec::with_capacity(roles.len());
+        for role in roles {
+            latest.push(role_profile(&mut conn, project, *role).await?);
+        }
+        Ok(latest)
+    }
+
+    async fn republish(
+        &self,
+        actor: &Actor,
+        project: ProjectId,
+        role: Role,
+        expected_revision: i32,
+        edit: ProfileEdit,
+    ) -> Result<ProfileRevision, EditError> {
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        lock_publish(&mut tx, project, role.as_str())
+            .await
+            .map_err(storage)?;
+        require_project(&mut tx, project).await?;
+        let latest = role_profile(&mut tx, project, role)
+            .await?
+            .ok_or(EditError::Missing)?;
+        if latest.revision != expected_revision {
+            return Err(EditError::Conflict {
+                current: latest.revision,
+            });
+        }
+        let new = NewProfile {
+            model: edit.model,
+            effort: edit.effort,
+            instructions: edit.instructions,
+            ..latest.profile
+        };
+        validate_profile(&new).map_err(EditError::Invalid)?;
+        let published = self.insert(&mut tx, actor, new).await.map_err(storage)?;
+        tx.commit().await.map_err(storage)?;
+        Ok(published)
     }
 }

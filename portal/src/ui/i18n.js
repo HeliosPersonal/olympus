@@ -149,6 +149,8 @@ UI-тестування|UI testing
 Додати блок|Add block
 Опубліковано для нових запусків|Published for new runs
 Опублікувати|Publish
+Опубліковано іншу ревізію профілю. Відкиньте чернетку і повторіть зміну.|Another profile revision was published. Discard the draft and repeat the change.
+Для цієї ролі ще не опубліковано профіль.|No profile is published for this role yet.
 Опубліковано іншу ревізію workflow. Відкрийте опубліковану версію і повторіть зміну.|Another workflow revision was published. Open the published version and repeat the change.
 Конструктор потоку|Workflow canvas
 Перевір залежності: усі блоки мають вести до Production без циклів.|Check dependencies. Every block must reach Production without a cycle.
