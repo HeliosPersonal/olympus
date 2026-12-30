@@ -1367,16 +1367,16 @@ fn answer(
     if !query.contains("sig=") {
         return (403, b"AuthenticationFailed".to_vec());
     }
-    if method == "GET" {
-        if let Some((threshold, status, body)) = state.replies_after_put.get(name) {
-            let count = state
-                .requests
-                .iter()
-                .filter(|(method, blob)| method == "PUT" && blob == name)
-                .count();
-            if count >= *threshold {
-                return (*status, body.clone());
-            }
+    if method == "GET"
+        && let Some((threshold, status, body)) = state.replies_after_put.get(name)
+    {
+        let count = state
+            .requests
+            .iter()
+            .filter(|(method, blob)| method == "PUT" && blob == name)
+            .count();
+        if count >= *threshold {
+            return (*status, body.clone());
         }
     }
     if let Some(forced) = state.replies.get(&(method.to_owned(), name.to_owned())) {
