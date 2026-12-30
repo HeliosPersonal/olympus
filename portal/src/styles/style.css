@@ -13,6 +13,12 @@
   --line: #30313f;
   --muted: #a3a5b6;
   --purple: #ad98ff;
+  --text: #ebedf5;
+  /* A surface inside a panel, the fields inside it, and a chosen row. */
+  --inset: #232530;
+  --inset-field: #15161d;
+  --inset-line: #56576a;
+  --selected: #2d283e;
 }
 * {
   box-sizing: border-box;

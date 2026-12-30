@@ -111,7 +111,7 @@ const nav = [
   ["access", "Доступ", ShieldCheck],
   ["inbox", "Inbox", Inbox],
   ["telegram", "Telegram", Send],
-  ["poc", "Rust run", Orbit],
+  ["poc", "Задачі", Orbit],
 ];
 // The bot speaks the portal's language. Without an Olympus core session this does nothing.
 async function saveBotLocale(locale) {
@@ -838,23 +838,28 @@ function App() {
           className="content"
           key={page + ":" + (sharedPage ? "shared" : p.id)}
         >
-          <div className="kicker">
-            <i /> OLYMPUS <span>/</span>{" "}
-            {page === "overview" ? "CONTROL ROOM" : page.toUpperCase()}
-          </div>
-          <div className="title">
-            <h1>{page === "overview" ? tx("Центр керування") : tx(title)}</h1>
-            {admin && ["overview", "board"].includes(page) && (
-              <B primary onClick={() => M("task")}>
-                <Plus size={16} /> {tx("Нова задача")}{" "}
-              </B>
-            )}
-            {admin && page === "projects" && (
-              <B primary onClick={() => M("project")}>
-                <Plus size={16} /> {tx("Новий проєкт")}{" "}
-              </B>
-            )}
-          </div>
+          {/* The Tasks screen of the core has its own header. */}
+          {page !== "poc" && (
+            <>
+              <div className="kicker">
+                <i /> OLYMPUS <span>/</span>{" "}
+                {page === "overview" ? "CONTROL ROOM" : page.toUpperCase()}
+              </div>
+              <div className="title">
+                <h1>{page === "overview" ? tx("Центр керування") : tx(title)}</h1>
+                {admin && ["overview", "board"].includes(page) && (
+                  <B primary onClick={() => M("task")}>
+                    <Plus size={16} /> {tx("Нова задача")}{" "}
+                  </B>
+                )}
+                {admin && page === "projects" && (
+                  <B primary onClick={() => M("project")}>
+                    <Plus size={16} /> {tx("Новий проєкт")}{" "}
+                  </B>
+                )}
+              </div>
+            </>
+          )}
           {msg && (
             <div role="alert" className="error">
               {tx(msg)}

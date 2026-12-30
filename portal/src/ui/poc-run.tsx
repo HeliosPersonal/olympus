@@ -1,10 +1,10 @@
 import { Button } from "@heroui/react";
+import { Orbit } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createClient, sourceRevision } from "../api/client.ts";
 import { classify, runBanner } from "../api/outcome.ts";
 import { POLL_INTERVAL_MS, backoffMs, isStale, shouldPoll } from "../api/poll.ts";
 import {
-  TASK_LIST_LIMIT,
   type ArtifactView,
   type AttemptView,
   type ProjectSummary,
@@ -24,7 +24,19 @@ import {
   type IntakeTarget,
   type PendingReply,
 } from "./task-free-text.tsx";
-import { TaskIntake } from "./task-intake.tsx";
+import {
+  BriefForm,
+  CardHead,
+  LIVE_RUNS,
+  NewTask,
+  StateBadge,
+  TaskActions,
+  TaskList,
+  briefComplete,
+  useTaskStart,
+  useTaskWrites,
+  type BriefDraft,
+} from "./task-intake.tsx";
 import "../styles/poc-run.css";
 
 type Phase = "loading" | "unauthenticated" | "denied" | "error" | "ready";
@@ -33,6 +45,59 @@ const LOGIN = "/api/v1/auth/login?return_to=%2F%23poc";
 function hashProject(): string | null {
   const [page, id] = location.hash.slice(1).split("/");
   return page === "poc" && id ? id : null;
+}
+
+/** What the owner can do next, following what the server accepts in each state. */
+function nextStep(task: TaskReadView, runStatus: string | undefined): string {
+  switch (task.state) {
+    case "draft":
+      return briefComplete(task)
+        ? tr(
+            "Next: choose a priority and press Queue.",
+            "Далі: виберіть пріоритет і натисніть «У чергу».",
+          )
+        : tr(
+            "Next: write the brief below (expected result and at least one acceptance criterion), save it, then press Queue.",
+            "Далі: заповніть опис нижче (очікуваний результат і хоча б один критерій приймання), збережіть його й натисніть «У чергу».",
+          );
+    case "backlog":
+      return task.queueable
+        ? tr(
+            "Next: press Start run. To change the priority first, pick another and press Queue.",
+            "Далі: натисніть «Запустити». Щоб спершу змінити пріоритет, виберіть інший і натисніть «У чергу».",
+          )
+        : tr(
+            "Next: press Start run to try again; the last run was cancelled.",
+            "Далі: натисніть «Запустити», щоб спробувати ще раз: попередній запуск скасовано.",
+          );
+    case "running":
+      return tr(
+        "A run is in progress. Follow its steps below, or cancel the run to stop it.",
+        "Запуск триває. Стежте за кроками нижче або скасуйте запуск, щоб зупинити його.",
+      );
+    case "blocked":
+      return runStatus === "failed"
+        ? tr(
+            "The last run failed. Rerun a failed step below, or start a new run.",
+            "Останній запуск невдалий. Перезапустіть крок нижче або почніть новий запуск.",
+          )
+        : tr(
+            "The run is blocked; the reason is shown below. Rerun a step if offered, or cancel the run.",
+            "Запуск заблоковано, причину показано нижче. Перезапустіть крок, якщо це можливо, або скасуйте запуск.",
+          );
+    case "ready_for_release":
+      return tr(
+        "Waiting for your production approval. Open it from the Inbox.",
+        "Чекає на ваше погодження релізу. Відкрийте його у «Вхідних».",
+      );
+    case "done":
+      return tr("Done. Nothing else is required.", "Виконано. Більше нічого не потрібно.");
+    default:
+      return tr(
+        "This task is cancelled and cannot be started. Create a new task instead.",
+        "Задачу скасовано, запустити її не можна. Створіть нову.",
+      );
+  }
 }
 
 export function PocRun() {
@@ -60,6 +125,9 @@ export function PocRun() {
   const [replies, setReplies] = useState<Record<string, string>>({});
   const replyKeys = useRef(new Map<string, PendingReply>());
   const [analysis, setAnalysis] = useState(0);
+  // Unsent brief input by task, so it survives a look at another task.
+  const [briefs, setBriefs] = useState<Record<string, BriefDraft | null>>({});
+  const detailRef = useRef<HTMLDivElement>(null);
   const openTarget = useCallback((wanted: IntakeTarget | null = hashTarget()) => {
     setTarget(wanted);
     if (!wanted) return;
@@ -262,9 +330,27 @@ export function PocRun() {
     }
   }
 
-  const title = (
-    <h2 id="poc-title">{tr("Rust run", "Запуск у Rust")}</h2>
-  );
+  const writes = useTaskWrites(observer, (selected) => {
+    if (projectId) void refreshTasks(projectId, selected);
+  });
+  const startTask = useTaskStart(client);
+  // A live run and a cancelled task refuse a new run; a queued task starts through its own route.
+  const startable = !!task && task.state !== "cancelled" && !LIVE_RUNS.has(latestStatus ?? "");
+  const startQueued = task?.state === "backlog";
+
+  function select(id: string) {
+    setTaskId(id);
+    setFocusTask(null);
+    writes.clearError();
+    setStartError(false);
+    setStaleRevision(false);
+    // On a narrow screen the details are below the list.
+    if (window.matchMedia("(max-width: 1099px)").matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: "start" }));
+    }
+  }
+
+  const title = <h2 id="poc-title">{tr("Tasks", "Задачі")}</h2>;
   let body;
   if (phase === "loading") {
     body = (
@@ -299,36 +385,51 @@ export function PocRun() {
     const stale = isStale(lastOkAt, now);
     body = (
       <>
-        {projects.length === 1 && (
-          <p className="poc-project">
-            <span className="poc-muted">{tr("Project", "Проєкт")}: </span>
-            <strong>{projects[0].name}</strong>
+        <div className="tasks-head">
+          <p className="hint">
+            {tr(
+              "Add a task, fill in its brief, queue it, then start it. Nothing runs until you start the task.",
+              "Додайте задачу, заповніть її опис, поставте в чергу й запустіть. Нічого не запускається, доки ви не почнете задачу.",
+            )}
+          </p>
+          {projects.length === 1 && (
+            <div className="tasks-project">
+              <p className="poc-project">
+                <span className="poc-muted">{tr("Project", "Проєкт")}: </span>
+                <strong>{projects[0].name}</strong>
+              </p>
+              <p className="hint">
+                {tr("Projects cannot be added in this portal yet.", "Додавати проєкти в порталі поки не можна.")}
+              </p>
+            </div>
+          )}
+          {projects.length > 1 && (
+            <label className="poc-project">
+              <span className="poc-muted">{tr("Project", "Проєкт")}</span>
+              <select
+                value={projectId ?? ""}
+                onChange={(e) => {
+                  setProjectId(e.target.value);
+                  void load(e.target.value);
+                }}
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {observer && (
+          <p className="hint warn">
+            {tr(
+              "Read-only access: observers cannot start runs or change tasks.",
+              "Лише читання: спостерігачі не можуть запускати чи змінювати задачі.",
+            )}
           </p>
         )}
-        {projects.length > 1 && (
-          <label className="poc-project">
-            <span className="poc-muted">{tr("Rust project", "Проєкт Rust")}</span>
-            <select
-              value={projectId ?? ""}
-              onChange={(e) => {
-                setProjectId(e.target.value);
-                void load(e.target.value);
-              }}
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <p className="hint">
-          {tr(
-            "Add a task, fill in its brief, queue it, then start it. Open a task to follow its run.",
-            "Додайте задачу, заповніть її опис, поставте в чергу й запустіть. Відкрийте задачу, щоб стежити за запуском.",
-          )}
-        </p>
         {projectId && !observer && (
           <IntakeMentions
             key={`mentions-${projectId}`}
@@ -340,127 +441,185 @@ export function PocRun() {
             onOpen={openTarget}
           />
         )}
-        {tasks.length === 0 && <p>{tr("No tasks in this project", "У проєкті немає задач")}</p>}
-        {tasks.length > 1 && (
-          <div className="poc-tasks">
-            {tasks.map((t) => (
-              <Button key={t.id} className="btn" aria-pressed={t.id === taskId} onPress={() => {
-                  setTaskId(t.id);
-                  setFocusTask(null);
-                }}
+        {projectId && (
+          <div className="tasks-layout">
+            <div className="tasks-main">
+              <NewTask
+                key={`new-${projectId}`}
+                client={client}
+                projectId={projectId}
+                observer={observer}
+                writes={writes}
+                onSubmitted={setFocusTask}
+              />
+              <TaskList
+                key={`list-${projectId}`}
+                client={client}
+                projectId={projectId}
+                writes={writes}
+                changes={[tasks, status]}
+                selected={taskId}
+                onSelect={select}
               >
-                {t.task_key} {t.title}
-              </Button>
-            ))}
-          </div>
-        )}
-        {tasks.length >= TASK_LIST_LIMIT && (
-          <p className="poc-muted">
-            {tr("Showing the first 100 tasks; there may be more.", "Показано перші 100 задач; їх може бути більше.")}
-          </p>
-        )}
-        {tasks
-          .filter((t) => t.id !== taskId && t.latest_run?.status === "blocked")
-          .map((t) => (
-            <div role="alert" key={t.id}>
-              {tr("Run blocked", "Запуск заблоковано")}: {t.latest_run?.status_reason ?? "unknown"} ({t.task_key})
+                {tasks
+                  .filter((t) => t.id !== taskId && t.latest_run?.status === "blocked")
+                  .map((t) => (
+                    <div role="alert" key={t.id}>
+                      {tr("Run blocked", "Запуск заблоковано")}: {t.latest_run?.status_reason ?? "unknown"} (
+                      {t.task_key})
+                    </div>
+                  ))}
+              </TaskList>
             </div>
-          ))}
-        {task && (
-          <div className="poc-panel poc-panel-stack">
-            <div className="poc-row">
-              <h3>
-                {task.task_key} {task.title}
-              </h3>
-              <span className="poc-muted">
-                {tr("revision", "ревізія")} {task.revision}
-              </span>
-              <span className="poc-muted">
-                {tr("latest run", "останній запуск")}: {latestStatus ?? tr("none", "немає")}
-              </span>
-            </div>
-            <div className="poc-row">
-              <Button
-                className="btn primary"
-                aria-disabled={observer ? "true" : undefined}
-                onPress={() => void start()}
-              >
-                {tr("Start run", "Запустити")}
-              </Button>
-              {observer && (
-                <span className="poc-muted">
-                  {tr("Read-only access: observers cannot start runs", "Лише читання: спостерігачі не можуть запускати")}
-                </span>
+            <div className="tasks-detail" role="region" aria-label={tr("Task details", "Деталі задачі")} ref={detailRef}>
+              {!task && (
+                <div className="poc-panel">
+                  <p className="tasks-empty">
+                    {tr(
+                      "Add a task or pick one from the list to see what to do next.",
+                      "Додайте задачу або виберіть її у списку, щоб побачити, що робити далі.",
+                    )}
+                  </p>
+                </div>
+              )}
+              {task && (
+                <div className="poc-panel poc-panel-stack">
+                  <CardHead icon={<Orbit />} title={`${task.task_key} ${task.title}`}>
+                    <StateBadge state={task.state} />
+                  </CardHead>
+                  <p className="poc-muted tasks-meta">
+                    <span>
+                      {tr("Priority", "Пріоритет")} {task.priority}
+                    </span>
+                    <span>
+                      {tr("revision", "ревізія")} {task.revision}
+                    </span>
+                    <span>
+                      {tr("latest run", "останній запуск")}: {latestStatus ?? tr("none", "немає")}
+                    </span>
+                  </p>
+                  <div className="tasks-inset tasks-next">
+                    <p>{nextStep(task, latestStatus)}</p>
+                    {task.state === "ready_for_release" && (
+                      <a className="btn" href="#inbox">
+                        {tr("Open Inbox", "Відкрити «Вхідні»")}
+                      </a>
+                    )}
+                    {startable && !startQueued && (
+                      <p className="hint">
+                        {task.state === "draft"
+                          ? tr(
+                              "Optional: Start run begins now, without queueing, with the task as it is saved.",
+                              "Необов’язково: «Запустити» почне одразу, без черги, із задачею в збереженому вигляді.",
+                            )
+                          : tr("Start run begins another run of this task.", "«Запустити» почне ще один запуск цієї задачі.")}
+                      </p>
+                    )}
+                  </div>
+                  {task.queueable && (task.state === "draft" || task.state === "backlog") && (
+                    <BriefForm
+                      key={`brief-${task.id}`}
+                      task={task}
+                      observer={observer}
+                      busy={writes.busy}
+                      draft={briefs[task.id] ?? null}
+                      onDraft={(draft) => setBriefs((all) => ({ ...all, [task.id]: draft }))}
+                      onSave={(brief, revision) =>
+                        void writes.write("detail", async () => {
+                          const body = { expected_revision: revision, title: task.title, brief };
+                          return (await client.editTask(projectId, task.id, body)).id;
+                        })
+                      }
+                    />
+                  )}
+                  <TaskActions
+                    key={`actions-${task.id}`}
+                    client={client}
+                    projectId={task.project_id}
+                    task={task}
+                    observer={observer}
+                    writes={writes}
+                    runStatus={latestStatus}
+                  >
+                    {startable && (
+                      <Button
+                        className={startQueued ? "btn primary" : "btn"}
+                        aria-disabled={observer || (startQueued && writes.busy) ? "true" : undefined}
+                        onPress={() =>
+                          startQueued && projectId
+                            ? void writes.write("detail", () => startTask(projectId, task))
+                            : void start()
+                        }
+                      >
+                        {tr("Start run", "Запустити")}
+                      </Button>
+                    )}
+                  </TaskActions>
+                  {writes.alert("detail")}
+                  {staleRevision && (
+                    <div className="poc-row">
+                      <div role="alert">{tr("Task changed since it was loaded. Reload.", "Задачу змінено. Перезавантажте.")}</div>
+                      <Button className="btn" onPress={() => void load(projectId)}>
+                        {tr("Reload", "Перезавантажити")}
+                      </Button>
+                    </div>
+                  )}
+                  {startError && <div role="alert">{tr("Olympus core error", "Помилка Olympus core")}</div>}
+                </div>
+              )}
+              {task && !observer && (
+                <IntakeDetail
+                  key={`intake-${task.id}`}
+                  client={client}
+                  projectId={projectId}
+                  task={task}
+                  thread={linkedThread}
+                  focus={focusTask === task.id}
+                  onFocused={() => setFocusTask(null)}
+                  replies={replies}
+                  onReply={(thread, update) =>
+                    setReplies((all) => ({ ...all, [thread]: update(all[thread] ?? "") }))
+                  }
+                  replyKeys={replyKeys.current}
+                  onChanged={() => {
+                    setAnalysis((count) => count + 1);
+                    void refreshTasks(projectId);
+                  }}
+                />
+              )}
+              {task && runId && (
+                <ProvenanceBanner client={client} projectId={projectId} runId={runId} changes={detail} />
+              )}
+              {task && runId && (
+                <RunPanel
+                  client={client}
+                  projectId={projectId}
+                  runId={runId}
+                  task={task}
+                  latestRunId={latestRunId}
+                  detail={detail}
+                  attempts={attempts}
+                  artifacts={artifacts}
+                  failures={failures}
+                  lastOkAt={lastOkAt}
+                  stale={stale}
+                  banner={banner}
+                  actions={actions}
+                  observer={observer}
+                />
               )}
             </div>
-            {staleRevision && (
-              <div className="poc-row">
-                <div role="alert">{tr("Task changed since it was loaded. Reload.", "Задачу змінено. Перезавантажте.")}</div>
-                <Button className="btn" onPress={() => void load(projectId)}>
-                  {tr("Reload", "Перезавантажити")}
-                </Button>
-              </div>
-            )}
-            {startError && <div role="alert">{tr("Olympus core error", "Помилка Olympus core")}</div>}
           </div>
         )}
-        {task && projectId && !observer && (
-          <IntakeDetail
-            key={`intake-${task.id}`}
-            client={client}
-            projectId={projectId}
-            task={task}
-            thread={linkedThread}
-            focus={focusTask === task.id}
-            onFocused={() => setFocusTask(null)}
-            replies={replies}
-            onReply={(thread, update) =>
-              setReplies((all) => ({ ...all, [thread]: update(all[thread] ?? "") }))
-            }
-            replyKeys={replyKeys.current}
-            onChanged={() => {
-              setAnalysis((count) => count + 1);
-              void refreshTasks(projectId);
-            }}
-          />
-        )}
-        {task && projectId && runId && (
-          <ProvenanceBanner client={client} projectId={projectId} runId={runId} changes={detail} />
-        )}
-        {task && runId && (
-          <RunPanel
-            client={client}
-            projectId={projectId}
-            runId={runId}
-            task={task}
-            latestRunId={latestRunId}
-            detail={detail}
-            attempts={attempts}
-            artifacts={artifacts}
-            failures={failures}
-            lastOkAt={lastOkAt}
-            stale={stale}
-            banner={banner}
-            actions={actions}
-            observer={observer}
-          />
-        )}
-        {projectId && (
-          <TaskIntake
-            key={projectId}
-            client={client}
-            projectId={projectId}
-            observer={observer}
-            changes={[tasks, status]}
-            onChanged={(selected) => void refreshTasks(projectId, selected)}
-            onSubmitted={setFocusTask}
-          />
-        )}
+        {!projectId && <p>{tr("No tasks in this project", "У проєкті немає задач")}</p>}
       </>
     );
   }
   return (
-    <section aria-labelledby="poc-title" className="poc-run">
+    <section aria-labelledby="poc-title" className="poc-run tasks-screen">
+      <div className="kicker">
+        <i /> OLYMPUS <span>/</span> {tr("TASKS", "ЗАДАЧІ")}
+      </div>
       {title}
       {body}
     </section>

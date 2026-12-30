@@ -55,16 +55,7 @@ body:has(.poc-run) {
   gap: 8px;
   align-items: center;
 }
-.poc-run .poc-tasks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.poc-run .poc-tasks button[aria-pressed="true"] {
-  border-color: var(--purple);
-}
-.poc-run .poc-row > *,
-.poc-run .poc-tasks > * {
+.poc-run .poc-row > * {
   min-width: 0;
   max-width: 100%;
 }
@@ -75,7 +66,7 @@ body:has(.poc-run) {
 .poc-run .poc-project select {
   text-overflow: ellipsis;
 }
-.poc-run :is(.poc-panel, .poc-tasks) .btn {
+.poc-run .poc-panel .btn {
   max-width: 100%;
   font-size: 13px;
   text-align: start;
@@ -269,4 +260,174 @@ body:has(.poc-run) {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* The Tasks screen. Cards use the panel tone; surfaces inside them use the inset tone. */
+/* The screen is not a card itself, so its cards stand out from the page. */
+.poc-run.tasks-screen {
+  align-content: start;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+.poc-run.tasks-screen h2 {
+  font-size: clamp(26px, 3vw, 36px);
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+.tasks-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px 24px;
+}
+.tasks-head > .hint {
+  flex: 1 1 22rem;
+}
+.tasks-project {
+  display: grid;
+  gap: 2px;
+}
+.poc-run .tasks-head .poc-project {
+  width: auto;
+  max-width: 100%;
+}
+.tasks-layout,
+.tasks-main,
+.tasks-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .tasks-layout {
+    grid-template-columns: minmax(340px, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+}
+.poc-run.tasks-screen .poc-panel {
+  border-radius: 13px;
+  padding: 18px;
+}
+.tasks-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.tasks-card-head .headingicon {
+  min-width: 0;
+}
+.poc-run.tasks-screen .tasks-card-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.tasks-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.tasks-inset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--inset);
+}
+.tasks-next {
+  border-left: 3px solid var(--purple);
+  justify-items: start;
+}
+.tasks-next > p:first-child {
+  color: var(--text);
+}
+.tasks-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.tasks-actions:empty {
+  display: none;
+}
+.tasks-actions .btn {
+  min-height: var(--field-h);
+}
+@media (min-width: 600px) {
+  .tasks-actions .tasks-cancel {
+    margin-left: auto;
+  }
+}
+.tasks-priority {
+  display: grid;
+  gap: var(--field-gap);
+  font-size: 13px;
+  font-weight: 550;
+}
+.tasks-field {
+  display: grid;
+  gap: 6px;
+}
+.tasks-field label {
+  display: grid;
+  gap: var(--field-gap);
+}
+.tasks-screen .tasks-inset :is(input, textarea, select):not([type="radio"]),
+.tasks-screen .poc-intake-block :is(input, textarea) {
+  background-color: var(--inset-field);
+}
+.tasks-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px 10px;
+  width: 100%;
+  padding: 11px 13px;
+  text-align: start;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--inset);
+}
+.tasks-row:hover {
+  border-color: var(--inset-line);
+}
+.tasks-row[aria-pressed="true"] {
+  border-color: var(--purple);
+  background: var(--selected);
+}
+.tasks-row-title {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.tasks-row-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12px;
+}
+.tasks-empty {
+  color: var(--muted);
+}
+.tasks-screen .poc-intake-block {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--inset);
+}
+.tasks-screen .poc-thread li {
+  background: var(--panel);
 }
