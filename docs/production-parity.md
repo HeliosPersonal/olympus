@@ -5,6 +5,8 @@ The demo portal shows screens that production lacks: they run on mock data in
 the order of work. It does not replace the cards: each slice is prepared to the
 [Definition of Ready](definition-of-ready.md) before code.
 
+The dispatchable cards are the [portal-parity package](features/portal-parity/spec.md); it replaces the card columns below.
+
 ## Today in production
 
 - Works: sign in, owner claim, tasks (draft, brief, queue), run view, inbox, Telegram settings, backups.

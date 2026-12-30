@@ -1,0 +1,953 @@
+{
+  "slug": "portal-parity",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Serve the demo shell in production from a core data source",
+      "layer": "ui",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03"
+      ],
+      "files_hint": [
+        "portal/src/main.jsx",
+        "portal/src/data/",
+        "portal/src/ui/",
+        "portal/src/api/client.ts",
+        "portal/src/styles/",
+        "portal/tests/core-mock.js",
+        "portal/tests/core-shell.test.js",
+        "portal/tests/core-shell.spec.js",
+        "portal/tests/core-sign-in.spec.js",
+        "portal/tests/core-layout.spec.js",
+        "portal/tests/core-hints.spec.js",
+        "portal/tests/core-tasks.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t1.md",
+      "dod": "Existing prototype specs pass unedited, core specs pass, `npm run build` and `npm test` pass.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "high"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "alone"
+    },
+    {
+      "id": "T2",
+      "title": "Show the real run of a task: graph, steps, attempts, artifacts and history",
+      "layer": "ui",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "files_hint": [
+        "portal/src/data/core/task-run.js",
+        "portal/src/ui/screens/task-run.jsx",
+        "portal/tests/core-task-graph.test.js",
+        "portal/tests/core-task-graph.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t2.md",
+      "dod": "Unit and mocked specs pass; build passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": true,
+      "group": "wave-1"
+    },
+    {
+      "id": "T3",
+      "title": "Create, edit, queue, start and cancel tasks from the demo screens",
+      "layer": "ui",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-05"
+      ],
+      "files_hint": [
+        "portal/src/data/core/task-actions.js",
+        "portal/src/ui/screens/task-actions.jsx",
+        "portal/src/ui/screens/task-form.jsx",
+        "portal/tests/core-task-actions.test.js",
+        "portal/tests/core-task-actions.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t3.md",
+      "dod": "Unit and mocked specs pass; build passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": true,
+      "group": "wave-1"
+    },
+    {
+      "id": "T4",
+      "title": "Show the real account, preferences and permissions",
+      "layer": "ui",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "files_hint": [
+        "portal/src/data/core/access.js",
+        "portal/src/ui/screens/access.jsx",
+        "portal/tests/core-access.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t4.md",
+      "dod": "Mocked spec passes; build passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": true,
+      "group": "wave-1"
+    },
+    {
+      "id": "T5",
+      "title": "Show releases and deployment targets from the release records",
+      "layer": "ui",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "files_hint": [
+        "portal/src/data/core/environments.js",
+        "portal/src/ui/screens/environments.jsx",
+        "portal/src/styles/environments.css",
+        "portal/tests/core-environments.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t5.md",
+      "dod": "Mocked spec passes; build passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": true,
+      "group": "wave-1"
+    },
+    {
+      "id": "T6",
+      "title": "Add a project from the portal and switch between projects",
+      "layer": "app",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "files_hint": [
+        "portal/src/data/core/projects.js",
+        "portal/src/ui/screens/projects.jsx",
+        "portal/src/ui/screens/provision.jsx",
+        "crates/olympus-app/src/projects.rs",
+        "crates/olympus-postgres/src/projects.rs",
+        "crates/olympus-postgres/src/reads.rs",
+        "crates/olympus-api/tests/project_routes.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-projects.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t6.md",
+      "dod": "Route test and mocked spec pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": true,
+      "group": "wave-1"
+    },
+    {
+      "id": "T7",
+      "title": "Read and publish workflow revisions in the builder",
+      "layer": "app",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "files_hint": [
+        "portal/src/data/core/workflow.js",
+        "portal/src/ui/screens/builder.jsx",
+        "portal/src/ui/canvas.jsx",
+        "crates/olympus-app/src/workflow/",
+        "crates/olympus-postgres/src/workflow/",
+        "crates/olympus-api/tests/workflow_routes.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-workflow.test.js",
+        "portal/tests/core-workflow.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t7.md",
+      "dod": "Tests pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-2"
+    },
+    {
+      "id": "T8",
+      "title": "Read and publish role profiles",
+      "layer": "app",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "files_hint": [
+        "portal/src/data/core/profiles.js",
+        "portal/src/ui/screens/agents.jsx",
+        "portal/src/ui/profiles.jsx",
+        "crates/olympus-app/src/profiles/",
+        "crates/olympus-postgres/src/profiles/",
+        "crates/olympus-api/tests/profile_routes.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-profiles.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t8.md",
+      "dod": "Tests pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-3"
+    },
+    {
+      "id": "T9",
+      "title": "Show real usage and cost in Metrics and task metrics",
+      "layer": "app",
+      "deps": [
+        "T8",
+        "T2"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "files_hint": [
+        "portal/src/data/core/metrics.js",
+        "portal/src/ui/screens/metrics.jsx",
+        "portal/src/ui/metrics.jsx",
+        "portal/src/ui/screens/task-run.jsx",
+        "portal/src/data/core/task-run.js",
+        "crates/olympus-app/src/reads.rs",
+        "crates/olympus-postgres/src/reads.rs",
+        "crates/olympus-postgres/src/reads/",
+        "crates/olympus-api/tests/usage_routes.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-metrics.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t9.md",
+      "dod": "Tests pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-4"
+    },
+    {
+      "id": "T10",
+      "title": "List project events in the Audit trail",
+      "layer": "app",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "files_hint": [
+        "portal/src/data/core/audit.js",
+        "portal/src/ui/screens/audit.jsx",
+        "crates/olympus-app/src/reads.rs",
+        "crates/olympus-postgres/src/reads.rs",
+        "crates/olympus-postgres/src/reads/",
+        "crates/olympus-api/tests/event_routes.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-audit.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t10.md",
+      "dod": "Tests pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-5"
+    },
+    {
+      "id": "T11",
+      "title": "List and manage observers on the Access screen",
+      "layer": "app",
+      "deps": [
+        "T10",
+        "T4"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "files_hint": [
+        "portal/src/data/core/members.js",
+        "portal/src/ui/screens/members.jsx",
+        "crates/olympus-app/src/members.rs",
+        "crates/olympus-postgres/src/members.rs",
+        "crates/olympus-api/tests/member_routes_list.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-members.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t11.md",
+      "dod": "Tests pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-6"
+    },
+    {
+      "id": "T12",
+      "title": "Show release incidents in Monitoring",
+      "layer": "app",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-14"
+      ],
+      "files_hint": [
+        "portal/src/data/core/monitoring.js",
+        "portal/src/ui/screens/monitoring.jsx",
+        "crates/olympus-app/src/release/",
+        "crates/olympus-postgres/src/release/",
+        "crates/olympus-api/tests/incident_routes.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-monitoring.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t12.md",
+      "dod": "Tests pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-7"
+    },
+    {
+      "id": "T13",
+      "title": "Register and edit deployment targets in environment settings",
+      "layer": "app",
+      "deps": [
+        "T12",
+        "T5"
+      ],
+      "acs": [
+        "AC-15"
+      ],
+      "files_hint": [
+        "portal/src/data/core/environments.js",
+        "portal/src/ui/screens/environments.jsx",
+        "crates/olympus-app/src/release.rs",
+        "crates/olympus-postgres/src/release/",
+        "crates/olympus-api/tests/target_routes.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-environments.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t13.md",
+      "dod": "Tests pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-8"
+    },
+    {
+      "id": "T14",
+      "title": "Report integration status in Cluster settings",
+      "layer": "app",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "files_hint": [
+        "portal/src/data/core/cluster.js",
+        "portal/src/ui/screens/cluster.jsx",
+        "crates/olympus-api/src/auth/middleware.rs",
+        "crates/olympus-api/tests/integration_status.rs",
+        "crates/olympus-api/src/routes/",
+        "crates/olympus-api/src/app.rs",
+        "crates/olympus-api/src/wiring.rs",
+        "crates/olympus-api/src/lib.rs",
+        "portal/tests/core-cluster.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t14.md",
+      "dod": "Tests pass; `cargo xtask check` passes.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-9"
+    },
+    {
+      "id": "T15",
+      "title": "Save a task budget and use it at start",
+      "layer": "app",
+      "deps": [
+        "T14",
+        "T3"
+      ],
+      "acs": [
+        "AC-17"
+      ],
+      "files_hint": [
+        "migrations/4100_task_budget.sql",
+        "portal/src/data/core/tasks.js",
+        "portal/src/data/core/task-actions.js",
+        "portal/src/ui/screens/task-actions.jsx",
+        "portal/src/ui/screens/task-form.jsx",
+        "crates/olympus-app/src/tasks/",
+        "crates/olympus-postgres/src/tasks/",
+        "crates/olympus-api/src/tasks/",
+        "crates/olympus-api/tests/task_budget.rs",
+        "portal/tests/core-budget.spec.js"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t15.md",
+      "dod": "Tests pass; `cargo xtask check` and `olympus-migrate lint` pass.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "wave-10"
+    },
+    {
+      "id": "T16",
+      "title": "Check every screen against the demo",
+      "layer": "ui",
+      "deps": [
+        "T15"
+      ],
+      "acs": [
+        "AC-18"
+      ],
+      "files_hint": [
+        "portal/tests/core-parity.spec.js",
+        "portal/src/ui/",
+        "portal/src/data/",
+        "docs/production-parity.md"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t16.md",
+      "dod": "Parity spec passes; the table is complete.",
+      "agents": [
+        {
+          "role": "test_author",
+          "tier": "fast",
+          "effort": "medium"
+        },
+        {
+          "role": "implementer",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "alone"
+    },
+    {
+      "id": "T17",
+      "title": "Plan agent questions, rework and clarification on a running step",
+      "layer": "app",
+      "deps": [
+        "T16"
+      ],
+      "acs": [
+        "AC-19"
+      ],
+      "files_hint": [
+        "docs/features/portal-parity/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t17.md",
+      "dod": "Approved plan and follow-up card.",
+      "agents": [
+        {
+          "role": "planner",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "medium"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "alone"
+    },
+    {
+      "id": "T18",
+      "title": "Turn on agent runs in production",
+      "layer": "ops",
+      "deps": [
+        "T16",
+        "agent-delivery/T18",
+        "constant-learning-poc/T17"
+      ],
+      "acs": [
+        "AC-20"
+      ],
+      "files_hint": [
+        "docs/features/portal-parity/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t18.md",
+      "dod": "Evidence of one run seen on the Task screen.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "owner"
+    },
+    {
+      "id": "T19",
+      "title": "Turn on the free-text analyst and the Telegram bot",
+      "layer": "ops",
+      "deps": [
+        "T16",
+        "portfolio-expansion/T21",
+        "owner-channel/T8"
+      ],
+      "acs": [
+        "AC-20"
+      ],
+      "files_hint": [
+        "docs/features/portal-parity/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t19.md",
+      "dod": "Evidence from the portal and Telegram.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "owner"
+    },
+    {
+      "id": "T20",
+      "title": "Bind a repository and provision a new project",
+      "layer": "ops",
+      "deps": [
+        "T18"
+      ],
+      "acs": [
+        "AC-20"
+      ],
+      "files_hint": [
+        "docs/features/portal-parity/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t20.md",
+      "dod": "One second project runs a task.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "owner"
+    },
+    {
+      "id": "T21",
+      "title": "Connect telemetry, the cluster assistant and triage",
+      "layer": "ops",
+      "deps": [
+        "T18"
+      ],
+      "acs": [
+        "AC-20"
+      ],
+      "files_hint": [
+        "docs/features/portal-parity/evidence/"
+      ],
+      "status": "todo",
+      "file": "docs/features/portal-parity/tasks/t21.md",
+      "dod": "Real samples in Monitoring and one inspection in Environments.",
+      "agents": [
+        {
+          "role": "operator",
+          "tier": "balanced",
+          "effort": "medium"
+        },
+        {
+          "role": "reviewer",
+          "tier": "balanced",
+          "effort": "high"
+        }
+      ],
+      "traces": [
+        "ARCH-54"
+      ],
+      "ready": false,
+      "parallel": false,
+      "group": "owner"
+    }
+  ]
+}
