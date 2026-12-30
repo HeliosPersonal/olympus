@@ -302,7 +302,17 @@ export function IntakeDetail(props: DetailProps) {
         </span>
       </div>
       {failureAlert}
-      {intake.status === "processing" && <div className="poc-skeleton" />}
+      {intake.status === "processing" && (
+        <>
+          <div className="poc-skeleton" />
+          <p className="hint">
+            {tr(
+              "No analyst may be running, so this can stay as it is. You do not have to wait: write the brief by hand below. Queueing the task closes the analysis.",
+              "Аналітик може бути не запущений, тоді статус не зміниться. Чекати не потрібно: заповніть опис нижче вручну. Постановка в чергу закриває аналіз.",
+            )}
+          </p>
+        </>
+      )}
       {intake.status === "failed" && job && (
         <div className="poc-row">
           <span>{failureLabel(job.failure_code)}</span>

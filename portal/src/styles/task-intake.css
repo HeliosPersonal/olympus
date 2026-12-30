@@ -18,42 +18,32 @@
   flex: 1 1 14rem;
   min-width: 0;
 }
-.poc-intake label {
+.poc-run .poc-intake-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.poc-intake label,
+.tasks-list-card label {
   display: grid;
   gap: var(--field-gap);
   font-size: 13px;
   font-weight: 550;
 }
-.poc-intake .btn,
-.poc-intake-actions > select {
+.poc-intake .btn {
   min-height: var(--field-h);
   max-width: 100%;
 }
-.poc-run .poc-intake-list {
+.tasks-list-card {
   display: grid;
-  margin: 0;
-  padding: 0;
-}
-.poc-intake-list > li {
-  display: block;
-  padding-block: 12px;
-  border-top: 1px solid var(--line);
-}
-.poc-intake-actions:not(:empty) {
-  margin-top: 8px;
-}
-.poc-intake details {
-  margin-top: 12px;
-}
-.poc-intake summary {
-  width: fit-content;
-  font-weight: 550;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
 .poc-brief-form {
   display: grid;
   gap: 12px;
-  max-width: 48rem;
-  margin-top: 10px;
 }
 .poc-brief-form > button {
   justify-self: start;

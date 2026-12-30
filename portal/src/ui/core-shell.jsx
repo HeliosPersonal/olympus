@@ -22,7 +22,7 @@ export const inboxItemId = (segment) => {
 };
 
 const nav = [
-  ["poc", "Rust run", "Запуск у Rust", Orbit],
+  ["poc", "Tasks", "Задачі", Orbit],
   ["inbox", "Inbox", "Вхідні", Inbox],
   ["telegram", "Telegram", "Telegram", Send],
 ];

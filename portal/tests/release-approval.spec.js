@@ -44,7 +44,7 @@ async function setHash(page, hash) {
   }, hash);
 }
 
-// Signs in to the portal and the core, and leaves the Rust run screen open.
+// Signs in to the portal and the core, and leaves the Tasks screen open.
 async function openPoc(page) {
   const hash = `#poc/${seed.project_main}`;
   await page.goto("/");
