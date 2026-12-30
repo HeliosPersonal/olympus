@@ -101,6 +101,22 @@ impl ReleaseEvidence for PgReleaseEvidence {
         self.register(actor, slug, target).await
     }
 
+    async fn release_targets(
+        &self,
+        project: ProjectId,
+    ) -> Result<Vec<NewReleaseTarget>, EvidenceError> {
+        self.targets(project).await
+    }
+
+    async fn save_release_target(
+        &self,
+        actor: &Actor,
+        project: ProjectId,
+        target: NewReleaseTarget,
+    ) -> Result<(NewReleaseTarget, bool), EvidenceError> {
+        self.save(actor, project, target).await
+    }
+
     async fn run_candidate(
         &self,
         project: ProjectId,

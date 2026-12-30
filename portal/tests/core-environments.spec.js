@@ -196,7 +196,7 @@ function targetRoutes(initial, answer) {
 test("a registered target has a tab and is listed in the settings", async ({ page }) => {
   await mockCore(page, { routes: targetRoutes([TARGET]) });
   await page.goto("/#env");
-  await expect(tabs(page).getByRole("link")).toHaveText(["Shop-staging"]);
+  await expect(tabs(page).getByRole("link")).toHaveText(["shop-staging"]);
   await expect(page.getByRole("region", { name: "Deployment target" })).toContainText("apps-next");
   await expect(history(page)).toContainText("No release candidate has reached this environment yet");
   await page.getByRole("button", { name: "Environment settings" }).click();

@@ -20,6 +20,7 @@ mod release_evidence;
 mod release_guard;
 mod release_observation;
 mod release_rollback;
+mod release_targets;
 pub(crate) mod runs;
 mod usage;
 mod workflow;
@@ -88,6 +89,7 @@ pub fn route_class(path: &str) -> RouteClass {
         | "/api/v1/projects/{project_id}/runs/{run_id}/delivery"
         | "/api/v1/projects/{project_id}/runs/{run_id}/evidence"
         | "/api/v1/projects/{project_id}/release-candidates"
+        | "/api/v1/projects/{project_id}/release-targets"
         | "/api/v1/projects/{project_id}/runs/{run_id}/observation"
         | "/api/v1/projects/{project_id}/runs/{run_id}/rollback"
         | "/api/v1/projects/{project_id}/release-targets/{target}/rollback-statements"
@@ -217,6 +219,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/projects/{project_id}/release-candidates",
             get(release::candidates),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/release-targets",
+            get(release_targets::list).post(release_targets::save),
         )
         .route(
             "/api/v1/projects/{project_id}/runs/{run_id}",

@@ -39,10 +39,8 @@ async fn world() -> World {
         _ => None,
     })
     .expect("configuration");
-    let router = build_router_with_auth(
-        AppState::new(db.app.clone(), Arc::new(SystemClock)),
-        config,
-    );
+    let router =
+        build_router_with_auth(AppState::new(db.app.clone(), Arc::new(SystemClock)), config);
     let world = World {
         db,
         router,
@@ -176,7 +174,10 @@ async fn the_owner_registers_and_updates_a_target_with_an_audit_record() {
         names,
         ["release.target.registered", "release.target.updated"]
     );
-    assert!(audit.iter().all(|row| row.1.starts_with("owner:")), "{audit:?}");
+    assert!(
+        audit.iter().all(|row| row.1.starts_with("owner:")),
+        "{audit:?}"
+    );
     assert_eq!(
         audit[1].2,
         json!({"schema_version": 1, "target_id": "shop-staging"})
