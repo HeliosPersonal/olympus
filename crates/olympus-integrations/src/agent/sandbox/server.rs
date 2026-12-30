@@ -28,6 +28,14 @@ struct Executor {
     quiesced: bool,
 }
 
+/// Keeps a test command, which runs as the same user, from tracing this process and from reading
+/// its `/proc` entries. Call it before [`serve`]. Only Linux has the flag.
+pub fn deny_inspection() -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    nix::sys::prctl::set_dumpable(false)?;
+    Ok(())
+}
+
 /// Serves requests on `socket` for the repository `repo` until the future is dropped. One
 /// request at a time.
 pub async fn serve(socket: &Path, repo: &Path) -> io::Result<()> {
@@ -77,8 +85,11 @@ impl Executor {
         match request {
             SandboxRequest::Quiesce => {
                 self.quiesced = true;
-                self.processes.kill_all();
-                SandboxReply::Done
+                if self.processes.quiesce().await {
+                    SandboxReply::Done
+                } else {
+                    refused("the processes did not end in time")
+                }
             }
             SandboxRequest::Test {
                 command,

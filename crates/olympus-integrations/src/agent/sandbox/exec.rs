@@ -5,6 +5,7 @@
 use std::{io, path::Path, process::Stdio, time::Duration};
 
 use nix::{
+    errno::Errno,
     sys::{
         signal::{Signal, kill, killpg},
         wait::{WaitPidFlag, WaitStatus, waitpid},
@@ -22,6 +23,10 @@ const MAX_OUTPUT_BYTES: usize = 128 * 1024;
 /// How long output is still read after the command ended: off PID 1, a process that left the
 /// group still holds the pipes.
 const DRAIN_LIMIT: Duration = Duration::from_millis(200);
+/// How long [`Processes::quiesce`] waits for the killed processes. A process in an
+/// uninterruptible wait does not end at once.
+const REAP_LIMIT: Duration = Duration::from_secs(10);
+const REAP_POLL: Duration = Duration::from_millis(10);
 
 /// The process group of the running command. It is killed on drop.
 #[derive(Default)]
@@ -43,6 +48,17 @@ impl Processes {
         if std::process::id() == 1 {
             kill(Pid::from_raw(-1), Signal::SIGKILL).ok();
         }
+    }
+
+    /// Kills every process. True when all of them are collected within the limit.
+    pub(super) async fn quiesce(&mut self) -> bool {
+        self.kill_all();
+        let reaped = async {
+            while !reap_orphans() {
+                tokio::time::sleep(REAP_POLL).await;
+            }
+        };
+        tokio::time::timeout(REAP_LIMIT, reaped).await.is_ok()
     }
 
     pub(super) async fn run(
@@ -112,11 +128,18 @@ impl Processes {
 }
 
 /// PID 1 adopts the orphans and has to collect them. Call it only when no `Child` is waited for.
-fn reap_orphans() {
-    if std::process::id() == 1 {
-        while waitpid(Pid::from_raw(-1), Some(WaitPidFlag::WNOHANG))
-            .is_ok_and(|status| status != WaitStatus::StillAlive)
-        {}
+/// Collects those that have ended and is true when none is left. Anywhere else there is nothing
+/// to collect.
+fn reap_orphans() -> bool {
+    if std::process::id() != 1 {
+        return true;
+    }
+    loop {
+        match waitpid(Pid::from_raw(-1), Some(WaitPidFlag::WNOHANG)) {
+            Ok(WaitStatus::StillAlive) => return false,
+            Ok(_) => {}
+            Err(error) => return error == Errno::ECHILD,
+        }
     }
 }
 

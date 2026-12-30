@@ -203,6 +203,7 @@ async fn sandbox(args: &[String]) -> u8 {
         Err(error) => return invalid_arguments(args, &error).await,
     };
     let served = async {
+        server::deny_inspection()?;
         let mut terminate = signal(SignalKind::terminate())?;
         tokio::select! {
             served = server::serve(&socket, &repo) => served,
