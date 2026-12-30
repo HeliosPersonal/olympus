@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { mockCore, task } from "./core-mock.js";
+import { mockCore, task, MEMBER } from "./core-mock.js";
 import slice from "../src/data/core/environments.js";
 import { createClient } from "../src/api/client.ts";
 
@@ -54,6 +54,7 @@ const ROLLBACK = {
   approval_page: `/#approval/p1/${run(9)}/approval`,
 };
 const LIST = "/api/v1/projects/p1/release-candidates";
+const TARGETS = "/api/v1/projects/p1/release-targets";
 const routes = (candidates, extra = {}) => ({
   [`GET ${LIST}`]: { json: { candidates } },
   ...extra,
@@ -107,8 +108,6 @@ test("a project without releases says so and explains what is not available", as
   await mockCore(page, { routes: routes([]) });
   await page.goto("/#env");
   await expect(content(page)).toContainText("No release has reached an environment yet");
-  await expect(page.getByRole("button", { name: "Environment settings" })).toBeDisabled();
-  await expect(content(page)).toContainText("Targets are registered by the operator until T13");
   await expect(content(page)).toContainText("Needs cluster access (T21)");
   await expect(page.getByRole("button", { name: "Run inspection" })).toBeDisabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -139,6 +138,7 @@ test("a failed poll keeps the releases already read", async () => {
     fetchImpl: async (path) => {
       if (broken) return new Response("{}", { status: 500 });
       if (path === LIST) return Response.json({ candidates: CANDIDATES.slice(0, 1) });
+      if (path === TARGETS) return Response.json({ targets: [] });
       return Response.json({ error: { code: "run_not_found" } }, { status: 404 });
     },
   });
@@ -150,4 +150,96 @@ test("a failed poll keeps the releases already read", async () => {
   const second = {};
   await expect(slice.load(ctx, second)).rejects.toThrow();
   expect(second.releases).toEqual(first.releases);
+});
+
+const TARGET = {
+  target_id: "shop-staging",
+  namespace: "apps-next",
+  deployment: "shop",
+  image_repo: "ghcr.io/example/shop",
+  public_host: "shop.example.com",
+  source_repository: "example/shop",
+  source_workflow: "example/shop/.github/workflows/build.yml@refs/heads/main",
+  deploy_repository: "example/infrastructure",
+  deploy_workflow: ".github/workflows/deploy.yml",
+  base_digest: null,
+};
+const settings = (page) => page.getByRole("region", { name: "Release targets" });
+const FIELDS = [
+  ["Target name", "target_id"],
+  ["Namespace", "namespace"],
+  ["Deployment", "deployment"],
+  ["Image repository", "image_repo"],
+  ["Public host", "public_host"],
+  ["Source repository", "source_repository"],
+  ["Build workflow", "source_workflow"],
+  ["Deploy repository", "deploy_repository"],
+  ["Deploy workflow", "deploy_workflow"],
+];
+
+/** Core routes whose list answers what was last saved. */
+function targetRoutes(initial, answer) {
+  const stored = [...initial];
+  return {
+    ...routes([]),
+    [`GET ${TARGETS}`]: (route) => route.fulfill({ json: { targets: stored } }),
+    [`POST ${TARGETS}`]: (route) => {
+      if (answer) return route.fulfill(answer);
+      const body = route.request().postDataJSON();
+      const at = stored.findIndex((t) => t.target_id === body.target_id);
+      stored.splice(at < 0 ? stored.length : at, at < 0 ? 0 : 1, body);
+      return route.fulfill({ status: at < 0 ? 201 : 200, json: { target: body } });
+    },
+  };
+}
+
+test("a registered target has a tab and is listed in the settings", async ({ page }) => {
+  await mockCore(page, { routes: targetRoutes([TARGET]) });
+  await page.goto("/#env");
+  await expect(tabs(page).getByRole("link")).toHaveText(["Shop-staging"]);
+  await expect(page.getByRole("region", { name: "Deployment target" })).toContainText("apps-next");
+  await expect(history(page)).toContainText("No release candidate has reached this environment yet");
+  await page.getByRole("button", { name: "Environment settings" }).click();
+  await expect(settings(page)).toContainText("grants no deploy credential");
+  await expect(settings(page)).toContainText("production approval cannot be changed here");
+  await expect(settings(page).getByRole("listitem")).toContainText("ghcr.io/example/shop");
+});
+
+test("the owner registers a target and then edits it", async ({ page }) => {
+  const core = await mockCore(page, { routes: targetRoutes([]) });
+  await page.goto("/#env");
+  await page.getByRole("button", { name: "Environment settings" }).click();
+  await expect(settings(page)).toContainText("No target is registered yet");
+  for (const [label, key] of FIELDS) await settings(page).getByLabel(label, { exact: true }).fill(TARGET[key]);
+  await settings(page).getByRole("button", { name: "Register target" }).click();
+  await expect(settings(page).getByRole("listitem")).toContainText("shop.example.com");
+  expect(core.posts.at(-1)).toEqual({ path: TARGETS, csrf: "csrf", body: TARGET });
+
+  await settings(page).getByRole("button", { name: "Edit shop-staging" }).click();
+  await expect(settings(page).getByLabel("Target name", { exact: true })).not.toBeEditable();
+  await settings(page).getByLabel("Namespace", { exact: true }).fill("apps-other");
+  await settings(page).getByRole("button", { name: "Save changes" }).click();
+  await expect(settings(page).getByRole("listitem")).toContainText("apps-other");
+  expect(core.posts.at(-1).body).toEqual({ ...TARGET, namespace: "apps-other" });
+});
+
+test("a refused target says why and keeps the typed values", async ({ page }) => {
+  const refused = { status: 422, json: { error: { code: "invalid_target", message: "invalid release target" } } };
+  await mockCore(page, { routes: targetRoutes([], refused) });
+  await page.goto("/#env");
+  await page.getByRole("button", { name: "Environment settings" }).click();
+  for (const [label, key] of FIELDS) await settings(page).getByLabel(label, { exact: true }).fill(TARGET[key]);
+  await settings(page).getByRole("button", { name: "Register target" }).click();
+  await expect(settings(page).getByRole("alert")).toContainText("Every value must be 1 to 200 characters");
+  await expect(settings(page).getByLabel("Namespace", { exact: true })).toHaveValue("apps-next");
+});
+
+test("an observer reads the targets without a form", async ({ page }) => {
+  const session = { ...MEMBER, member: { ...MEMBER.member, role: "observer" } };
+  await mockCore(page, { session, routes: targetRoutes([TARGET]) });
+  await page.goto("/#env");
+  await page.getByRole("button", { name: "Environment settings" }).click();
+  await expect(settings(page)).toContainText("apps-next");
+  await expect(settings(page).getByRole("textbox")).toHaveCount(0);
+  await expect(settings(page).getByRole("button")).toHaveCount(0);
 });
