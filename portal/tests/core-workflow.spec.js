@@ -27,7 +27,7 @@ test("the canvas shows the published graph of the project", async ({ page }) => 
   await page.goto("/#builder");
   await expect(page.locator(".workflow-builder")).toContainText("Workflow v4");
   await expect(page.locator(".canvasblock")).toHaveCount(DEFAULT_GRAPH.nodes.length);
-  await expect(block(page, "oracle_review")).toContainText("Claude Code");
+  await expect(block(page, "Oracle review")).toContainText("Claude Code");
   // Nothing of the simulator is offered.
   await expect(page.locator(".content")).not.toContainText(/Codex|Local runtime|Runtime override/);
 });

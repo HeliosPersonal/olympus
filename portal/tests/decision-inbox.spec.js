@@ -115,7 +115,7 @@ test("inbox lists a blocked run and a waiting decision", async ({ page }) => {
   await expect(rows(page)).toHaveCount(2);
 
   const blocked = rowWith(page, "Blocked run");
-  await expect(blocked).toContainText("rework_limit_reached");
+  await expect(blocked).toContainText("rework limit reached");
   await expect(blocked.getByText("Rerun step", { exact: true })).toBeVisible();
 
   const approval = rowWith(page, "Production approval");
@@ -186,7 +186,7 @@ test("observer sees hidden reason", async ({ page }) => {
   await setIdentity("observer-sub");
   await signedIn(page, "#inbox", inbox(page));
   await expect(blockedRow(page)).toContainText("Hidden");
-  await expect(blockedRow(page)).not.toContainText("rework_limit_reached");
+  await expect(blockedRow(page)).not.toContainText("rework limit reached");
   await expect(page.getByText("Cancel run", { exact: true })).toHaveCount(0);
 });
 

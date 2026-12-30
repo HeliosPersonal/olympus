@@ -38,7 +38,7 @@ test("events are listed, filtered and the older ones requested", async ({ page }
   await mockCore(page, { tasks: TASKS, routes: events });
   await page.goto("/#audit");
   await expect(rows(page)).toHaveCount(2);
-  await expect(rows(page).first()).toContainText("workflow.run.succeeded");
+  await expect(rows(page).first()).toContainText("Run succeeded");
   await expect(rows(page).first()).toContainText("CL-1");
   await page.getByRole("button", { name: "Show older events" }).click();
   await expect(rows(page)).toHaveCount(3);
@@ -53,8 +53,8 @@ test("an event opens its record with the task and the status change", async ({ p
   await page.goto("/#audit");
   await rows(page).nth(1).click();
   const record = page.locator(".evidence");
-  await expect(record).toContainText("workflow.step.claimed");
-  await expect(record).toContainText("orchestrator:w1");
+  await expect(record).toContainText("Step taken");
+  await expect(record).toContainText("Orchestrator");
   await expect(record).toContainText("ready → claimed");
   await record.getByRole("button", { name: /CL-2 \/ build/ }).click();
   await expect(page).toHaveURL(new RegExp("#task/" + TASKS[1].id));

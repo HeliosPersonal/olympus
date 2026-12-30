@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { stepName } from "./step-names.js";
 
 // AC-10 (agent-delivery T10): a run started from the Tasks screen goes on without a browser,
 // keeps its evidence over a restart of the orchestrator and of the API, and shows one rework.
@@ -28,7 +29,7 @@ const table = (page) => page.getByRole("table");
 const stepRows = (page, node) =>
   table(page)
     .getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: node, exact: true }) });
+    .filter({ has: page.getByRole("cell", { name: stepName(node), exact: true }) });
 const iterations = async (page, node) =>
   (await stepRows(page, node).locator("td:nth-child(3)").allTextContents()).map((t) => t.trim()).sort();
 

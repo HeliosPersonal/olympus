@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { stepName } from "./step-names.js";
 
 const CONTROL = "http://127.0.0.1:4181";
 const ORIGIN = "http://127.0.0.1:4173";
@@ -75,7 +76,7 @@ const table = (page) => page.getByRole("table");
 const stepRow = (page, node, iteration) =>
   table(page)
     .getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: node, exact: true }) })
+    .filter({ has: page.getByRole("cell", { name: stepName(node), exact: true }) })
     .filter({ has: page.getByRole("cell", { name: String(iteration), exact: true }) });
 
 const posted = (page, path) =>
@@ -195,19 +196,19 @@ test("rerun_failed_step_from_portal", async ({ page }) => {
   await advance(runId, "context", "failed");
   const failed = stepRow(page, "context", 0);
   await expect(failed).toContainText("failed");
-  await expect(button(failed, "Rerun context")).toBeVisible();
+  await expect(button(failed, "Rerun Context")).toBeVisible();
   await expect(table(page).getByRole("columnheader", { name: "Actions", exact: true })).toBeVisible();
   await expect(page.locator(".poc-run").getByText("latest run: failed")).toBeVisible();
 
   const reran = posted(page, new RegExp(`/runs/${runId}/rerun$`));
-  await button(failed, "Rerun context").click();
+  await button(failed, "Rerun Context").click();
   const response = await reran;
   expect(response.status()).toBe(202);
   expect(response.request().postDataJSON()).toEqual({ node_key: "context" });
   const next = stepRow(page, "context", 1);
   await expect(next).toContainText("ready");
   await expect(page.locator(".poc-run").getByText("latest run: running")).toBeVisible();
-  await expect(button(page, "Rerun context")).toHaveCount(0);
+  await expect(button(page, "Rerun Context")).toHaveCount(0);
 
   await advance(runId, "context", "succeeded");
   await expect(next).toContainText("succeeded");
@@ -217,7 +218,7 @@ test("observer_run_actions_are_disabled", async ({ page }) => {
   await setIdentity("observer-sub");
   await openPoc(page);
   await select(page, "T-2");
-  const rerun = button(page, "Rerun developer");
+  const rerun = button(page, "Rerun Development");
   const cancel = button(page, "Cancel run");
   await expect(rerun).toHaveAttribute("aria-disabled", "true");
   await expect(cancel).toHaveAttribute("aria-disabled", "true");
@@ -265,7 +266,7 @@ for (const [name, answer, message] of answers) {
     await openPoc(page);
     const runId = await startRun(page);
     await advance(runId, "context", "failed");
-    const rerun = button(stepRow(page, "context", 0), "Rerun context");
+    const rerun = button(stepRow(page, "context", 0), "Rerun Context");
     await expect(rerun).toBeVisible();
     await expect(item(page, "T-1")).toContainText("Blocked");
     await intercept(page, `**/runs/${runId}/rerun`, answer);
@@ -317,11 +318,11 @@ test("cancelled_task_offers_no_rerun", async ({ page }) => {
   const runId = await startRun(page);
   await advance(runId, "context", "failed");
   const failed = stepRow(page, "context", 0);
-  await expect(button(failed, "Rerun context")).toBeVisible();
+  await expect(button(failed, "Rerun Context")).toBeVisible();
   await button(details(page), "Cancel T-1").click();
   await expect(item(page, "T-1")).toContainText("Cancelled");
   await expect(failed).toContainText("failed");
-  await expect(button(page, "Rerun context")).toHaveCount(0);
+  await expect(button(page, "Rerun Context")).toHaveCount(0);
 });
 
 test("focus_stays_on_row_control_after_priority_change", async ({ page }) => {
