@@ -31,19 +31,9 @@ export function TaskRun({ source, actions, admin, busy, task, route, node }) {
     );
     return () => clearTimeout(timer);
   }, [auto, task]);
-  if (!task.graph) {
-    // A core task with a run: its graph is on the run graph screen.
-    if (source.kind !== "core" || !task.runId) return null;
-    return (
-      <section>
-        <div className="panelhead">
-          <h2>{tx("Граф запуску")}</h2>
-          <a href={`#poc/${task.project}/run/${task.runId}`}>
-            {tr("Open run graph", "Відкрити граф запуску")} ↗
-          </a>
-        </div>
-      </section>
-    );
+  const core = source.kind === "core";
+  if (!task.graph?.length) {
+    return core ? <NoRun task={task} /> : null;
   }
   return (
     <>
@@ -54,6 +44,7 @@ export function TaskRun({ source, actions, admin, busy, task, route, node }) {
             <small>
               {tx("Версія")} {task.version}
             </small>
+            {core && <RunLink task={task} />}
             {source.kind === "demo" && admin && task.status === "running" && (
               <B onClick={() => Auto(auto ? null : task.id)}>
                 {tx(
@@ -81,6 +72,10 @@ export function TaskRun({ source, actions, admin, busy, task, route, node }) {
           <small>{tx("ІНСПЕКТОР БЛОКУ")}</small>
           <h2>{tx(selected.name)}</h2>
           <Tag s={task.steps[selected.id].state} />
+          {core ? (
+            <CoreStep task={task} node={selected} />
+          ) : (
+            <>
           <p>
             {tx(task.profiles[selected.agent].name)} ·{" "}
             {displayRunner(
@@ -180,24 +175,122 @@ export function TaskRun({ source, actions, admin, busy, task, route, node }) {
               )}{" "}
             </small>
           )}
+            </>
+          )}
         </section>
         <section className="pad">
           <small>{tx("МЕТРИКИ ЗАДАЧІ")}</small>
+          {core ? (
+            <p>
+              {tr(
+                "Usage and cost are not shown on this screen yet.",
+                "Витрати й використання поки не показуються на цьому екрані.",
+              )}
+            </p>
+          ) : (
+            <>
           <h2>{money(totals(task).cost)}</h2>
           <p>
             {totals(task).tokens} {tx("токенів ·")}{" "}
             {totals(task).seconds} {tx("с роботи")}{" "}
           </p>
           <Usage tasks={[task]} />
+            </>
+          )}
         </section>
       </div>
       <section>
         <div className="panelhead">
           <h2>{tx("Історія всіх спроб")}</h2>
         </div>
-        <History task={task} />
+        {core ? <CoreHistory task={task} /> : <History task={task} />}
       </section>
     </>
+  );
+}
+const RunLink = ({ task }) => (
+  <a href={`#poc/${task.project}/run/${task.runId}`}>
+    {tr("Open run graph", "Відкрити граф запуску")} ↗
+  </a>
+);
+/** A core task whose run is absent or not read: nothing is filled in. */
+function NoRun({ task }) {
+  return (
+    <section className="pad">
+      <div className="panelhead">
+        <h2>{tx("Граф запуску")}</h2>
+        {task.runId && <RunLink task={task} />}
+      </div>
+      <p>
+        {task.runId
+          ? tr("The run is not loaded yet.", "Запуск ще не завантажено.")
+          : tr(
+              "This task has no run yet. The graph, artifacts and history appear after a start.",
+              "Ця задача ще не має запуску. Граф, артефакти й історія зʼявляться після старту.",
+            )}
+      </p>
+    </section>
+  );
+}
+function CoreStep({ task, node }) {
+  const step = task.steps[node.id];
+  return (
+    <>
+      <p>
+        {node.agent} {tx("· Спроба")} {step.attempt}
+      </p>
+      {step.state === "approval" && (
+        <div className="actions">
+          <a className="chiplink" href={`#approval/${task.project}/${task.runId}/${node.id}`}>
+            {tr("Open approval", "Відкрити погодження")} ↗
+          </a>
+        </div>
+      )}
+      <h3>{tx("Артефакти та checkpoints")}</h3>
+      {step.files.map((f) => (
+        <p key={f.id}>
+          <a className="chiplink" href={f.href} download={f.name}>
+            {f.name}
+          </a>{" "}
+          <small>
+            {f.attempt != null && `${tr("Attempt", "Спроба")} ${f.attempt} · `}
+            {bytes(f.size)}
+          </small>
+        </p>
+      ))}
+      {!step.files.length && <small>{tx("Артефакти з’являться після виконання кроку.")}</small>}
+    </>
+  );
+}
+const bytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const ENDED = {
+  succeeded: ["succeeded", "успішна"],
+  failed: ["failed", "зі збоєм"],
+  abandoned: ["abandoned", "покинута"],
+  cancelled: ["cancelled", "скасована"],
+  suspended: ["suspended", "призупинена"],
+};
+/** Attempts have no audit entry to open, so these entries are not links. */
+function CoreHistory({ task }) {
+  if (!task.log.length) return <p className="empty">{tx("Ще немає виконаних спроб.")}</p>;
+  return (
+    <div className="list">
+      {[...task.log].reverse().map((e) => (
+        <div className="entry" key={e.id}>
+          <i />
+          <span className="grow">
+            <b>
+              {tr("Attempt", "Спроба")} {e.attempt}{" "}
+              {e.status ? tr(...(ENDED[e.status] ?? [e.status, e.status])) : tr("started", "почалась")}
+            </b>
+            <small>
+              {task.graph.find((n) => n.id === e.node)?.name} · {e.actor}
+            </small>
+          </span>
+          <small>{time(e.time)}</small>
+        </div>
+      ))}
+    </div>
   );
 }
 function History({ task: t }) {
