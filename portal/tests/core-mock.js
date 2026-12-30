@@ -74,6 +74,7 @@ export async function mockCore(page, { session = MEMBER, projects = PROJECTS, ta
     if (/^\/api\/v1\/projects\/[^/]+\/release-targets$/.test(path) && method === "GET") {
       return route.fulfill({ json: { targets: [] } });
     }
+    if (path === "/api/v1/integrations") return route.fulfill({ json: { integrations: [] } });
     if (path === "/api/v1/members" && method === "GET") return route.fulfill({ json: { members: [] } });
     if (path === "/api/v1/inbox") return route.fulfill({ json: { items: [], total: 0 } });
     if (path === "/api/v1/owner-channel/binding") {
