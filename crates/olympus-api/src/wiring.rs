@@ -10,6 +10,7 @@ use olympus_app::members::MemberAdmin;
 use olympus_app::owner_channel::{
     OwnerCommands, OwnerControl, OwnerOutbox, OwnerPreferences, TelegramBinding,
 };
+use olympus_app::projects::ProjectRegistry;
 use olympus_app::reads::PortalReads;
 use olympus_app::release::ReleaseEvidence;
 use olympus_app::release::approval::ReleaseApproval;
@@ -31,7 +32,8 @@ use olympus_postgres::release::{PgReleaseApproval, PgReleaseEvidence};
 use olympus_postgres::usage::PgCostSource;
 use olympus_postgres::{
     PgArtifactCatalog, PgAttemptDirectory, PgCapacity, PgExecution, PgIdentity, PgMemberAdmin,
-    PgPortalReads, PgRunCommands, PgRunDirectory, PgTaskBoard, PgTaskIntakeStore, PgWebhookLedger,
+    PgPortalReads, PgProjectRegistry, PgRunCommands, PgRunDirectory, PgTaskBoard,
+    PgTaskIntakeStore, PgWebhookLedger,
 };
 use std::sync::Arc;
 
@@ -60,6 +62,7 @@ impl AppState {
             identity: identity(&pool),
             members: members(&pool),
             reads: reads(&pool),
+            projects: projects(&pool, clock.clone()),
             runs: runs(&pool, clock.clone()),
             tasks: tasks(&pool, clock.clone()),
             intake: intake(&pool, clock.clone()),
@@ -131,6 +134,9 @@ pub fn identity(pool: &PgPool) -> Arc<dyn IdentityStore> {
 }
 pub fn reads(pool: &PgPool) -> Arc<dyn PortalReads> {
     Arc::new(PgPortalReads::new(pool.clone()))
+}
+pub fn projects(pool: &PgPool, clock: SharedClock) -> Arc<dyn ProjectRegistry> {
+    Arc::new(PgProjectRegistry::new(pool.clone(), clock))
 }
 pub fn webhooks(pool: &PgPool, clock: SharedClock) -> Arc<dyn WebhookLedger> {
     Arc::new(PgWebhookLedger::new(pool.clone(), clock))
