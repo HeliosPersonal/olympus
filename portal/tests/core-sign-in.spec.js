@@ -71,7 +71,7 @@ test("signed out shows a Sign in link to the core login and no password field", 
   const core = await mockCore(page, null);
   await page.goto("/");
   await expectSignedOut(page, "/");
-  await expect(navLink(page, "Rust run")).toHaveCount(0);
+  await expect(navLink(page, "Tasks")).toHaveCount(0);
   expect(prototypeCalls(core)).toEqual([]);
 });
 
@@ -89,8 +89,8 @@ test("an unclaimed session can claim the owner and then sees the member view", a
   await page.goto("/");
   await expect(button(page, "Sign out")).toBeVisible();
   await button(page, "Claim owner").click();
-  await expect(navLink(page, "Rust run")).toBeVisible();
-  await expect(screen(page, "Rust run")).toBeVisible();
+  await expect(navLink(page, "Tasks")).toBeVisible();
+  await expect(screen(page, "Tasks")).toBeVisible();
   await expect(button(page, "Claim owner")).toHaveCount(0);
   expect(core.posts).toEqual([{ path: "/api/v1/auth/claim-owner", csrf: "csrf-unclaimed" }]);
   expect(prototypeCalls(core)).toEqual([]);
@@ -106,7 +106,7 @@ for (const [status, code, message] of [
     await button(page, "Claim owner").click();
     await expect(page.getByRole("alert")).toContainText(/owner|claim/i);
     await expect(page.getByRole("alert")).not.toContainText(/JSON|undefined|\[object/);
-    await expect(navLink(page, "Rust run")).toHaveCount(0);
+    await expect(navLink(page, "Tasks")).toHaveCount(0);
   });
 }
 
@@ -118,10 +118,10 @@ test("an unclaimed session can sign out", async ({ page }) => {
   expect(core.posts).toEqual([{ path: "/api/v1/auth/logout", csrf: "csrf-unclaimed" }]);
 });
 
-test("a member moves between the Rust screens; default and unknown hashes show Rust run", async ({ page }) => {
+test("a member moves between the Rust screens; default and unknown hashes show Tasks", async ({ page }) => {
   const core = await mockCore(page, MEMBER);
   await page.goto("/");
-  await expect(screen(page, "Rust run")).toBeVisible();
+  await expect(screen(page, "Tasks")).toBeVisible();
   await expect(signInLink(page)).toHaveCount(0);
 
   await navLink(page, "Inbox").click();
@@ -132,15 +132,15 @@ test("a member moves between the Rust screens; default and unknown hashes show R
   await expect(page).toHaveURL(/#telegram$/);
   await expect(screen(page, "Telegram account")).toBeVisible();
 
-  await navLink(page, "Rust run").click();
+  await navLink(page, "Tasks").click();
   await expect(page).toHaveURL(/#poc$/);
-  await expect(screen(page, "Rust run")).toBeVisible();
+  await expect(screen(page, "Tasks")).toBeVisible();
 
   await navLink(page, "Inbox").click();
   await page.evaluate(() => {
     location.hash = "#no-such-screen";
   });
-  await expect(screen(page, "Rust run")).toBeVisible();
+  await expect(screen(page, "Tasks")).toBeVisible();
   await expect(screen(page, "Decision inbox")).toHaveCount(0);
   expect(prototypeCalls(core)).toEqual([]);
 });
@@ -150,7 +150,7 @@ test("a member signs out with the CSRF token and returns to the signed-out view"
   await page.goto("/");
   await button(page, "Sign out").click();
   await expectSignedOut(page, `/${await page.evaluate(() => location.hash)}`);
-  await expect(navLink(page, "Rust run")).toHaveCount(0);
+  await expect(navLink(page, "Tasks")).toHaveCount(0);
   expect(core.posts).toEqual([{ path: "/api/v1/auth/logout", csrf: "csrf-member" }]);
   expect(prototypeCalls(core)).toEqual([]);
 });

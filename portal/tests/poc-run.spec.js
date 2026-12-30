@@ -58,7 +58,7 @@ async function openPoc(page, hash = "#poc") {
 
 async function remount(page) {
   await nav(page).getByRole("link", { name: "Projects", exact: true }).click();
-  await nav(page).getByRole("link", { name: "Rust run" }).click();
+  await nav(page).getByRole("link", { name: "Tasks" }).click();
 }
 
 async function selectTask(page, key) {
@@ -238,7 +238,7 @@ test("error_state_has_retry", async ({ page }) => {
 test("unauthenticated_state_links_to_login", async ({ page }) => {
   await page.goto("/");
   await demoSignIn(page);
-  await nav(page).getByRole("link", { name: "Rust run" }).click();
+  await nav(page).getByRole("link", { name: "Tasks" }).click();
   await expect(page.getByText("Sign in to Olympus core")).toBeVisible();
   const link = page.getByRole("link", { name: "Sign in", exact: true });
   await expect(link).toHaveAttribute("href", "/api/v1/auth/login?return_to=%2F%23poc");

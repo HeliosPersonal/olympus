@@ -76,7 +76,7 @@ const graph = (page) => page.getByRole("region", { name: "Run graph" });
 const tree = (page) => page.getByRole("tree", { name: "Workflow graph" });
 const treeitem = (page, key) => tree(page).getByRole("treeitem", { name: new RegExp(`^${key}, `) });
 const detail = (page) => page.getByRole("complementary", { name: "Node detail" });
-const backlog = (page) => page.getByRole("list", { name: "Backlog" });
+const backlog = (page) => page.getByRole("list", { name: "Task list" });
 const items = (page) => backlog(page).getByRole("listitem");
 const item = (page, key) => items(page).filter({ hasText: new RegExp(`${key}(?!\\d)`) });
 const table = (page) => page.getByRole("table");

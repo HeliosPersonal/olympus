@@ -55,25 +55,28 @@ async function openPoc(page, hash = `#poc/${seed.project_main}`) {
   await expect(start).toBeVisible();
 }
 
-const backlog = (page) => page.getByRole("list", { name: "Backlog" });
+const backlog = (page) => page.getByRole("list", { name: "Task list" });
 const items = (page) => backlog(page).getByRole("listitem");
 // The row text may join the key to the title, so the key ends where the digits end.
 const item = (page, key) => items(page).filter({ hasText: new RegExp(`${key}(?!\\d)`) });
 const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+// The actions and the brief of the selected task are beside the list.
+const details = (page) => page.getByRole("region", { name: "Task details" });
+const select = (page, key) => item(page, key).getByRole("button").click();
+
+async function saveBrief(page, key, expected, criteria) {
+  await details(page).getByLabel(`Expected result ${key}`).fill(expected);
+  await details(page).getByLabel(`Acceptance criteria ${key}`).fill(criteria);
+  const edited = posted(page, /\/tasks\/[^/]+\/edit$/);
+  await button(details(page), `Save brief ${key}`).click();
+  expect((await edited).status()).toBe(200);
+}
 const table = (page) => page.getByRole("table");
 const stepRow = (page, node, iteration) =>
   table(page)
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name: node, exact: true }) })
     .filter({ has: page.getByRole("cell", { name: String(iteration), exact: true }) });
-
-// What the row shows outside its controls.
-const rowText = (row) =>
-  row.evaluate((li) => {
-    const copy = li.cloneNode(true);
-    copy.querySelectorAll("select, button, label, details").forEach((el) => el.remove());
-    return copy.textContent;
-  });
 
 const posted = (page, path) =>
   page.waitForResponse((r) => path.test(new URL(r.url()).pathname) && r.request().method() === "POST");
@@ -101,44 +104,26 @@ test("quick_intake_creates_draft_and_queues", async ({ page }) => {
   await button(page, "Create draft").click();
   const response = await created;
   expect(response.status()).toBe(201);
-  const task = (await response.json()).task;
   const row = item(page, "T-3");
   await expect(row).toContainText("Add dark mode toggle");
   await expect(row).toContainText("Draft");
-  await expect(button(row, "Cancel T-3")).toBeVisible();
-  await expect(button(row, "Start T-3")).toHaveCount(0);
+  await expect(button(details(page), "Cancel T-3")).toBeVisible();
+  await expect(button(details(page), "Queue T-3")).toBeDisabled();
 
-  const session = await (await page.request.get("/api/v1/auth/session")).json();
-  const edited = await page.request.post(
-    `/api/v1/projects/${seed.project_main}/tasks/${task.id}/edit`,
-    {
-      headers: { "X-CSRF-Token": session.csrf_token, Origin: ORIGIN },
-      data: {
-        expected_revision: 1,
-        title: "Add dark mode toggle",
-        brief: {
-          schema_version: 1,
-          expected_result: "The portal can switch theme",
-          acceptance_criteria: ["A toggle switches the theme"],
-          notes: "",
-        },
-      },
-    },
-  );
-  expect(edited.status()).toBe(200);
+  await saveBrief(page, "T-3", "The portal can switch theme", "A toggle switches the theme");
 
   const queued = posted(page, /\/tasks\/[^/]+\/queue$/);
-  await row.getByRole("combobox").selectOption("1");
-  await button(row, "Queue T-3").click();
+  await details(page).getByRole("combobox", { name: "Priority T-3" }).selectOption("1");
+  await button(details(page), "Queue T-3").click();
   const queueResponse = await queued;
   expect(queueResponse.status()).toBe(200);
   expect(queueResponse.request().postDataJSON().priority).toBe(1);
   await expect(row).toContainText("Backlog");
-  await expect.poll(() => rowText(row)).toMatch(/(?<![\d-])1(?!\d)/);
+  await expect(row).toContainText("Priority 1");
   await expect(items(page).first()).toContainText("Add dark mode toggle");
 
   const started = posted(page, /\/tasks\/[^/]+\/start$/);
-  await button(row, "Start T-3").click();
+  await button(details(page), "Start run").click();
   const startResponse = await started;
   expect(startResponse.status()).toBe(201);
   const request = startResponse.request();
@@ -231,7 +216,7 @@ test("rerun_failed_step_from_portal", async ({ page }) => {
 test("observer_run_actions_are_disabled", async ({ page }) => {
   await setIdentity("observer-sub");
   await openPoc(page);
-  await button(page, "T-2 Blocked seed task").click();
+  await select(page, "T-2");
   const rerun = button(page, "Rerun developer");
   const cancel = button(page, "Cancel run");
   await expect(rerun).toHaveAttribute("aria-disabled", "true");
@@ -319,10 +304,12 @@ test("cancel_task_from_backlog", async ({ page }) => {
   await openPoc(page);
   const row = item(page, "T-1");
   const cancelled = posted(page, new RegExp(`/tasks/${seed.task_main}/cancel$`));
-  await button(row, "Cancel T-1").click();
+  await button(details(page), "Cancel T-1").click();
   expect((await cancelled).status()).toBe(200);
   await expect(row).toContainText("Cancelled");
-  await expect(row.getByRole("button")).toHaveCount(0);
+  for (const name of ["Cancel T-1", "Queue T-1", "Start run"]) {
+    await expect(button(details(page), name)).toHaveCount(0);
+  }
 });
 
 test("cancelled_task_offers_no_rerun", async ({ page }) => {
@@ -331,7 +318,7 @@ test("cancelled_task_offers_no_rerun", async ({ page }) => {
   await advance(runId, "context", "failed");
   const failed = stepRow(page, "context", 0);
   await expect(button(failed, "Rerun context")).toBeVisible();
-  await button(item(page, "T-1"), "Cancel T-1").click();
+  await button(details(page), "Cancel T-1").click();
   await expect(item(page, "T-1")).toContainText("Cancelled");
   await expect(failed).toContainText("failed");
   await expect(button(page, "Rerun context")).toHaveCount(0);
@@ -339,30 +326,17 @@ test("cancelled_task_offers_no_rerun", async ({ page }) => {
 
 test("focus_stays_on_row_control_after_priority_change", async ({ page }) => {
   await openPoc(page);
-  const session = await (await page.request.get("/api/v1/auth/session")).json();
-  const post = async (path, data) => {
-    const response = await page.request.post(`/api/v1/projects/${seed.project_main}${path}`, {
-      headers: { "X-CSRF-Token": session.csrf_token, Origin: ORIGIN },
-      data,
-    });
-    expect(response.ok(), `${path} -> ${response.status()}`).toBe(true);
-    return response.json();
-  };
   const title = "Keep my focus";
-  const created = posted(page, /\/tasks$/);
   await page.getByRole("textbox", { name: "Task sentence" }).fill(title);
   await button(page, "Create draft").click();
-  const { task } = await (await created).json();
   await expect(item(page, "T-3")).toContainText(title);
-  const brief = { schema_version: 1, expected_result: "Focus stays", acceptance_criteria: ["It does"], notes: "" };
-  await post(`/tasks/${task.id}/edit`, { expected_revision: 1, title, brief });
+  await saveBrief(page, "T-3", "Focus stays", "It does");
 
-  const row = item(page, "T-3");
-  await row.getByRole("combobox").selectOption("1");
-  const queue = button(row, "Queue T-3");
+  await details(page).getByRole("combobox", { name: "Priority T-3" }).selectOption("1");
+  const queue = button(details(page), "Queue T-3");
   await queue.focus();
   await queue.press("Enter");
-  await expect.poll(() => rowText(row)).toMatch(/(?<![\d-])1(?!\d)/);
+  await expect(item(page, "T-3")).toContainText("Priority 1");
   await expect(items(page).first()).toContainText(title);
   await expect(queue).toBeFocused();
 });
@@ -392,9 +366,7 @@ test("full_task_list_says_there_may_be_more", async ({ page }) => {
   await padTaskList(page, 100);
   await openPoc(page);
   await expect(items(page)).toHaveCount(100);
-  await expect(page.locator(".poc-intake").getByText(CAP_NOTICE)).toBeVisible();
-  // The run panel's task picker is cut at the same size and says so too.
-  await expect(page.locator(".poc-run").getByText(CAP_NOTICE)).toHaveCount(2);
+  await expect(page.locator(".poc-run").getByText(CAP_NOTICE)).toHaveCount(1);
 });
 
 test("shorter_task_list_has_no_cap_notice", async ({ page }) => {
@@ -427,32 +399,23 @@ test("saved_but_not_reloaded_is_reported", async ({ page }) => {
 test("started_task_with_cancelled_run_offers_no_queue", async ({ page }) => {
   await openPoc(page);
   const title = "Started then cancelled";
-  const created = posted(page, /\/tasks$/);
   await page.getByRole("textbox", { name: "Task sentence" }).fill(title);
   await button(page, "Create draft").click();
-  const { task } = await (await created).json();
   const row = item(page, "T-3");
   await expect(row).toContainText(title);
-
-  const session = await (await page.request.get("/api/v1/auth/session")).json();
-  const brief = { schema_version: 1, expected_result: "It runs", acceptance_criteria: ["It does"], notes: "" };
-  const edited = await page.request.post(`/api/v1/projects/${seed.project_main}/tasks/${task.id}/edit`, {
-    headers: { "X-CSRF-Token": session.csrf_token, Origin: ORIGIN },
-    data: { expected_revision: 1, title, brief },
-  });
-  expect(edited.status()).toBe(200);
+  await saveBrief(page, "T-3", "It runs", "It does");
 
   const queued = posted(page, /\/tasks\/[^/]+\/queue$/);
-  await button(row, "Queue T-3").click();
+  await button(details(page), "Queue T-3").click();
   expect((await queued).status()).toBe(200);
-  await button(row, "Start T-3").click();
+  await button(details(page), "Start run").click();
   await expect(row).toContainText("Running");
   await button(page, "Cancel run").click();
   await expect(page.locator(".poc-run").getByText("latest run: cancelled")).toBeVisible();
 
   await expect(row).toContainText("Backlog");
-  await expect(button(row, "Start T-3")).toBeVisible();
-  await expect(button(row, "Queue T-3")).toHaveCount(0);
+  await expect(button(details(page), "Start run")).toBeVisible();
+  await expect(button(details(page), "Queue T-3")).toHaveCount(0);
 });
 
 test("brief_editor_makes_a_new_task_queueable", async ({ page }) => {
@@ -460,12 +423,11 @@ test("brief_editor_makes_a_new_task_queueable", async ({ page }) => {
   await page.getByRole("textbox", { name: "Task sentence" }).fill("Greet by name");
   await button(page, "Create draft").click();
   await page.setViewportSize({ width: 390, height: 900 });
-  const row = item(page, "T-3");
-  await row.locator("summary").click();
-  const result = row.getByLabel("Expected result T-3");
-  const criteria = row.getByLabel("Acceptance criteria T-3");
-  await expect(row.getByText("Expected result", { exact: true })).toBeVisible();
-  await expect(row.getByText("Acceptance criteria, one per line", { exact: true })).toBeVisible();
+  const form = details(page);
+  const result = form.getByLabel("Expected result T-3");
+  const criteria = form.getByLabel("Acceptance criteria T-3");
+  await expect(form.getByText("Expected result", { exact: true })).toBeVisible();
+  await expect(form.getByText("Acceptance criteria, one per line", { exact: true })).toBeVisible();
   const resultBox = await result.boundingBox();
   const criteriaBox = await criteria.boundingBox();
   expect(resultBox.x).toBeCloseTo(criteriaBox.x);
@@ -474,15 +436,15 @@ test("brief_editor_makes_a_new_task_queueable", async ({ page }) => {
   await result.fill("The greeter greets the operator");
   await criteria.fill("The greeting names the operator\n\nIt is polite");
   const edited = posted(page, /\/tasks\/[^/]+\/edit$/);
-  await button(row, "Save brief T-3").click();
+  await button(form, "Save brief T-3").click();
   const response = await edited;
   expect(response.status()).toBe(200);
   expect(response.request().postDataJSON().brief.acceptance_criteria).toEqual([
     "The greeting names the operator",
     "It is polite",
   ]);
-  await button(row, "Queue T-3").click();
-  await expect(button(row, "Start T-3")).toBeVisible();
+  await button(form, "Queue T-3").click();
+  await expect(button(form, "Start run")).toBeVisible();
 });
 
 // Free-text intake (portfolio-expansion T20). Assumed UI, to be matched by the implementation:
@@ -557,8 +519,7 @@ test("free text creates and refines the same task through a thread", async ({ pa
   // The draft is refined but not launched: queueing and starting stay explicit.
   const row = item(page, "T-3");
   await expect(row).toContainText("Monthly export of the orders");
-  await expect(button(row, "Queue T-3")).toBeVisible();
-  await expect(button(row, "Start T-3")).toHaveCount(0);
+  await expect(button(details(page), "Queue T-3")).toBeVisible();
   await expect(row).not.toContainText("Running");
   expect(runPosts).toEqual([]);
 });

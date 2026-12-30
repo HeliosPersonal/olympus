@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-// AC-10 (agent-delivery T10): a run started from the Rust run screen goes on without a browser,
+// AC-10 (agent-delivery T10): a run started from the Tasks screen goes on without a browser,
 // keeps its evidence over a restart of the orchestrator and of the API, and shows one rework.
 // Project `agent`: the real orchestrator and API with fake agents, checks and GitHub.
 const CONTROL = "http://127.0.0.1:4181";
@@ -32,7 +32,7 @@ const stepRows = (page, node) =>
 const iterations = async (page, node) =>
   (await stepRows(page, node).locator("td:nth-child(3)").allTextContents()).map((t) => t.trim()).sort();
 
-// A browser of its own, signed in as the owner on the Rust run screen with T-1 selected. `work`
+// A browser of its own, signed in as the owner on the Tasks screen with T-1 selected. `work`
 // uses it; afterwards its routes are drained and it is closed.
 async function inBrowser(browser, testInfo, projectId, work) {
   const { baseURL, viewport } = testInfo.project.use;
@@ -41,7 +41,7 @@ async function inBrowser(browser, testInfo, projectId, work) {
     await context.addInitScript(() => localStorage.setItem("gf.locale", "en"));
     const page = await context.newPage();
     try {
-      await openRustRun(page, projectId);
+      await openTasks(page, projectId);
       await work(page);
     } finally {
       await page.unrouteAll({ behavior: "wait" });
@@ -51,13 +51,13 @@ async function inBrowser(browser, testInfo, projectId, work) {
   }
 }
 
-async function openRustRun(page, projectId) {
+async function openTasks(page, projectId) {
   const hash = `#poc/${projectId}`;
   const goToHash = () =>
     page.evaluate((h) => {
       window.location.hash = h;
     }, hash);
-  const start = page.getByRole("button", { name: "Start run", exact: true });
+  const ready = page.getByRole("button", { name: /^T-1 / });
   await page.goto("/");
   const landing = page.getByRole("button", { name: "Sign in", exact: true });
   await expect(landing.or(page.locator("aside"))).toBeVisible();
@@ -65,18 +65,16 @@ async function openRustRun(page, projectId) {
   await expect(page.locator("aside")).toBeVisible();
   await goToHash();
   const signIn = page.getByRole("link", { name: "Sign in", exact: true });
-  await expect(signIn.or(start)).toBeVisible();
+  await expect(signIn.or(ready)).toBeVisible();
   if (await signIn.isVisible()) {
     await signIn.click();
     await page.waitForURL(/#poc/);
     const demo = page.getByRole("button", { name: "Sign in", exact: true });
-    await expect(demo.or(start)).toBeVisible();
+    await expect(demo.or(ready)).toBeVisible();
     if (await demo.isVisible()) await demo.click();
     await goToHash();
   }
-  await expect(start).toBeVisible();
-  const task = page.getByRole("button", { name: /^T-1 / });
-  if ((await task.count()) > 0) await task.click();
+  await ready.click();
   await expect(page.getByRole("heading", { level: 3, name: /^T-1 / })).toBeVisible();
 }
 
