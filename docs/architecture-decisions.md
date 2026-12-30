@@ -128,6 +128,7 @@ Rulings under ARCH-42:
 | ARCH-51 | Use a [new small second project](features/portfolio-expansion/adr/0001-second-project-routes.md) with separate staging and production. | Constant Learning is the existing route. Portfolio T6 pins new repository and resource names before provisioning. |
 | ARCH-52 | Use [Olympus API keys](features/portfolio-expansion/adr/0002-mcp-api-keys.md) for the draft-scoped MCP client. | Specify the key lifecycle, scopes and audit before implementation. This extends ARCH-21. |
 | ARCH-53 | [Archive and remove project payloads](features/portfolio-expansion/adr/0003-archive-and-delete-payloads.md) while retaining minimal run history and audit. | Revoke external bindings, remove artifact and transcript bytes, and specify how restores reconcile removals. |
+| ARCH-54 | Build the whole portal in production now (2026-12-30): every demo screen on real data. Release 2 no longer waits for constant-learning-poc/T16. This amends ARCH-33. | The [production parity plan](production-parity.md) gives the order. Each card still needs its Definition of Ready, and live steps keep their own owner approvals. |
 
 ## Open decisions
 
