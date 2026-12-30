@@ -3,7 +3,7 @@
 | ID | Assignment | Repository | Execution | Status | Evidence / blocker |
 |---|---|---|---|---|---|
 | T1 | [Serve the demo shell in production from a core data source](t1.md) | `olympus` | `fixture-only` | done | Group `alone`. Production renders the demo shell on core data; 49 unit and 71 prototype Playwright tests pass. |
-| T2 | [Show the real run of a task: graph, steps, attempts, artifacts and history](t2.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
+| T2 | [Show the real run of a task: graph, steps, attempts, artifacts and history](t2.md) | `olympus` | `fixture-only` | done | Group `wave-1`. The Task screen shows the run's graph, inspector, artifacts and attempt history; 55 unit and 77 prototype Playwright tests pass. |
 | T3 | [Create, edit, queue, start and cancel tasks from the demo screens](t3.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
 | T4 | [Show the real account, preferences and permissions](t4.md) | `olympus` | `fixture-only` | done | Group `wave-1`. Account shows the core member, session end and preferences; 51 unit and 76 prototype Playwright tests pass. |
 | T5 | [Show releases and deployment targets from the release records](t5.md) | `olympus` | `fixture-only` | todo | Group `wave-1`. |
