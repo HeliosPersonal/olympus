@@ -323,6 +323,12 @@ export function PocRun() {
             </select>
           </label>
         )}
+        <p className="hint">
+          {tr(
+            "Add a task, fill in its brief, queue it, then start it. Open a task to follow its run.",
+            "Додайте задачу, заповніть її опис, поставте в чергу й запустіть. Відкрийте задачу, щоб стежити за запуском.",
+          )}
+        </p>
         {projectId && !observer && (
           <IntakeMentions
             key={`mentions-${projectId}`}

@@ -308,6 +308,12 @@ export function TaskIntake({ client, projectId, observer, changes, onChanged, on
   return (
     <div className="poc-panel poc-intake">
       <h3>{tr("Quick intake", "Швидке додавання")}</h3>
+      <p className="hint">
+        {tr(
+          "Form takes one sentence; Free text takes a longer description. Both create a draft. Nothing runs until you start the task. Priority 1 is the highest.",
+          "Форма приймає одне речення, вільний текст — довший опис. Обидва створюють чернетку. Нічого не запускається, доки ви не почнете задачу. Пріоритет 1 — найвищий.",
+        )}
+      </p>
       <div className="poc-intake-modes" role="radiogroup" aria-label={tr("Intake mode", "Спосіб додавання")}>
         {(
           [

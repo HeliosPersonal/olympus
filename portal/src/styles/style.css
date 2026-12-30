@@ -1849,3 +1849,16 @@ dl.target-info {
     justify-self: start;
   }
 }
+.hint {
+  max-width: 76ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hint.warn {
+  color: #f0c36d;
+}
+.telegram-steps {
+  padding-left: 18px;
+}
