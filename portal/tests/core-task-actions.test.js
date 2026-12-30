@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createClient } from "../src/api/client.ts";
 import slice, { briefOf, queuePriority, priorityName } from "../src/data/core/task-actions.js";
 
 const VALUES = { title: "Export", mode: "bug", brief: "Press export", criteria: " A file\n\n  Has rows \n", priority: "high" };
@@ -63,18 +64,18 @@ test("the slice names the actions it implements", () => {
 test("a retry clears a limit that the first try saved", async () => {
   let fail = true;
   const limits = [];
-  const client = {
-    async createTask() {
-      return { id: "t9", revision: 1 };
+  const client = createClient({
+    async fetchImpl(url, init = {}) {
+      const path = String(url);
+      const answer = (status, body) =>
+        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (path.endsWith("/auth/session")) return answer(200, { csrf_token: "csrf" });
+      if (path.endsWith("/tasks")) return answer(201, { task: { id: "t9", revision: 1 } });
+      if (path.endsWith("/budget")) limits.push(JSON.parse(init.body).budget_usd_micros);
+      if (path.endsWith("/edit") && fail) return answer(422, { error: { code: "refused", message: "refused" } });
+      return answer(200, { task: { id: "t9", revision: 1 } });
     },
-    async setTaskBudget(projectId, taskId, micros) {
-      limits.push(micros);
-    },
-    async editTask() {
-      if (fail) throw new Error("refused");
-      return { id: "t9" };
-    },
-  };
+  });
   const actions = slice.actions({ client, raw: { tasksByProject: {} }, reload: async () => {}, fail() {} });
   const error = await actions.createTask("p1", { ...VALUES, budget: 0.1 }).catch((e) => e);
   fail = false;
