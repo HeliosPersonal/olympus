@@ -3,10 +3,15 @@ import React, { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { t, tr } from "../i18n.js";
 import { Dialog, fields, modes } from "../panels.jsx";
-export function TaskForm({ close, create, project, busy }) {
+export function TaskForm({ close, create, project, busy, source }) {
+  // The core has no place for the budget yet (T15).
+  const core = source.kind === "core";
   const [mode, S] = useState("feature"),
     [values, V] = useState({}),
-    [error, E] = useState("");
+    [error, E] = useState(""),
+    // A draft the core created and whose brief it then refused.
+    [draft, Draft] = useState(null),
+    [saving, Saving] = useState(false);
   const set = (k, v) => V({ ...values, [k]: v });
   return (
     <Dialog wide close={close} label={tr("New task", "Нова задача")}>
@@ -27,14 +32,34 @@ export function TaskForm({ close, create, project, busy }) {
             );
             return;
           }
-          await create({
-            title: values.title.trim(),
-            mode,
-            brief: values[mode + 0].trim(),
-            criteria: values[mode + 1].trim(),
-            priority: values.priority || "normal",
-            budget: Number(values.budget || 2),
-          });
+          if (saving) return;
+          Saving(true);
+          E("");
+          try {
+            await create({
+              draft,
+              title: values.title.trim(),
+              mode,
+              brief: values[mode + 0].trim(),
+              criteria: values[mode + 1].trim(),
+              priority: values.priority || "normal",
+              budget: core ? null : Number(values.budget || 2),
+            });
+          } catch (e) {
+            if (e.draft) Draft(e.draft);
+            E(
+              e.draft
+                ? e.message +
+                    " · " +
+                    tr(
+                      "The draft is saved without its brief. Create task tries again.",
+                      "Чернетку збережено без опису. «Створити задачу» повторить спробу.",
+                    )
+                : e.message,
+            );
+          } finally {
+            Saving(false);
+          }
         }}
       >
         <small>
@@ -98,11 +123,21 @@ export function TaskForm({ close, create, project, busy }) {
               step=".001"
               min=".001"
               required
-              value={values.budget ?? 2}
+              disabled={core}
+              placeholder={core ? "—" : undefined}
+              value={core ? "" : (values.budget ?? 2)}
               onChange={(e) => set("budget", e.target.value)}
             />
           </label>
         </div>
+        {core && (
+          <small>
+            {tr(
+              "The budget is not saved yet. Priority applies when you queue the task.",
+              "Бюджет поки не зберігається. Пріоритет застосовується, коли ставите задачу в чергу.",
+            )}
+          </small>
+        )}
         <div className="dialogfoot">
           <small>
             {tr(
@@ -110,7 +145,7 @@ export function TaskForm({ close, create, project, busy }) {
               "Створюється у беклозі · без витрат",
             )}
           </small>
-          <button className="btn primary" aria-disabled={busy}>
+          <button className="btn primary" aria-disabled={busy || saving}>
             {tr("Create task", "Створити задачу")} <ArrowRight size={14} />
           </button>
         </div>

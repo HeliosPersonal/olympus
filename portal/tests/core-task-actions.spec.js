@@ -38,7 +38,6 @@ test("the dialog creates a draft and saves its brief", async ({ page }) => {
   const dialog = await fill(page);
   await expect(dialog.getByLabel("Budget, USD")).toBeDisabled();
   await expect(dialog.getByText(/budget is not saved yet/i)).toBeVisible();
-  await page.screenshot({ path: "/tmp/olyshot/t3-dialog.png" });
   await dialog.getByRole("button", { name: "Create task" }).click();
   await expect(page).toHaveURL(new RegExp(`#task/${created.id}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Export fails" })).toBeVisible();
@@ -92,7 +91,6 @@ test("a draft is queued with the chosen priority", async ({ page }) => {
   await page.goto(`/#task/${draft.id}`);
   await expect(button(page, "Start")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Priority" }).selectOption("high");
-  await page.screenshot({ path: "/tmp/olyshot/t3-draft.png" });
   await button(page, "Queue").click();
   await expect.poll(() => core.posts).toEqual([
     { path: path(draft, "/queue"), csrf: "csrf", body: { priority: 1 } },
@@ -174,7 +172,6 @@ test("a failed step can be rerun", async ({ page }) => {
   });
   await page.goto(`/#task/${blocked.id}`);
   await expect(button(page, "Rerun from plan")).toHaveCount(0);
-  await page.screenshot({ path: "/tmp/olyshot/t3-rerun.png" });
   await button(page, "Rerun from build").click();
   await expect.poll(() => core.posts).toEqual([
     { path: `${P}/runs/r1/rerun`, csrf: "csrf", body: { node_key: "build" } },
