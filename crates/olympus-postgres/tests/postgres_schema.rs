@@ -526,7 +526,7 @@ async fn upgraded_database_keeps_rows() {
     let mut before = Vec::new();
     for table in ["project", "task", "workflow_revision"] {
         let rows: Vec<String> = sqlx::query_scalar(&format!(
-            "SELECT (to_jsonb(t) - ARRAY['lifecycle','priority','queue_position','cancelled_at'])::text FROM olympus.{table} t ORDER BY id"
+            "SELECT (to_jsonb(t) - ARRAY['lifecycle','priority','queue_position','cancelled_at','budget_usd_micros'])::text FROM olympus.{table} t ORDER BY id"
         ))
         .fetch_all(&db.admin)
         .await
@@ -537,7 +537,7 @@ async fn upgraded_database_keeps_rows() {
     let mut after = Vec::new();
     for table in ["project", "task", "workflow_revision"] {
         let rows: Vec<String> = sqlx::query_scalar(&format!(
-            "SELECT (to_jsonb(t) - ARRAY['lifecycle','priority','queue_position','cancelled_at'])::text FROM olympus.{table} t ORDER BY id"
+            "SELECT (to_jsonb(t) - ARRAY['lifecycle','priority','queue_position','cancelled_at','budget_usd_micros'])::text FROM olympus.{table} t ORDER BY id"
         ))
         .fetch_all(&db.admin)
         .await
