@@ -12,6 +12,18 @@ const REFUSALS = {
     "Every value must be 1 to 200 characters. The target name takes lowercase letters, digits and hyphens, and a digest is sha256: with 64 hex digits.",
     "Кожне значення має містити від 1 до 200 символів. Назва цілі складається з малих латинських літер, цифр і дефісів, а digest — це sha256: і 64 hex-цифри.",
   ],
+  target_release_pending: [
+    "A release of this target is waiting to be approved or deployed, so it cannot be changed. Let that run finish, or cancel it, then save again.",
+    "Реліз на цю ціль очікує погодження або розгортання, тому її не можна змінити. Дочекайся завершення запуску або скасуй його і збережи ще раз.",
+  ],
+  target_approval_open: [
+    "An approval of this target is still open, so it cannot be changed. Revoke the approval or wait until it expires, then finish or cancel its run.",
+    "Погодження для цієї цілі ще чинне, тому її не можна змінити. Відклич погодження або дочекайся його завершення, а потім заверши чи скасуй запуск.",
+  ],
+  target_deploy_in_flight: [
+    "A deployment or rollback of this target is in flight, so it cannot be changed. Save again after its result is reported.",
+    "Триває розгортання або відкат на цю ціль, тому її не можна змінити. Збережи ще раз після звіту про результат.",
+  ],
   base_digest_fixed: [
     "The base digest of a registered target cannot be changed.",
     "Базовий digest зареєстрованої цілі змінити не можна.",

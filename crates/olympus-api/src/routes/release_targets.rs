@@ -7,7 +7,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use olympus_app::release::{EvidenceError, NewReleaseTarget};
+use olympus_app::release::{EvidenceError, NewReleaseTarget, TargetUse};
 use serde_json::json;
 
 use super::reads::{authorize, existing};
@@ -34,6 +34,14 @@ pub async fn list(
     match state.release.release_targets(project).await {
         Ok(targets) => Json(json!({ "targets": targets })).into_response(),
         Err(_) => ApiError::internal().into_response(),
+    }
+}
+
+fn in_use_code(used: TargetUse) -> &'static str {
+    match used {
+        TargetUse::DeployInFlight => "target_deploy_in_flight",
+        TargetUse::ApprovalOpen => "target_approval_open",
+        TargetUse::ReleasePending => "target_release_pending",
     }
 }
 
@@ -77,6 +85,7 @@ pub async fn save(
             error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_target")
         }
         Err(EvidenceError::BaseDigestFixed) => error(StatusCode::CONFLICT, "base_digest_fixed"),
+        Err(EvidenceError::TargetInUse(used)) => error(StatusCode::CONFLICT, in_use_code(used)),
         Err(_) => ApiError::internal().into_response(),
     }
 }

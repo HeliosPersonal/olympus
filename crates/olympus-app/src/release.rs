@@ -76,6 +76,17 @@ pub struct NewReleaseTarget {
     pub base_digest: Option<String>,
 }
 
+/// What currently depends on the values of a release target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetUse {
+    /// A consumed approval whose rollout is not reported.
+    DeployInFlight,
+    /// An approval that can still be claimed.
+    ApprovalOpen,
+    /// A live run with a candidate or a prepared rollback that is not yet deployed.
+    ReleasePending,
+}
+
 /// The redacted projection of a candidate. Holds no token, claim, producer repository, workflow,
 /// ref or raw result.
 #[derive(Debug, Serialize)]
@@ -146,6 +157,8 @@ pub enum EvidenceError {
     InvalidTarget,
     #[error("the base digest of a registered target cannot be changed")]
     BaseDigestFixed,
+    #[error("the release target is in use: {0:?}")]
+    TargetInUse(TargetUse),
     #[error("no release candidate for the evidence")]
     CandidateNotFound,
     #[error("the source commit does not match the candidate")]
@@ -185,7 +198,8 @@ pub trait ReleaseEvidence: Send + Sync {
         project: ProjectId,
     ) -> Result<Vec<NewReleaseTarget>, EvidenceError>;
     /// Creates the target or updates its values. The base digest is set only at creation: an
-    /// omitted one keeps the stored one. Returns the stored target and whether it was created.
+    /// omitted one keeps the stored one. Values that a release depends on are not changed
+    /// ([`EvidenceError::TargetInUse`]). Returns the stored target and whether it was created.
     async fn save_release_target(
         &self,
         actor: &Actor,
