@@ -5,6 +5,7 @@ pub mod attempt_pin;
 pub mod context_pack;
 pub mod ledger;
 pub mod repo;
+pub mod revisions;
 
 use bytes::Bytes;
 use olympus_domain::{

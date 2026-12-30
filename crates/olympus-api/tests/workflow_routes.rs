@@ -132,7 +132,7 @@ async fn owner_and_observer_read_the_latest_revision() {
     assert_eq!(body, json!({"revision":1,"graph":default_graph()}));
     sqlx::query("INSERT INTO project_grant (member_id, project_id) SELECT id, $1::uuid FROM member WHERE role = 'observer'::member_role")
         .bind(&id)
-        .execute(&db.admin)
+        .execute(&db.app)
         .await
         .expect("grant");
     let (status, body) = read(&db, &id, OBSERVER_TOKEN).await;
@@ -196,7 +196,10 @@ async fn an_invalid_graph_lists_its_errors() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["error"]["code"], "invalid_graph");
     assert!(
-        !body["error"]["errors"].as_array().expect("errors").is_empty(),
+        !body["error"]["errors"]
+            .as_array()
+            .expect("errors")
+            .is_empty(),
         "{body}"
     );
     assert_eq!(revisions(&db).await, 1);

@@ -55,9 +55,9 @@ test("the errors of the core are shown and the draft stays", async ({ page }) =>
     refuse: { status: 422, json: { error: { code: "invalid_graph", message: "join needs two inputs: join_dev_qa" } } },
   });
   await page.goto("/#builder");
-  await page.getByLabel("Block", { exact: true }).selectOption("context");
-  await page.getByLabel("Name").fill("Explore");
-  await page.getByLabel("Name").blur();
+  await page.locator(".workflow-editor").getByRole("combobox", { name: /^Block/ }).selectOption("context");
+  await page.getByLabel("Title").fill("Explore");
+  await page.getByLabel("Title").blur();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByRole("alert")).toContainText("join needs two inputs");
   await expect(block(page, "Explore")).toBeVisible();

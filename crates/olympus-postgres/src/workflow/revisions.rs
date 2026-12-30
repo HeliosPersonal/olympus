@@ -4,8 +4,13 @@ use crate::{
     domain::actor::Actor,
     ids::{ProjectId, WorkflowRevisionId, new_id},
 };
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sqlx::{PgConnection, PgPool};
+use olympus_app::workflow::revisions::{
+    PublishedWorkflow, WorkflowError, WorkflowRevisions, unapproved_deploys,
+};
+use olympus_domain::clock::SharedClock;
+use sqlx::{PgConnection, PgPool, Row};
 
 #[derive(Debug, Clone)]
 pub struct WorkflowRevisionRow {
@@ -94,4 +99,92 @@ pub(crate) async fn insert_revision(
     sqlx::query("INSERT INTO olympus.audit_event (id,project_id,actor,event_name,schema_version,payload,occurred_at) VALUES ($1,$2,$3,'workflow.revision.published',1,$4,$5)")
         .bind(new_id()).bind(project.0).bind(&row.published_by).bind(serde_json::json!({"workflow_key": workflow_key, "revision": revision, "workflow_revision_id": row.id})).bind(row.published_at).execute(conn).await?;
     Ok(row)
+}
+
+/// Implements [`WorkflowRevisions`] on one pool.
+pub struct PgWorkflowRevisions {
+    pool: PgPool,
+    clock: SharedClock,
+}
+
+impl PgWorkflowRevisions {
+    pub fn new(pool: PgPool, clock: SharedClock) -> Self {
+        Self { pool, clock }
+    }
+}
+
+fn adapter(error: impl std::error::Error + Send + Sync + 'static) -> WorkflowError {
+    WorkflowError::Adapter(Box::new(error))
+}
+
+#[async_trait]
+impl WorkflowRevisions for PgWorkflowRevisions {
+    async fn latest(
+        &self,
+        project: ProjectId,
+        workflow_key: &str,
+    ) -> Result<Option<PublishedWorkflow>, WorkflowError> {
+        let row = sqlx::query("SELECT revision, graph FROM olympus.workflow_revision WHERE project_id=$1 AND workflow_key=$2 ORDER BY revision DESC LIMIT 1")
+            .bind(project.0)
+            .bind(workflow_key)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(adapter)?;
+        row.map(|row| {
+            let graph: sqlx::types::Json<WorkflowGraph> = row.try_get("graph").map_err(adapter)?;
+            Ok(PublishedWorkflow {
+                revision: row.try_get("revision").map_err(adapter)?,
+                graph: graph.0,
+            })
+        })
+        .transpose()
+    }
+
+    async fn publish(
+        &self,
+        project: ProjectId,
+        workflow_key: &str,
+        expected_revision: i32,
+        graph: WorkflowGraph,
+        actor: &Actor,
+    ) -> Result<PublishedWorkflow, WorkflowError> {
+        let mut problems: Vec<String> = match super::validate::validate(&graph) {
+            Ok(()) => Vec::new(),
+            Err(errors) => errors.iter().map(ToString::to_string).collect(),
+        };
+        problems.extend(unapproved_deploys(&graph));
+        let mut tx = self.pool.begin().await.map_err(adapter)?;
+        lock_publish(&mut tx, project, workflow_key)
+            .await
+            .map_err(adapter)?;
+        let current: Option<i32> = sqlx::query_scalar("SELECT (SELECT max(revision) FROM olympus.workflow_revision WHERE project_id=p.id AND workflow_key=$2) FROM olympus.project p WHERE p.id=$1")
+            .bind(project.0)
+            .bind(workflow_key)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(adapter)?
+            .ok_or(WorkflowError::ProjectNotFound)?;
+        let current = current.unwrap_or(0);
+        if !problems.is_empty() {
+            return Err(WorkflowError::Invalid(problems));
+        }
+        if current != expected_revision {
+            return Err(WorkflowError::Conflict { current });
+        }
+        let row = insert_revision(
+            &mut tx,
+            self.clock.now(),
+            project,
+            workflow_key,
+            &graph,
+            actor,
+        )
+        .await
+        .map_err(adapter)?;
+        tx.commit().await.map_err(adapter)?;
+        Ok(PublishedWorkflow {
+            revision: row.revision,
+            graph: row.graph,
+        })
+    }
 }
