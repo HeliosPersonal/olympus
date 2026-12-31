@@ -158,7 +158,9 @@ async fn two_pools_claim_each_step_once() {
     let db = TestDb::fresh().await;
     let clock = std::sync::Arc::new(ManualClock::new(test_now()));
     let ids = insert_ready_steps(&db, 50, clock.now()).await;
-    let pools = [extra_pool(&db, 8).await, extra_pool(&db, 8).await];
+    // The connection limit of the application role counts every test database of the cluster, so
+    // the pools leave room for the tests that run beside this one.
+    let pools = [extra_pool(&db, 5).await, extra_pool(&db, 5).await];
     let mut tasks = tokio::task::JoinSet::new();
     for (index, pool) in pools.iter().enumerate() {
         for _ in 0..16 {
@@ -166,16 +168,22 @@ async fn two_pools_claim_each_step_once() {
             let clock = clock.clone();
             tasks.spawn(async move {
                 let mut claims = Vec::new();
-                while let Some(claim) = claim_next(
-                    &pool,
-                    clock.as_ref(),
-                    &format!("worker-{index}"),
-                    &ClaimConfig::default(),
-                )
-                .await
-                .unwrap()
-                {
-                    claims.push((claim.step_id, claim.fencing_token));
+                loop {
+                    let claimed = claim_next(
+                        &pool,
+                        clock.as_ref(),
+                        &format!("worker-{index}"),
+                        &ClaimConfig::default(),
+                    )
+                    .await;
+                    match claimed {
+                        Ok(Some(claim)) => claims.push((claim.step_id, claim.fencing_token)),
+                        Ok(None) => break,
+                        // 32 claimers queue on one capacity row. A slow database makes one wait
+                        // past the claim timeout, and a worker then polls again.
+                        Err(ClaimError::Timeout) => {}
+                        Err(error) => panic!("claim: {error}"),
+                    }
                 }
                 claims
             });

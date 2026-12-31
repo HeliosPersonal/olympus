@@ -642,6 +642,8 @@ impl Delivery {
                 }
             }
             self.world.advance(15);
+            // A claim skips a locked run. Give its holder real time to let go.
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("the run has no step to claim");
     }
@@ -787,10 +789,29 @@ impl Delivery {
             reclaim_batch: 100,
             ..claim_config()
         };
-        self.queue()
-            .reclaim_expired("t8-test", &config)
-            .await
-            .expect("reclaim");
+        // The reclaim skips a run that the tool worker holds locked, so one pass can miss the
+        // lease. The periodic reclaim of the orchestrator comes back to it, and so does this.
+        let expired = async {
+            loop {
+                self.queue()
+                    .reclaim_expired("t8-test", &config)
+                    .await
+                    .expect("reclaim");
+                let held: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM olympus.step \
+                     WHERE status = 'claimed' AND lease_expires_at <= $1",
+                )
+                .bind(olympus_domain::clock::Clock::now(self.world.clock.as_ref()))
+                .fetch_one(&self.world.db.admin)
+                .await
+                .expect("count the expired leases");
+                if held == 0 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        within("the reclaim of the expired leases", expired).await;
     }
 
     /// The Jobs that the cluster accepted for a role of the run.
