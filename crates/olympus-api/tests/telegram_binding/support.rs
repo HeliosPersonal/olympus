@@ -45,11 +45,12 @@ pub const KEY: [u8; 32] = [7; 32];
 pub const USER: i64 = 424_242;
 pub const OTHER_USER: i64 = 515_151;
 
-pub const BINDING_REQUESTED: &str = "Link requested. Open Olympus in your browser and confirm the Telegram link under Account → Telegram.";
+pub const BINDING_REQUESTED: &str =
+    "Link requested. Open Olympus in your browser and confirm the link on the Telegram page.";
 pub const CODE_INVALID: &str =
-    "This link code is not valid. Create a new code in Olympus under Account → Telegram.";
+    "This link code is not valid. Create a new code on the Telegram page of Olympus.";
 pub const PENDING_CONFIRMATION: &str =
-    "Waiting for your confirmation in Olympus. Open Account → Telegram and confirm the link.";
+    "Waiting for your confirmation in Olympus. Open the Telegram page and confirm the link.";
 pub const UNLINKED: &str = "Telegram link removed. Commands no longer work from this chat.";
 
 pub async fn within<T>(work: impl Future<Output = T>) -> T {

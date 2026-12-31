@@ -22,16 +22,16 @@ pub enum Msg {
 pub fn render(msg: &Msg, locale: Locale) -> String {
     let (en, uk) = match msg {
         Msg::BindingRequested => (
-            "Link requested. Open Olympus in your browser and confirm the Telegram link under Account → Telegram.",
-            "Запит на привʼязку створено. Відкрийте Olympus у браузері та підтвердьте звʼязок із Telegram у розділі Account → Telegram.",
+            "Link requested. Open Olympus in your browser and confirm the link on the Telegram page.",
+            "Запит на привʼязку створено. Відкрийте Olympus у браузері та підтвердьте звʼязок із Telegram у розділі Telegram.",
         ),
         Msg::CodeInvalid => (
-            "This link code is not valid. Create a new code in Olympus under Account → Telegram.",
-            "Цей код привʼязки недійсний. Створіть новий код в Olympus у розділі Account → Telegram.",
+            "This link code is not valid. Create a new code on the Telegram page of Olympus.",
+            "Цей код привʼязки недійсний. Створіть новий код в Olympus у розділі Telegram.",
         ),
         Msg::PendingConfirmation => (
-            "Waiting for your confirmation in Olympus. Open Account → Telegram and confirm the link.",
-            "Очікуємо вашого підтвердження в Olympus. Відкрийте Account → Telegram і підтвердьте звʼязок.",
+            "Waiting for your confirmation in Olympus. Open the Telegram page and confirm the link.",
+            "Очікуємо вашого підтвердження в Olympus. Відкрийте розділ Telegram і підтвердьте звʼязок.",
         ),
         Msg::Unlinked => (
             "Telegram link removed. Commands no longer work from this chat.",

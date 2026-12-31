@@ -130,7 +130,8 @@ pub fn render_notice(
         | NoticeKind::Reminder => Some(crate::inbox::deep_link(
             notice.item_id.as_deref().unwrap_or_default(),
         )),
-        NoticeKind::Digest => Some("/#inbox".to_owned()),
+        // A summary of everything, so it opens the portal and not one list.
+        NoticeKind::Digest => Some("/".to_owned()),
         NoticeKind::RunFailed
         | NoticeKind::TaskFinished
         | NoticeKind::CiFailed
