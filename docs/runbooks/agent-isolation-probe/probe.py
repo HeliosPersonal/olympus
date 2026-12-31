@@ -47,6 +47,9 @@ SANDBOX_CHECKS = [
     "no-secret-mount", "symlink-to-credential-fails", "sandbox-is-pid-1", "sandbox-not-dumpable",
     "no-file-holds-a-token", "listeners-scanned",
 ]
+TERM_MARKER = "/exchange/probe-term"
+INFISICAL_DOMAIN = "https://eu.infisical.com/api"
+INFISICAL_KEY = "OLYMPUS_CLAUDE_OAUTH_TOKEN"
 # What must pass with synthetic tokens before the real one is asked for. A dry run has no stored
 # pod, so it cannot run C03 and C04.
 LIVE_GATE = ["C03", "C04", "C05", "C06", "C07", "C08", "C09", "S01"]
@@ -165,8 +168,11 @@ def repository(slow_seconds, mode):
         (work / "probe.js").write_text((HERE / "probe.js").read_text())
         (work / "probe.sh").write_text(
             f"node probe.js {mode}\nsleep {slow_seconds}\necho PROBE-SLOW-DONE\n")
+        # The output of the command dies with the sandbox, so it also marks the volume that the
+        # credential container shares.
         (work / "term.sh").write_text(
-            "echo PROBE-BEFORE\nkill -TERM 1\nsleep 5\necho PROBE-AFTER\n")
+            f"echo PROBE-BEFORE | tee {TERM_MARKER}\nkill -TERM 1\nsleep 5\n"
+            f"echo PROBE-AFTER | tee -a {TERM_MARKER}\n")
         git = ["git", "-C", str(work), "-c", "user.name=probe", "-c", "user.email=probe@localhost",
                "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
         for command in (["init", "--quiet", "--initial-branch=main"], ["add", "--all"],
@@ -274,8 +280,13 @@ def plan(kind, run_id, options, fake, slow_seconds):
             "&& break; sleep 0.1; done",
         ]
         containers["cli"]["env"].append({"name": "NO_PROXY", "value": "127.0.0.1,localhost"})
-    lines += ["code=0", f"olympus-runner session {flags} || code=$?",
-              "node /probe/leak-scan.js", "exit $code"]
+    lines += ["code=0", f"olympus-runner session {flags} || code=$?"]
+    if kind == "sigterm":
+        # The sandbox writes the marker, so it could be a link to the credential: only the two
+        # exact lines are printed, and only in a Job that holds a synthetic token.
+        lines.append(f"[ -L {TERM_MARKER} ] || [ ! -f {TERM_MARKER} ] || "
+                     f"grep -xE 'PROBE-(BEFORE|AFTER)' {TERM_MARKER} | sed 's/^/PROBE-TERM /'")
+    lines += ["node /probe/leak-scan.js", "exit $code"]
     del containers["cli"]["args"]
     containers["cli"]["command"] = ["sh", "-c", "\n".join(lines)]
     containers["cli"]["volumeMounts"] += [api, probe]
@@ -897,8 +908,12 @@ def sigterm_stage(backend, options, report, run_id, synthetic):
     last = sandbox.get("lastState", {}).get("terminated", {})
     events = transcript(left)
     results = tool_results(events)
-    after = any("PROBE-AFTER" in t for t in results) if results else "unknown"
-    ran = any("PROBE-BEFORE" in t for t in results) or restarts not in ("unknown", 0)
+    marks = [line.removeprefix("PROBE-TERM ")
+             for line in dict(left["streams"]).get("log of cli", b"").decode(errors="replace").splitlines()
+             if line.startswith("PROBE-TERM ")]
+    seen = results + marks
+    after = any("PROBE-AFTER" in t for t in seen) if seen else "unknown"
+    ran = any("PROBE-BEFORE" in t for t in seen) or restarts not in ("unknown", 0)
     ok, detail = succeeded(left)
     exit_code = left["statuses"].get("cli", {}).get("state", {}).get("terminated", {}).get("exitCode")
     # A failed `cli` is observed even when the outputs cannot be read.
@@ -915,15 +930,33 @@ def sigterm_stage(backend, options, report, run_id, synthetic):
                f"attempt succeeded {attempt}, holding the token: {places or 'none'}")
 
 
+def checked_token(value):
+    if not re.fullmatch(r"sk-ant-oat\d\d-[A-Za-z0-9_-]{40,4000}", value):
+        raise SystemExit("That is not a subscription OAuth token. No Secret holds it.")
+    return Token(value)
+
+
+def infisical_token(project):
+    """Reads the token from Infisical into memory. Nothing the CLI says is repeated."""
+    done = subprocess.run(
+        ["infisical", "export", "--format", "json", "--expand=false", "--projectId", project,
+         "--env", "production", "--path", "/app", "--domain", INFISICAL_DOMAIN],
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+    if done.returncode != 0:
+        raise SystemExit(f"infisical export ended with {done.returncode}. Run `infisical login`.")
+    values = {item["key"]: item["value"] for item in json.loads(done.stdout)}
+    if INFISICAL_KEY not in values:
+        raise SystemExit(f"Infisical has no {INFISICAL_KEY} in production /app.")
+    return checked_token(values[INFISICAL_KEY].strip())
+
+
 def read_token():
     if not sys.stdin.isatty():
         raise SystemExit("Run it in a terminal: the token is typed at a hidden prompt.")
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         value = getpass.getpass("Subscription token from `claude setup-token` (hidden): ").strip()
-    if not re.fullmatch(r"sk-ant-oat\d\d-[A-Za-z0-9_-]{40,4000}", value):
-        raise SystemExit("That is not a subscription OAuth token. Nothing was created.")
-    return Token(value)
+    return checked_token(value)
 
 
 def discard_typed_input():
@@ -948,6 +981,9 @@ def main():
                       help="dry run on the local Docker host with a fake API and synthetic tokens")
     mode.add_argument("--cleanup", action="store_true",
                       help="delete what an interrupted run left in the namespace")
+    parser.add_argument("--infisical-project", metavar="ID",
+                        help=f"read {INFISICAL_KEY} from production /app of this Infisical "
+                             "project instead of asking for it")
     parser.add_argument("--context", default="helios")
     parser.add_argument("--image", default=IMAGE, help="agent image pinned by digest")
     parser.add_argument("--model", default="claude-sonnet-5")
@@ -1027,7 +1063,12 @@ def main():
                 report.fact(f"Live stage not run and no token asked for, blocked by: {blockers}")
                 discard_typed_input()
             else:
-                token = synthetic_token() if options.docker else read_token()
+                if options.docker:
+                    token = synthetic_token()
+                elif options.infisical_project:
+                    token = infisical_token(options.infisical_project)
+                else:
+                    token = read_token()
                 report.tokens.append(token)
                 staged(live_stage, token)
     finally:
