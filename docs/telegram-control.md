@@ -40,7 +40,7 @@ The bot is separate from the alert bot behind the OpenObserve destination `teleg
 
 ## Binding
 
-1. In the portal, under Account → Telegram, the owner creates a single-use code that expires after ten minutes. The portal shows the link `t.me/<bot>?start=<code>`.
+1. In the portal, on the Telegram page, the owner creates a single-use code that expires after ten minutes. The portal shows the link `t.me/<bot>?start=<code>`.
 2. The bot receives `/start <code>` in a private chat and records the Telegram user ID and chat ID as pending.
 3. The portal shows the Telegram name and asks the owner to confirm. The binding becomes active only after that confirmation.
 4. The owner can revoke the binding with `/unlink` or from the portal. Only the owner role can bind in v1. Observer notifications are a later option.

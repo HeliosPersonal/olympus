@@ -134,6 +134,15 @@ fn links_are_under_origin() {
         );
     }
 
+    let (_, buttons) = render(&notice(NoticeKind::Digest), &redactor(&[]));
+    assert_eq!(
+        buttons,
+        vec![vec![ReplyButton::Url {
+            text: "Open in Olympus".into(),
+            url: format!("{ORIGIN}/"),
+        }]]
+    );
+
     let (text, _) = render(&notice(NoticeKind::DecisionNeeded), &redactor(&[]));
     assert_eq!(
         text,
