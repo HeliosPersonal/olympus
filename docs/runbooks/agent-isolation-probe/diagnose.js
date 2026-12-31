@@ -3,12 +3,22 @@
 
 const fs = require("fs");
 
+// A piece of the token, quoted by an error for example, has no shape of its own.
+const token = fs.readFileSync("/credentials/oauth-token", "utf8").trim();
+const secretPart = token.slice("sk-ant-oat01-".length);
+const pieces = [];
+for (let at = 0; at + 16 <= secretPart.length; at += 1) pieces.push(secretPart.slice(at, at + 16));
+const holdsPiece = (text) => pieces.some((piece) => text.includes(piece));
+
 const clean = (value) => String(value)
+  // Python splits log lines on more characters than JavaScript counts as space.
+  .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ")
   .replace(/sk-ant-[A-Za-z0-9_-]+/g, "[removed]")
   .replace(/[A-Za-z0-9+\/_=-]{60,}/g, "[long]")
   .replace(/\s+/g, " ")
   .slice(0, 300);
-const say = (line) => console.log(`PROBE-DIAG ${clean(line)}`);
+const say = (line) => console.log(
+  `PROBE-DIAG ${holdsPiece(String(line).replace(/\s+/g, "")) ? "withheld" : clean(line)}`);
 
 let names = [];
 try {
