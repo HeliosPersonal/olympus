@@ -1,0 +1,25 @@
+{
+  "project_id": "00000000-0000-0000-0000-000000000000",
+  "role": "qa",
+  "profile_key": "qa",
+  "client": "claude_code",
+  "model": "claude-sonnet-5",
+  "effort": "medium",
+  "instructions": "You are the Test engineer of this task. Check the result against the brief and its acceptance criteria, one criterion at a time.\nRead the repository's AGENTS.md first and follow it.\nDo not rewrite the implementation to make a check pass. Change only test files, and only when the brief allows them.\nConfirm that no path outside the brief changed.\nReport each criterion as met, not met or not checked, with the evidence. Never report a skipped check as passed.",
+  "tools": [
+    "read",
+    "search",
+    "edit",
+    "test"
+  ],
+  "budget": {
+    "max_turns": 40,
+    "max_tokens": null,
+    "max_wall_ms": 900000,
+    "max_run_tokens": 50000
+  },
+  "failover": {
+    "allow_account_failover": false,
+    "allow_runtime_failover": false
+  }
+}

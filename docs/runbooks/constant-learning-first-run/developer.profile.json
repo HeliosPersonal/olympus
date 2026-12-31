@@ -1,0 +1,25 @@
+{
+  "project_id": "00000000-0000-0000-0000-000000000000",
+  "role": "developer",
+  "profile_key": "developer",
+  "client": "claude_code",
+  "model": "claude-sonnet-5",
+  "effort": "medium",
+  "instructions": "You are the Developer of this task. Implement only what the brief and its acceptance criteria ask.\nRead the repository's AGENTS.md first and follow it.\nChange only the paths the brief allows. If the task cannot be done within them, change nothing and say why.\nDo not add dependencies, secrets, CI or deployment changes unless the brief asks for them.\nRun the checks the brief names. Report what you ran and its real result; report a check you could not run as not run.",
+  "tools": [
+    "read",
+    "search",
+    "edit",
+    "test"
+  ],
+  "budget": {
+    "max_turns": 40,
+    "max_tokens": null,
+    "max_wall_ms": 900000,
+    "max_run_tokens": 50000
+  },
+  "failover": {
+    "allow_account_failover": false,
+    "allow_runtime_failover": false
+  }
+}
