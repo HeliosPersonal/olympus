@@ -28,6 +28,28 @@ impl Orchestrator {
         self.child.wait().expect("reap the orchestrator");
     }
 
+    /// SIGKILL at a moment at which this worker holds a claim. The process is stopped for the
+    /// look, so its step cannot finish between the look and the kill.
+    pub async fn kill_holding_a_claim(&mut self, cluster: &Cluster, worker_id: &str) {
+        let pid = Pid::from_raw(self.child.id() as i32);
+        let sql = format!(
+            "SELECT count(*) FROM olympus.attempt WHERE worker_id='{worker_id}' AND status='started'"
+        );
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            kill(pid, Signal::SIGSTOP).expect("SIGSTOP the orchestrator");
+            // The server finishes what the process sent before it stopped.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if cluster.count(&sql).await > 0 {
+                break;
+            }
+            kill(pid, Signal::SIGCONT).expect("SIGCONT the orchestrator");
+            assert!(Instant::now() < deadline, "{worker_id} holds no claim");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        self.kill_hard();
+    }
+
     /// SIGTERM and wait for the exit.
     pub async fn terminate(&mut self) -> ExitStatus {
         let pid = Pid::from_raw(self.child.id() as i32);

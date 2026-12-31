@@ -65,8 +65,7 @@ async fn restart_recovers_without_duplicates() {
     let started = Instant::now();
     cluster.start_runs(20, &SemanticsPolicy::release()).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
-    wait_for_claim_of(&cluster, "orch-b").await;
-    b.kill_hard();
+    b.kill_holding_a_claim(&cluster, "orch-b").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
 
     let abandoned: Vec<(uuid::Uuid, uuid::Uuid, i64, DateTime<Utc>)> = sqlx::query_as("SELECT id, step_id, fencing_token, lease_expires_at FROM olympus.attempt WHERE worker_id='orch-b' AND status='started'")

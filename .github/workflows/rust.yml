@@ -98,11 +98,32 @@ jobs:
   test:
     name: Test with PostgreSQL and Azurite (${{ matrix.group }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A warm shard takes about five minutes. The limit also covers a run without a build cache.
+    timeout-minutes: 20
+    env:
+      # File and line in backtraces, at a fraction of the compile time and cache size. It is set
+      # for the whole job, so the build cache key includes it.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     strategy:
       fail-fast: false
       matrix:
-        group: [api, orchestrator, orchestrator-e2e, workspace]
+        # tools/sdd/rust-test-group.sh says which tests each group runs.
+        group: [api, api-rework, api-delivery, api-backup, orchestrator, orchestrator-runtime, orchestrator-approval, e2e-agent, e2e-release, workspace, toolchain-image]
+        # Groups that compile the same crates share one build cache. The group that the cache is
+        # named after saves it. The two groups that build the orchestrator binaries inside their
+        # tests keep their own, so the cache holds those builds too.
+        include:
+          - { group: api, cache: api }
+          - { group: api-rework, cache: api }
+          - { group: api-delivery, cache: api-delivery }
+          - { group: api-backup, cache: api }
+          - { group: orchestrator, cache: orchestrator }
+          - { group: orchestrator-runtime, cache: orchestrator-runtime }
+          - { group: orchestrator-approval, cache: orchestrator-runtime }
+          - { group: e2e-agent, cache: orchestrator }
+          - { group: e2e-release, cache: orchestrator }
+          - { group: workspace, cache: workspace }
+          - { group: toolchain-image, cache: workspace }
     services:
       azurite:
         # Same tag as tests/fixtures/azurite/compose.yaml. Test dependency only.
@@ -119,8 +140,8 @@ jobs:
       - name: Restore the Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: test-${{ matrix.group }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: test-${{ matrix.cache }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.group == matrix.cache }}
       - name: Test with PostgreSQL and Azurite
         env:
           OLYMPUS_TEST_AZURITE_URL: http://127.0.0.1:10000/devstoreaccount1

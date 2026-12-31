@@ -25,11 +25,16 @@ fn store(w: &World) -> PgTaskIntakeStore {
 
 /// The analyst leases the oldest queued analysis.
 async fn claim(w: &World) -> ClaimedAnalysis {
-    store(w)
-        .claim_next()
-        .await
-        .expect("claim the queued analysis")
-        .expect("an analysis is queued")
+    // A refused request drops its transaction and sqlx rolls it back afterwards. Until then the
+    // claim skips the locked task, so the analyst polls again, as its worker does.
+    for _ in 0..500 {
+        let claimed = store(w).claim_next().await.expect("claim the analysis");
+        if let Some(claimed) = claimed {
+            return claimed;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("an analysis is queued")
 }
 
 /// The analyst returns `output` for the oldest queued analysis.

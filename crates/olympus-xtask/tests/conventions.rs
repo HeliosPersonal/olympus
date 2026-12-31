@@ -324,7 +324,7 @@ fn ci_workflows_are_the_named_files() {
                 (
                     "test",
                     "Test with PostgreSQL and Azurite (${{ matrix.group }})",
-                    45,
+                    20,
                 ),
                 ("architecture", "Check architecture rules", 10),
             ],
@@ -404,7 +404,7 @@ fn workflows_keep_the_required_checks() {
                 "cargo build --workspace --locked",
                 "postgres-fixture.sh tools/sdd/rust-test-group.sh",
                 "fail-fast: false",
-                "group: [api, orchestrator, orchestrator-e2e, workspace]",
+                "group: [api, api-rework, api-delivery, api-backup, orchestrator, orchestrator-runtime, orchestrator-approval, e2e-agent, e2e-release, workspace, toolchain-image]",
                 "mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37",
                 "http://127.0.0.1:10000/devstoreaccount1",
             ],
@@ -412,10 +412,11 @@ fn workflows_keep_the_required_checks() {
         (
             &rust_test_groups,
             vec![
-                "e2e_targets=(agent_slice poc_release_lifecycle)",
-                "cargo test --locked --package olympus-api",
-                "cargo test --locked --package \"$orchestrator\" --doc",
-                "cargo test --locked --workspace --exclude olympus-api --exclude \"$orchestrator\"",
+                "run_remaining \"$api\"",
+                "run_remaining \"$orchestrator\"",
+                "cargo test --locked --package \"$package\" --doc",
+                "rest=(--locked --workspace --exclude \"$api\" --exclude \"$orchestrator\")",
+                "cargo test \"${rest[@]}\" --test toolchain_image",
             ],
         ),
         (
@@ -721,7 +722,7 @@ fn rust_cache_is_saved_only_on_main() {
         ("format", "lint", ""),
         ("lint", "build", "check"),
         ("build", "test", "check"),
-        ("test", "release-tooling", "test-${{ matrix.group }}"),
+        ("test", "release-tooling", "test-${{ matrix.cache }}"),
     ];
     for (job_name, next_job, key) in jobs {
         if job_name == "format" {
@@ -749,10 +750,13 @@ fn rust_cache_is_saved_only_on_main() {
             job.contains(&format!("shared-key: {key}")),
             "{job_name} key"
         );
-        assert!(
-            job.contains("save-if: ${{ github.ref == 'refs/heads/main' }}"),
-            "{job_name} save policy"
-        );
+        let save = if job_name == "test" {
+            // One group of each shared cache saves it.
+            "save-if: ${{ github.ref == 'refs/heads/main' && matrix.group == matrix.cache }}"
+        } else {
+            "save-if: ${{ github.ref == 'refs/heads/main' }}"
+        };
+        assert!(job.contains(save), "{job_name} save policy");
     }
 }
 
