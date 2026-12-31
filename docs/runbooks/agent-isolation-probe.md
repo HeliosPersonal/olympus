@@ -25,7 +25,7 @@ Differences from the production Job, all needed to run without the Olympus API a
 Production runs the .NET agent image (`olympus_agent_image` in `infrastructure-helios/terraform/olympus.auto.tfvars.json`), so the probe defaults to the one that CI published for `main` `6b8e19c9` ([run 52859924185](https://github.com/HeliosPersonal/olympus/actions/runs/52859924185)):
 `ghcr.io/heliospersonal/olympus-agent-dotnet@sha256:ebaaf591fb4efd8fc07304a7c50dac4fff4bc471d34d39cb0fc0acd38962786c`. If `main` has moved and an agent image or the runner changed, pass the new digest with `--image`.
 
-**Production must pin a probed image.** On 2026-12-31 production pinned `olympus-agent-dotnet@sha256:a6c957aab860ebaba311afbdd6d92a65776b026f7990fde6fca95ad1d0f22e0e`, which is not the digest above. Before the first production run, set production to a digest that passed this probe (or probe the pinned one with `--image`). A project toolchain image, which replaces the default for its project, needs its own probe run.
+**Production does not pin a chosen digest.** Helios `olympus-release.yml` replaces `olympus_agent_image` on every merge to `main`, so the deployed digest is usually not the probed one. Before the first production run, either accept that the sources under `images/` and the runner are unchanged since the probed build, or set `OLYMPUS_AUTO_RELEASE=off` and probe the deployed digest with `--image`. A project toolchain image, which replaces the default for its project, needs its own probe run.
 
 The egress allowlist in ConfigMap `olympus-egress-proxy-config` holds `.anthropic.com`, so it permits `api.anthropic.com` and no change is needed (read on 2026-12-31). The probe reads it again and stops before any Job if that changed.
 
