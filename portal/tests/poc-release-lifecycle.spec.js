@@ -45,7 +45,8 @@ async function openPoc(page) {
   if (await landing.isVisible()) await landing.click();
   await expect(page.locator("aside")).toBeVisible();
   await setHash(page, hash);
-  const ready = page.getByRole("button", { name: "Start run", exact: true });
+  // Not "Start run": a task with a live run does not offer it.
+  const ready = page.getByRole("list", { name: "Task list" });
   const signIn = page.getByRole("link", { name: "Sign in", exact: true });
   await expect(signIn.or(ready)).toBeVisible();
   if (await signIn.isVisible()) {

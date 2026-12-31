@@ -7,6 +7,7 @@
 | `.github/workflows/ghcr-retention.yml` | Plan (and on manual `apply` from `main`, perform) the deletion of old image versions | Weekly; manual | Plan the deletions; Delete old image versions |
 | `.github/workflows/images.yml` | Build the six images; publish them to GHCR by digest and write `release-manifest.json` | Image input changes (build only); pushes to `main`; manual | List the images to build; Build an image without pushing; Publish an image to GHCR; Write the release manifest |
 | `.github/workflows/portal.yml` | Build and test the portal | Portal changes; pushes to `main` | Build and test the portal |
+| `.github/workflows/portal-e2e.yml` | Run the portal end-to-end suites against the Rust API and the fake agent delivery | Portal, Rust crate, migration and fixture changes; pushes to `main` | Run the portal end-to-end suite (rust, agent) |
 | `.github/workflows/protected-paths.yml` | Fail agent pull requests that change pipeline, deployment or guardrail files | Every pull request | Check protected paths |
 | `.github/workflows/rust.yml` | Format, lint, build, test and enforce architecture rules | Rust and related changes; pushes to `main` | Check formatting; lint with clippy; build; Test with PostgreSQL and Azurite (api, orchestrator, orchestrator-e2e, workspace); Test release tooling; Check architecture rules |
 | `.github/workflows/sdd.yml` | Test SDD tooling and task routing | SDD tools/docs changes; pushes to `main` | Test task routing and card manifests |
@@ -29,6 +30,8 @@ node --test "deploy/tests/*.test.mjs"
 `node --test "deploy/tests/*.test.mjs"` builds the six images with Docker (`dry_run_image_builds`). The `release-tooling` job skips that one test, because the builds do not fit its 10 minutes; the `build` job of `images.yml` builds the same images.
 
 The four Rust test jobs run in parallel. The `orchestrator-e2e` job runs `agent_slice` and `poc_release_lifecycle`. The `orchestrator` job runs the other orchestrator tests, including documentation tests. The `api` job runs the API tests, and `workspace` tests all other crates, including newly added workspace members. Each job starts its own disposable PostgreSQL and Azurite, reports its test results and uploads a group-specific log on failure. To run the entire suite locally, start Azurite, set `OLYMPUS_TEST_AZURITE_URL`, then run `tools/sdd/postgres-fixture.sh cargo test --workspace --locked`. To reproduce one job, pass `tools/sdd/rust-test-group.sh <group>` to the PostgreSQL fixture script.
+
+The two `portal-e2e.yml` jobs run separately because both suites use the same ports. Each builds its fixture binaries before Playwright starts, because the web server has a start timeout. To run one locally, with Docker and Google Chrome, run `tools/sdd/postgres-fixture.sh npm --prefix portal run e2e:rust` or `... e2e:agent`, never both at once.
 
 ### Releases
 

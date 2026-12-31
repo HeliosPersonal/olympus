@@ -335,6 +335,8 @@ test("focus_stays_on_row_control_after_priority_change", async ({ page }) => {
 
   await details(page).getByRole("combobox", { name: "Priority T-3" }).selectOption("1");
   const queue = button(details(page), "Queue T-3");
+  // Queue is disabled until the list shows the saved brief, and a key press does not wait for it.
+  await expect(queue).toBeEnabled();
   await queue.focus();
   await queue.press("Enter");
   await expect(item(page, "T-3")).toContainText("Priority 1");

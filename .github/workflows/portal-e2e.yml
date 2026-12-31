@@ -1,0 +1,91 @@
+name: Portal end-to-end
+
+on:
+  pull_request:
+    paths:
+      - portal/**
+      - crates/**
+      - migrations/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .cargo/**
+      - tests/fixtures/rust-api/**
+      - tests/fixtures/poc-agent-run/**
+      - tools/sdd/postgres-fixture.sh
+      # olympus-app compiles this file in.
+      - images/agent/cli-versions.json
+      - .github/workflows/portal-e2e.yml
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # One runner per suite: both use ports 4173 and 4180 to 4182.
+  e2e:
+    name: Run the portal end-to-end suite (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [rust, agent]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - name: Install portal dependencies
+        run: npm --prefix portal ci
+      # The Playwright config drives the Chrome channel, not the bundled Chromium.
+      - name: Install Google Chrome
+        run: npx --prefix portal playwright install --with-deps chrome
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      - name: Restore the Rust build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: portal-e2e-${{ matrix.suite }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The fixture launcher runs the same cargo commands inside the Playwright web server
+      # timeout, so they have to find everything built.
+      - name: Build the Rust fixture binaries
+        if: matrix.suite == 'rust'
+        run: |
+          cargo build --locked -p olympus-api --features fixture --bin olympus-api --bin olympus-admin --example poc_fixture --example release_fixture
+          cargo build --locked -p olympus-orchestrator --example task_intake_fixture
+      - name: Build the agent fixture binaries
+        if: matrix.suite == 'agent'
+        run: |
+          cargo build --locked -p olympus-api --features fixture --bin olympus-api --bin olympus-admin --example poc_fixture
+          cargo build --locked -p olympus-orchestrator --example agent_slice_fixture
+      - name: Run the end-to-end suite
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: tools/sdd/postgres-fixture.sh npm --prefix portal run "e2e:$SUITE"
+      - name: Upload portal report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portal-e2e-report-${{ matrix.suite }}
+          path: |
+            portal/playwright-report/
+            portal/test-results/
+          retention-days: 7
