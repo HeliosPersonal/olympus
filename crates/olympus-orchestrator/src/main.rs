@@ -66,8 +66,6 @@ fn worker(
     };
     let worker_settings = WorkerSettings::from_lookup(&env_lookup, settings.tick_ms)?;
     let fallback = executor::from_lookup(&env_lookup)?;
-    #[cfg(not(feature = "delivery-fixture-dispatch"))]
-    let composed = delivery.is_some();
     let mut executor: Arc<dyn StepExecutor> = match delivery {
         Some((delivery, ledger)) => Arc::new(olympus_orchestrator::delivery::DeliveryRouter {
             ledger,
@@ -76,22 +74,6 @@ fn worker(
         }),
         None => fallback,
     };
-    // The development fixture executor (already checked by `from_lookup`) creates no Job, so it
-    // needs no gate unless delivery is composed.
-    #[cfg(not(feature = "delivery-fixture-dispatch"))]
-    if composed || env_lookup("OLYMPUS_ORCH_EXECUTOR").as_deref() != Some("fixture") {
-        let db = olympus_postgres::storage::settings::DbSettings::from_lookup(&env_lookup)
-            .map_err(OrchestratorError::Settings)?;
-        let pool =
-            olympus_postgres::storage::pool::connect_lazy(&db).map_err(OrchestratorError::Pool)?;
-        executor = Arc::new(executor::CredentialGate {
-            ledger: Arc::new(olympus_postgres::delivery::PgDeliveryLedger::new(
-                pool,
-                Arc::new(SystemClock),
-            )),
-            fallback: executor,
-        });
-    }
     if let Some(release) = release {
         executor = release.wrap(executor);
     }
@@ -119,7 +101,7 @@ async fn main() -> ExitCode {
         let mode = if cfg!(feature = "delivery-fixture-dispatch") {
             "fixture_only"
         } else {
-            "production_closed"
+            "production"
         };
         println!("{}", json!({"event": "delivery_gate", "mode": mode}));
         return ExitCode::SUCCESS;

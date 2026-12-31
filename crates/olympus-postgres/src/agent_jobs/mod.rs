@@ -43,7 +43,6 @@ pub struct PgJobLedger {
     pool: PgPool,
     clock: SharedClock,
     fixture_only: bool,
-    credential_closed: bool,
 }
 
 impl PgJobLedger {
@@ -52,19 +51,12 @@ impl PgJobLedger {
             pool,
             clock,
             fixture_only: false,
-            credential_closed: false,
         }
     }
 
     /// Restrict reservations to synthetic fixture account references.
     pub fn fixture_only(mut self) -> Self {
         self.fixture_only = true;
-        self
-    }
-
-    /// Refuse agent reservations while provider credential isolation is unavailable.
-    pub fn credential_closed(mut self) -> Self {
-        self.credential_closed = true;
         self
     }
 }
@@ -185,11 +177,6 @@ impl JobLedger for PgJobLedger {
         request: &JobRequest<'_>,
         namespace: &str,
     ) -> Result<Reservation, JobLedgerError> {
-        if self.credential_closed {
-            return Ok(Reservation::Denied(
-                olympus_domain::agent_jobs::JobDenied::CredentialIsolationRequired,
-            ));
-        }
         reserve::reserve(
             &self.pool,
             self.clock.as_ref(),

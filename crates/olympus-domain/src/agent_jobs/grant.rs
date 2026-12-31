@@ -65,8 +65,6 @@ pub enum JobDenied {
     NoEgressAllowlist(Role),
     #[error("the project has no provider account")]
     NoAccount,
-    #[error("provider credential isolation is required")]
-    CredentialIsolationRequired,
     #[error("the project names no agent image")]
     NoImage,
 }
@@ -85,7 +83,6 @@ impl JobDenied {
             Self::RoleNotGranted(_) => "role_not_granted",
             Self::NoEgressAllowlist(_) => "no_egress_allowlist",
             Self::NoAccount => "no_account",
-            Self::CredentialIsolationRequired => "credential_isolation_required",
             Self::NoImage => "no_image",
         }
     }
