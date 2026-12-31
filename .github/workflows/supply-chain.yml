@@ -35,7 +35,7 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: rustup show
       - name: Install supply chain tools
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
           tool: cargo-deny@0.21.0,cargo-audit@0.23.0
       - name: Check dependency policy
@@ -55,7 +55,7 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: rustup show
       - name: Install supply chain tools
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
           tool: cargo-deny@0.21.0,cargo-audit@0.23.0
       - name: Audit security advisories
