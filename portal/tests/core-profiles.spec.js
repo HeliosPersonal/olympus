@@ -95,6 +95,21 @@ test("a role without a profile is read-only and says why", async ({ page }) => {
   await expect(sheet(page).getByRole("button", { name: "Save profile" })).toHaveCount(0);
 });
 
+test("the notice of a missing profile keeps the sheet's inset", async ({ page }) => {
+  await withProfiles(page);
+  await page.goto("/#agents");
+  await page.locator(".role-row").filter({ hasText: "Test engineer" }).click();
+  const textLeft = await sheet(page)
+    .getByText("No profile is published for this role")
+    .evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    });
+  const headLeft = (await sheet(page).locator(".symbol-square").boundingBox()).x;
+  expect(Math.abs(textLeft - headLeft)).toBeLessThanOrEqual(1);
+});
+
 test("an observer reads the profile and cannot save it", async ({ page }) => {
   await withProfiles(page, { session: { ...MEMBER, member: { ...MEMBER.member, role: "observer" } } });
   await page.goto("/#agents");
