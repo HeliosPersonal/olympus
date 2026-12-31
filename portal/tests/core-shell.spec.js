@@ -25,8 +25,8 @@ test("the demo shell lists every navigation entry and says Helios", async ({ pag
   await mockCore(page, { tasks: TASKS });
   await page.goto("/");
   for (const name of [
-    "Overview", "Task board", "Workflow builder", "Agents", "Metrics", "Environments", "Monitoring", "Audit trail",
-    "Projects", "Cluster settings", "Account", "Inbox", "Telegram", "Tasks",
+    "Overview", "Task board", "Task intake", "Workflow builder", "Agents", "Metrics", "Environments", "Monitoring", "Audit trail",
+    "Projects", "Cluster settings", "Account", "Decision inbox", "Telegram",
   ]) {
     await expect(sidebar(page).getByRole("link", { name: new RegExp(`^${name}( \\d+)?$`) })).toBeVisible();
   }

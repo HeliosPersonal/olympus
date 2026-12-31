@@ -68,7 +68,7 @@ function Controls({ actions, task }) {
       )}
       {view.state === "backlog" && (
         <B primary isPending={pending} onClick={() => run(() => actions.startTask(task))}>
-          <Play size={14} /> {tr("Start", "Запустити")}
+          <Play size={14} /> {tr("Start run", "Запустити")}
         </B>
       )}
       {rerunnable.map((step) => (

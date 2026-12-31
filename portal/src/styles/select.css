@@ -1,0 +1,80 @@
+/* Every dropdown opens under its field and follows the theme, instead of the system menu that covers it.
+   Browsers without customizable select keep the native control. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select !important;
+  }
+  select {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-align: left;
+    background-image: none !important;
+    padding-right: 10px !important;
+  }
+  select::picker-icon {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: 0 3px 3px auto;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+  select:open::picker-icon {
+    rotate: 225deg;
+    margin-bottom: -3px;
+  }
+  /* A long project name wraps in the sidebar card, so the arrow stays in sight. */
+  .shell aside .workspace select {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-right: 0 !important;
+  }
+  ::picker(select) {
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    min-width: anchor-size(width);
+    max-width: min(360px, 92vw);
+    max-height: min(320px, 50vh);
+    margin-block: 4px;
+    padding: 4px;
+    overflow-y: auto;
+    border: 1px solid var(--inset-line);
+    border-radius: 9px;
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 14px 34px rgb(0 0 0 / 45%);
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    outline-offset: -2px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-weight: 450;
+    font-size: 13px;
+  }
+  select option::checkmark {
+    color: var(--purple);
+  }
+  select option:hover,
+  select option:focus-visible {
+    background: var(--inset);
+  }
+  select option:checked {
+    background: var(--selected);
+  }
+  select option:disabled {
+    opacity: 0.5;
+  }
+}

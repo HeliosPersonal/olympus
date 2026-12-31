@@ -50,7 +50,7 @@ test("All pages, project boundaries, sign out and denied login", async ({
     "Агенти",
     "Метрики",
     "Середовища",
-    "Доступ",
+    "Обліковий запис",
   ]) {
     await page
       .locator("aside")

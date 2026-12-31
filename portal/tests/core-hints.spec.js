@@ -64,8 +64,8 @@ test("the time zone is chosen from a list and the settings are explained", async
 
 test("the run page and the inbox say what they are for", async ({ page }) => {
   await open(page, "#poc");
-  await expect(region(page, "Tasks").getByText(/fill in its brief, queue it, then start it/)).toBeVisible();
-  await expect(region(page, "Tasks").getByText(/Nothing runs until you start the task/)).toBeVisible();
+  await expect(region(page, "Task intake").getByText(/fill in its brief, queue it, then start it/)).toBeVisible();
+  await expect(region(page, "Task intake").getByText(/Nothing runs until you start the task/)).toBeVisible();
   await page.goto("/#inbox");
   await expect(region(page, "Decision inbox").getByText(/waiting for your decision/)).toBeVisible();
 });

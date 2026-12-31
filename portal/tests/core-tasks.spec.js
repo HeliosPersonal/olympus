@@ -53,20 +53,20 @@ async function open(page, { tasks = TASKS, intake, posts = [] } = {}) {
   await page.getByRole("radiogroup", { name: "Intake mode" }).waitFor();
 }
 
-const screen = (page) => page.getByRole("region", { name: "Tasks", exact: true });
+const screen = (page) => page.getByRole("region", { name: "Task intake", exact: true });
 const list = (page) => page.getByRole("list", { name: "Task list" });
 const row = (page, key) => list(page).getByRole("button", { name: new RegExp(`^${key} `) });
 const details = (page) => page.getByRole("region", { name: "Task details" });
 const button = (scope, name) => scope.getByRole("button", { name, exact: true });
 
-test("the screen is called Tasks in both languages", async ({ page }) => {
+test("the screen is called Task intake in both languages", async ({ page }) => {
   await open(page);
-  await expect(page.locator("aside").getByRole("link", { name: "Tasks", exact: true })).toBeVisible();
-  await expect(screen(page).getByRole("heading", { level: 2, name: "Tasks" })).toBeVisible();
+  await expect(page.locator("aside").getByRole("link", { name: "Task intake", exact: true })).toBeVisible();
+  await expect(screen(page).getByRole("heading", { level: 2, name: "Task intake" })).toBeVisible();
   await expect(page.getByText("Rust run")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Language" }).selectOption("uk");
-  await expect(page.locator("aside").getByRole("link", { name: "Задачі", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Задачі", exact: true })).toBeVisible();
+  await expect(page.locator("aside").getByRole("link", { name: "Прийом задач", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Прийом задач", exact: true })).toBeVisible();
 });
 
 test("the new task card labels its fields and explains them", async ({ page }) => {

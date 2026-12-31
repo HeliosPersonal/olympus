@@ -28,7 +28,7 @@ test("Reader can inspect but cannot write via API", async ({ page }) => {
   await nav(page, "Account");
   await page.getByLabel("Language").selectOption("uk");
   await expect(
-    page.getByRole("heading", { name: "Доступ", exact: true }),
+    page.getByRole("heading", { name: "Обліковий запис", exact: true }),
   ).toBeVisible();
 });
 test("Trace a critical database exception to a single backlog fix and back", async ({
@@ -47,7 +47,7 @@ test("Trace a critical database exception to a single backlog fix and back", asy
   await expect(
     page.getByRole("heading", { name: "Dispose sessions after each request" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: /Trace events/ }).click();
+  await page.getByRole("link", { name: /Audit trail ↗/ }).click();
   await page.getByRole("link", { name: /Incident linked/ }).click();
   await expect(page.getByText("EVENT RECORD")).toBeVisible();
   await page.keyboard.press("Control+k");

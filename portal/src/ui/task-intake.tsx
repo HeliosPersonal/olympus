@@ -256,7 +256,7 @@ export function TaskActions({ client, projectId, task, observer, writes, runStat
             >
               {[1, 2, 3, 4, 5].map((value) => (
                 <option key={value} value={value}>
-                  {value === 1 ? tr("1 (highest)", "1 (найвищий)") : value === 5 ? tr("5 (lowest)", "5 (найнижчий)") : value}
+                  {value} · {value < 3 ? tr("High", "Високий") : value > 3 ? tr("Low", "Низький") : tr("Normal", "Звичайний")}
                 </option>
               ))}
             </select>

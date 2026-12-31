@@ -72,7 +72,7 @@ test("signed out shows a Sign in link to the core login and no password field", 
   const core = await mockCore(page, null);
   await page.goto("/");
   await expectSignedOut(page, "/");
-  await expect(navLink(page, "Tasks")).toHaveCount(0);
+  await expect(navLink(page, "Task intake")).toHaveCount(0);
   expect(prototypeCalls(core)).toEqual([]);
 });
 
@@ -90,7 +90,7 @@ test("an unclaimed session can claim the owner and then sees the member view", a
   await page.goto("/");
   await expect(button(page, "Sign out")).toBeVisible();
   await button(page, "Claim owner").click();
-  await expect(navLink(page, "Tasks")).toBeVisible();
+  await expect(navLink(page, "Task intake")).toBeVisible();
   await expect(overview(page)).toBeVisible();
   await expect(button(page, "Claim owner")).toHaveCount(0);
   expect(core.posts).toEqual([{ path: "/api/v1/auth/claim-owner", csrf: "csrf-unclaimed" }]);
@@ -107,7 +107,7 @@ for (const [status, code, message] of [
     await button(page, "Claim owner").click();
     await expect(page.getByRole("alert")).toContainText(/owner|claim/i);
     await expect(page.getByRole("alert")).not.toContainText(/JSON|undefined|\[object/);
-    await expect(navLink(page, "Tasks")).toHaveCount(0);
+    await expect(navLink(page, "Task intake")).toHaveCount(0);
   });
 }
 
@@ -125,7 +125,7 @@ test("a member moves between the screens; default and unknown hashes show Overvi
   await expect(overview(page)).toBeVisible();
   await expect(signInLink(page)).toHaveCount(0);
 
-  await navLink(page, "Inbox").click();
+  await navLink(page, "Decision inbox").click();
   await expect(page).toHaveURL(/#inbox$/);
   await expect(screen(page, "Decision inbox")).toBeVisible();
 
@@ -133,11 +133,11 @@ test("a member moves between the screens; default and unknown hashes show Overvi
   await expect(page).toHaveURL(/#telegram$/);
   await expect(screen(page, "Telegram account")).toBeVisible();
 
-  await navLink(page, "Tasks").click();
+  await navLink(page, "Task intake").click();
   await expect(page).toHaveURL(/#poc$/);
-  await expect(screen(page, "Tasks")).toBeVisible();
+  await expect(screen(page, "Task intake")).toBeVisible();
 
-  await navLink(page, "Inbox").click();
+  await navLink(page, "Decision inbox").click();
   await page.evaluate(() => {
     location.hash = "#no-such-screen";
   });
@@ -151,7 +151,7 @@ test("a member signs out with the CSRF token and returns to the signed-out view"
   await page.goto("/");
   await button(page, "Sign out").click();
   await expectSignedOut(page, `/${await page.evaluate(() => location.hash)}`);
-  await expect(navLink(page, "Tasks")).toHaveCount(0);
+  await expect(navLink(page, "Task intake")).toHaveCount(0);
   expect(core.posts).toEqual([{ path: "/api/v1/auth/logout", csrf: "csrf-member" }]);
   expect(prototypeCalls(core)).toEqual([]);
 });
