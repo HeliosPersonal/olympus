@@ -415,8 +415,8 @@ fn workflows_keep_the_required_checks() {
                 "run_remaining \"$api\"",
                 "run_remaining \"$orchestrator\"",
                 "cargo test --locked --package \"$package\" --doc",
-                "cargo test --locked --workspace --exclude \"$api\" --exclude \"$orchestrator\"",
-                "cargo test --locked --package olympus-runner --test toolchain_image",
+                "rest=(--locked --workspace --exclude \"$api\" --exclude \"$orchestrator\")",
+                "cargo test \"${rest[@]}\" --test toolchain_image",
             ],
         ),
         (

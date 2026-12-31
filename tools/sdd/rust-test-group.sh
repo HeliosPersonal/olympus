@@ -9,7 +9,7 @@ orchestrator=olympus-orchestrator
 # Targets of olympus-api that have their own shard.
 api_rework=(delivery_rework)
 api_delivery=(delivery_runtime candidate_merge)
-api_backup=(backup_restore tool_reconciliation identity_boundary paired_verification scoped_tools)
+api_backup=(backup_restore identity_boundary paired_verification scoped_tools)
 # Targets of olympus-orchestrator that have their own shard.
 orchestrator_runtime=(delivery_runtime)
 e2e_agent=(agent_slice)
@@ -19,6 +19,9 @@ e2e_release=(poc_release_lifecycle)
 approval_test=fixture_process_reaches_approval
 # One test that builds an agent image. It is the only test of its name in the workspace.
 image_test=dotnet_image_builds_and_tests_a_fixture
+
+# Every package that has no shard of its own.
+rest=(--locked --workspace --exclude "$api" --exclude "$orchestrator")
 
 # Runs the named test targets of a package. Arguments after `--` go to the test binaries.
 run_targets() {
@@ -85,10 +88,11 @@ case "${1:-}" in
     run_targets "$orchestrator" "${e2e_release[@]}"
     ;;
   workspace)
-    exec cargo test --locked --workspace --exclude "$api" --exclude "$orchestrator" -- --skip "$image_test"
+    exec cargo test "${rest[@]}" -- --skip "$image_test"
     ;;
   toolchain-image)
-    exec cargo test --locked --package olympus-runner --test toolchain_image
+    # The same packages as the workspace shard, so the features and the build cache match.
+    exec cargo test "${rest[@]}" --test toolchain_image
     ;;
   *)
     echo "Usage: $0 {api|api-rework|api-delivery|api-backup|orchestrator|orchestrator-runtime|orchestrator-approval|e2e-agent|e2e-release|workspace|toolchain-image}" >&2
