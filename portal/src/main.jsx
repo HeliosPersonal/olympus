@@ -50,9 +50,11 @@ import {
   Send,
 } from "lucide-react";
 import "./styles/style.css";
+import "./styles/select.css";
 const nav = [
   ["overview", "Огляд", Activity],
   ["board", "Дошка задач", Columns3],
+  ["poc", "Прийом задач", Orbit],
   ["builder", "Конструктор", Waypoints],
   ["agents", "Агенти", Bot],
   ["metrics", "Метрики", ChartNoAxesCombined],
@@ -61,10 +63,9 @@ const nav = [
   ["audit", "Audit trail", GitBranch],
   ["projects", "Проєкти", Layers3],
   ["cluster", "Cluster settings", Server],
-  ["access", "Доступ", ShieldCheck],
+  ["access", "Обліковий запис", ShieldCheck],
   ["inbox", "Inbox", Inbox],
   ["telegram", "Telegram", Send],
-  ["poc", "Задачі", Orbit],
 ];
 // The bot speaks the portal's language. Without an Olympus core session this does nothing.
 async function saveBotLocale(locale) {

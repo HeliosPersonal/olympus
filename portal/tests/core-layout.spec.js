@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("the only project is named on the run page", async ({ page }) => {
-  await expect(page.getByRole("region", { name: "Tasks" }).getByText("Constant Learning")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Task intake" }).getByText("Constant Learning")).toBeVisible();
 });
 
 test("intake mode radios keep their natural size beside one-line labels", async ({ page }) => {

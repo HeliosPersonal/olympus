@@ -22,7 +22,7 @@ export function Task(props) {
           </span>
           <TaskActions {...props} part="budget" />
           <a href={"#audit/" + task.id}>
-            {tr("Trace events", "Аудит подій")} ↗
+            {tr("Audit trail", "Аудит подій")} ↗
           </a>
           {task.incident && (
             <a href={"#monitor/" + task.incident}>{task.incident} ↗</a>

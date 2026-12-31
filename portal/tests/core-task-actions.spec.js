@@ -88,7 +88,7 @@ test("a draft is queued with the chosen priority", async ({ page }) => {
     routes: { [`POST ${path(draft, "/queue")}`]: { json: { task: draft } } },
   });
   await page.goto(`/#task/${draft.id}`);
-  await expect(button(page, "Start")).toHaveCount(0);
+  await expect(button(page, "Start run")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Priority" }).selectOption("high");
   await button(page, "Queue").click();
   await expect.poll(() => core.posts).toEqual([
@@ -118,7 +118,7 @@ test("a queued task starts with the source revision and an idempotency key", asy
     },
   });
   await page.goto(`/#task/${queued.id}`);
-  await button(page, "Start").click();
+  await button(page, "Start run").click();
   await expect.poll(() => core.posts).toEqual([
     {
       path: path(queued, "/start"),
@@ -138,7 +138,7 @@ test("an unavailable source revision is shown and nothing is started", async ({ 
     },
   });
   await page.goto(`/#task/${queued.id}`);
-  await button(page, "Start").click();
+  await button(page, "Start run").click();
   await expect(page.getByRole("alert")).toContainText("the source revision is unavailable");
   expect(core.posts).toEqual([]);
 });
@@ -185,7 +185,7 @@ test("a live run offers no queue, start or cancel", async ({ page }) => {
   });
   await page.goto(`/#task/${running.id}`);
   await expect(page.getByRole("heading", { level: 1, name: "Task number 4" })).toBeVisible();
-  for (const name of ["Queue", "Start", "Cancel task"]) await expect(button(page, name)).toHaveCount(0);
+  for (const name of ["Queue", "Start run", "Cancel task"]) await expect(button(page, name)).toHaveCount(0);
 });
 
 test("an observer sees no task control", async ({ page }) => {
@@ -196,5 +196,5 @@ test("an observer sees no task control", async ({ page }) => {
   });
   await page.goto(`/#task/${queued.id}`);
   await expect(page.getByRole("heading", { level: 1, name: "Task number 2" })).toBeVisible();
-  for (const name of ["Queue", "Start", "Cancel task", "New task"]) await expect(button(page, name)).toHaveCount(0);
+  for (const name of ["Queue", "Start run", "Cancel task", "New task"]) await expect(button(page, name)).toHaveCount(0);
 });

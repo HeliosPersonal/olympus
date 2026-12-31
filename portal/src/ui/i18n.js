@@ -51,7 +51,8 @@ Oracle повернув зміни розробнику|Oracle requested develop
 Агенти|Agents
 Метрики|Metrics
 Середовища|Environments
-Доступ|Account
+Обліковий запис|Account
+Прийом задач|Task intake
 Задачу не знайдено|Task not found
 Тут поки немає задач.|No tasks here yet.
 Твої проєкти від беклогу до production.|Your projects, from backlog to production.
@@ -81,7 +82,7 @@ Oracle повернув зміни розробнику|Oracle requested develop
 Задачі|Tasks
 у цьому проєкті|in this project
 Потік виконання|Execution flow
-Деталі|Inspect run
+Деталі|Open task
 Події запуску|Run events
 блоків|blocks
 Задачі проєкту|Project tasks
@@ -178,12 +179,13 @@ document.documentElement.lang = locale;
 export const tr = (en, uk) => (locale === "uk" ? uk : en);
 export function t(value) {
   if (typeof value !== "string") return value;
+  if (value === "Inbox" && locale !== "uk") return "Decision inbox";
   if (locale === "uk")
     return (
       {
         "Audit trail": "Аудит подій",
         Monitoring: "Моніторинг",
-        Inbox: "Вхідні",
+        Inbox: "Вхідні рішення",
         "Cluster settings": "Налаштування кластера",
         "Task created": "Задачу створено",
         "Workflow published": "Workflow опубліковано",

@@ -127,7 +127,7 @@ function DemoMonitoring({ p, admin, change, busy, enabled = true, route }) {
       </div>
       <section>
         <div className="panelhead">
-          <h2>{tr("Incident inbox", "Інциденти")}</h2>
+          <h2>{tr("Incidents", "Інциденти")}</h2>
           <small>OTel · demo</small>
         </div>
         {!filtered.length && (
@@ -304,7 +304,7 @@ function CoreIncidents({ p, data, route }) {
       </div>
       <section>
         <div className="panelhead">
-          <h2>{tr("Incident inbox", "Інциденти")}</h2>
+          <h2>{tr("Incidents", "Інциденти")}</h2>
           <small>{filtered.length}</small>
         </div>
         {!list && !data.errors?.monitor && (

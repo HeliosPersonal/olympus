@@ -88,7 +88,7 @@ function nextStep(task: TaskReadView, runStatus: string | undefined): string {
           );
     case "ready_for_release":
       return tr(
-        "Waiting for your production approval. Open it from the Inbox.",
+        "Waiting for your production approval. Open it from the decision inbox.",
         "Чекає на ваше погодження релізу. Відкрийте його у «Вхідних».",
       );
     case "done":
@@ -355,7 +355,7 @@ export function PocRun({ projectId: shellProject, onProject }: Props = {}) {
     }
   }
 
-  const title = <h2 id="poc-title">{tr("Tasks", "Задачі")}</h2>;
+  const title = <h2 id="poc-title">{tr("Task intake", "Прийом задач")}</h2>;
   let body;
   if (phase === "loading") {
     body = (
@@ -551,7 +551,7 @@ export function PocRun({ projectId: shellProject, onProject }: Props = {}) {
                     <p>{nextStep(task, latestStatus)}</p>
                     {task.state === "ready_for_release" && (
                       <a className="btn" href="#inbox">
-                        {tr("Open Inbox", "Відкрити «Вхідні»")}
+                        {tr("Open decision inbox", "Відкрити «Вхідні рішення»")}
                       </a>
                     )}
                     {startable && !startQueued && (
