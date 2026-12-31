@@ -156,8 +156,8 @@ async fn production_process_refuses_no_agent_step() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let refused: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM olympus.execution_history \
-         WHERE run_id=$1 AND cause='credential_isolation_required'",
+        "SELECT count(*) FROM olympus.finding \
+         WHERE run_id=$1 AND kind='credential_isolation_required'",
     )
     .bind(run)
     .fetch_one(&fixture.db.admin)
