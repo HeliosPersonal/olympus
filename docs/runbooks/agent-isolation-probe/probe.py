@@ -280,9 +280,13 @@ def plan(kind, run_id, options, fake, slow_seconds):
             "&& break; sleep 0.1; done",
         ]
         containers["cli"]["env"].append({"name": "NO_PROXY", "value": "127.0.0.1,localhost"})
-    lines += ["code=0", f"olympus-runner session {flags} || code=$?",
-              f"[ ! -f {TERM_MARKER} ] || sed 's/^/PROBE-TERM /' {TERM_MARKER}",
-              "node /probe/leak-scan.js", "exit $code"]
+    lines += ["code=0", f"olympus-runner session {flags} || code=$?"]
+    if kind == "sigterm":
+        # The sandbox writes the marker, so it could be a link to the credential: only the two
+        # exact lines are printed, and only in a Job that holds a synthetic token.
+        lines.append(f"[ -L {TERM_MARKER} ] || [ ! -f {TERM_MARKER} ] || "
+                     f"grep -xE 'PROBE-(BEFORE|AFTER)' {TERM_MARKER} | sed 's/^/PROBE-TERM /'")
+    lines += ["node /probe/leak-scan.js", "exit $code"]
     del containers["cli"]["args"]
     containers["cli"]["command"] = ["sh", "-c", "\n".join(lines)]
     containers["cli"]["volumeMounts"] += [api, probe]
@@ -937,7 +941,7 @@ def infisical_token(project):
     done = subprocess.run(
         ["infisical", "export", "--format", "json", "--expand=false", "--projectId", project,
          "--env", "production", "--path", "/app", "--domain", INFISICAL_DOMAIN],
-        capture_output=True, timeout=120)
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     if done.returncode != 0:
         raise SystemExit(f"infisical export ended with {done.returncode}. Run `infisical login`.")
     values = {item["key"]: item["value"] for item in json.loads(done.stdout)}
