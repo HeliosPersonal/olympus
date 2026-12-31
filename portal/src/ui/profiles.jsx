@@ -278,7 +278,7 @@ function CoreEditor({ role, profile, admin, save }) {
     return (
       <section className="profile-sheet">
         {head}
-        <p className="form-stack">
+        <p className="pad">
           {tr(
             "No profile is published for this role, so its steps stop. The portal edits published profiles only; an administrator publishes the first one on the server.",
             "Для цієї ролі профіль не опубліковано, тому її кроки зупиняються. Портал редагує лише опубліковані профілі; першу публікує адміністратор на сервері.",
