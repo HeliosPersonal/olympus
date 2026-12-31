@@ -106,7 +106,7 @@ pub fn standalone_reaper(get: &dyn Fn(&str) -> Option<String>) -> Result<Option<
         },
     )?;
     let clock = Arc::new(SystemClock);
-    let ledger = Arc::new(PgJobLedger::new(pool, clock.clone()).credential_closed());
+    let ledger = Arc::new(PgJobLedger::new(pool, clock.clone()));
     Ok(Some(JobReaper::new(
         ledger,
         Arc::new(cluster),
@@ -202,7 +202,7 @@ pub async fn build(get: &dyn Fn(&str) -> Option<String>) -> Result<DeliveryRunti
     #[cfg(feature = "delivery-fixture-dispatch")]
     let job_ledger = Arc::new(PgJobLedger::new(pool.clone(), clock.clone()).fixture_only());
     #[cfg(not(feature = "delivery-fixture-dispatch"))]
-    let job_ledger = Arc::new(PgJobLedger::new(pool.clone(), clock.clone()).credential_closed());
+    let job_ledger = Arc::new(PgJobLedger::new(pool.clone(), clock.clone()));
     let token = get("OLYMPUS_AGENT_TOKEN_KEY").ok_or_else(|| missing("OLYMPUS_AGENT_TOKEN_KEY"))?;
     let key = AgentTokenKey::from_base64(&token)
         .map_err(|_| Error::Invalid("OLYMPUS_AGENT_TOKEN_KEY"))?;

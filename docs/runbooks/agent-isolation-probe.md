@@ -2,7 +2,7 @@
 
 This probe is step 2 of [T18](../features/agent-delivery/tasks/t18.md). The owner runs it against namespace `olympus-agents` on the K3s node with a real Claude subscription account. It settles the "Unverified claims" of [T15](../features/agent-delivery/tasks/t15.md), repeats the attempts of `adversarial_command_cannot_reach_credential`, checks the cluster version and records what `SIGTERM` to the sandbox does.
 
-The production `CredentialGate` stays closed. It is removed by a later pull request, and only if every check passes.
+Every check passed on 2026-12-31 ([evidence](agent-isolation-probe/evidence-20261231T130116Z.md)), and T18 removes the production gate (`CredentialGate` and the closed Job ledger). A production run still needs a provider account, an execution grant and a published egress allowlist.
 
 ## What it runs
 
@@ -25,7 +25,7 @@ Differences from the production Job, all needed to run without the Olympus API a
 Production runs the .NET agent image (`olympus_agent_image` in `infrastructure-helios/terraform/olympus.auto.tfvars.json`), so the probe defaults to the one that CI published for `main` `6b8e19c9` ([run 52859924185](https://github.com/HeliosPersonal/olympus/actions/runs/52859924185)):
 `ghcr.io/heliospersonal/olympus-agent-dotnet@sha256:ebaaf591fb4efd8fc07304a7c50dac4fff4bc471d34d39cb0fc0acd38962786c`. If `main` has moved and an agent image or the runner changed, pass the new digest with `--image`.
 
-**The gate pull request must pin a probed image.** On 2026-12-31 production pins `olympus-agent-dotnet@sha256:a6c957aab860ebaba311afbdd6d92a65776b026f7990fde6fca95ad1d0f22e0e`, which is not the digest above. Before the gate opens, set production to a digest that passed this probe (or probe the pinned one with `--image`). A project toolchain image, which replaces the default for its project, needs its own probe run.
+**Production does not pin a chosen digest.** Helios `olympus-release.yml` replaces `olympus_agent_image` on every merge to `main`, so the deployed digest is usually not the probed one. Before the first production run, either accept that the sources under `images/` and the runner are unchanged since the probed build, or set `OLYMPUS_AUTO_RELEASE=off` and probe the deployed digest with `--image`. A project toolchain image, which replaces the default for its project, needs its own probe run.
 
 The egress allowlist in ConfigMap `olympus-egress-proxy-config` holds `.anthropic.com`, so it permits `api.anthropic.com` and no change is needed (read on 2026-12-31). The probe reads it again and stops before any Job if that changed.
 
@@ -89,7 +89,7 @@ Each check prints `PASS` or `FAIL`. A check that did not run is `FAIL`. The exit
 | S01 | What `SIGTERM` did: restart count, exit code and whether the attempt still succeeded are in the evidence, or `unknown`. It passes only if the command is seen to have run (its output, its marker on the `exchange` volume, or a sandbox restart), the logs and the `cli` scan were read and nothing held the token. The detail says if the outputs could not be read. |
 | X01 | The probe's Jobs, pods, Secrets and ConfigMaps are gone. |
 
-If a check fails, the gate stays closed. Do not change the boundary to make a check pass (T18 stop condition). Commit the evidence file either way.
+If a check fails, do not run agent Jobs with the probed image or boundary. Do not change the boundary to make a check pass (T18 stop condition). Commit the evidence file either way.
 
 ## Follow-up: a test command can stop the sandbox
 

@@ -1090,7 +1090,7 @@ def main():
         written = report.write(path, "Docker dry run, proves nothing about the cluster or the "
                                "provider" if options.docker else f"cluster {options.context}")
     passed = report.passed() and written
-    print("All checks passed." if passed else "The gate stays closed: not every check passed.")
+    print("All checks passed." if passed else "Not every check passed: do not run agent Jobs with this image or boundary.")
     return 0 if passed else 1
 
 

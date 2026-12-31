@@ -10,7 +10,7 @@ The dispatchable cards are the [portal-parity package](features/portal-parity/sp
 ## Today in production
 
 - Works: sign in, owner claim, tasks (draft, brief, queue), run view, inbox, Telegram settings, backups.
-- Blocked by design: every agent step (`CredentialGate`, closed Job ledger) until agent-delivery/T18.
+- Not yet run: agent steps. agent-delivery/T18 removes the production gate; a run still needs a provider account, an execution grant and a published egress allowlist.
 - Not running: the intake analyst, so a free-text draft stays "Preparing brief"; the Telegram gateway.
 - Missing: an API to create a project, and every demo screen listed below.
 

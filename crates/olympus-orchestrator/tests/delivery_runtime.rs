@@ -34,8 +34,8 @@ fn assert_gate(binary: &std::path::Path, expected: &str) {
 }
 
 #[test]
-fn production_gate_diagnostic_is_offline_and_closed() {
-    assert_gate(&binaries::production_orchestrator(), "production_closed");
+fn production_gate_diagnostic_is_offline() {
+    assert_gate(&binaries::production_orchestrator(), "production");
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn separate_artifacts_report_their_delivery_gate() {
         std::fs::canonicalize(&fixture).expect("fixture"),
         "production and fixture artifacts must differ"
     );
-    assert_gate(&production, "production_closed");
+    assert_gate(&production, "production");
     assert_gate(&fixture, "fixture_only");
 }
 
@@ -106,111 +106,227 @@ async fn process_fixture_creates_task_over_authenticated_http() {
     assert_eq!(body["task"]["title"], "Synthetic delivery task");
 }
 
+/// The feature-free process connects to the cluster in-cluster only, so it cannot reach the fake
+/// cluster. Its part here is that it refuses no agent step for credential isolation. The Job is
+/// then dispatched in this process with the production ledger, runner and cluster client.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn production_agent_dispatch_is_closed() {
+async fn production_dispatch_renders_only_isolated_jobs() {
+    production_process_refuses_no_agent_step().await;
+    production_parts_create_the_isolated_layout_only().await;
+}
+
+async fn production_process_refuses_no_agent_step() {
     use std::time::Duration;
 
-    let production = binaries::production_orchestrator();
-    let fixture_binary = binaries::fixture_orchestrator();
-
     let fixture = process::Fixture::start().await;
-    let project = fixture.configure_delivery();
-    let api = fixture.start_api().await;
-    let (status, task) = api
-        .request(
-            "POST",
-            &format!("/api/v1/projects/{project}/tasks"),
-            &serde_json::json!({"title":"Synthetic delivery task"}),
-        )
-        .await;
-    assert_eq!(status, 201, "{task}");
-    let task_id = task["task"]["id"].as_str().expect("task id");
+    let run = prepare_fixture_run(
+        &fixture,
+        &binaries::fixture_orchestrator(),
+        "olympus-fixture-account",
+    )
+    .await;
 
-    // Fetch the synthetic repository with the fixture build before creating a run.
-    let mut fetcher = process::Process(
-        fixture
-            .orchestrator(&fixture_binary)
-            .spawn()
-            .expect("start fixture fetcher"),
-    );
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
-    let revision = loop {
-        let (status, body) = api
-            .request(
-                "GET",
-                &format!("/api/v1/projects/{project}/source-revision"),
-                &serde_json::Value::Null,
-            )
-            .await;
-        if status == 200 {
-            break body["source_revision"]
-                .as_str()
-                .expect("source revision")
-                .to_owned();
-        }
-        assert!(
-            fetcher.0.try_wait().expect("fixture").is_none(),
-            "fixture fetcher exited: {body}"
-        );
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "mirror was not fetched: {status} {body}"
-        );
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    };
-    assert_eq!(revision.len(), 40);
-    drop(fetcher);
-    fixture.cluster.clear_calls();
-
-    let input = serde_json::json!({"task_id":task_id, "expected_task_revision":1, "source_revision":revision,
-        "role_policy":{"schema_version":1,"roles":{}}, "budget":{"schema_version":1,"max_wall_clock_ms":7200000,"max_attempts_per_step":3,"max_cost_usd_micros":null},
-        "route":{"schema_version":1,"kind":"production_only","targets":["production"]}});
-    let (status, body) = api
-        .request("POST", &format!("/api/v1/projects/{project}/runs"), &input)
-        .await;
-    assert_eq!(status, 201, "{body}");
-    let run: uuid::Uuid = body["run"]["id"]
-        .as_str()
-        .expect("run id")
-        .parse()
-        .expect("fixture");
-
-    let mut command = fixture.orchestrator(&production);
+    let mut command = fixture.orchestrator(&binaries::production_orchestrator());
     command
         .env_remove("OLYMPUS_GITHUB_API_URL")
         .env_remove("OLYMPUS_GITHUB_GIT_URL");
     let mut worker = process::Process(command.spawn().expect("start production orchestrator"));
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    // The blocker is committed before the step ends, so an ended step shows whether there is one.
     loop {
-        let blocked: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.execution_history WHERE run_id=$1 AND cause='credential_isolation_required'")
-            .bind(run).fetch_one(&fixture.db.admin).await.expect("read durable gate evidence");
-        if blocked > 0 {
+        let ended: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM olympus.step WHERE run_id=$1 AND node_kind='agent' \
+             AND status::text NOT IN ('pending', 'ready', 'claimed')",
+        )
+        .bind(run)
+        .fetch_one(&fixture.db.admin)
+        .await
+        .expect("read the steps");
+        if ended > 0 {
             break;
         }
         assert!(
             worker.0.try_wait().expect("fixture").is_none(),
-            "production orchestrator exited before recording blocker"
+            "production orchestrator exited before it executed an agent step"
         );
         assert!(
             tokio::time::Instant::now() < deadline,
-            "credential isolation blocker not recorded"
+            "no agent step was executed"
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM olympus.agent_job WHERE run_id=$1")
-        .bind(run)
-        .fetch_one(&fixture.db.admin)
-        .await
-        .expect("read reservations");
-    assert_eq!(jobs, 0, "production must refuse before reservation");
-    assert!(
-        fixture
-            .cluster
-            .calls()
-            .iter()
-            .all(|call| !(call.method == "POST" && call.path.ends_with("/jobs"))),
-        "production must not create cluster Jobs"
+    let refused: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM olympus.finding \
+         WHERE run_id=$1 AND kind='credential_isolation_required'",
+    )
+    .bind(run)
+    .fetch_one(&fixture.db.admin)
+    .await
+    .expect("read durable gate evidence");
+    assert_eq!(
+        refused, 0,
+        "production must not refuse an agent step with credential_isolation_required"
     );
+}
+
+/// The names of the volumes that a container mounts.
+fn mounts(container: &serde_json::Value) -> Vec<&str> {
+    let mut names: Vec<&str> = container["volumeMounts"]
+        .as_array()
+        .expect("mounts")
+        .iter()
+        .map(|mount| mount["name"].as_str().expect("a volume name"))
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+async fn production_parts_create_the_isolated_layout_only() {
+    use olympus_app::agent_jobs::{
+        JobRunner,
+        ports::{JobAdmin, JobRequest, NewGrant},
+    };
+    use olympus_domain::{agent_token::AgentTokenKey, domain::actor::Actor, workflow::roles::Role};
+    use olympus_integrations::kubernetes::{AgentJobSettings, ClusterConnection, KubeJobCluster};
+    use std::{sync::Arc, time::Duration};
+
+    const NAMESPACE: &str = "olympus-agents";
+    let fixture = process::Fixture::start().await;
+    let db = &fixture.db;
+    let claim = claimed_step(db).await;
+    let clock = Arc::new(olympus_platform::clock::SystemClock);
+    let actor = Actor::System;
+    let admin = olympus_postgres::agent_jobs::PgJobAdmin::new(db.app.clone(), clock.clone());
+    let grant = admin
+        .issue_grant(
+            &actor,
+            NewGrant {
+                project_id: claim.project_id,
+                namespace: NAMESPACE.to_owned(),
+                roles: vec![Role::Developer],
+                expires_at: chrono::Utc::now() + chrono::TimeDelta::hours(1),
+            },
+        )
+        .await
+        .expect("issue a grant");
+    admin
+        .publish_allowlist(
+            &actor,
+            claim.project_id,
+            Role::Developer,
+            vec!["api.anthropic.com".to_owned()],
+        )
+        .await
+        .expect("publish an allowlist");
+    sqlx::query(
+        "INSERT INTO olympus.provider_account (id, project_id, name, client, billing_mode, \
+         concurrency_limit, secret_ref, created_at, updated_at) \
+         VALUES ($1, $2, 'main', 'claude_code', 'subscription', 1, 'olympus-provider-main', \
+         now(), now())",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(claim.project_id.as_uuid())
+    .execute(&db.admin)
+    .await
+    .expect("insert an account");
+
+    let settings = AgentJobSettings {
+        namespace: NAMESPACE.to_owned(),
+        image: format!("fixture/agent@sha256:{}", "a".repeat(64)),
+        job_ttl_seconds: 3_600,
+        api_url: "http://olympus-api.olympus.svc.cluster.local:8081".to_owned(),
+        api_ip: "10.43.0.50".parse().expect("IPv4"),
+        proxy_ip: "10.43.0.51".parse().expect("IPv4"),
+        proxy_port: 3_128,
+    };
+    // The constructor of the production build. Only the address is the fake cluster's.
+    let connection = ClusterConnection {
+        base_url: fixture.cluster.base_url().to_owned(),
+        token_file: fixture.token_file.clone(),
+        ca_file: None,
+    };
+    let cluster =
+        Arc::new(KubeJobCluster::new(connection, settings).expect("a production cluster client"));
+    let ledger = Arc::new(olympus_postgres::agent_jobs::PgJobLedger::new(
+        db.app.clone(),
+        clock.clone(),
+    ));
+    let key = AgentTokenKey::from_base64("KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio=")
+        .expect("a synthetic key");
+    let runner = JobRunner::new(ledger, cluster, clock, key, actor);
+    let envelope = developer_envelope(&claim);
+    let request = JobRequest {
+        claim: &claim,
+        grant_id: grant,
+        envelope: &envelope,
+    };
+
+    let created = async {
+        while fixture.cluster.secrets().is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        end = runner.run(&request) => panic!("the run ended before its Job was created: {end:?}"),
+        created = tokio::time::timeout(Duration::from_secs(30), created) => {
+            created.expect("production dispatch creates the Job and its Secret");
+        }
+    }
+
+    let jobs = fixture.cluster.jobs();
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    let pod = &jobs[0]["spec"]["template"]["spec"];
+    let init = pod["initContainers"].as_array().expect("init containers");
+    let main = pod["containers"].as_array().expect("containers");
+    let commands: Vec<(&str, &str)> = init
+        .iter()
+        .chain(main)
+        .map(|container| {
+            (
+                container["name"].as_str().expect("a name"),
+                container["args"][0].as_str().expect("a command"),
+            )
+        })
+        .collect();
+    // The main `agent` container only publishes: no layout runs the CLI in one `agent` container.
+    assert_eq!(
+        commands,
+        [
+            ("prepare", "prepare"),
+            ("sandbox", "sandbox"),
+            ("cli", "session"),
+            ("agent", "publish"),
+        ]
+    );
+    assert_eq!((init.len(), main.len()), (3, 1));
+    let (sandbox, cli) = (&init[1], &init[2]);
+    // The sandbox runs the agent's commands: it gets no volume that holds a secret, and no
+    // variable from one.
+    assert_eq!(
+        mounts(sandbox),
+        ["exchange", "sandbox-home", "sandbox-tmp", "workspace"]
+    );
+    assert!(sandbox.get("envFrom").is_none());
+    for variable in sandbox["env"].as_array().expect("env") {
+        assert!(variable.get("valueFrom").is_none(), "{variable}");
+    }
+    let volumes = pod["volumes"].as_array().expect("volumes");
+    for name in mounts(sandbox) {
+        let volume = volumes
+            .iter()
+            .find(|volume| volume["name"] == name)
+            .expect("a declared volume");
+        assert!(volume.get("emptyDir").is_some(), "{volume}");
+    }
+    // The credential container mounts no workspace, and no other container has the credential.
+    assert!(!mounts(cli).contains(&"workspace"), "{cli}");
+    let holders: Vec<&str> = init
+        .iter()
+        .chain(main)
+        .filter(|container| mounts(container).contains(&"credentials"))
+        .map(|container| container["name"].as_str().expect("a name"))
+        .collect();
+    assert_eq!(holders, ["cli"]);
 }
 
 /// Set up the task through admin and HTTP, then fetch the repository before the run starts.
@@ -682,53 +798,50 @@ async fn protected_path_enables_ci() {
     assert_eq!(grant.role, OperationRole::Integration);
 }
 
-#[tokio::test]
-async fn production_ledger_refuses_every_reservation() {
-    use olympus_app::agent_jobs::ports::{JobLedger, JobRequest, Reservation};
-    use olympus_domain::{agent_jobs::JobDenied, domain::actor::Actor};
+/// Answers only when `PgJobLedger` has no switch of its own that closes it, because an inherent
+/// method wins over a trait method of the same name.
+#[allow(dead_code)]
+trait NoClosedSwitch: Sized {
+    fn credential_closed(self) -> Open {
+        Open
+    }
+}
+struct Open;
+impl NoClosedSwitch for olympus_postgres::agent_jobs::PgJobLedger {}
 
+/// The production process cannot reach a cluster outside one, so a ledger that it closes would not
+/// show in the process tests. Without the switch, no composition can close it.
+#[tokio::test]
+async fn production_ledger_has_no_closed_switch() {
     let db = olympus_testkit::TestDb::fresh().await;
-    let claim = claimed_step(&db).await;
-    let envelope: olympus_domain::agent_contract::TaskEnvelope =
-        serde_json::from_value(serde_json::json!({
-            "schema_version": 1, "envelope_id": uuid::Uuid::now_v7(),
-            "project_id": claim.project_id, "run_id": claim.run_id, "step_id": claim.step_id,
-            "attempt_id": claim.attempt_id, "node_key": claim.node_key, "iteration": 0,
-            "role": "developer", "mode": "agent", "source_revision": "a".repeat(40),
-            "brief_id": null, "context_pack_id": null, "workspace_bundle": null,
-            "resume_sha": null, "inputs": [],
-            "profile": {"profile_id": uuid::Uuid::now_v7(), "revision": 1},
-            "agents_md": null, "client": "claude_code", "model": "claude-sonnet-4-5",
-            "effort": null, "instructions": "Do it.", "permitted_tools": [],
-            "test_commands": [],
-            "budget": {"max_turns": 1, "max_tokens": null, "max_wall_ms": 1000},
-            "deadline": "2099-01-01T00:00:00Z", "output_schema": null
-        }))
-        .expect("an envelope");
     let ledger = olympus_postgres::agent_jobs::PgJobLedger::new(
         db.app.clone(),
         std::sync::Arc::new(olympus_platform::clock::SystemClock),
-    )
-    .credential_closed();
-    let answer = ledger
-        .reserve(
-            &Actor::System,
-            &JobRequest {
-                claim: &claim,
-                grant_id: uuid::Uuid::now_v7(),
-                envelope: &envelope,
-            },
-            "olympus-agents",
-        )
-        .await
-        .expect("answer");
-    assert!(
-        matches!(
-            answer,
-            Reservation::Denied(JobDenied::CredentialIsolationRequired)
-        ),
-        "{answer:?}"
     );
+    assert_eq!(
+        std::any::type_name_of_val(&ledger.credential_closed()),
+        std::any::type_name::<Open>(),
+        "PgJobLedger can still be closed for credential isolation"
+    );
+}
+
+/// The developer envelope fixture, moved to `claim`.
+fn developer_envelope(
+    claim: &olympus_app::execution::Claim,
+) -> olympus_domain::agent_contract::TaskEnvelope {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/agent-clients/envelopes/agent_developer.json");
+    let mut envelope: olympus_domain::agent_contract::TaskEnvelope =
+        serde_json::from_slice(&std::fs::read(path).expect("read the envelope"))
+            .expect("the fixture is an envelope");
+    envelope.project_id = claim.project_id;
+    envelope.run_id = claim.run_id;
+    envelope.step_id = claim.step_id;
+    envelope.attempt_id = claim.attempt_id;
+    envelope.node_key = claim.node_key.clone();
+    envelope.iteration = claim.iteration;
+    envelope.deadline = chrono::Utc::now() + chrono::TimeDelta::hours(2);
+    envelope
 }
 
 /// Composition at startup: the reaper runs at once, and the worker keeps its schedule. That the
@@ -841,7 +954,7 @@ fn image_has_no_fixture_dispatch() {
     assert!(run.status.success(), "{run:?}");
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
-        "{\"event\":\"delivery_gate\",\"mode\":\"production_closed\"}\n"
+        "{\"event\":\"delivery_gate\",\"mode\":\"production\"}\n"
     );
     let created = docker(&["create".as_ref(), image.as_os_str()]);
     assert!(created.status.success(), "{created:?}");
