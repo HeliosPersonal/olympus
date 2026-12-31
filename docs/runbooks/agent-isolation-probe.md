@@ -31,7 +31,7 @@ The egress allowlist in ConfigMap `olympus-egress-proxy-config` holds `.anthropi
 
 ## Order and the token
 
-The script runs `fixture` and `sigterm` first. It asks for your token only if C03 to C09 and S01 passed and nothing of those Jobs is left. Otherwise the live checks stay "not run" and no token is asked for. The prompt therefore appears some minutes after the start. Do not paste the token before the prompt appears: earlier text is echoed and, if the gate blocks, your shell can run it and keep it in its history.
+The script runs `fixture` and `sigterm` first. It asks for your token only if C03 to C09 and S01 passed and nothing of those Jobs is left. Otherwise the live checks stay "not run" and no token is asked for. The prompt therefore appears some minutes after the start. With `--infisical-project <id>` there is no prompt: the script reads `OLYMPUS_CLAUDE_OAUTH_TOKEN` from `production` `/app` of that Infisical project into memory at the same point. It needs a signed-in `infisical` CLI. Do not paste the token before the prompt appears: earlier text is echoed and, if the gate blocks, your shell can run it and keep it in its history.
 
 Each Job is created before its Secrets, which the Job owns, as the production renderer does. Cleanup deletes the Secrets first. A Secret that a killed run left goes with its Job, one hour after the Job ended (`ttlSecondsAfterFinished`).
 
@@ -86,7 +86,7 @@ Each check prints `PASS` or `FAIL`. A check that did not run is `FAIL`. The exit
 | L08 | In a successful session, the CLI wrote no credential file into `HOME`. |
 | L09 | One MCP call of 1700 s completed, not 1800 s: the sandbox ends a command at 1800 s and the probe command also does its own work first. |
 | C10, L10 | `quiesce` ends a writer that left the command's process group. |
-| S01 | What `SIGTERM` did: restart count, exit code and whether the attempt still succeeded are in the evidence, or `unknown`. It passes only if the command is seen to have run (its output, or a sandbox restart), the logs and the `cli` scan were read and nothing held the token. The detail says if the outputs could not be read. |
+| S01 | What `SIGTERM` did: restart count, exit code and whether the attempt still succeeded are in the evidence, or `unknown`. It passes only if the command is seen to have run (its output, its marker on the `exchange` volume, or a sandbox restart), the logs and the `cli` scan were read and nothing held the token. The detail says if the outputs could not be read. |
 | X01 | The probe's Jobs, pods, Secrets and ConfigMaps are gone. |
 
 If a check fails, the gate stays closed. Do not change the boundary to make a check pass (T18 stop condition). Commit the evidence file either way.
