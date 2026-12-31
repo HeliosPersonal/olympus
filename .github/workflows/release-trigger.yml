@@ -1,0 +1,34 @@
+# Tells infrastructure-helios that new images of main are published; its "Olympus release"
+# workflow deploys them. HELIOS_RELEASE_TOKEN is a fine-grained token of that repository only,
+# with "Actions: read and write" and nothing else.
+name: Release trigger
+
+# workflow_run runs the file of the default branch. The job checks out nothing and reads no
+# artifact or other text of the triggering run.
+on: # zizmor: ignore[dangerous-triggers]
+  workflow_run:
+    workflows: [Container images]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  helios:
+    name: Start the Helios release
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch the release workflow
+        env:
+          GH_TOKEN: ${{ secrets.HELIOS_RELEASE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the repository secret HELIOS_RELEASE_TOKEN; nothing deploys these images without it."
+            exit 1
+          fi
+          gh workflow run olympus-release.yml --repo HeliosPersonal/infrastructure-helios --ref main
