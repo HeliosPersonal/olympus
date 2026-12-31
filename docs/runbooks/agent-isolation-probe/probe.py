@@ -213,6 +213,7 @@ def plan(kind, run_id, options, fake, slow_seconds):
     data = {
         "repo.bundle": bundle,
         "leak-scan.js": (HERE / "leak-scan.js").read_bytes(),
+        "diagnose.js": (HERE / "diagnose.js").read_bytes(),
         "fake-messages.mjs": FAKE.read_bytes(),
         "script.json": json.dumps({
             "tool": {"name": "mcp__olympus__test", "input": {"command": f"sh {script}"}},
@@ -286,7 +287,7 @@ def plan(kind, run_id, options, fake, slow_seconds):
         # exact lines are printed, and only in a Job that holds a synthetic token.
         lines.append(f"[ -L {TERM_MARKER} ] || [ ! -f {TERM_MARKER} ] || "
                      f"grep -xE 'PROBE-(BEFORE|AFTER)' {TERM_MARKER} | sed 's/^/PROBE-TERM /'")
-    lines += ["node /probe/leak-scan.js", "exit $code"]
+    lines += ["node /probe/diagnose.js", "node /probe/leak-scan.js", "exit $code"]
     del containers["cli"]["args"]
     containers["cli"]["command"] = ["sh", "-c", "\n".join(lines)]
     containers["cli"]["volumeMounts"] += [api, probe]
@@ -553,6 +554,9 @@ def execute(backend, planned, token, report, seconds):
         except UNREAD:
             left["unreadable"].append(name)
     left["cli_log"] = dict(left["streams"]).get("log of cli", b"")
+    for line in left["cli_log"].decode(errors="replace").splitlines():
+        if line.startswith("PROBE-DIAG ") and token.value not in line:
+            report.fact(f"{planned['name'].rsplit('-', 1)[-1]} {line}")
     if not published:
         return left
     archive = backend.exec(["tar", "-cf", "-", "-C", "/", "api", "work"]).stdout
