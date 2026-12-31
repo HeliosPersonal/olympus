@@ -531,6 +531,7 @@ async fn fixture_process_reaches_approval() {
     let mut jobs = player::Player::default();
     let repository = process::REPOSITORY;
     let mut concluded = std::collections::BTreeSet::new();
+    let mut built = false;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(240);
     let view = loop {
         jobs.play(&fixture.cluster, &api_url).await;
@@ -538,6 +539,7 @@ async fn fixture_process_reaches_approval() {
             if concluded.insert(dispatch.run_id) {
                 if dispatch.git_ref == "main" {
                     record_build(&fixture, run, &dispatch.inputs["source_sha"]).await;
+                    built = true;
                 }
                 let green = [("completed", Some("success"))];
                 fixture
@@ -547,6 +549,18 @@ async fn fixture_process_reaches_approval() {
                     .github
                     .complete_run(repository, dispatch.run_id, "success");
             }
+        }
+        // The candidate step looks for its build again a minute later. The build is recorded, so
+        // the test does not sit through that minute.
+        if built {
+            sqlx::query(
+                "UPDATE olympus.step SET available_at = now() WHERE run_id = $1 \
+                 AND node_key = 'candidate' AND status = 'ready' AND available_at > now()",
+            )
+            .bind(run)
+            .execute(&fixture.db.admin)
+            .await
+            .expect("bring the next look forward");
         }
         let (status, view) = api
             .request(
